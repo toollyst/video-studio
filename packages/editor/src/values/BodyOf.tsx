@@ -2,6 +2,7 @@ import { Choice } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
+import { short } from "./Numbers.tsx";
 import type { Does } from "./Values.tsx";
 
 const SHAPES: [id: string, name: string][] = [
@@ -23,6 +24,18 @@ const FORMS: [id: string, name: string][] = [
   ["ball", "Ball"],
   ["arrow", "Arrow"],
 ];
+const LIGHTS: [id: string, name: string][] = [
+  ["point", "Lamp"],
+  ["spot", "Spotlight"],
+  ["sun", "Sun"],
+];
+const UNITS: [id: string, name: string][] = [
+  ["lumen", "lumens, all of its light"],
+  ["candela", "candela, in its middle"],
+];
+const WHITE: Color = { space: "srgb", v: [1, 1, 1] };
+/** How far a light goes at first when somebody wants it to end. In metres. */
+const ENDS = 10;
 const ORANGE: Color = { space: "srgb", v: [1, 0.6, 0] };
 const DOES = "entity.setBody";
 
@@ -31,6 +44,12 @@ type Props = {
   entity: Outline["entities"][number];
   run: Does["run"];
 };
+
+/** Where a spotlight gets darker, and where it ends. */
+export function sayCone(cone: number, soft: number): string {
+  const inside = short(cone * (1 - soft), 1);
+  return `Fully bright ${inside}° wide, and dark beyond ${short(cone, 1)}°.`;
+}
 
 /** What it is made of, beside its measures: which shape, or how a point is shown. */
 export function BodyOf({ engine, entity: { id, body }, run }: Props) {
@@ -48,6 +67,62 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
         {choice("Stands on", "origin", body.origin, ORIGINS)}
       </p>
     );
+  if (body && "shape" in body && "temperature" in body) {
+    const params = (params: object) => ({ params });
+    const its = (name: string) => (is: unknown) => {
+      run({ name: DOES, args: as(params({ [name]: is })) } as Parameters<typeof run>[0]);
+    };
+    const { cone, soft } = "cone" in body ? body : { cone: null, soft: null };
+    return (
+      <>
+        <p>
+          {choice("Shines as", "shape", body.shape, LIGHTS)}{" "}
+          {"unit" in body && (
+            <Choice
+              label="Power in"
+              value={body.unit}
+              options={UNITS}
+              does={DOES}
+              choose={its("unit")}
+            />
+          )}{" "}
+          <ColorField
+            {...{ engine }}
+            label="color of the light"
+            does={DOES}
+            color={body.color ?? WHITE}
+            surface
+            args={(color) => as(params({ color }))}
+          />{" "}
+          {"shadows" in body && (
+            <label>
+              <input
+                type="checkbox"
+                data-do="entity.setBody"
+                checked={body.shadows}
+                onChange={({ target }) => its("shadows")(target.checked)}
+              />{" "}
+              Shadows
+            </label>
+          )}{" "}
+          {"reach" in body && (
+            <label>
+              <input
+                type="checkbox"
+                data-do="entity.setBody"
+                checked={body.reach !== null}
+                onChange={({ target }) => its("reach")(target.checked ? ENDS : null)}
+              />{" "}
+              Lights only so far
+            </label>
+          )}
+        </p>
+        {typeof cone === "number" && typeof soft === "number" && (
+          <p data-cone>{sayCone(cone, soft)}</p>
+        )}
+      </>
+    );
+  }
   if (!body || !("form" in body)) return null;
   return (
     <p>

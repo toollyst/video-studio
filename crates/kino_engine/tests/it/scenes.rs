@@ -31,6 +31,11 @@ fn a_scene_is_drawn_as_its_camera_sees_it() {
     engine.open(&two_shots()).unwrap();
     let picture = draw(&mut engine, Some(CAMERA), 4);
     compare("two-shots", &picture, 100);
+    // Without its shadow only the box itself is what moves.
+    let off = r#"{"name":"placement.setShow","by":"pe_me","args":{"placements":["pl_01kdvdna0ae00800000000000a"],"shadow":false}}"#;
+    let said = engine.run(off);
+    assert!(said.contains("\"undo\":true"), "{said}");
+    let picture = draw(&mut engine, Some(CAMERA), 4);
     let other = draw(&mut engine, Some(CAMERA), 0);
     assert!(different_points(&picture, &other) > 10_000);
 

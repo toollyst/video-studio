@@ -10,6 +10,8 @@ export const KINDS = {
   Ramp: { kind: "shape", body: { shape: "ramp" } },
   Point: { kind: "point" },
   Sun: { kind: "light" },
+  Lamp: { kind: "light", body: { shape: "point" } },
+  Spotlight: { kind: "light", body: { shape: "spot" } },
   Camera: { kind: "camera" },
 } as const;
 export type Kind = keyof typeof KINDS;

@@ -39,6 +39,7 @@ pub fn sample(time: Time) -> Moment {
         maps: None,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     };
     let round = 2.0 * PI * time.phase(ROUND);
     let eye = [7.0 * sin(round), 2.5, 7.0 * cos(round)];
@@ -63,26 +64,32 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment);
+    daylight(&mut moment, 1.0);
     moment
 }
 
-/// The sky and something behind everything, and a sun when there is none.
-pub fn daylight(moment: &mut Moment) {
+/// The sky and something behind everything, and a sun when there is none. Of all of that `much`
+/// comes in: 1 is as on a day outside, and 0 is nothing.
+pub fn daylight(moment: &mut Moment, much: f32) {
     let sun = |light: &Light| matches!(light, Light::Sun { .. });
+    if much <= 0.0 {
+        moment.background = Behind::Light([0.0; 3]);
+        return;
+    }
     if !moment.lights.iter().any(sun) {
         moment.lights.push(Light::Sun {
             toward: [0.5, 0.8, 0.6],
-            lux: 100_000.0,
+            lux: 100_000.0 * much,
             color: [1.0, 1.0, 1.0],
+            shadows: true,
         });
     }
     moment.lights.push(Light::Around {
-        lux: 15_000.0,
+        lux: 15_000.0 * much,
         color: light([0.8, 0.9, 1.0]),
     });
     // It is a sunny day, whatever the cameras are set to.
-    let bright = pow(2.0, Camera::SUNNY - moment.ev) as f32;
+    let bright = pow(2.0, Camera::SUNNY - moment.ev) as f32 * much;
     moment.background = Behind::Light(light([0.25, 0.4, 0.6]).map(|x| x * bright));
 }
 

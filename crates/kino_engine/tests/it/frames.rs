@@ -253,6 +253,18 @@ fn far_from_the_origin_nothing_shakes() {
         place.at = add(place.at, [50_000.0, 0.0, 50_000.0]);
     }
     let (there, _) = draw(&mut engine, &moment, 960, 540);
+    // What a sun sees moves by whole points from the middle of the world, so the edges of the
+    // shadows are a part of a point somewhere else there. Everything else is the same.
+    let edges = different_points(&here, &there);
+    assert!(edges < 3000, "{edges}");
+    let mut without = sample_at_3();
+    for light in moment.lights.iter_mut().chain(&mut without.lights) {
+        if let Light::Sun { shadows, .. } = light {
+            *shadows = false;
+        }
+    }
+    let (here, _) = draw(&mut engine, &without, 960, 540);
+    let (there, _) = draw(&mut engine, &moment, 960, 540);
     assert_eq!(different_points(&here, &there), 0);
 }
 
@@ -350,7 +362,11 @@ fn bad_moment(dice: &mut Dice) -> (Moment, Skipped) {
             0 => sun([0.0; 3], 100.0),
             1 => sun([wrong(dice) as f32, 1.0, 0.0], 100.0),
             2 => around(wrong(dice) as f32)[0],
-            _ => sun([0.0, 1.0, 0.0], 100.0),
+            _ => {
+                // There can be as many as one likes.
+                moment.lights.push(sun([0.0, 1.0, 0.0], 100.0));
+                continue;
+            }
         });
         skipped.lights += 1;
     }
@@ -393,6 +409,7 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
                 toward: toward.map(|x| x as f32),
                 lux: sun_lux as f32,
                 color: sun_color.map(|x| x as f32),
+                shadows: false,
             },
             Light::Around {
                 lux: around_lux as f32,
@@ -462,6 +479,7 @@ fn thing(mesh: u64, at: [f64; 3], turn: Mat3, color: [f32; 3]) -> Thing {
         maps: None,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     }
 }
 
@@ -483,6 +501,7 @@ fn sun(toward: [f32; 3], lux: f32) -> Light {
         toward,
         lux,
         color: [1.0; 3],
+        shadows: true,
     }
 }
 

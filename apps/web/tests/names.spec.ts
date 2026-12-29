@@ -186,7 +186,7 @@ test("only a film that is seen plays, and the page goes where it goes", async ({
 
 test("every name does something or says why not", async ({ page }) => {
   // There are more than two hundred of them.
-  test.setTimeout(90_000);
+  test.setTimeout(120_000);
   await open(page);
   await page.locator('[data-do="all.show"]').click();
   page.on("dialog", (dialog) => dialog.accept());
@@ -205,7 +205,8 @@ test("every name does something or says why not", async ({ page }) => {
       const one = <T extends HTMLElement>(css: string) => document.querySelector<T>(css);
       const answer = () => one("[aria-label=Answer]")?.textContent;
       const until = async (is: () => boolean) => {
-        for (const end = performance.now() + 5000; !is(); ) {
+        // Without a graphics card a picture of the whole page takes a second.
+        for (const end = performance.now() + 15_000; !is(); ) {
           if (performance.now() > end) return;
           await new Promise((later) => setTimeout(later));
         }

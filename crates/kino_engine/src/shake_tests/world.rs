@@ -575,8 +575,15 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
     }
     for light in &is.lights {
         let (toward, lux, color) = match light {
-            Light::Sun { toward, lux, color } => (*toward, lux, color),
+            Light::Sun {
+                toward, lux, color, ..
+            } => (*toward, lux, color),
             Light::Around { lux, color } => ([0.0; 3], lux, color),
+            Light::Lamp(lamp) => {
+                all("the place of a lamp", &lamp.at)?;
+                let cone = lamp.cone.map(|cone| cone.toward);
+                (cone.unwrap_or_default(), &lamp.candela, &lamp.color)
+            }
         };
         all("the direction of the light", &toward)?;
         all("the light", &[*lux])?;

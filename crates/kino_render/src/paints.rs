@@ -5,12 +5,13 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
-use kino_frame::PaintKey;
+use kino_frame::{PaintKey, PictureKey, Repeat};
 use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
-use crate::pictures::{Blank, primaries};
+use crate::pictures::{Blank, Pictures, primaries};
 use crate::scene_pass::{POINT, THING, THING_BYTES};
+use crate::shadows;
 
 /// What draws, for every paint.
 pub(crate) static REST: LazyLock<String> =
@@ -42,7 +43,16 @@ enum State {
 #[derive(Clone)]
 pub(crate) struct Ready {
     pub(crate) bare: wgpu::RenderPipeline,
-    pub(crate) pictured: Option<wgpu::RenderPipeline>,
+    /// Without holes and with them.
+    pub(crate) pictured: [Option<wgpu::RenderPipeline>; 2],
+}
+
+/// What has to be known of a thing to draw where it is and nothing else.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Looks {
+    pub(crate) paint: PaintKey,
+    /// When it can have holes, the pictures on it.
+    pub(crate) holes: Option<Vec<(PictureKey, Repeat)>>,
 }
 
 /// What is drawn of things instead of their colours.
@@ -58,13 +68,16 @@ pub(crate) enum Draws {
 #[derive(Clone)]
 pub(crate) struct Paints(Rc<Shared>);
 
-/// What draws no colours for one of [`All::made`], or for all that push nothing.
-type Place = ((Option<usize>, Draws), wgpu::RenderPipeline);
+/// What draws no colours for one of [`All::made`], or for all that push nothing. Then whether
+/// there are pictures that can make holes, if anything can.
+type Place = ((Option<usize>, Draws, Option<bool>), wgpu::RenderPipeline);
 
 struct Shared {
     bindings: wgpu::BindGroupLayout,
     blank: Blank,
     split: wgpu::TextureView,
+    /// What is looked up where there are no shadows, and how all of them are.
+    unshaded: (wgpu::TextureView, wgpu::Sampler),
     /// For a program without pictures, where the card would find none, and for one with them.
     bare: wgpu::PipelineLayout,
     pictured: wgpu::PipelineLayout,
@@ -80,8 +93,9 @@ struct Shared {
 struct All {
     /// What each is called, and which one of `made` it is.
     names: BTreeMap<PaintKey, (String, usize)>,
-    /// One for every text, however many have the same.
-    made: Vec<(String, State)>,
+    /// One for every text, however many have the same, and whether it pushes what has it and makes
+    /// holes in it.
+    made: Vec<(String, State, [bool; 2])>,
 }
 
 /// Everybody who waits for an answer of the card.
@@ -125,6 +139,14 @@ impl Paints {
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
             table,
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Depth,
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -162,12 +184,16 @@ impl Paints {
             pipeline(
                 gpu,
                 &bare,
-                Some(("kino_point", format)),
+                Some(("kino_point", Some(format))),
                 &shader(gpu, "fixed", whole),
             )
         };
         let paints = Self(Rc::new(Shared {
             split: split_table(gpu),
+            unshaded: (
+                shadows::whole(&shadows::map(gpu, 1, 1)),
+                gpu.device.create_sampler(&Default::default()),
+            ),
             plain: fixed(PLAIN),
             checks: fixed(CHECKS),
             places: RefCell::default(),
@@ -189,10 +215,12 @@ impl Paints {
         if all.names.contains_key(&key) {
             return false;
         }
-        let there = all.made.iter().position(|(text, _)| *text == paint.text);
+        let there = all.made.iter().position(|(text, ..)| *text == paint.text);
         let at = there.unwrap_or(all.made.len());
         if there.is_none() {
-            all.made.push((paint.text.clone(), self.make(gpu, paint)));
+            let does = [paint.pushes(), paint.cuts()];
+            all.made
+                .push((paint.text.clone(), self.make(gpu, paint), does));
         }
         all.names.insert(key, (paint.name.clone(), at));
         true
@@ -209,7 +237,7 @@ impl Paints {
         let name = &paint.name;
         let alone = shader(gpu, name, programs.alone.clone());
         let whole = shader(gpu, name, programs.whole.clone());
-        let point = Some(("kino_point", self.0.format));
+        let point = Some((point(paint.cuts()), Some(self.0.format)));
         let pipeline = pipeline(gpu, &self.0.bare, point, &whole);
         let failed = scope.pop();
         State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
@@ -219,7 +247,7 @@ impl Paints {
     /// none, nobody has to wait any more.
     pub(crate) fn look(&self) -> usize {
         let (mut waiting, waker) = (0, Waker::from(self.0.bell.clone()));
-        for (_, state) in &mut self.0.all.borrow_mut().made {
+        for (_, state, _) in &mut self.0.all.borrow_mut().made {
             if let State::Waiting(answer, pipeline) = state {
                 *state = match answer.as_mut().poll(&mut Context::from_waker(&waker)) {
                     Poll::Pending => {
@@ -228,7 +256,7 @@ impl Paints {
                     }
                     Poll::Ready(None) => State::Ready(Ready {
                         bare: pipeline.clone(),
-                        pictured: None,
+                        pictured: [None, None],
                     }),
                     Poll::Ready(Some(wrong)) => State::Wrong(wrong),
                 };
@@ -257,8 +285,8 @@ impl Paints {
     }
 
     /// One that was never put here is wrong too. `pictured` is whether pictures are on some of the
-    /// surfaces that have it.
-    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: bool) -> Now {
+    /// surfaces that have it: on those that have no holes, and on those that can have some.
+    pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, pictured: [bool; 2]) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
@@ -268,11 +296,13 @@ impl Paints {
             let why = "there is no such paint".into();
             return wrong(&key.0.to_string(), Wrong { line: 1, why });
         };
-        let (text, state) = &mut made[*at];
+        let (text, state, _) = &mut made[*at];
         match state {
             State::Ready(ready) => {
-                if pictured && ready.pictured.is_none() {
-                    ready.pictured = Some(self.pictured(gpu, name, text));
+                for (at, is_needed) in pictured.into_iter().enumerate() {
+                    if is_needed && ready.pictured[at].is_none() {
+                        ready.pictured[at] = Some(self.pictured(gpu, name, text, at == 1));
+                    }
                 }
                 Now::Ready(ready.clone())
             }
@@ -282,57 +312,101 @@ impl Paints {
     }
 
     /// For a paint that the card found good. Then this is good as well, so nobody waits for it.
-    fn pictured(&self, gpu: &Gpu, name: &str, text: &str) -> wgpu::RenderPipeline {
+    fn pictured(&self, gpu: &Gpu, name: &str, text: &str, holes: bool) -> wgpu::RenderPipeline {
         let (name, text) = (name.into(), text.into());
         let paint = Paint { name, text };
         let programs = paint.programs(LIGHT, &REST, true);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let shader = shader(gpu, &paint.name, whole);
-        let point = Some(("kino_point", self.0.format));
+        let point = Some((point(holes), Some(self.0.format)));
         pipeline(gpu, &self.0.pictured, point, &shader)
     }
 
     /// What draws exactly the points that [`Paints::now`] draws of something with this paint, but
     /// not their colours.
-    pub(crate) fn places(&self, gpu: &Gpu, key: PaintKey, draws: Draws) -> wgpu::RenderPipeline {
+    fn places(&self, gpu: &Gpu, looks: &Looks, draws: Draws) -> (wgpu::RenderPipeline, bool) {
         let All { names, made } = &*self.0.all.borrow();
-        let paint = names.get(&key).and_then(|(name, at)| {
-            let (text, state) = &made[*at];
+        let there = names.get(&looks.paint).map(|(name, at)| (name, *at));
+        // What is grey for now has no holes.
+        let there = there.filter(|(_, at)| matches!(made[*at].1, State::Ready(_)));
+        let holes = looks.holes.as_ref().filter(|_| there.is_some());
+        let holes = holes.map(|pictures| !pictures.is_empty());
+        let paint = there.and_then(|(name, at)| {
+            let (text, _, [pushes, cuts]) = &made[at];
             let (name, text) = (name.clone(), text.clone());
-            let paint = Paint { name, text };
-            let own = matches!(state, State::Ready(_)) && paint.pushes();
-            own.then_some((*at, paint))
+            (*pushes || *cuts && holes.is_some()).then_some((at, Paint { name, text }))
         });
-        let which = (paint.as_ref().map(|(at, _)| *at), draws);
+        let is_pictured = holes == Some(true);
+        let which = (paint.as_ref().map(|(at, _)| *at), draws, holes);
         let mut places = self.0.places.borrow_mut();
         if let Some((_, pipeline)) = places.iter().find(|(is, _)| *is == which) {
-            return pipeline.clone();
+            return (pipeline.clone(), is_pictured);
         }
         let paint = paint.map_or_else(Paint::default, |(_, paint)| paint);
-        let programs = paint.programs(PLAIN, &REST, false);
+        let programs = paint.programs(PLAIN, &REST, is_pictured);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
-        let point = match draws {
-            Draws::Depth => None,
-            Draws::Number => Some(("kino_number", wgpu::TextureFormat::R32Uint)),
+        let number = Some(wgpu::TextureFormat::R32Uint);
+        let point = match (draws, holes) {
+            (Draws::Depth, None) => None,
+            (Draws::Depth, Some(_)) => Some(("kino_nothing_or_hole", None)),
+            (Draws::Number, None) => Some(("kino_number", number)),
+            (Draws::Number, Some(_)) => Some(("kino_number_or_hole", number)),
         };
-        let pipeline = pipeline(gpu, &self.0.bare, point, &shader(gpu, "places", whole));
+        let layout = match is_pictured {
+            true => &self.0.pictured,
+            false => &self.0.bare,
+        };
+        let pipeline = pipeline(gpu, layout, point, &shader(gpu, "places", whole));
         places.push((which, pipeline.clone()));
-        pipeline
+        (pipeline, is_pictured)
     }
 
-    /// What the shaders see of a picture.
+    /// What comes next in `pass` has these looks, and only its place is drawn.
+    pub(crate) fn set_places(
+        &self,
+        gpu: &Gpu,
+        pass: &mut wgpu::RenderPass<'_>,
+        pictures: &Pictures,
+        looks: &Looks,
+        draws: Draws,
+    ) {
+        let (pipeline, is_pictured) = self.places(gpu, looks, draws);
+        pass.set_pipeline(&pipeline);
+        if let Some(list) = looks.holes.as_ref().filter(|_| is_pictured) {
+            pass.set_bind_group(1, &pictures.group(gpu, self.blank(), list), &[]);
+        }
+    }
+
+    /// Whether something with this paint is not where its shape says, and whether it can have
+    /// holes.
+    pub(crate) fn does(&self, key: PaintKey) -> [bool; 2] {
+        let All { names, made } = &*self.0.all.borrow();
+        names.get(&key).map_or([false; 2], |(_, at)| made[*at].2)
+    }
+
+    /// What the shaders see of a picture. Its input begins at the place that is given.
     pub(crate) fn bind(
         &self,
         gpu: &Gpu,
-        input: &wgpu::Buffer,
-        rows: &wgpu::Buffer,
-        takes: &wgpu::Buffer,
+        (input, offset): (&wgpu::Buffer, u64),
+        [rows, takes, lamps, cells]: [&wgpu::Buffer; 4],
+        shadows: Option<&wgpu::TextureView>,
     ) -> wgpu::BindGroup {
+        let (none, sampler) = &self.0.unshaded;
+        let input = wgpu::BufferBinding {
+            buffer: input,
+            offset,
+            size: wgpu::BufferSize::new(64),
+        };
         let resources = [
-            input.as_entire_binding(),
+            wgpu::BindingResource::Buffer(input),
             rows.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.0.split),
             takes.as_entire_binding(),
+            lamps.as_entire_binding(),
+            cells.as_entire_binding(),
+            wgpu::BindingResource::TextureView(shadows.unwrap_or(none)),
+            wgpu::BindingResource::Sampler(sampler),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -353,11 +427,11 @@ impl Paints {
     #[cfg(test)]
     pub(crate) fn made(&self) -> usize {
         let both = |state: &State| match state {
-            State::Ready(ready) => 1 + usize::from(ready.pictured.is_some()),
+            State::Ready(ready) => 1 + ready.pictured.iter().flatten().count(),
             _ => 1,
         };
         let all = self.0.all.borrow();
-        all.made.iter().map(|(_, state)| both(state)).sum()
+        all.made.iter().map(|(_, state, _)| both(state)).sum()
     }
 
     /// How many are noted because they wait for the card.
@@ -369,7 +443,7 @@ impl Paints {
     /// Puts off what the card says about the paint that was put here last, until `hold` is over.
     #[cfg(test)]
     pub(crate) fn hold(&self, hold: impl Future<Output = ()> + 'static) {
-        if let Some((_, State::Waiting(answer, _))) = self.0.all.borrow_mut().made.last_mut() {
+        if let Some((_, State::Waiting(answer, _), _)) = self.0.all.borrow_mut().made.last_mut() {
             let theirs = std::mem::replace(answer, Box::pin(async { None }));
             *answer = Box::pin(async move {
                 hold.await;
@@ -407,14 +481,23 @@ pub(crate) fn shader(gpu: &Gpu, name: &str, program: String) -> wgpu::ShaderModu
     gpu.device.create_shader_module(shader)
 }
 
+/// What draws the colours of what can have holes, or has none.
+fn point(holes: bool) -> &'static str {
+    match holes {
+        true => "kino_point_or_hole",
+        false => "kino_point",
+    }
+}
+
 /// `point` is what says the colour of a point, and how that is kept. Without it there is none.
 fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
-    point: Option<(&str, wgpu::TextureFormat)>,
+    point: Option<(&str, Option<wgpu::TextureFormat>)>,
     shader: &wgpu::ShaderModule,
 ) -> wgpu::RenderPipeline {
-    let targets = point.map(|(_, format)| [Some(format.into())]);
+    let target = point.and_then(|(_, format)| format);
+    let target = target.map(wgpu::ColorTargetState::from);
     let buffers = [
         Some(wgpu::VertexBufferLayout {
             array_stride: 32,
@@ -445,14 +528,16 @@ fn pipeline(
             bias: Default::default(),
         }),
         multisample: Default::default(),
-        fragment: point
-            .zip(targets.as_ref())
-            .map(|((name, _), targets)| wgpu::FragmentState {
-                module: shader,
-                entry_point: Some(name),
-                compilation_options: Default::default(),
-                targets,
-            }),
+        fragment: point.map(|(name, _)| wgpu::FragmentState {
+            module: shader,
+            entry_point: Some(name),
+            compilation_options: Default::default(),
+            // Without a format there is none.
+            targets: match target.is_some() {
+                true => std::slice::from_ref(&target),
+                false => &[],
+            },
+        }),
         multiview_mask: None,
         cache: None,
     };

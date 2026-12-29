@@ -114,7 +114,16 @@ function newProject(sky: "day" | "color"): Outline {
     ],
     locations: [],
     scenes: [
-      { id: SCENE, order: "a0", name: "", number: "001", sky, skyColor: null, exposure: 15 },
+      {
+        id: SCENE,
+        order: "a0",
+        name: "",
+        number: "001",
+        sky,
+        skyColor: null,
+        exposure: 15,
+        daylight: 1,
+      },
     ],
     films: [
       {

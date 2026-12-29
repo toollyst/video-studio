@@ -390,7 +390,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new entity.",
       name: "What it is called.",
       kind: "What sort of thing it is.",
-      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture.",
+      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything.",
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
@@ -1267,10 +1267,11 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.setShow": {
-    help: "Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen.",
+    help: "Lets the camera see these, or not, and whether they throw a shadow. They stay where they are, and what goes along with them is still seen. A light that is not seen is off, and nothing throws a shadow that is not seen.",
     args: {
       placements: "What is seen or not.",
-      picture: "Whether the picture has them.",
+      picture: "Whether the picture has them. Without it that stays.",
+      shadow: "Whether they throw a shadow in the picture. Without it that stays.",
     },
   },
   "placement.toGround": {
@@ -1556,6 +1557,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       newLocation: "A location that is made with it.",
       locationName: "What the new location is called. Without it like the scene.",
       sky: "What is behind everything.",
+    },
+  },
+  "scene.setDaylight": {
+    help: "Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before.",
+    args: {
+      scene: "The scene.",
+      daylight: "1 is all of it, 0.5 half of it and 0 none. Without it it is all.",
     },
   },
   "scene.setExposure": {

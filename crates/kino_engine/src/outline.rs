@@ -3,11 +3,12 @@ use std::collections::BTreeMap;
 use kino_document::{
     At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Length, Location, LocationId,
     Motion, Order, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
-    Sky, Value, kind_at, version_of,
+    Sky, Tone, Value, kind_at, version_of,
 };
 
 use kino_evaluate::{
-    angles_of, ev_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of, written,
+    angles_of, daylight_of, ev_of, finish_of, goes_somewhere, only_follows, rig_shown, speed_of,
+    written,
 };
 
 use crate::problems::count;
@@ -21,7 +22,8 @@ use crate::problems::count;
 ///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
 ///  "locations":[{"id":"", "order":"", "name":""}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
-///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15}],
+///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15,
+///             "daylight":1}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
 ///            "startTimecode":"00:00:00:00", "output":{"transform":"aces2","version":1},
 ///            "grade":{"bright":0, "contrast":1, "temperature":6500, "tint":0,
@@ -195,6 +197,25 @@ fn body(body: &Body) -> Json {
         ]),
         _ => {}
     }
+    let shadows = match body {
+        Body::Sun(body) => Some(body.params.shadows),
+        Body::Bulb(body) => Some(body.params.shadows),
+        Body::Spot(body) => Some(body.params.shadows),
+        _ => None,
+    };
+    if let Some(shadows) = shadows {
+        all.push(("shadows".into(), Is::Bool(shadows).into()));
+    }
+    if let Some(tone) = body.tone() {
+        let tone = tone.fixed().map(|Tone(json)| json);
+        all.push(("color".into(), as_written(tone)));
+    }
+    if let Some(unit) = body.unit() {
+        all.push(("unit".into(), text(unit)));
+        if !all.iter().any(|(name, _)| name == "reach") {
+            all.push(("reach".into(), Is::Nothing.into()));
+        }
+    }
     Is::Object(all).into()
 }
 
@@ -224,6 +245,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
         ("exposure", ev_of(scene).write()),
+        ("daylight", daylight_of(scene).write()),
     ])
 }
 

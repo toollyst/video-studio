@@ -152,7 +152,13 @@ impl Engine {
                 self.ready(&mut asked.seen.at, asked.seen.scene.is_some());
                 let away = self.away.take().unwrap_or_else(|| self.drawing());
                 let scene = &mut self.away.insert(away).scene;
-                scene.numbers(&self.gpu, asked.size, &asked.seen.at.moment, &self.meshes)
+                scene.numbers(
+                    &self.gpu,
+                    asked.size,
+                    &asked.seen.at.moment,
+                    &self.meshes,
+                    &self.album.borrow().on_card,
+                )
             });
             (asked, all, pinned, numbers)
         });

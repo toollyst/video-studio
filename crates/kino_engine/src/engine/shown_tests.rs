@@ -60,7 +60,13 @@ fn truth(engine: &mut Engine, shot: ShotId) -> BTreeMap<PlacementId, usize> {
         engine.ready(&mut at, true);
         let away = engine.away.take().unwrap_or_else(|| engine.drawing());
         let scene = &mut engine.away.insert(away).scene;
-        let picture = scene.numbers(&engine.gpu, [480, 270], &at.moment, &engine.meshes);
+        let picture = scene.numbers(
+            &engine.gpu,
+            [480, 270],
+            &at.moment,
+            &engine.meshes,
+            &engine.album.borrow().on_card,
+        );
         let picture = pollster::block_on(picture).unwrap();
         let mut counts = vec![0; at.numbers.len() + 1];
         for number in picture.rgba.as_chunks::<4>().0 {

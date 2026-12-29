@@ -297,6 +297,39 @@ const BODY: Shape = Named(
             shape: Word(&["sun"]),
             /// In lux.
             power: OrNull(&Number),
+            /// In kelvins.
+            temperature: OrNull(&Number),
+            /// What gets through something in front of it.
+            color: OrNull(&COLOR),
+            /// Whether things throw a shadow in it.
+            shadows: Yes,
+        ]),
+        Group(group![
+            shape: Word(&["point"]),
+            /// In what `unit` says.
+            power: OrNull(&Number),
+            unit: Word(&["lumen", "candela"]),
+            temperature: OrNull(&Number),
+            color: OrNull(&COLOR),
+            /// The radius of what shines, in meters.
+            size: OrNull(&Number),
+            /// Beyond this many meters it lights nothing. `null` when nobody said.
+            reach: OrNull(&Number),
+            shadows: Yes,
+        ]),
+        Group(group![
+            shape: Word(&["spot"]),
+            power: OrNull(&Number),
+            unit: Word(&["lumen", "candela"]),
+            temperature: OrNull(&Number),
+            color: OrNull(&COLOR),
+            size: OrNull(&Number),
+            reach: OrNull(&Number),
+            /// How many degrees wide it shines in all.
+            cone: OrNull(&Number),
+            /// Which part of that gets darker towards the edge.
+            soft: OrNull(&Number),
+            shadows: Yes,
         ]),
         Group(group![
             /// In millimeters.
@@ -327,6 +360,7 @@ const SCENE: Shape = named!["SceneRow":
     skyColor: OrNull(&COLOR),
     /// With which exposure value its pictures are as bright as they should be.
     exposure: Number,
+    daylight: Number,
 ];
 
 const FILM: Shape = named!["FilmRow":

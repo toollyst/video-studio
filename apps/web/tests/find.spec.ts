@@ -290,6 +290,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, colors("scene.setSky"), sameColor],
   "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],
+  "scene.setDaylight": [null, types("Daylight", "0.5"), ["0.5"]],
   "scene.applySet": [leave, clicks('button[data-do="scene.applySet"]'), [""]],
   "placement.drop": [null, clicks("li:has-text('Box (prop)') [data-do='placement.drop']"), ["Box"]],
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],
@@ -305,7 +306,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     types("Its name in this scene", "Red"),
     ["Red"],
   ],
-  "placement.setShow": [box, (page) => row(page, "Box").locator("[data-eye]").click(), ["No"]],
+  "placement.setShow": [
+    box,
+    (page) => row(page, "Box").locator("[data-eye]").click(),
+    ["No", "as before"],
+  ],
   "placement.reorder": [
     (page) => row(page, "Floor").click(),
     (page) => page.keyboard.press("Alt+ArrowDown"),

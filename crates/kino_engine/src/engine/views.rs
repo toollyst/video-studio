@@ -559,6 +559,9 @@ impl Engine {
             all.collect()
         });
         let at = &mut all.moment;
+        // Those who see what is filmed see only that.
+        let around = |view: &View| matches!(view.from, From::Eye(_));
+        let lights = at.lights.clone();
         for (shows, ..) in &mut shown {
             if let Shows::Alone(alone) = shows {
                 self.ready_too(alone, true);
@@ -585,9 +588,13 @@ impl Engine {
                 }
             };
             let all = self.all_paths || matches!(shows, Shows::Plan(_));
+            let mut strokes = paths.over(&moment.camera, one.on.size(), all);
+            if all || around(&one.view) {
+                strokes.extend(super::lamps::over(&lights, &moment.camera));
+            }
             let marked = Marked {
                 numbers: numbers.clone(),
-                strokes: paths.over(&moment.camera, one.on.size(), all),
+                strokes,
                 ghosts: ghosts.clone(),
             };
             (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)

@@ -108,6 +108,7 @@ fn one_layer_is_what_it_always_was() {
             let is = format!("{:?}", seen(&world, &world.0, dice.part() * 4.0));
             let is = [
                 ", focus_m: None",
+                ", daylight: None",
                 ", exposure: Exposure { aperture: 2.8, shutter: 180.0, iso: 800.0, \
                  filter: 9.44418384493836, brighter: 0.0, keep: true }, ev: 15.0",
                 ", exposure: Exposure { aperture: 2.8, shutter: 180.0, iso: 800.0, \
@@ -131,7 +132,7 @@ fn one_layer_is_what_it_always_was() {
             }
         }
     }
-    assert_eq!(sum, 11_029_625_415_535_354_883);
+    assert_eq!(sum, 3_889_648_029_795_965_315);
 }
 
 /// Some more layers for all three, that cover or add, and weigh whatever they like.

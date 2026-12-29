@@ -126,12 +126,14 @@ fn a_ball_in_blue_light_has_no_black_holes() {
             maps: None,
             paint: PaintKey::default(),
             seen: true,
+            shadow: true,
         }],
         lights: vec![Light::Sun {
             toward: toward.map(|x| x as f32),
             // White sends 1 back of this much.
             lux: (std::f64::consts::PI * 1.2 * 32768.0) as f32,
             color: blue.map(|x| 50.0 * x as f32),
+            shadows: true,
         }],
         ..Moment::default()
     };

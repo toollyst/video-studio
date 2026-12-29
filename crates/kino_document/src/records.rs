@@ -25,7 +25,7 @@ use crate::scene_records::{
     Act, Anchor, Axes, Channel, Clip, Clock, FacingSpan, Focus, Fog, Follow, LookAt, Override,
     PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind, Words,
 };
-use crate::value::{Key, Keys, Value};
+use crate::value::{Key, Keys, Tone, Value};
 
 record! {
     /// What `project.json` holds. `shotNumbers` says how new shots are called: `tens` or
@@ -102,9 +102,34 @@ record! {
     /// A place that something goes to. `bend` is how far the middle of the way there is beside the
     /// straight one. It is no part of any file either.
     GoTo { p: [f64; 3], bend: Option<[f64; 3]> = None, }
-    /// In lux. It shines along its own -z, the way a camera looks.
-    SunBody { power: Value<f64> = Value::Fixed(100_000.0), }
+    /// `power` is in lux. It shines along its own -z, the way a camera looks. `temperature` is in
+    /// kelvins, and `color` is what gets through something in front of it. Without `shadows` it
+    /// goes through everything.
+    SunBody {
+        power: Value<f64> = Value::Fixed(100_000.0), temperature: Value<f64> = Value::Fixed(6500.0),
+        color: Value<Tone> = Value::Fixed(Tone::default()), shadows: bool = true,
+    }
     SunLight { shape: String, params: SunBody = SunBody::default(), }
+    /// It shines all around. `power` is in what `unit` says, one of [`Body::UNITS`]. `size` is the
+    /// radius of what shines, and beyond its `reach` it lights nothing. Without one that is where
+    /// nobody sees it any more.
+    BulbBody {
+        power: Value<f64> = Value::Fixed(800.0), unit: String = "lumen".into(),
+        temperature: Value<f64> = Value::Fixed(6500.0),
+        color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
+        reach: Option<Value<f64>> = None, shadows: bool = true,
+    }
+    BulbLight { shape: String, params: BulbBody = BulbBody::default(), }
+    /// The same along its own -z. What it lights is `cone` degrees wide in all, and the part
+    /// `soft` of that gets darker towards the edge.
+    SpotBody {
+        power: Value<f64> = Value::Fixed(800.0), unit: String = "lumen".into(),
+        temperature: Value<f64> = Value::Fixed(6500.0),
+        color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
+        reach: Option<Value<f64>> = None, cone: Value<f64> = Value::Fixed(45.0),
+        soft: Value<f64> = Value::Fixed(0.3), shadows: bool = true,
+    }
+    SpotLight { shape: String, params: SpotBody = SpotBody::default(), }
 
     /// `north` is in degrees, and `latlong` is where on earth it is.
     Location {
@@ -112,11 +137,13 @@ record! {
         north: f64 = 0.0 => asleep, latlong: Option<[f64; 2]> = None => asleep,
         releases: Vec<Release> = vec![] => asleep,
     }
-    /// `exposure` is in EV100. `changes` are what is different from its location only here.
+    /// `exposure` is in EV100. Of the light of the day comes in `daylight`: 1 is all of it and 0
+    /// is none, as in a room without windows. `changes` are what is different from its location only here.
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
         length: SceneLength = SceneLength::Auto, sky: Sky = Sky::default(),
         fog: Option<Fog> = None => asleep, exposure: Option<Value<f64>> = None,
+        daylight: Option<Value<f64>> = None,
         weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,
         story_scene as "storyScene": Option<StorySceneId> = None => asleep,
         changes: Vec<Override> = vec![] => asleep,
@@ -364,6 +391,8 @@ pub enum Body {
     Point(PointBody),
     Camera(CameraBody),
     Sun(SunLight),
+    Bulb(BulbLight),
+    Spot(SpotLight),
     Drawing(DrawingBody),
     /// Kept as it is.
     Other(Json),
@@ -392,6 +421,8 @@ impl Field for Body {
             Self::Point(body) => body.write(),
             Self::Camera(body) => body.write(),
             Self::Sun(body) => body.write(),
+            Self::Bulb(body) => body.write(),
+            Self::Spot(body) => body.write(),
             Self::Drawing(body) => body.write(),
             Self::Other(json) => json.clone(),
         }
@@ -408,6 +439,8 @@ impl Field for Body {
             Self::Point(body) => body.inside(),
             Self::Camera(body) => body.inside(),
             Self::Sun(body) => body.inside(),
+            Self::Bulb(body) => body.inside(),
+            Self::Spot(body) => body.inside(),
             Self::Drawing(body) => body.inside(),
             Self::Other(json) => json.inside(),
         }
@@ -426,6 +459,8 @@ impl Field for Body {
             ("point", PointBody::shape(to)),
             ("camera", CameraBody::shape(to)),
             ("light sun", SunLight::shape(to)),
+            ("light point", BulbLight::shape(to)),
+            ("light spot", SpotLight::shape(to)),
             ("drawing", DrawingBody::shape(to)),
             ("other", Json::shape(to)),
         ];
@@ -434,7 +469,7 @@ impl Field for Body {
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
-        *self = match random.below(13) {
+        *self = match random.below(15) {
             0 => Self::Box(random.any()),
             1 => Self::Ball(random.any()),
             2 => Self::Plane(random.any()),
@@ -447,6 +482,8 @@ impl Field for Body {
             9 => Self::Stairs(random.any()),
             10 => Self::Ramp(random.any()),
             11 => Self::Point(random.any()),
+            12 => Self::Bulb(random.any()),
+            13 => Self::Spot(random.any()),
             _ => Self::Other(random.json()),
         };
     }
@@ -485,6 +522,31 @@ impl Body {
     pub const ORIGINS: [&str; 2] = ["middle", "floor"];
     /// How a point can look.
     pub const FORMS: [&str; 3] = ["cross", "ball", "arrow"];
+    /// The shapes of lights.
+    pub const LIGHTS: [&str; 3] = ["point", "spot", "sun"];
+    /// How the brightness of a lamp is said: all that it sends, or how bright its middle is.
+    pub const UNITS: [&str; 2] = ["lumen", "candela"];
+
+    /// The unit of a lamp.
+    #[must_use]
+    pub fn unit(&self) -> Option<&str> {
+        match self {
+            Self::Bulb(is) => Some(&is.params.unit),
+            Self::Spot(is) => Some(&is.params.unit),
+            _ => None,
+        }
+    }
+
+    /// The color of something in front of a light.
+    #[must_use]
+    pub fn tone(&self) -> Option<&Value<Tone>> {
+        match self {
+            Self::Sun(is) => Some(&is.params.color),
+            Self::Bulb(is) => Some(&is.params.color),
+            Self::Spot(is) => Some(&is.params.color),
+            _ => None,
+        }
+    }
 
     /// The word that says what of a shape is where it is put. `None` for all that is no shape.
     #[must_use]
@@ -497,7 +559,8 @@ impl Body {
             Self::Capsule(is) => &is.origin,
             Self::Stairs(is) => &is.origin,
             Self::Ramp(is) => &is.origin,
-            Self::Point(_) | Self::Camera(_) | Self::Sun(_) => return None,
+            Self::Point(_) | Self::Camera(_) => return None,
+            Self::Sun(_) | Self::Bulb(_) | Self::Spot(_) => return None,
             Self::Drawing(_) | Self::Other(_) => return None,
         })
     }
@@ -514,6 +577,8 @@ impl Body {
             Self::Stairs(is) => [is, &is.params],
             Self::Ramp(is) => [is, &is.params],
             Self::Sun(is) => [is, &is.params],
+            Self::Bulb(is) => [is, &is.params],
+            Self::Spot(is) => [is, &is.params],
             Self::Point(is) => [is, is],
             Self::Camera(is) => [is, is],
             Self::Drawing(_) | Self::Other(_) => return None,
@@ -561,7 +626,32 @@ impl Body {
                 ]
                 .map(|(path, is)| Some((path, One(is))))
             }
-            Self::Sun(is) => two(Some(("params.power", One(&is.params.power))), None),
+            Self::Sun(is) => two(
+                Some(("params.power", One(&is.params.power))),
+                Some(("params.temperature", One(&is.params.temperature))),
+            ),
+            Self::Bulb(is) => {
+                let is = &is.params;
+                [
+                    Some(("params.power", One(&is.power))),
+                    Some(("params.temperature", One(&is.temperature))),
+                    Some(("params.size", One(&is.size))),
+                    is.reach.as_ref().map(|is| ("params.reach", One(is))),
+                    None,
+                    None,
+                ]
+            }
+            Self::Spot(is) => {
+                let is = &is.params;
+                [
+                    Some(("params.power", One(&is.power))),
+                    Some(("params.temperature", One(&is.temperature))),
+                    Some(("params.size", One(&is.size))),
+                    is.reach.as_ref().map(|is| ("params.reach", One(is))),
+                    Some(("params.cone", One(&is.cone))),
+                    Some(("params.soft", One(&is.soft))),
+                ]
+            }
             Self::Point(_) | Self::Drawing(_) | Self::Other(_) => [None; 6],
         }
     }
@@ -615,6 +705,8 @@ impl Body {
             ("point", _) => Self::Point(made(json, notes)?),
             ("camera", _) => Self::Camera(made(json, notes)?),
             ("light", Some("sun")) => Self::Sun(made(json, notes)?),
+            ("light", Some("point")) => Self::Bulb(made(json, notes)?),
+            ("light", Some("spot")) => Self::Spot(made(json, notes)?),
             ("drawing", _) => Self::Drawing(made(json, notes)?),
             _ => Self::Other(json),
         })

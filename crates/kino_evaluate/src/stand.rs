@@ -92,6 +92,8 @@ pub(crate) struct Stands {
     pub whereabouts: Whereabouts,
     /// Whether the camera sees it.
     pub seen: bool,
+    /// Whether it throws a shadow then.
+    pub shadow: bool,
     /// Whether keys say how large, long or bright it is.
     pub sized: bool,
     pub say: Vec<String>,
@@ -913,7 +915,7 @@ impl<'a> Standing<'a> {
         match &mut what {
             _ if !sized && measured(&entity.body) => {}
             What::Camera(lens) => *lens = lens.with_some_lens(),
-            What::Sun(lux) => *lux = from_0(*lux),
+            What::Light(lit, _) => lit.power = from_0(lit.power),
             What::Shape(..) | What::Point(..) => {}
         }
         Ok(what)
@@ -1021,6 +1023,7 @@ impl<'a> Standing<'a> {
                 within,
             },
             seen: keyed.show.picture,
+            shadow: keyed.show.shadow,
             sized,
             say,
         })
@@ -1251,7 +1254,7 @@ fn whole<'a>(
 #[must_use]
 pub fn has_no_size(entity: &Entity) -> bool {
     match &entity.body {
-        Body::Camera(_) | Body::Sun(_) => true,
+        Body::Camera(_) | Body::Sun(_) | Body::Bulb(_) | Body::Spot(_) => true,
         Body::Other(_) => ["camera", "light"].contains(&entity.kind.as_str()),
         _ => false,
     }

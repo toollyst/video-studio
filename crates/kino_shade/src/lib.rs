@@ -28,7 +28,7 @@ fn kino_pictured(own: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface
 ";
 
 /// Calculates the light as well as this version can. Like [`PLAIN`] and [`CHECKS`] it is a
-/// function `kino_light`.
+/// function `kino_ready`, with all that is the same for every light, and `kino_from` for one.
 pub const LIGHT: &str = wgsl!("light.wgsl");
 /// Calculates it as simply as possible, for as long as the shader of a paint is not ready.
 pub const PLAIN: &str = wgsl!("plain.wgsl");
@@ -99,6 +99,12 @@ impl Paint {
     #[must_use]
     pub fn pushes(&self) -> bool {
         defined(&words(&self.text)).any(|word| word.text == "push")
+    }
+
+    /// Whether it can say that nothing is somewhere on the surface.
+    #[must_use]
+    pub fn cuts(&self) -> bool {
+        words(&self.text).iter().any(|word| word.text == "opacity")
     }
 
     /// Puts the paint in front of `light`, which is one of the constants here, and `rest`, which

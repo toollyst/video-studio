@@ -80,6 +80,43 @@ pub fn between(from: Primaries, to: Primaries) -> Rows {
     after(&back(&to_xyz(to)), &after(&adapt, &to_xyz(from)))
 }
 
+/// The XYZ of what glows at this temperature, in kelvins. With a `tint` above 0 it is greener, and
+/// with one below more magenta.
+#[must_use]
+pub fn white_of(kelvin: f64, tint: f64) -> [f64; 3] {
+    let ([u, v], [a, b]) = (glow(kelvin), glow(kelvin + 1.0));
+    // Colder is to the left, so this points up.
+    let (across, up) = (b - v, u - a);
+    let by = tint / 3000.0 / crate::sqrt(across * across + up * up);
+    let (u, v) = (u + across * by, v + up * by);
+    let all = 2.0 * u - 8.0 * v + 4.0;
+    white([3.0 * u / all, 2.0 * v / all])
+}
+
+/// Where the light of something that glows is, as u and v of 1960. The formula is from M.
+/// Krystek, "An algorithm to calculate correlated colour temperature", 1985.
+fn glow(t: f64) -> [f64; 2] {
+    let u = (0.860_117_757 + 1.541_182_54e-4 * t + 1.286_412_12e-7 * t * t)
+        / (1.0 + 8.424_202_35e-4 * t + 7.081_451_63e-7 * t * t);
+    let v = (0.317_398_726 + 4.228_062_45e-5 * t + 4.204_816_91e-8 * t * t)
+        / (1.0 - 2.897_418_16e-5 * t + 1.614_560_53e-7 * t * t);
+    [u, v]
+}
+
+/// How much of red, green and blue a light has that glows at this temperature, in ACEScg and with
+/// a brightness of 1. At 6500 it is white, as for whoever sets what is to look white.
+#[must_use]
+pub fn warm(kelvin: f64) -> [f64; 3] {
+    let (own, own_to_xyz) = ([1.0; 3], to_xyz(AP1));
+    let [is, white] = [kelvin, 6500.0].map(|t| through(&CONES, white_of(t, 0.0)));
+    let to_cones = after(&CONES, &own_to_xyz);
+    let cones = through(&to_cones, own);
+    let light = [0, 1, 2].map(|i| cones[i] * is[i] / white[i]);
+    let light = through(&back(&to_cones), light).map(|x| x.max(0.0));
+    let bright = crate::dot(own_to_xyz[1], light);
+    light.map(|x| x / bright)
+}
+
 /// How much light that is which a screen makes of `x`: the curve of sRGB (IEC 61966-2-1).
 #[must_use]
 pub fn light(x: f64) -> f64 {
@@ -186,6 +223,38 @@ mod tests {
         near(red, [1.224_94, -0.042_057, -0.019_638], 1e-4);
         let red = Space::Srgb.to_acescg([1.0, 0.0, 0.0]);
         near(red, [0.613_097, 0.070_194, 0.020_616], 1e-4);
+    }
+
+    /// Where the light of black bodies is, from Planck's law and the observer of 1931, by steps of
+    /// one nanometer. Within how much of these the formula is that everybody uses for it.
+    #[test]
+    fn a_warm_light_is_where_a_black_body_is() {
+        for (kelvin, x, y, by) in [
+            (1000.0, 0.6528, 0.3445, 0.001),
+            (1500.0, 0.5857, 0.3931, 0.001),
+            (2000.0, 0.5267, 0.4133, 0.001),
+            (2700.0, 0.4599, 0.4106, 0.001),
+            (3200.0, 0.4234, 0.3990, 0.001),
+            (4000.0, 0.3804, 0.3767, 0.001),
+            (5000.0, 0.3451, 0.3516, 0.001),
+            (6500.0, 0.3135, 0.3236, 0.001),
+            (10000.0, 0.2806, 0.2883, 0.001),
+            (20000.0, 0.2565, 0.2576, 0.001),
+        ] {
+            let [a, b, c] = white_of(kelvin, 0.0);
+            let all = a + b + c;
+            let off = (a / all - x).abs().max((b / all - y).abs());
+            assert!(off < by, "{kelvin}: {} {}, not {x} {y}", a / all, b / all);
+            // As bright as a white one, and nothing below 0.
+            let is = warm(kelvin);
+            assert!((crate::dot(to_xyz(AP1)[1], is) - 1.0).abs() < 1e-9);
+            assert!(is.iter().all(|x| *x >= 0.0), "{is:?}");
+        }
+        near(warm(6500.0), [1.0; 3], 1e-9);
+        // Warm is red and cold is blue.
+        let [warm, cold] = [warm(2700.0), warm(12_000.0)];
+        assert!(warm[0] > 1.4 && warm[2] < 0.4, "{warm:?}");
+        assert!(cold[0] < 0.9 && cold[2] > 1.3, "{cold:?}");
     }
 
     proptest! {

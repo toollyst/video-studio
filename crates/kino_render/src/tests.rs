@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::task::{Context, Poll, Wake, Waker};
 
 use kino_frame::{
-    Behind, Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, PictureKind,
-    PictureShape, Place, Repeat, Slot, Surface, Take, Thing,
+    Behind, Camera, Cone, Flat, Lamp, Light, Maps, MeshKey, Moment, PaintKey, PictureKey,
+    PictureKind, PictureShape, Place, Repeat, Slot, Surface, Take, Thing,
 };
 use kino_gpu::{Gpu, Picture, wgpu};
 use kino_math::Mat3;
@@ -36,13 +36,13 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
     let rest = &*crate::paints::REST;
     let program = Paint::default().programs(LIGHT, rest, false).unwrap().whole
         + "struct Case { n: vec4f, v: vec4f, l: vec4f }
-        @group(0) @binding(4) var<storage, read> cases: array<Case>;
-        @group(0) @binding(5) var<storage, read_write> sent: array<vec4f>;
+        @group(0) @binding(6) var<storage, read> cases: array<Case>;
+        @group(0) @binding(7) var<storage, read_write> sent: array<vec4f>;
         @compute @workgroup_size(1) fn all(@builtin(global_invocation_id) id: vec3u) {
             let one = cases[id.x];
             let s = kino_own(kino_rows[id.x], vec3f());
-            sent[id.x] = vec4f(kino_light(s, one.n.xyz, one.v.xyz, one.l.xyz, vec3f(one.v.w),
-                vec3f(one.l.w), vec2f()), 1.0);
+            let is = kino_ready(s, one.n.xyz, one.v.xyz, vec3f(one.l.w), vec2f());
+            sent[id.x] = vec4f(is.rest + kino_from(is, one.l.xyz) * one.v.w, 1.0);
         }";
     let bytes = |numbers: Vec<f64>| -> Vec<u8> {
         let numbers = numbers.into_iter();
@@ -96,8 +96,8 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
         entries: &[
             entry(1, rows.as_entire_binding()),
             entry(2, wgpu::BindingResource::TextureView(&table)),
-            entry(4, there.as_entire_binding()),
-            entry(5, sent.as_entire_binding()),
+            entry(6, there.as_entire_binding()),
+            entry(7, sent.as_entire_binding()),
         ],
     });
     let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -160,7 +160,7 @@ fn the_card_calculates_what_the_formulas_say() {
 }
 
 /// Three boxes next to each other in the middle of the picture.
-fn boxes() -> Moment {
+pub(crate) fn boxes() -> Moment {
     let thing = |number| Thing {
         number,
         mesh: MeshKey(1),
@@ -172,6 +172,7 @@ fn boxes() -> Moment {
         maps: None,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     };
     Moment {
         camera: Camera {
@@ -185,6 +186,7 @@ fn boxes() -> Moment {
                 toward: [0.3, 0.4, 0.8],
                 lux: 60_000.0,
                 color: [1.0; 3],
+                shadows: true,
             },
             Light::Around {
                 lux: 30_000.0,
@@ -195,12 +197,17 @@ fn boxes() -> Moment {
     }
 }
 
-struct Scene(Gpu, Meshes, ScenePass, Pictures);
+pub(crate) struct Scene(
+    pub(crate) Gpu,
+    pub(crate) Meshes,
+    pub(crate) ScenePass,
+    pub(crate) Pictures,
+);
 
 const SIZE: u32 = 128;
 
 impl Scene {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         let gpu = gpu()?;
         let mut meshes = Meshes::default();
         meshes.put(&gpu, MeshKey(1), &block([0.7; 3]));
@@ -215,10 +222,14 @@ impl Scene {
         PaintKey(key)
     }
 
-    fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
+    pub(crate) fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
+        self.draw_at(SIZE, moment)
+    }
+
+    pub(crate) fn draw_at(&mut self, size: u32, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
         let Self(gpu, meshes, scene, pictures) = self;
         let mut skipped = Skipped::default();
-        let picture = gpu.picture(SIZE, SIZE, |view| {
+        let picture = gpu.picture(size, size, |view| {
             skipped = scene.draw(gpu, view, moment, meshes, pictures);
         });
         let picture = pollster::block_on(picture).unwrap();
@@ -519,9 +530,9 @@ fn far_from(numbers: &[u32]) -> Vec<f64> {
 }
 
 impl Scene {
-    fn numbers(&mut self, moment: &Moment) -> Vec<u32> {
-        let Self(gpu, meshes, scene, _) = self;
-        let picture = scene.numbers(gpu, [SIZE, SIZE], moment, meshes);
+    pub(crate) fn numbers(&mut self, moment: &Moment) -> Vec<u32> {
+        let Self(gpu, meshes, scene, pictures) = self;
+        let picture = scene.numbers(gpu, [SIZE, SIZE], moment, meshes, pictures);
         let picture = pollster::block_on(picture).unwrap();
         let points = picture.rgba.as_chunks::<4>().0.iter();
         points.map(|point| u32::from_le_bytes(*point)).collect()
@@ -846,4 +857,219 @@ fn every_point_says_which_thing_is_there() {
     assert!(scene.numbers(&moment).iter().all(|number| *number < 3));
     moment.things.clear();
     assert!(scene.numbers(&moment).iter().all(|number| *number == 0));
+}
+
+const LAMP: Lamp = Lamp {
+    at: [0.0; 3],
+    candela: 100.0,
+    color: [1.0; 3],
+    size: 0.05,
+    reach: None,
+    cone: None,
+    shadows: true,
+};
+
+/// A white plate 4 m in front of the camera, 0.05 thick, and what is in the middle of it.
+fn plate() -> Moment {
+    let mut moment = boxes();
+    moment.things.truncate(1);
+    moment.things[0].mesh = MeshKey(5);
+    moment.things[0].place.at = [0.0, 0.0, -4.025];
+    moment.things[0].surface = Surface {
+        base_color: [1.0; 3],
+        specular_weight: 0.0,
+        diffuse_roughness: 0.0,
+        ..Surface::default()
+    };
+    moment.lights.clear();
+    moment
+}
+
+/// How much light is on the plate, in lux, read out of the picture at a place on the plate.
+fn lux_at(scene: &mut Scene, moment: &mut Moment, place: [f64; 2], about: f64) -> f64 {
+    // Bright, and not too bright to be read.
+    moment.camera.ev = kino_math::log2(about / PI / 0.8 / 1.2);
+    let (picture, skipped) = scene.draw(moment);
+    assert_eq!(skipped, Skipped::default());
+    let scale = moment.camera.scale(1.0);
+    let half = f64::from(SIZE) / 2.0;
+    let [x, y] = [0, 1].map(|i| place[i] * scale[i] / 4.0 * half);
+    let at = (half - y) as usize * SIZE as usize + (half + x) as usize;
+    f64::from(picture[at][0]) / 255.0 * moment.camera.white() * PI
+}
+
+/// What books say: 1000 lumens are 79.58 candela, which is 19.89 lux two metres away.
+#[test]
+fn lamps_are_as_bright_as_they_say() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene
+        .1
+        .put(&scene.0, MeshKey(5), &block([20.0, 20.0, 0.05]));
+    let mut moment = plate();
+    let bulb = |at| Lamp {
+        at,
+        candela: (1000.0 / (4.0 * PI)) as f32,
+        ..LAMP
+    };
+    let near = |is: f64, should: f64| {
+        assert!((is / should - 1.0).abs() < 0.01, "{is} lux, not {should}");
+    };
+    moment.lights = vec![Light::Lamp(bulb([0.0, 0.0, -2.0]))];
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], 19.89), 19.89);
+    // One metre beside it, it is further away and falls in at an angle.
+    let beside = 79.577 * 2.0 / kino_math::pow(5.0, 1.5);
+    near(lux_at(&mut scene, &mut moment, [1.0, 0.0], beside), beside);
+    near(lux_at(&mut scene, &mut moment, [0.0, -1.0], beside), beside);
+    // Half as far is four times as much, and none is brighter than its own surface.
+    moment.lights = vec![Light::Lamp(bulb([0.0, 0.0, -3.0]))];
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], 79.58), 79.58);
+    let large = Lamp {
+        size: 2.0,
+        ..bulb([0.0, 0.0, -3.0])
+    };
+    moment.lights = vec![Light::Lamp(large)];
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], 19.89), 19.89);
+
+    // A spot that is 60 degrees wide, and soft from 30 on. Straight ahead it is as bright as it
+    // says, and at 22.5 degrees its cosine is where the light has got so much weaker.
+    let cone = Cone::new([0.0, 0.0, -1.0], 60.0, 0.5);
+    let candela = 1000.0 * cone.candela();
+    let spot = Lamp {
+        candela: candela as f32,
+        cone: Some(cone),
+        ..bulb([0.0, 0.0, -2.0])
+    };
+    moment.lights = vec![Light::Lamp(spot)];
+    let middle = candela / 4.0;
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], middle), middle);
+    let cos = |angle: f64| kino_math::cos(angle.to_radians());
+    let x = 2.0 * kino_math::sin(22.5_f64.to_radians()) / cos(22.5);
+    let edge = (cos(22.5) - cos(30.0)) / (cos(15.0) - cos(30.0));
+    let there = middle * cos(22.5).powi(3) * edge * edge;
+    let is = lux_at(&mut scene, &mut moment, [x, 0.0], there);
+    // The point is up to half a point of the picture away.
+    assert!((is / there - 1.0).abs() < 0.1, "{is} {there}");
+    assert_eq!(lux_at(&mut scene, &mut moment, [1.3, 0.0], middle), 0.0);
+
+    // A sun and two lamps together are as much as each alone.
+    let sun = Light::Sun {
+        toward: [0.0, 0.0, 1.0],
+        lux: 10.0,
+        color: [1.0; 3],
+        shadows: true,
+    };
+    let two = Light::Lamp(bulb([0.0, 0.0, -2.0]));
+    moment.lights = vec![sun, two, sun, two];
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], 59.8), 59.78);
+    // Beyond its reach there is nothing of it.
+    let short = |reach| {
+        let reach = Some(reach);
+        Light::Lamp(Lamp {
+            reach,
+            ..bulb([0.0, 0.0, -2.0])
+        })
+    };
+    moment.lights = vec![short(1.9)];
+    assert_eq!(lux_at(&mut scene, &mut moment, [0.0; 2], 19.89), 0.0);
+    moment.lights = vec![short(20.0)];
+    near(lux_at(&mut scene, &mut moment, [0.0; 2], 19.89), 19.89);
+}
+
+/// Every point only looks at the lights whose bit its cell has, and that must change nothing.
+#[test]
+fn cells_leave_out_no_light() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.1.put(&scene.0, MeshKey(5), &block([40.0, 0.1, 40.0]));
+    let mut dice = Dice(73);
+    let mut moment = boxes();
+    moment.things[0].mesh = MeshKey(5);
+    moment.things[0].place.at = [0.0, -1.0, -15.0];
+    for n in 0..60_u32 {
+        let mut thing = moment.things[1].clone();
+        thing.number = n + 10;
+        thing.place.at = [
+            dice.between(-8.0, 8.0),
+            dice.between(-1.0, 4.0),
+            dice.between(-30.0, -2.0),
+        ];
+        moment.things.push(thing);
+    }
+    // Weak enough for the lamps to be seen.
+    for light in &mut moment.lights {
+        if let Light::Sun { lux, .. } | Light::Around { lux, .. } = light {
+            *lux /= 300.0;
+        }
+    }
+    let suns = moment.lights.clone();
+    for (count, turn) in [(1, 0.0), (33, 0.3), (500, 0.0), (500, -0.7), (500, 2.0)] {
+        moment.lights = suns.clone();
+        moment.camera.place.turn = kino_math::Quat::about([0.2, 1.0, 0.1], turn)
+            .and_then(kino_math::Quat::to_mat3)
+            .unwrap();
+        for _ in 0..count {
+            let toward = [0; 3].map(|_| dice.between(-1.0, 1.0) as f32);
+            let cone = dice.between(1.0, 179.0);
+            let cone = Cone::new(toward, cone, dice.between(0.0, 1.0));
+            let reach = dice.between(0.3, 9.0);
+            moment.lights.push(Light::Lamp(Lamp {
+                at: [
+                    dice.between(-12.0, 12.0),
+                    dice.between(-1.0, 6.0),
+                    dice.between(-35.0, 4.0),
+                ],
+                candela: dice.between(10.0, 3000.0) as f32,
+                color: [0; 3].map(|_| dice.between(0.0, 1.0) as f32),
+                reach: (dice.between(0.0, 1.0) < 0.8).then_some(reach as f32),
+                cone: (dice.between(0.0, 1.0) < 0.5).then_some(cone),
+                ..LAMP
+            }));
+        }
+        moment.camera.ev = 9.0;
+        let (cells, skipped) = scene.draw(&moment);
+        assert_eq!(skipped.lights, 0);
+        scene.2.in_cells = false;
+        let (all, _) = scene.draw(&moment);
+        scene.2.in_cells = true;
+        assert!(cells == all, "{count} {turn}");
+        // It would be the same as well if all of it was white.
+        let grey = all.iter().filter(|is| (1..255).contains(&is[0])).count();
+        assert!(grey * 3 > all.len(), "{grey}");
+        moment.lights = suns.clone();
+        // One alone can be where nothing is.
+        assert!(count == 1 || scene.draw(&moment).0 != all, "{count} {turn}");
+    }
+}
+
+/// A hundred in one place are a hundred times as bright, and none is left out.
+#[test]
+fn there_is_room_for_any_number_of_lights() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene
+        .1
+        .put(&scene.0, MeshKey(5), &block([20.0, 20.0, 0.05]));
+    let mut moment = plate();
+    let lamp = Lamp {
+        at: [0.0, 0.0, -2.0],
+        ..LAMP
+    };
+    for count in [100, 2000] {
+        moment.lights = vec![Light::Lamp(lamp); count];
+        let should = 25.0 * count as f64;
+        let is = lux_at(&mut scene, &mut moment, [0.0; 2], should);
+        assert!((is / should - 1.0).abs() < 0.01, "{is} {should}");
+    }
+    // Something that is no number is said, and the others stay.
+    let wrong = Lamp {
+        candela: f32::NAN,
+        ..lamp
+    };
+    moment.lights = vec![Light::Lamp(wrong), Light::Lamp(lamp)];
+    moment.camera.ev = 5.0;
+    assert_eq!(scene.draw(&moment).1.lights, 1);
 }

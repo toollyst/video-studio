@@ -19,15 +19,18 @@ define! {
         label: Called,
     }
 
-    /// Lets the camera see these, or not. They stay where they are, and what goes along with them
-    /// is still seen.
+    /// Lets the camera see these, or not, and whether they throw a shadow. They stay where they
+    /// are, and what goes along with them is still seen. A light that is not seen is off, and
+    /// nothing throws a shadow that is not seen.
     Command "placement.setShow" => set_show, Edit, Quick,
         ["보이고 숨기기", "Show or hide"] when ["placement"],
     SetShow {
         /// What is seen or not.
         placements: Vec<PlacementId>,
-        /// Whether the picture has them.
-        picture: bool,
+        /// Whether the picture has them. Without it that stays.
+        picture: Option<bool>,
+        /// Whether they throw a shadow in the picture. Without it that stays.
+        shadow: Option<bool>,
     }
 
     /// Puts something at another place in the list of its scene. In the pictures nothing changes.
@@ -57,11 +60,20 @@ fn set_label(
 }
 
 fn set_show(work: &mut Work, args: SetShow) -> Done {
+    if args.picture.is_none() && args.shadow.is_none() {
+        return Err(Refusal::bad("it needs \"picture\" or \"shadow\""));
+    }
     for id in &args.placements {
         let (scene, one) = work.placement(*id)?;
-        if one.show.picture != args.picture {
-            let path = [Step::Field("show"), Step::Field("picture")];
-            work.set(Place::Placement(*scene, *id), &path, &args.picture)?;
+        let at = Place::Placement(*scene, *id);
+        let was = [
+            ("picture", one.show.picture, args.picture),
+            ("shadow", one.show.shadow, args.shadow),
+        ];
+        for (name, is, to) in was {
+            if let Some(to) = to.filter(|to| *to != is) {
+                work.set(at, &[Step::Field("show"), Step::Field(name)], &to)?;
+            }
         }
     }
     Ok(())

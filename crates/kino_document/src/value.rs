@@ -142,6 +142,45 @@ pub struct Color {
     pub nits: Option<f64>,
 }
 
+/// A [`Color`] as it is written, also when only a newer version knows what it is. It is white when
+/// nobody says anything.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tone(pub Json);
+
+impl Default for Tone {
+    fn default() -> Self {
+        let one = || Is::Number("1".into()).into();
+        let all = vec![
+            ("space".into(), Is::Text("srgb".into()).into()),
+            ("v".into(), Is::List(vec![one(), one(), one()]).into()),
+        ];
+        Self(Is::Object(all).into())
+    }
+}
+
+impl Field for Tone {
+    fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
+        self.0.read(json, notes)
+    }
+    fn write(&self) -> Json {
+        self.0.write()
+    }
+    fn keyed(&self) -> Option<Keyed> {
+        Some(Keyed::Color)
+    }
+    fn inside(&mut self) -> Inside<'_> {
+        self.0.inside()
+    }
+    #[cfg(test)]
+    fn shape(_: &mut crate::shape::Shapes) -> String {
+        "Color".into()
+    }
+    #[cfg(test)]
+    fn scramble(&mut self, random: &mut crate::tests::Random) {
+        self.0.scramble(random);
+    }
+}
+
 impl Color {
     /// `None` when it is no color, or one of a space that is not known here.
     #[must_use]

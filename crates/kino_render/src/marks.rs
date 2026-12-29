@@ -9,12 +9,12 @@ use kino_frame::{Camera, MeshKey, Moment, PaintKey, Thing};
 use kino_gpu::{Coming, Gpu, wgpu};
 use kino_math::{dot, subtract};
 
-use crate::paints::{Draws, shader};
+use crate::paints::{Draws, Looks, shader};
 use crate::scene_pass::{Ready, depth, kept};
-use crate::{Meshes, ScenePass, Skipped};
+use crate::{Meshes, Pictures, ScenePass};
 
-/// Things that stand beside each other in the row and have the same paint and shape.
-type Run = (PaintKey, MeshKey, Range<u32>);
+/// Things that stand beside each other in the row, look the same and have the same shape.
+type Run = (Looks, MeshKey, Range<u32>);
 
 /// What is marked in a picture.
 #[derive(Clone, Debug, Default)]
@@ -199,13 +199,12 @@ fn runs(ready: &[Ready], which: &mut dyn FnMut(&Ready) -> bool) -> Vec<Run> {
         if !which(one) {
             continue;
         }
+        let looks = one.looks();
         match all.last_mut() {
-            Some((paint, mesh, rows))
-                if (*paint, *mesh, rows.end) == (one.paint, one.mesh, row) =>
-            {
+            Some((is, mesh, rows)) if (&*is, *mesh, rows.end) == (&looks, one.mesh, row) => {
                 rows.end += 1;
             }
-            _ => all.push((one.paint, one.mesh, row..row + 1)),
+            _ => all.push((looks, one.mesh, row..row + 1)),
         }
     }
     all
@@ -225,14 +224,14 @@ impl ScenePass {
         work: &mut wgpu::CommandEncoder,
         size: wgpu::Extent3d,
         (marked, part): (&[Run], Option<Part>),
-        meshes: &Meshes,
+        on_card: (&Meshes, &Pictures),
     ) {
         self.marks.part = part.filter(|_| !marked.is_empty());
         if self.marks.part.is_none() {
             return;
         }
         let depth = depth(gpu, &mut self.marks.depth, size).create_view(&Default::default());
-        self.draw_places(gpu, work, (None, &depth), marked, meshes);
+        self.draw_places(gpu, work, (None, &depth), marked, on_card);
     }
 
     /// Draws which ghost is where, for [`ScenePass::draw_marks`]. They stand in the row from
@@ -243,7 +242,7 @@ impl ScenePass {
         work: &mut wgpu::CommandEncoder,
         size: wgpu::Extent3d,
         (ready, first): (&[Ready], usize),
-        meshes: &Meshes,
+        on_card: (&Meshes, &Pictures),
     ) {
         self.marks.has_ghosts = ready.len() > first;
         if !self.marks.has_ghosts {
@@ -255,7 +254,7 @@ impl ScenePass {
         let [colors, far] = &mut self.marks.ghosts;
         let colors = kept(gpu, colors, size, format).create_view(&Default::default());
         let far = depth(gpu, far, size).create_view(&Default::default());
-        self.draw_places(gpu, work, (Some(&colors), &far), &runs, meshes);
+        self.draw_places(gpu, work, (Some(&colors), &far), &runs, on_card);
     }
 
     /// Draws the lines of what is marked in the last picture, and the ghosts, over all else that
@@ -397,16 +396,20 @@ impl ScenePass {
         [width, height]: [u32; 2],
         moment: &Moment,
         meshes: &Meshes,
+        pictures: &Pictures,
     ) -> Coming {
         gpu.picture_of(wgpu::TextureFormat::R32Uint, [width, height], &mut |view| {
             let size = view.texture().size();
-            let ready = self.ready(gpu, size, moment, meshes, &mut Skipped::default());
-            self.write_things(gpu, &ready, &|thing, _| [thing.number + 1, 0]);
+            let mut ready = self.ready(gpu, size, moment, meshes, None);
+            let takes = self.take(&mut ready, meshes, pictures);
+            let number = |thing: &Ready| thing.numbered(thing.number + 1);
+            self.write_things(gpu, &ready, &takes, &number);
             self.paints.look();
             let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
             let mut work = gpu.device.create_command_encoder(&Default::default());
             let all = runs(&ready, &mut |_| true);
-            self.draw_places(gpu, &mut work, (Some(view), &depth), &all, meshes);
+            let on_card = (meshes, pictures);
+            self.draw_places(gpu, &mut work, (Some(view), &depth), &all, on_card);
             gpu.queue.submit([work.finish()]);
         })
     }
@@ -418,7 +421,7 @@ impl ScenePass {
         work: &mut wgpu::CommandEncoder,
         (numbers, depth): (Option<&wgpu::TextureView>, &wgpu::TextureView),
         runs: &[Run],
-        meshes: &Meshes,
+        (meshes, pictures): (&Meshes, &Pictures),
     ) {
         let numbers = numbers.map(|view| {
             Some(wgpu::RenderPassColorAttachment {
@@ -452,10 +455,11 @@ impl ScenePass {
             return;
         }
         let mut now = None;
-        for (paint, mesh, rows) in runs {
-            if now != Some(*paint) {
-                pass.set_pipeline(&self.paints.places(gpu, *paint, draws));
-                now = Some(*paint);
+        for (looks, mesh, rows) in runs {
+            if now != Some(looks) {
+                let paints = &self.paints;
+                paints.set_places(gpu, &mut pass, pictures, looks, draws);
+                now = Some(looks);
             }
             meshes.draw(&mut pass, *mesh, rows.clone());
         }

@@ -154,7 +154,7 @@ pub static OPENPBR: [Property; 41] = [
     is("thin_film_weight", Number, "", &[0.0], UP_TO_1, false),
     is("thin_film_thickness", Number, "um", &[0.5], ENDLESS, false),
     is("thin_film_ior", Number, "", &[1.4], ENDLESS, false),
-    is("geometry_opacity", Number, "", &[1.0], UP_TO_1, false),
+    is("geometry_opacity", Number, "", &[1.0], UP_TO_1, true),
     is("geometry_thin_walled", Switch, "", &[0.0], UP_TO_1, false),
     is("geometry_normal", Direction, "", &[], BOTH_WAYS, false),
     is("geometry_tangent", Direction, "", &[], BOTH_WAYS, false),

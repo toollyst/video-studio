@@ -57,6 +57,18 @@ define! {
         /// The exposure value. One less is twice as bright. Without it it is that of a sunny day.
         ev: Option<f64> => ["12"],
     }
+
+    /// Says how much of the light of the day comes into a scene. As long as no sun stands there it
+    /// has one of its own, and in a room without windows that is too much for any lamp to be seen.
+    /// What stands in the scene itself shines as before.
+    Command "scene.setDaylight" => set_daylight, Edit, Quick,
+        ["씬에 드는 낮의 빛 바꾸기", "Change the daylight of a scene"],
+    SetDaylight {
+        /// The scene.
+        scene: SceneId,
+        /// 1 is all of it, 0.5 half of it and 0 none. Without it it is all.
+        daylight: Option<f64> => ["0"],
+    }
 }
 
 fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
@@ -125,5 +137,14 @@ fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {
         Place::Scene(args.scene),
         &[Step::Field("exposure")],
         &args.ev,
+    )
+}
+
+fn set_daylight(work: &mut Work, args: SetDaylight) -> Done {
+    work.scene(args.scene)?;
+    work.set(
+        Place::Scene(args.scene),
+        &[Step::Field("daylight")],
+        &args.daylight,
     )
 }

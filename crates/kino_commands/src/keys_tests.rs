@@ -148,7 +148,8 @@ setValueKey NOBODY at.s 5 "v":[1,1,1] unknownId
 setValueKey BALL at.p 5 "v":[1,1,1] badValue
 setValueKey BALL at.q 5 "v":[0,0,0,1] badValue
 setValueKey BALL body.params.size 5 "v":[1,1,1] badValue
-setValueKey BALL show.shadow 5 "v":true badValue
+setValueKey BALL show.mirror 5 "v":true badValue
+setValueKey CAMERA show.shadow 5 "v":true badValue
 setValueKey CAMERA show.picture 5 "v":true badValue
 setValueKey BALL body.params.radius 5 "v":[1] badValue
 setValueKey BALL body.params.radius 5 "v":{"keys":[]} badValue

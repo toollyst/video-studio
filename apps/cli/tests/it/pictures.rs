@@ -249,6 +249,9 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
 
 /// Cards cut edges differently, so a few points may be another color.
 fn is_nearly(is: &Path, expected: &Path, size: (u32, u32)) {
+    if std::env::var_os("KINO_ACCEPT").is_some() {
+        fs::copy(is, expected).unwrap();
+    }
     let read = |path: &Path| read_png(Cursor::new(fs::read(path).unwrap())).unwrap();
     let ((width, height, is), (_, _, expected)) = (read(is), read(expected));
     assert_eq!(((width, height), is.len()), (size, expected.len()));

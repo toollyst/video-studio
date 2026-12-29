@@ -1,0 +1,22 @@
+{
+  "format": "entity/7",
+  "id": "en_01kdvdna29e008000000000029",
+  "name": "Spotlight",
+  "order": "aF",
+  "kind": "light",
+  "category": "light",
+  "body": {
+    "shape": "spot",
+    "params": {
+      "power": 1200,
+      "unit": "candela",
+      "temperature": 3200,
+      "color": {"space":"srgb","v":[0.9,0.9,1]},
+      "size": 0.1,
+      "reach": 12,
+      "cone": 40,
+      "soft": 0.2,
+      "shadows": false
+    }
+  }
+}

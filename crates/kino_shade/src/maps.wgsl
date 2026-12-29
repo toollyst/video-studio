@@ -189,6 +189,7 @@ fn kino_pictured(is: Surface, takes: vec2u, place: vec3f, uv: vec2f) -> Surface 
             case 9u: { own.coat_ior = max(value.x, 0.001); }
             case 10u: { own.coat_darkening = value.x; }
             case 11u: { own.emission *= value.x; }
+            case 14u: { own.opacity = value.x; }
             default: { own.emission *= value.rgb; }
         }
     }

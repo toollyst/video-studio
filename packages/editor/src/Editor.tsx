@@ -2384,8 +2384,12 @@ export function Editor() {
       command("placement.distribute", { placements, ...more }),
     "placement.duplicate": duplicate,
     "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
-    "placement.setShow": ({ placements = every.map(({ id }) => id), picture }) =>
-      command("placement.setShow", { placements, picture: picture ?? !every[0]?.shown }),
+    "placement.setShow": ({ placements = every.map(({ id }) => id), picture, shadow }) =>
+      command("placement.setShow", {
+        placements,
+        picture: picture ?? (shadow === undefined ? !every[0]?.shown : undefined),
+        shadow,
+      }),
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.toGround", { placements, ...more }),
     "scene.applySet": ({ scene, set, seed }) =>

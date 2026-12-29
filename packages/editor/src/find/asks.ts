@@ -12,7 +12,7 @@ import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { fraction } from "../values/Numbers.tsx";
-import { measuresOf } from "../values/table.ts";
+import { measuresOf, shapeOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
 /** What begins at 0 and how long something is are read in the same way. */
@@ -102,13 +102,26 @@ const pace = (here: Here): Step[] => {
 /** Which value of what is chosen, and when. */
 const aValue = (here: Here): Step[] => {
   const { entity } = meant(here);
-  const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
+  const surface = [
+    "base_color",
+    "specular_roughness",
+    "base_metalness",
+    "emission_luminance",
+    "geometry_opacity",
+  ];
   const isShape = measuresOf(entity) !== undefined;
   const all: Options = [
     ...(entity?.kind === "camera"
       ? [["body.lens", "Lens"] as const, ["body.exposure.aperture", "Aperture"] as const]
       : []),
-    ...(entity?.kind === "light" ? [["body.params.power", "Brightness"] as const] : []),
+    ...(entity?.kind === "light"
+      ? [
+          ["body.params.power", "Brightness"] as const,
+          ["body.params.temperature", "Temperature"] as const,
+          ["body.params.color", "Color of the light"] as const,
+          ...(shapeOf(entity) === "shape.spot" ? [["body.params.cone", "Cone"] as const] : []),
+        ]
+      : []),
     ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
     ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
   ].map(([field, label]) => [field, label]);
@@ -139,6 +152,8 @@ const KOREAN: Record<Kind, string> = {
   Ramp: "경사로",
   Point: "표시점",
   Sun: "해",
+  Lamp: "전등",
+  Spotlight: "스포트라이트",
   Camera: "카메라",
 };
 const makeOne = (ko: string, one: string, given: object): Way => {
@@ -186,6 +201,9 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   ],
   "scene.setExposure": () => [
     { arg: "ev", label: "Exposure value: 15 in the sun, 6 in a room", type: "number" },
+  ],
+  "scene.setDaylight": () => [
+    { arg: "daylight", label: "Daylight: 1 is all of it, 0 none", type: "number" },
   ],
   "camera.follow": (here) => [
     pick("target", "What it follows", targetsOf(here.outline, meant(here).placement)),
@@ -261,7 +279,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "placement.setShow": (here) => {
     const usual = String(!meant(here).placement?.shown);
-    return [pick("picture", "Seen", YES_NO, usual, (said: string) => said === "true")];
+    const as = (said: string) => (said ? said === "true" : undefined);
+    const shadow = [["", "as before"], ...YES_NO] as typeof YES_NO;
+    return [
+      pick("picture", "Seen", YES_NO, usual, as),
+      pick("shadow", "Throws a shadow", shadow, "", as),
+    ];
   },
   "placement.setParent": (here) => {
     const placement = meant(here).placement;
