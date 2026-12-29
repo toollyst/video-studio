@@ -100,13 +100,17 @@ fn every_project_opens_and_everything_is_where_it_was() {
             let count = |part| different.iter().filter(|path| path.contains(part)).count();
             let all = [
                 "entities/",
+                "film.json",
                 "/motion/",
                 "placements.jsonl",
                 "project.json",
                 "scene.json",
                 "shots.jsonl",
             ];
-            assert_eq!((all.map(count), different.len()), ([5, 1, 1, 1, 1, 1], 10));
+            assert_eq!(
+                (all.map(count), different.len()),
+                ([5, 1, 1, 1, 1, 1, 1], 11)
+            );
             assert!(
                 WAYS.iter()
                     .all(|way| project.settings.calc.is(way.name) == 1)
@@ -149,23 +153,31 @@ fn what_a_newer_version_wrote_is_shown() {
         let mut text = String::from_utf8_lossy(is).into_owned();
         for (kind, is) in [
             ("motion", 11),
-            ("entity", 7),
-            ("placements", 5),
+            ("entity", 8),
+            ("film", 2),
+            ("placements", 6),
             ("shots", 2),
         ] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
         }
         // One of then saw all of the width of a sensor, and says so.
-        text = text.replace("project/2", "project/3");
+        text = text.replace("project/2", "project/4");
         text = text.replace(r#""expr":1}"#, r#""expr":1,"lens":1}"#);
         *is = text.into_bytes();
     }
-    assert!(project.to_files() == now);
+    // Now each says which files belong to it as well. Nobody did then.
+    let mut same = project.clone();
+    let has = same.films.values_mut().map(|film| &mut film.has);
+    let has = has.chain(same.scenes.values_mut().map(|scene| &mut scene.has));
+    has.for_each(|has| has.clear());
+    let placements = same.placements.values_mut();
+    placements.for_each(|(_, placement)| placement.moves = false);
+    assert!(same.to_files() == now);
 
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/7","files":5},{"from":"motion/1","to":"motion/11","files":1},{"from":"placements/1","to":"placements/5","files":1},{"from":"project/1","to":"project/3","files":1},{"from":"scene/1","to":"scene/2","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/8","files":5},{"from":"film/1","to":"film/2","files":1},{"from":"motion/1","to":"motion/11","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/3","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -177,7 +189,7 @@ fn an_old_clock_is_what_was_written() {
     let now = String::from_utf8(files[path].clone()).unwrap();
     for was in ["placements/2", "placements/3"] {
         let old = now
-            .replace("placements/5", was)
+            .replace("placements/6", was)
             .replace(r#"{"every":3},"#, "")
             .replace(r#","fps":[25,1]"#, "");
         let mut files = files.clone();
@@ -188,7 +200,7 @@ fn an_old_clock_is_what_was_written() {
         let clock = clocks.find(|clock| !clock.step.is_empty()).unwrap();
         assert_eq!((clock.step[0].every, clock.step[0].fps), (2, [24, 1]));
         let saved = String::from_utf8(project.to_files()[path].clone()).unwrap();
-        assert_eq!(saved, old.replace(was, "placements/5"));
+        assert_eq!(saved, old.replace(was, "placements/6"));
     }
 }
 

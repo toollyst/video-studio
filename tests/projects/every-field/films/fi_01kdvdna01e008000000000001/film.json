@@ -1,5 +1,5 @@
 {
-  "format": "film/1",
+  "format": "film/2",
   "id": "fi_01kdvdna01e008000000000001",
   "name": "Film",
   "order": "a0",
@@ -82,5 +82,6 @@
       {"id":"tr_00000000000000000000000001","name":"Doors","bus":"bu_00000000000000000000000001","order":"a1","on":false,"solo":true,"locked":true},
       {"id":"tr_00000000000000000000000002","order":"a2"}
     ]
-  }
+  },
+  "has": ["audio","layers","markers","shots","transitions"]
 }

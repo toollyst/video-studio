@@ -2155,7 +2155,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/20\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/21\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,

@@ -15,7 +15,7 @@
 }
 === entities/en_00000000000000000000000001.json
 {
-  "format": "entity/7",
+  "format": "entity/8",
   "id": "en_00000000000000000000000001",
   "name": "상자 \"A\"",
   "order": "a0",
@@ -43,7 +43,7 @@
 }
 === entities/en_00000000000000000000000002.json
 {
-  "format": "entity/7",
+  "format": "entity/8",
   "id": "en_00000000000000000000000002",
   "name": "Camera",
   "order": "a1",
@@ -61,7 +61,7 @@
 }
 === films/fi_00000000000000000000000001/film.json
 {
-  "format": "film/1",
+  "format": "film/2",
   "id": "fi_00000000000000000000000001",
   "name": "Film",
   "order": "a0",
@@ -69,7 +69,8 @@
   "size": [1080,1920],
   "startTimecode": "01:00:00;00",
   "lastShotAuto": true,
-  "retiredNumbers": ["001-0030","001-0040"]
+  "retiredNumbers": ["001-0030","001-0040"],
+  "has": ["shots"]
 }
 === films/fi_00000000000000000000000001/shots.jsonl
 {"format":"shots/2","sorted":true}
@@ -86,7 +87,7 @@
 }
 === project.json
 {
-  "format": "project/3",
+  "format": "project/4",
   "name": "Every field",
   "shotNumbers": "letters",
   "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1,"lens":1}
@@ -122,12 +123,12 @@
   ]
 }
 === scenes/sc_00000000000000000000000001/placements.jsonl
-{"format":"placements/5"}
-{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"q":{"e":[400,0,-20.5],"order":"ZYX"}}}
+{"format":"placements/6"}
+{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"q":{"e":[400,0,-20.5],"order":"ZYX"}},"moves":true}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json
 {
-  "format": "scene/2",
+  "format": "scene/3",
   "id": "sc_00000000000000000000000001",
   "name": "Scene",
   "number": "1",
@@ -137,5 +138,6 @@
   "sky": {
     "kind": "color",
     "color": {"space":"srgb","v":[0.1,0.1,0.12]}
-  }
+  },
+  "has": ["placements"]
 }

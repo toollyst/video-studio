@@ -1,7 +1,8 @@
 {
-  "format": "film/1",
+  "format": "film/2",
   "id": "fi_01kdvdna00f0m8m2ga1850m2ga",
   "name": "Film",
   "order": "a0",
-  "output": {"transform":"aces2","version":1}
+  "output": {"transform":"aces2","version":1},
+  "has": ["shots"]
 }

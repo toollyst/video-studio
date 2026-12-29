@@ -95,6 +95,7 @@ impl World {
         let id = self.id(number);
         let scene = self.project.placements[&id].0;
         self.project.motions.remove(&(scene, id));
+        self.project.placements.get_mut(&id).unwrap().1.moves = !points.is_empty();
         if points.is_empty() {
             return;
         }
@@ -531,6 +532,8 @@ fn a_drag_belongs_to_the_shot_it_began_in() {
 fn what_has_no_path_never_gets_one_by_being_dragged() {
     let (mut world, mut dice) = (World::new(), Dice(6));
     world.project.motions.clear();
+    let placements = world.project.placements.values_mut();
+    placements.for_each(|(_, placement)| placement.moves = false);
     for round in 1..=1000 {
         world.run("drag.begin", r#"{"name":"batch"}"#);
         let moves = world.moves();

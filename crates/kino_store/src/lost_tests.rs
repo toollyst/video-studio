@@ -65,9 +65,10 @@ fn an_empty_file_is_named_and_stays_as_it_is() {
             // What an older version wrote is a new file from then on, like that of the project.
             for (path, is) in &mut left {
                 let text = String::from_utf8_lossy(is);
-                let old = ["entity", "motion", "placements", "scene", "shots"]
-                    .map(|kind| format!("\"{kind}/1\""));
-                if path == "project.json" || old.iter().any(|one| text.contains(one.as_str())) {
+                let kind = kino_document::kind_at(path);
+                let new = format!("\"{kind}/{}\"", kino_document::version_of(kind));
+                let old = !is.is_empty() && text.contains("\"format\"") && !text.contains(&new);
+                if path == "project.json" || old {
                     is.clone_from(&now[path]);
                 }
             }
@@ -75,6 +76,67 @@ fn an_empty_file_is_named_and_stays_as_it_is() {
         }
     }
     assert!(count > 80, "{count}");
+}
+
+#[test]
+fn a_file_that_is_gone_is_named_until_it_is_there_again() {
+    let misses = |files: &Files, path: &str| {
+        let found = look(&Memory::new(files.clone())).unwrap().project;
+        let about = found.broken().iter();
+        about
+            .map(|one| &one.say)
+            .any(|say| say.contains(&format!("{path} is missing")))
+    };
+    let mut life = Life::new(Memory::new(two_shots()));
+    life.run("project.rename", r#"{"name":"New"}"#).unwrap();
+    life.rest();
+    let files = records(life.files());
+    let film = *life.project.films.keys().next().unwrap();
+    let mut count = 0;
+    for path in files.keys() {
+        if !path.ends_with(".jsonl") && !path.contains("/motion/") {
+            continue;
+        }
+        count += 1;
+        let mut left = files.clone();
+        left.remove(path);
+        assert!(misses(&left, path), "{path}");
+        // Whatever is done to something else does not hide it.
+        let mut life = Life::new(Memory::new(left));
+        life.run("project.rename", r#"{"name":"Later"}"#).unwrap();
+        let args = format!(r#"{{"of":"{film}","path":["name"],"to":"Later"}}"#);
+        life.run("value.set", &args).unwrap();
+        assert_eq!(life.project.films[&film].name, "Later");
+        life.rest();
+        let mut now = records(life.files());
+        assert!(misses(&now, path), "{path}");
+        now.insert(path.clone(), files[path].clone());
+        assert!(!misses(&now, path), "{path}");
+    }
+    assert_eq!(count, 3);
+}
+
+#[test]
+fn two_people_can_add_a_shot_each_and_only_the_shots_are_different() {
+    let mut life = Life::new(Memory::new(two_shots()));
+    life.run("project.rename", r#"{"name":"New"}"#).unwrap();
+    life.rest();
+    let before = records(life.files());
+    let shot = life.project.shots.values().next().unwrap().clone();
+    let (film, camera) = (shot.0, shot.1.camera.unwrap());
+    let (scene, id) = (shot.1.scene.unwrap(), "sh_00000000000000000000000001");
+    let args = format!(
+        r#"{{"id":"{id}","film":"{film}","scene":"{scene}","camera":"{camera}","length":29400000}}"#
+    );
+    life.run("shot.add", &args).unwrap();
+    assert_eq!(life.project.shots.len(), 3);
+    life.rest();
+    let now = records(life.files());
+    let different = now
+        .iter()
+        .filter(|(path, is)| before.get(*path) != Some(*is));
+    let different: Vec<_> = different.map(|(path, _)| path.as_str()).collect();
+    assert_eq!(different, [format!("films/{film}/shots.jsonl")]);
 }
 
 #[test]
@@ -225,7 +287,7 @@ fn thousands_that_are_gone_are_a_few_lines() {
     let mut files = two_shots();
     let path = files.keys().find(|path| path.ends_with("placements.jsonl"));
     let path = path.unwrap().clone();
-    let mut lines = String::from("{\"format\":\"placements/5\"}\n");
+    let mut lines = String::from("{\"format\":\"placements/6\"}\n");
     for n in 0..20_000 {
         lines += &format!("{{\"id\":\"pl_{n:026}\",\"entity\":\"en_{n:026}\",\"order\":\"a0\"}}\n");
         if n < 30 {

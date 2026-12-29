@@ -263,6 +263,14 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
     let (mut project, mut remarks) = Project::open(&files)?;
     (project.formats.journal, project.formats.here) = (newer, true);
     behind.raised.extend(project.formats.raised.clone());
+    // What was made again here can come from commands of an older version. The other files that
+    // it wrote are written again with the first command.
+    let old = behind.raised.keys().chain(&behind.stale).cloned();
+    let mut said = project.say_in(&kino_math::set(old));
+    said.retain(|path| behind.stale.contains(path));
+    for (path, bytes) in project.files_at(&said) {
+        files.extend(bytes.map(|bytes| (path, bytes)));
+    }
     remarks.extend(project.missing(&files));
     for file in restored.into_iter().filter(|path| files.contains_key(path)) {
         let say = "was empty, and was brought back from the history".into();

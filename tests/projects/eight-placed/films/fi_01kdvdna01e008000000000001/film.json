@@ -1,6 +1,7 @@
 {
-  "format": "film/1",
+  "format": "film/2",
   "id": "fi_01kdvdna01e008000000000001",
   "name": "Film",
-  "order": "a0"
+  "order": "a0",
+  "has": ["shots"]
 }
