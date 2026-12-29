@@ -10,7 +10,7 @@ use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
 use crate::pictures::{Blank, Pictures, primaries};
-use crate::scene_pass::{POINT, THING, THING_BYTES};
+use crate::scene_pass::{INPUT, POINT, THING};
 use crate::shadows;
 
 /// What draws, for every paint.
@@ -149,6 +149,7 @@ impl Paints {
                 multisampled: false,
             },
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -156,7 +157,7 @@ impl Paints {
                 binding,
                 visibility: match binding {
                     0 => wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    1 => wgpu::ShaderStages::VERTEX,
+                    1 | 8 => wgpu::ShaderStages::VERTEX,
                     _ => wgpu::ShaderStages::FRAGMENT,
                 },
                 ty,
@@ -407,6 +408,11 @@ impl Paints {
         }
     }
 
+    /// Goes up with every new paint.
+    pub(crate) fn version(&self) -> u64 {
+        self.0.all.borrow().names.len() as u64
+    }
+
     /// Whether something with this paint is not where its shape says, and whether it can have
     /// holes.
     pub(crate) fn does(&self, key: PaintKey) -> [bool; 2] {
@@ -419,24 +425,25 @@ impl Paints {
         &self,
         gpu: &Gpu,
         (input, offset): (&wgpu::Buffer, u64),
-        [rows, takes, lamps, cells]: [&wgpu::Buffer; 4],
+        [things, takes, lamps, cells, zones]: [&wgpu::Buffer; 5],
         shadows: Option<&wgpu::TextureView>,
     ) -> wgpu::BindGroup {
         let (none, sampler) = &self.0.unshaded;
         let input = wgpu::BufferBinding {
             buffer: input,
             offset,
-            size: wgpu::BufferSize::new(64),
+            size: wgpu::BufferSize::new(INPUT),
         };
         let resources = [
             wgpu::BindingResource::Buffer(input),
-            rows.as_entire_binding(),
+            things.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.0.split),
             takes.as_entire_binding(),
             lamps.as_entire_binding(),
             cells.as_entire_binding(),
             wgpu::BindingResource::TextureView(shadows.unwrap_or(none)),
             wgpu::BindingResource::Sampler(sampler),
+            zones.as_entire_binding(),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -536,7 +543,7 @@ fn pipeline(
             attributes: &POINT,
         }),
         Some(wgpu::VertexBufferLayout {
-            array_stride: THING_BYTES,
+            array_stride: 4,
             step_mode: wgpu::VertexStepMode::Instance,
             attributes: &THING,
         }),

@@ -1,0 +1,661 @@
+//! What the card knows of every thing, and in which order things are drawn.
+//!
+//! What stands still is prepared once, as it is in the world. Only the way to it from the camera
+//! is another one in every picture, and that is three numbers for each zone in which something
+//! stands. A thing keeps its row for as long as it stands still, so what changes there is all
+//! that has to go to the card again.
+
+use std::cmp::Ordering;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use kino_frame::{Maps, MeshKey, PaintKey, PictureKey, Place, Repeat, Slot, Thing};
+use kino_gpu::{Gpu, wgpu};
+use kino_math::subtract;
+
+use crate::paints::{Looks, Paints};
+use crate::pictures::Pictures;
+use crate::scene_pass::{Axes, seen_from};
+use crate::{Meshes, Skipped};
+
+/// How long each side of a zone is, in meters. A number of 32 bits tells places in it apart that
+/// are 0.002 mm from each other. With a kilometer that would be 0.03 mm, which a lens sees that
+/// looks at something from as near as a hand is wide.
+const ZONE: f64 = 64.0;
+
+/// How many numbers a row has.
+const NUMBERS: usize = 44;
+pub(crate) type Row = [u32; NUMBERS];
+/// How many bytes that is.
+pub(crate) const ROW_BYTES: u64 = NUMBERS as u64 * 4;
+
+/// The pictures on a thing.
+type Used = [(PictureKey, Repeat)];
+
+/// A thing that can be drawn.
+#[derive(Clone)]
+pub(crate) struct Ready {
+    pub(crate) paint: PaintKey,
+    maps: Option<Arc<Maps>>,
+    pub(crate) mesh: MeshKey,
+    pub(crate) number: u32,
+    pub(crate) shadow: bool,
+    pub(crate) place: Place,
+    surface: [f32; 16],
+    /// Whether nothing can be at some points of it.
+    pub(crate) holes: bool,
+    /// Which row of the card it has.
+    pub(crate) row: u32,
+}
+
+impl Ready {
+    pub(crate) fn pictures(&self) -> &Used {
+        self.maps.as_ref().map_or(&[], |maps| &maps.pictures)
+    }
+
+    /// How to draw where it is.
+    pub(crate) fn looks(&self) -> Looks {
+        Looks {
+            paint: self.paint,
+            holes: self.holes.then(|| self.pictures().to_vec()),
+        }
+    }
+
+    /// Its origin and its axes as a camera there sees them.
+    pub(crate) fn seen(&self, from: [f64; 3], axes: &Axes) -> [[f32; 3]; 4] {
+        let at = seen_from(axes, subtract(self.place.at, from));
+        let [x, y, z] = self.place.turn.columns();
+        let [x, y, z] = [x, y, z].map(|column| seen_from(axes, column));
+        [at, x, y, z]
+    }
+
+    /// In which order things are drawn: those beside each other that are drawn in the same way,
+    /// and then by their numbers. Of two surfaces at the same depth the first one stays, so this
+    /// must depend on nothing else.
+    fn order(&self, other: &Self) -> Ordering {
+        let groups = (self.paint, self.holes).cmp(&(other.paint, other.holes));
+        let groups = groups.then_with(|| self.pictures().cmp(other.pictures()));
+        groups.then((self.mesh, self.number).cmp(&(other.mesh, other.number)))
+    }
+
+    fn is_drawn_like(&self, other: &Self) -> bool {
+        (self.paint, self.holes, self.mesh) == (other.paint, other.holes, other.mesh)
+            && self.pictures() == other.pictures()
+    }
+
+    /// What the card gets. It stands at `at` in a zone, `takes` are the first of what it takes out
+    /// of pictures and how many, and then the same for what makes holes. `number` is what is drawn
+    /// when it matters which one it is.
+    fn numbers(&self, (zone, at): (u32, [f32; 3]), takes: [u32; 2], number: u32) -> Row {
+        let turn = self.place.turn;
+        let cofactors = turn.cofactors();
+        let largest = largest(&cofactors);
+        let normals = cofactors.map(|column| column.map(|x| (x / largest) as f32));
+        let [x, y, z] = turn.columns().map(|column| column.map(|x| x as f32));
+        let [nx, ny, nz] = normals;
+        let all = [at, x, y, z, nx, ny, nz];
+        let more = [zone, takes[0], takes[1], number, 0, 0, 0];
+        let mut row = [0; NUMBERS];
+        let mut to = row.iter_mut();
+        for (three, last) in all.into_iter().zip(more) {
+            let four = three.map(f32::to_bits).into_iter().chain([last]);
+            four.zip(&mut to).for_each(|(x, to)| *to = x);
+        }
+        self.surface
+            .into_iter()
+            .zip(to)
+            .for_each(|(x, to)| *to = x.to_bits());
+        row
+    }
+}
+
+fn largest(cofactors: &[[f64; 3]; 3]) -> f64 {
+    let all = cofactors.iter().flatten();
+    all.fold(0.0, |largest: f64, x| largest.max(x.abs()))
+}
+
+/// Which count of [`Skipped`] goes up.
+type Reason = fn(&mut Skipped) -> &mut u32;
+
+/// Gets a thing ready. A place that is relative to a camera is as good as one in the world.
+pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result<Ready, Reason> {
+    if !thing.seen {
+        return Err(|skipped| &mut skipped.hidden);
+    }
+    let Place { at, turn } = thing.place;
+    let surface = thing.surface.numbers();
+    let places = at.into_iter().chain(turn.columns().into_iter().flatten());
+    let fits = |x: f64| (x as f32).is_finite();
+    if !places.into_iter().all(fits) || !surface.iter().all(|x| x.is_finite()) {
+        return Err(|skipped| &mut skipped.not_a_number);
+    }
+    let mesh = meshes.get(thing.mesh);
+    // As flat as a photo it is seen, and as thin as a line it is not.
+    if largest(&turn.cofactors()) == 0.0 || matches!(mesh, Some(None)) {
+        return Err(|skipped| &mut skipped.no_size);
+    }
+    if mesh.is_none() {
+        return Err(|skipped| &mut skipped.no_mesh);
+    }
+    let mut takes = thing.maps.iter().flat_map(|maps| &maps.takes);
+    let [_, cuts] = paints.does(thing.paint);
+    let holes = cuts || takes.any(|take| take.slot == Slot::Opacity);
+    let [.., opacity] = surface;
+    // It is one hole as a whole.
+    if !holes && opacity < 0.5 {
+        return Err(|skipped| &mut skipped.hidden);
+    }
+    Ok(Ready {
+        paint: thing.paint,
+        maps: thing.maps.clone(),
+        mesh: thing.mesh,
+        number: thing.number,
+        shadow: thing.shadow,
+        place: thing.place,
+        surface,
+        holes,
+        row: 0,
+    })
+}
+
+/// Where every picture lies on what has it, and which one that is.
+pub(crate) type Takes = Vec<[u32; 12]>;
+
+/// Looks up where the pictures lie on this one. Gives what of `takes` it has, and what of that
+/// can make holes, each as the first one and, in the lowest four bits, how many. `before` more are
+/// in front of `takes`.
+fn take(
+    one: &Ready,
+    takes: &mut Takes,
+    before: usize,
+    (meshes, pictures, paints): (&Meshes, &Pictures, &Paints),
+) -> [u32; 2] {
+    let Some(maps) = &one.maps else {
+        return [0; 2];
+    };
+    let uvs = meshes.get(one.mesh).flatten().is_some_and(|mesh| mesh.uvs);
+    let first = before + takes.len();
+    let mut holes = [0; 2];
+    for take in &maps.takes {
+        let Some(row) = pictures.take(maps, take, uvs) else {
+            continue;
+        };
+        if take.slot == Slot::Opacity {
+            holes = [before + takes.len(), 1];
+        }
+        takes.push(row);
+    }
+    let all = [first, before + takes.len() - first];
+    if paints.does(one.paint)[1] {
+        holes = all;
+    }
+    [all, holes].map(|[first, count]| (first << 4 | count) as u32)
+}
+
+/// What can be on the card, each with a number that changes when something is put there.
+type OnCard<'a> = (&'a Meshes, &'a Pictures, &'a Paints);
+
+/// All that stands still at some place, as it is in the world.
+pub(crate) struct Still {
+    of: Arc<Vec<Thing>>,
+    /// Those that can be drawn, in the order in which they are.
+    things: Vec<Ready>,
+    rows: Vec<Row>,
+    takes: Takes,
+    /// Where the zones are.
+    zones: Vec<[f64; 3]>,
+    /// What cannot be drawn of it.
+    pub(crate) skipped: Skipped,
+    /// Whether there are pictures on some.
+    has_maps: bool,
+    /// What was put on the card when this was made: shapes, pictures and paints.
+    made_with: [u64; 3],
+}
+
+impl Still {
+    /// Whether it would be the same with what is on the card now.
+    fn is_good(&self, now: [u64; 3]) -> bool {
+        let [meshes, pictures, paints] = self.made_with;
+        (meshes == now[0] || self.skipped.no_mesh == 0)
+            && (pictures == now[1] || !self.has_maps)
+            && paints == now[2]
+    }
+
+    /// `was` is what these were before. What is still there keeps its row.
+    fn new(of: &Arc<Vec<Thing>>, was: Option<&Self>, on_card: OnCard<'_>) -> Self {
+        let (meshes, _, paints) = on_card;
+        let mut skipped = Skipped::default();
+        let mut things = Vec::with_capacity(of.len());
+        for thing in &**of {
+            match prepare(thing, meshes, paints) {
+                Ok(one) => things.push(one),
+                Err(count) => *count(&mut skipped) += 1,
+            }
+        }
+        let numbers = |a: &Ready, b: &Ready| a.number.cmp(&b.number);
+        if !things.is_sorted_by(|a, b| a.number <= b.number) {
+            kino_math::sort_by(&mut things, numbers);
+        }
+        give_rows(&mut things, was);
+
+        // As long as most of them are used the zones stay as they are.
+        let mut zones = was.map_or_else(Vec::new, |was| was.zones.clone());
+        let mut is = Self::filled(&things, zones.clone(), on_card);
+        if is.3 * 2 + 16 < is.2.len() {
+            zones.clear();
+            is = Self::filled(&things, zones, on_card);
+        }
+        let (rows, takes, zones, _) = is;
+        kino_math::sort_by(&mut things, Ready::order);
+        Self {
+            of: Arc::clone(of),
+            has_maps: things.iter().any(|one| one.maps.is_some()),
+            things,
+            rows,
+            takes,
+            zones,
+            skipped,
+            made_with: versions(on_card),
+        }
+    }
+
+    /// The rows of things, what they take out of pictures, the zones they are in, and how many of
+    /// these are used.
+    fn filled(
+        things: &[Ready],
+        mut zones: Vec<[f64; 3]>,
+        on_card: OnCard<'_>,
+    ) -> (Vec<Row>, Takes, Vec<[f64; 3]>, usize) {
+        let count = things.iter().map(|one| one.row + 1).max().unwrap_or(0);
+        let (mut rows, mut takes) = (vec![[0; NUMBERS]; count as usize], Takes::new());
+        let key = |zone: &[f64; 3]| zone.map(f64::to_bits);
+        let all = (0_u32..).zip(&zones);
+        let mut there = kino_math::map(all.map(|(at, zone)| (key(zone), at)));
+        let mut used = kino_math::set([]);
+        for one in things {
+            // Its middle is the origin, so that both ends are as near.
+            let zone = one.place.at.map(|x| (x / ZONE).round() * ZONE + 0.0);
+            let at = subtract(one.place.at, zone).map(|x| x as f32);
+            let number = *there.entry(key(&zone)).or_insert_with(|| {
+                zones.push(zone);
+                zones.len() as u32 - 1
+            });
+            used.insert(number);
+            let takes = take(one, &mut takes, 0, on_card);
+            // The first one is around the camera.
+            rows[one.row as usize] = one.numbers((number + 1, at), takes, one.number + 1);
+        }
+        (rows, takes, zones, used.len())
+    }
+
+    /// How many of these things stood just so before.
+    fn alike(&self, of: &[Thing]) -> usize {
+        // Both are in the order of their numbers.
+        let mut mine = self.of.iter().peekable();
+        let is_there = |one: &&Thing| {
+            while mine.next_if(|other| other.number < one.number).is_some() {}
+            mine.next_if(|other| other.number == one.number)
+                .is_some_and(|other| (other.mesh, other.place) == (one.mesh, one.place))
+        };
+        of.iter().filter(is_there).count()
+    }
+}
+
+/// Gives each thing a row: the one it had before, or one that nobody has any more, or a new one.
+/// They are in the order of their numbers.
+fn give_rows(things: &mut [Ready], was: Option<&Still>) {
+    let old = was.map_or(&[][..], |was| &was.things);
+    let mut had: Vec<(u32, u32)> = old.iter().map(|one| (one.number, one.row)).collect();
+    kino_math::sort_by(&mut had, Ord::cmp);
+    let mut free = Vec::new();
+    let mut had = had.into_iter().peekable();
+    let mut without = Vec::new();
+    for (at, one) in things.iter_mut().enumerate() {
+        while let Some((_, row)) = had.next_if(|(number, _)| *number < one.number) {
+            free.push(row);
+        }
+        match had.next_if(|(number, _)| *number == one.number) {
+            Some((_, row)) => one.row = row,
+            None => without.push(at),
+        }
+    }
+    free.extend(had.map(|(_, row)| row));
+    kino_math::sort_by(&mut free, |a, b| b.cmp(a));
+    let mut next = old.iter().map(|one| one.row + 1).max().unwrap_or(0);
+    for at in without {
+        things[at].row = free.pop().unwrap_or_else(|| {
+            next += 1;
+            next - 1
+        });
+    }
+}
+
+fn versions((meshes, pictures, paints): OnCard<'_>) -> [u64; 3] {
+    [meshes.version(), pictures.version(), paints.version()]
+}
+
+/// What stands still in the scenes that were drawn last. All that draws has the same one.
+#[derive(Default)]
+pub(crate) struct Stills(Vec<Rc<Still>>);
+
+/// So many are kept.
+const SCENES: usize = 4;
+
+impl Stills {
+    pub(crate) fn of(&mut self, of: &Arc<Vec<Thing>>, on_card: OnCard<'_>) -> Rc<Still> {
+        let now = versions(on_card);
+        let same = self.0.iter().position(|one| Arc::ptr_eq(&one.of, of));
+        let was = same.or_else(|| {
+            let alike = self.0.iter().map(|one| one.alike(of)).enumerate();
+            let best = alike.max_by_key(|(_, count)| *count);
+            best.filter(|(_, count)| count * 2 >= of.len())
+                .map(|(at, _)| at)
+        });
+        let was = was.map(|at| self.0.remove(at));
+        let is = match was {
+            Some(was) if same.is_some() && was.is_good(now) => was,
+            was => Rc::new(Still::new(of, was.as_deref(), on_card)),
+        };
+        if self.0.len() == SCENES {
+            self.0.remove(0);
+        }
+        self.0.push(Rc::clone(&is));
+        is
+    }
+}
+
+/// Things beside each other in the order that are drawn in the same way.
+#[derive(Clone)]
+pub(crate) struct Run {
+    /// One of them.
+    pub(crate) like: usize,
+    pub(crate) all: Range<u32>,
+}
+
+/// All that is drawn in a picture, in order.
+#[derive(Default)]
+pub(crate) struct List {
+    still: Option<Rc<Still>>,
+    /// Those that may move, in their order, and then what is only there faintly.
+    moving: Vec<Ready>,
+    /// How many of these are there faintly.
+    ghosts: usize,
+    /// Which one is drawn when. From [`MOVES`] on they are of `moving`.
+    order: Vec<u32>,
+    pub(crate) runs: Vec<Run>,
+    /// Goes up when the order does change.
+    version: u64,
+    /// What the card gets of those that may move.
+    rows: Vec<Row>,
+    takes: Takes,
+    /// The rows of the card that are for what stands still, and how much of what they take.
+    room: [u32; 2],
+}
+
+const MOVES: u32 = 1 << 31;
+
+/// Things of one color that are only there faintly.
+pub(crate) type Faint = (u32, Vec<Ready>);
+
+impl List {
+    /// How many are drawn, without those that are there faintly.
+    pub(crate) fn len(&self) -> usize {
+        self.order.len() - self.ghosts
+    }
+
+    /// Which one is drawn as this one.
+    pub(crate) fn get(&self, at: usize) -> &Ready {
+        let which = self.order[at];
+        match (which.checked_sub(MOVES), &self.still) {
+            (Some(at), _) => &self.moving[at as usize],
+            (None, Some(still)) => &still.things[which as usize],
+            (None, None) => unreachable!("nothing stands still"),
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &Ready> {
+        (0..self.len()).map(|at| self.get(at))
+    }
+
+    /// Those that are there faintly.
+    pub(crate) fn faint(&self) -> Range<usize> {
+        self.len()..self.order.len()
+    }
+
+    /// How many can move, and how many cannot.
+    pub(crate) fn counts(&self) -> [usize; 2] {
+        let moving = self.moving.len() - self.ghosts;
+        [moving, self.len() - moving]
+    }
+
+    /// Takes in what is drawn next. `from` is where the camera is.
+    pub(crate) fn fill(
+        &mut self,
+        still: Rc<Still>,
+        mut moving: Vec<Ready>,
+        ghosts: Vec<Faint>,
+        from: [f64; 3],
+        on_card: OnCard<'_>,
+    ) {
+        let room = [still.rows.len(), still.takes.len()].map(|x| roomy(x as u64) as u32);
+        kino_math::sort_by(&mut moving, Ready::order);
+        let ends = moving.len();
+        let mut colors = Vec::new();
+        for (color, all) in ghosts {
+            colors.resize(colors.len() + all.len(), color);
+            moving.extend(all);
+        }
+        // Those that share a shape beside each other.
+        let mut faint: Vec<_> = moving.drain(ends..).zip(colors).collect();
+        kino_math::sort_by(&mut faint, |(a, _), (b, _)| {
+            (a.paint, a.mesh).cmp(&(b.paint, b.mesh))
+        });
+        self.rows.clear();
+        self.takes.clear();
+        let numbers = moving.iter().map(|one| one.number + 1).collect::<Vec<_>>();
+        let (faint, colors): (Vec<_>, Vec<_>) = faint.into_iter().unzip();
+        let ghosts = faint.len();
+        moving.extend(faint);
+        for (n, (one, number)) in moving
+            .iter_mut()
+            .zip(numbers.into_iter().chain(colors))
+            .enumerate()
+        {
+            one.row = room[0] + n as u32;
+            let at = subtract(one.place.at, from).map(|x| x as f32);
+            let takes = take(one, &mut self.takes, room[1] as usize, on_card);
+            self.rows.push(one.numbers((0, at), takes, number));
+        }
+
+        let is_same = self.room == room
+            && (self.still.as_ref()).is_some_and(|was| Rc::ptr_eq(was, &still))
+            && (self.ghosts, self.moving.len()) == (ghosts, moving.len())
+            && (self.moving.iter().zip(&moving))
+                .all(|(a, b)| a.number == b.number && a.is_drawn_like(b));
+        (self.moving, self.ghosts, self.room) = (moving, ghosts, room);
+        self.still = Some(still);
+        if !is_same {
+            self.arrange();
+        }
+    }
+
+    /// Finds the order.
+    fn arrange(&mut self) {
+        self.version += 1;
+        let still = self.still.as_ref().map_or(&[][..], |still| &still.things);
+        let ends = self.moving.len() - self.ghosts;
+        let (moving, _) = self.moving.split_at(ends);
+        let mut order = Vec::with_capacity(still.len() + self.moving.len());
+        let mut next = moving.iter().zip(MOVES..).peekable();
+        for (one, at) in still.iter().zip(0..) {
+            while let Some((_, at)) = next.next_if(|(other, _)| other.order(one).is_lt()) {
+                order.push(at);
+            }
+            order.push(at);
+        }
+        order.extend(next.map(|(_, at)| at));
+        order.extend((ends..self.moving.len()).map(|at| MOVES + at as u32));
+        self.order = order;
+        let mut runs: Vec<Run> = Vec::new();
+        for at in 0..self.len() {
+            let one = self.get(at);
+            match runs.last_mut() {
+                Some(run) if self.get(run.like).is_drawn_like(one) => run.all.end += 1,
+                _ => runs.push(Run {
+                    like: at,
+                    all: at as u32..at as u32 + 1,
+                }),
+            }
+        }
+        self.runs = runs;
+    }
+}
+
+/// What the shaders look up things in.
+#[derive(Default)]
+pub(crate) struct Table {
+    /// The rows, what is taken out of pictures, where the zones are, and the order.
+    buffers: Option<[wgpu::Buffer; 4]>,
+    /// What stands still there.
+    still: Option<Rc<Still>>,
+    /// The version of the order that is there, and the rows in it.
+    version: u64,
+    order: Vec<u32>,
+}
+
+/// What each of the buffers has at least so many bytes of, and what it is for.
+const EACH: [(&str, u64, wgpu::BufferUsages); 4] = [
+    ("things", ROW_BYTES, wgpu::BufferUsages::STORAGE),
+    ("takes", 48, wgpu::BufferUsages::STORAGE),
+    ("zones", 16, wgpu::BufferUsages::STORAGE),
+    ("order", 4, wgpu::BufferUsages::VERTEX),
+];
+
+impl Table {
+    /// Where the rows, the takes and the zones are.
+    pub(crate) fn looked_up(&self) -> Option<[&wgpu::Buffer; 3]> {
+        let [rows, takes, zones, _] = self.buffers.as_ref()?;
+        Some([rows, takes, zones])
+    }
+
+    pub(crate) fn order(&self) -> Option<&wgpu::Buffer> {
+        self.buffers.as_ref().map(|[.., order]| order)
+    }
+
+    /// Gets all of this onto the card that is not there yet. `from` is where the camera is. Gives
+    /// whether the buffers are others than before, and how many bytes went there.
+    pub(crate) fn put(&mut self, gpu: &Gpu, list: &List, from: [f64; 3]) -> (bool, u64) {
+        let Some(still) = list.still.as_ref().filter(|_| !list.order.is_empty()) else {
+            return (false, 0);
+        };
+        let zones = still.zones.iter().map(|zone| {
+            let [x, y, z] = subtract(*zone, from).map(|x| x as f32);
+            [x, y, z, 0.0]
+        });
+        let zones: Vec<[f32; 4]> = std::iter::once([0.0; 4]).chain(zones).collect();
+        let needed = [
+            u64::from(list.room[0]) + list.rows.len() as u64,
+            u64::from(list.room[1]) + list.takes.len() as u64,
+            zones.len() as u64,
+            list.order.len() as u64,
+        ];
+        let is_enough = |there: &[wgpu::Buffer; 4]| {
+            let mut all = there.iter().zip(needed).zip(EACH);
+            all.all(|((there, count), (_, each, _))| there.size() >= count * each)
+        };
+        let is_new = !self.buffers.as_ref().is_some_and(is_enough);
+        if is_new {
+            (self.still, self.version, self.order) = (None, 0, Vec::new());
+            let mut of = needed.into_iter().zip(EACH);
+            self.buffers = Some(std::array::from_fn(|_| {
+                let (count, (label, each, usage)) = of.next().unwrap_or((1, EACH[0]));
+                gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(label),
+                    size: roomy(count + FEW) * each,
+                    usage: usage | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                })
+            }));
+        }
+        let Some([rows, takes, places, order]) = &self.buffers else {
+            return (is_new, 0);
+        };
+        let mut sent = 0;
+        let mut send = |to: &wgpu::Buffer, at: u64, bytes: &[u8]| {
+            if !bytes.is_empty() {
+                gpu.queue.write_buffer(to, at, bytes);
+                sent += bytes.len() as u64;
+            }
+        };
+        if !(self.still.as_ref()).is_some_and(|was| Rc::ptr_eq(was, still)) {
+            let was = self.still.as_ref();
+            let old = was.map_or(&[][..], |was| &was.rows);
+            for part in different(old, &still.rows) {
+                let at = part.start as u64 * ROW_BYTES;
+                send(rows, at, &words(still.rows[part].as_flattened()));
+            }
+            let old = was.map_or(&[][..], |was| &was.takes);
+            for part in different(old, &still.takes) {
+                let at = part.start as u64 * 48;
+                send(takes, at, &words(still.takes[part].as_flattened()));
+            }
+            self.still = Some(Rc::clone(still));
+        }
+        let moving = words(list.rows.as_flattened());
+        send(rows, u64::from(list.room[0]) * ROW_BYTES, &moving);
+        let taken = words(list.takes.as_flattened());
+        send(takes, u64::from(list.room[1]) * 48, &taken);
+        send(places, 0, &crate::scene_pass::bytes(zones.as_flattened()));
+        if self.version != list.version {
+            let all = 0..list.order.len();
+            let all: Vec<u32> = all.map(|at| list.get(at).row).collect();
+            for part in different(&self.order, &all) {
+                send(order, part.start as u64 * 4, &words(&all[part]));
+            }
+            (self.version, self.order) = (list.version, all);
+        }
+        (is_new, sent)
+    }
+}
+
+/// So many more fit, or an eighth, before something larger is needed.
+const FEW: u64 = 64;
+
+fn roomy(count: u64) -> u64 {
+    count.next_multiple_of((count.next_power_of_two() / 8).max(FEW))
+}
+
+fn words(all: &[u32]) -> Vec<u8> {
+    all.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+
+/// Which parts of `now` are not in `was` at the same place. Two that are near each other are one,
+/// and when there are very many all of it is.
+fn different<T: PartialEq>(was: &[T], now: &[T]) -> Vec<Range<usize>> {
+    const NEAR: usize = 4;
+    const MANY: usize = 200;
+    let mut parts: Vec<Range<usize>> = Vec::new();
+    for (at, one) in now.iter().enumerate() {
+        if was.get(at) == Some(one) {
+            continue;
+        }
+        match parts.last_mut() {
+            Some(last) if at <= last.end + NEAR => last.end = at + 1,
+            _ => parts.push(at..at + 1),
+        }
+    }
+    match (parts.first(), parts.last()) {
+        (Some(Range { start, .. }), Some(Range { end, .. })) if parts.len() > MANY => {
+            std::iter::once(*start..*end).collect()
+        }
+        _ => parts,
+    }
+}
+
+/// Things as they are seen from there. It is for what is only in one picture.
+pub(crate) fn faint(things: &[Thing], color: u32, meshes: &Meshes, paints: &Paints) -> Faint {
+    let ready = things.iter();
+    let ready = ready.filter_map(|thing| prepare(thing, meshes, paints).ok());
+    (color, ready.collect())
+}
