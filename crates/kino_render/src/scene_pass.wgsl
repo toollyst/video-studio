@@ -5,6 +5,7 @@
 struct kino_Input {
     // What one metre, one metre ahead, takes up of half the picture (x, y), and the nearest
     // distance that is seen (z). That is 0 in a flat picture, where all rays go the same way.
+    // And the light in cd/m² that is white (w).
     lens: vec4f,
     // The depth of a place in a flat one is its product with xyz, and w more.
     deep: vec4f,
@@ -26,9 +27,6 @@ struct kino_Row {
 
 @group(0) @binding(0) var<uniform> kino_input: kino_Input;
 @group(0) @binding(1) var<storage, read> kino_rows: array<kino_Row>;
-
-// The light in cd/m² that is white, see `WHITE` in scene_pass.rs.
-const kino_WHITE: f32 = 39321.6;
 
 struct kino_Corner {
     @builtin(position) position: vec4f,
@@ -111,7 +109,7 @@ fn kino_point(in: kino_Corner, @builtin(front_facing) front: bool) -> @location(
     let facing = own.normal;
     own = kino_pictured(own, in.takes, in.place, in.uv);
     var s = surface(Point(in.place, facing), own);
-    s.emission /= kino_WHITE;
+    s.emission /= kino_input.lens.w;
 
     let faces = in.normal_x * s.normal.x + in.normal_y * s.normal.y + in.normal_z * s.normal.z;
     // On a very flat thing this can be so short that its square is zero.

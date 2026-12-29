@@ -3,16 +3,19 @@
 use std::sync::Arc;
 
 use kino_commands::Refusal;
-use kino_commands::others::ShotSeen;
-use kino_document::{Field, PlacementId, Project};
+use kino_commands::others::{Meter, ShotSeen};
+use kino_document::{Field, Json, PlacementId, Project};
 use kino_evaluate::{Kept, SceneMoment};
+use kino_finish::METER;
 use kino_gpu::{GpuError, Picture};
-use kino_math::FrameRate;
+use kino_math::{FrameRate, log2};
+use kino_render::Marked;
 
 use super::{Engine, fitting};
 use crate::answer::{line, refused};
 use crate::ask::read;
 use crate::outline::object;
+use crate::pick::{Part, Seen, Which};
 
 /// So many frames are drawn in one go.
 const GO: usize = 4;
@@ -37,15 +40,47 @@ impl Engine {
         &mut self,
         question: &str,
     ) -> impl Future<Output = Result<String, GpuError>> + use<> {
-        let is_shot = read(question).is_ok_and(|(name, _)| name == "shot.seen");
-        let shot = is_shot.then(|| self.seen_in_shot(question));
-        let other = (!is_shot).then(|| self.in_box(question));
+        let name = read(question).map(|(name, _)| name).unwrap_or_default();
+        let shot = (name == "shot.seen").then(|| self.seen_in_shot(question));
+        let meter = (name == "view.meter").then(|| self.meter(question));
+        let no = shot.is_none() && meter.is_none();
+        let other = no.then(|| self.in_box(question));
         async move {
-            match (shot, other) {
-                (Some(shot), _) => shot.await,
-                (_, Some(other)) => other.await,
-                (None, None) => Ok(String::new()),
+            match (shot, meter, other) {
+                (Some(shot), ..) => shot.await,
+                (_, Some(meter), _) => meter.await,
+                (.., Some(other)) => other.await,
+                (None, None, None) => Ok(String::new()),
             }
+        }
+    }
+
+    /// Answers `view.meter`, for which the light and the picture that is made of it are drawn.
+    fn meter(&mut self, question: &str) -> impl Future<Output = Result<String, GpuError>> + use<> {
+        let kept = &self.kept;
+        let project = Arc::make_mut(&mut self.project);
+        let looked = (self.drag).look(project, |project, _| {
+            metered(question, project, &mut kept.borrow_mut())
+        });
+        let coming = looked.map(|(mut seen, part, [width, height])| {
+            self.ready(&mut seen.at, seen.scene.is_some());
+            let picture = self.picture_of(&seen.at.moment, width, height);
+            let away = self.away.take().unwrap_or_else(|| self.drawing());
+            let drawing = self.away.insert(away);
+            let light = self.gpu.picture_of(METER, [width, height], &mut |view| {
+                let pictures = &self.album.borrow().on_card;
+                let bare = (&seen.at.moment, Marked::default());
+                drawing.draw(&self.gpu, view, bare, &self.meshes, pictures);
+            });
+            (part, picture, light)
+        });
+        async move {
+            let (part, picture, light) = match coming {
+                Ok(coming) => coming,
+                Err(refusal) => return Ok(line(&refused(refusal))),
+            };
+            let (light, (picture, _)) = (light.await?, picture.await?);
+            Ok(line(&how_bright(&light, &picture, &part)))
         }
     }
 
@@ -86,6 +121,56 @@ impl Engine {
             ])))
         }
     }
+}
+
+/// What is measured: the moment, the part of its picture, and how large that is.
+type Metered = (Seen, Part, [u32; 2]);
+
+fn metered(question: &str, project: &Project, kept: &mut Kept) -> Result<Metered, Refusal> {
+    let (_, args) = read(question)?;
+    let args = Meter::read(args)?;
+    let which = Which {
+        film: (args.film, args.n),
+        scene: (args.scene, args.t),
+        shot: args.shot,
+        through: Which::through(args.camera, args.view),
+    };
+    let size = fitting(args.size, LONGEST[0]);
+    let size = size.ok_or_else(|| Refusal::bad("\"size\" is not more than 0"))?;
+    let part = Part::new(args.r#box.unwrap_or([0.0, 0.0, 1.0, 1.0]));
+    Ok((which.at(project, kept)?, part, size))
+}
+
+/// The answer to `view.meter`. `light` has below 0 where only the color behind everything is.
+fn how_bright(light: &Picture, picture: &Picture, part: &Part) -> Json {
+    let [width, height] = [picture.width, picture.height].map(f64::from);
+    let (mut all, mut lit, mut over, mut sum) = (0.0, 0.0, 0.0, 0.0);
+    let light = light.rgba.as_chunks::<4>().0.iter();
+    let points = light.zip(picture.rgba.as_chunks::<4>().0);
+    for ((light, color), at) in points.zip(0..) {
+        let (x, y) = (at % picture.width, at / picture.width);
+        let middle = [(f64::from(x) + 0.5) / width, (f64::from(y) + 0.5) / height];
+        if !part.has(middle) {
+            continue;
+        }
+        all += 1.0;
+        let light = f32::from_le_bytes(*light);
+        if light < 0.0 {
+            continue;
+        }
+        (lit, sum) = (lit + 1.0, sum + f64::from(light));
+        let [r, g, b, _] = *color;
+        over += f64::from(u8::from(r.min(g).min(b) >= 254));
+    }
+    let average = (lit > 0.0).then(|| sum / lit);
+    let stops = average.filter(|x| *x > 0.0).map(|x| log2(x / 0.18));
+    let of = |some: f64| if all > 0.0 { some / all } else { 0.0 };
+    object([
+        ("average", average.write()),
+        ("stops", stops.write()),
+        ("over", of(over).write()),
+        ("lit", of(lit).write()),
+    ])
 }
 
 /// What has a point in a picture of numbers.

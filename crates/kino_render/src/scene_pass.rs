@@ -2,7 +2,7 @@ use std::f64::consts::PI;
 use std::sync::Arc;
 
 use kino_frame::{
-    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing, WHITE,
+    Behind, Camera, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing,
 };
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract, unit};
@@ -169,7 +169,7 @@ impl ScenePass {
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(behind(moment.background)),
+                    load: wgpu::LoadOp::Clear(behind(moment)),
                     store: wgpu::StoreOp::Store,
                 },
             })],
@@ -266,9 +266,10 @@ impl ScenePass {
         let aspect = f64::from(size.width) / f64::from(size.height);
         let mut ready = Vec::new();
         if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
-            let lit = lights(&moment.lights, &axes, skipped);
-            let [lens, toward_sun, sun, around] =
-                [lens, lit[0], lit[1], lit[2]].map(|[x, y, z]| [x, y, z, 0.0]);
+            let white = moment.camera.white();
+            let lit = lights(&moment.lights, &axes, white, skipped);
+            let [toward_sun, sun, around] = lit.map(|[x, y, z]| [x, y, z, 0.0]);
+            let lens = [lens[0], lens[1], lens[2], white as f32];
             let input = [lens, deep, toward_sun, sun, around];
             gpu.queue
                 .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
@@ -420,18 +421,18 @@ fn seen_from(axes: &Axes, v: [f64; 3]) -> [f32; 3] {
 
 /// Where the sun is, and what a white surface sends to the camera of its light and of that
 /// from around.
-fn lights(lights: &[Light], axes: &Axes, skipped: &mut Skipped) -> [[f32; 3]; 3] {
+fn lights(lights: &[Light], axes: &Axes, white: f64, skipped: &mut Skipped) -> [[f32; 3]; 3] {
     let (mut sun, mut around) = (None, None);
     for light in lights {
         let used = match *light {
             Light::Sun { toward, lux, color } if sun.is_none() => {
                 sun = unit(toward.map(f64::from))
                     .map(|toward| seen_from(axes, toward))
-                    .zip(sent(lux, color));
+                    .zip(sent(lux, color, white));
                 sun.is_some()
             }
             Light::Around { lux, color } if around.is_none() => {
-                around = sent(lux, color);
+                around = sent(lux, color, white);
                 around.is_some()
             }
             _ => false,
@@ -443,11 +444,11 @@ fn lights(lights: &[Light], axes: &Axes, skipped: &mut Skipped) -> [[f32; 3]; 3]
 }
 
 /// What a white surface that faces the light sends to the camera, where 1 is white.
-fn sent(lux: f32, color: [f32; 3]) -> Option<[f32; 3]> {
+fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
     let fine = lux.is_finite() && color.iter().all(|x| x.is_finite());
     fine.then(|| {
         color.map(|x| {
-            let sent = f64::from(lux) * f64::from(x) / PI / WHITE;
+            let sent = f64::from(lux) * f64::from(x) / PI / white;
             sent.clamp(-BRIGHTEST, BRIGHTEST) as f32
         })
     })
@@ -495,12 +496,13 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
 }
 
 /// The light behind everything, and nothing where that is a colour of the screen.
-fn behind(background: Behind) -> wgpu::Color {
-    let (Behind::Light(color) | Behind::Screen(color)) = background;
-    if matches!(background, Behind::Screen(_)) || color.iter().any(|x| !x.is_finite()) {
+fn behind(moment: &Moment) -> wgpu::Color {
+    let (Behind::Light(color) | Behind::Screen(color)) = moment.background;
+    if matches!(moment.background, Behind::Screen(_)) || color.iter().any(|x| !x.is_finite()) {
         return wgpu::Color::TRANSPARENT;
     }
-    let [r, g, b] = color.map(f64::from);
+    let more = moment.brighter();
+    let [r, g, b] = color.map(|x| (f64::from(x) * more).clamp(-BRIGHTEST, BRIGHTEST));
     wgpu::Color { r, g, b, a: 1.0 }
 }
 

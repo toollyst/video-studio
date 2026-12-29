@@ -14,6 +14,7 @@ mod data;
 mod draw;
 pub(crate) mod early;
 mod entity;
+mod expose;
 pub(crate) mod facing;
 mod film;
 pub mod follow;
@@ -57,7 +58,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
+    film project entity camera aim expose scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
 }
 
 const _: () = all_different(ABOUT);

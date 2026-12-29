@@ -80,7 +80,18 @@ record! {
     /// [`Body::FORMS`]. Without a color it is orange.
     PointBody { form: String = "cross".into(), color: Option<Json> = None, }
     /// In millimeters.
-    CameraBody { sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0), }
+    CameraBody {
+        sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0),
+        exposure: Exposure = Exposure::default(),
+    }
+    /// How much light becomes white. `shutter` is in degrees of a turn that takes as long as a
+    /// frame, and `filter` and `brighter` are in stops. As long as it is to `keep` how bright its
+    /// scene says it is, nobody asks for the `filter`: it is as dark as it has to be then.
+    Exposure {
+        aperture: Value<f64> = Value::Fixed(2.8), shutter: Value<f64> = Value::Fixed(180.0),
+        iso: Value<f64> = Value::Fixed(800.0), filter: Value<f64> = Value::Fixed(0.0),
+        brighter: Value<f64> = Value::Fixed(0.0), keep: bool = true,
+    }
     /// From where something is seen. A camera without a name, and no part of any file. With
     /// `across` nothing gets smaller with the distance: it sees so many metres from left to right
     /// around `p`, and nothing that is higher than `cut`.
@@ -105,7 +116,7 @@ record! {
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
         length: SceneLength = SceneLength::Auto, sky: Sky = Sky::default(),
-        fog: Option<Fog> = None => asleep, exposure: Option<Value<f64>> = None => asleep,
+        fog: Option<Fog> = None => asleep, exposure: Option<Value<f64>> = None,
         weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,
         story_scene as "storyScene": Option<StorySceneId> = None => asleep,
         changes: Vec<Override> = vec![] => asleep,
@@ -516,30 +527,42 @@ impl Body {
 
     /// Every value that can change with time, with the way to it.
     #[must_use]
-    pub fn lengths(&self) -> [Option<(&'static str, Length<'_>)>; 2] {
+    pub fn lengths(&self) -> [Option<(&'static str, Length<'_>)>; 6] {
         use Length::{One, Three, Two};
-        let size = |is| [Some(("params.size", is)), None];
+        let two = |one, other| [one, other, None, None, None, None];
+        let size = |is| two(Some(("params.size", is)), None);
         let radius = |is| Some(("params.radius", One(is)));
         match self {
-            Self::Box(is) => [
+            Self::Box(is) => two(
                 Some(("params.size", Three(&is.params.size))),
                 Some(("params.round", One(&is.params.round))),
-            ],
-            Self::Ball(is) => [radius(&is.params.radius), None],
-            Self::Cylinder(is) | Self::Cone(is) => [
+            ),
+            Self::Ball(is) => two(radius(&is.params.radius), None),
+            Self::Cylinder(is) | Self::Cone(is) => two(
                 radius(&is.params.radius),
                 Some(("params.height", One(&is.params.height))),
-            ],
+            ),
             Self::Plane(is) => size(Two(&is.params.size)),
-            Self::Capsule(is) => [
+            Self::Capsule(is) => two(
                 radius(&is.params.radius),
                 Some(("params.length", One(&is.params.length))),
-            ],
+            ),
             Self::Stairs(is) => size(Three(&is.params.size)),
             Self::Ramp(is) => size(Three(&is.params.size)),
-            Self::Camera(is) => [Some(("lens", One(&is.lens))), None],
-            Self::Sun(is) => [Some(("params.power", One(&is.params.power))), None],
-            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => [None; 2],
+            Self::Camera(is) => {
+                let exposure = &is.exposure;
+                [
+                    ("lens", &is.lens),
+                    ("exposure.aperture", &exposure.aperture),
+                    ("exposure.shutter", &exposure.shutter),
+                    ("exposure.iso", &exposure.iso),
+                    ("exposure.filter", &exposure.filter),
+                    ("exposure.brighter", &exposure.brighter),
+                ]
+                .map(|(path, is)| Some((path, One(is))))
+            }
+            Self::Sun(is) => two(Some(("params.power", One(&is.params.power))), None),
+            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => [None; 6],
         }
     }
 

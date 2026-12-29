@@ -646,7 +646,7 @@ fn put_over(all: &mut Group, given: Group) {
                     is: Is::Object(new),
                     ..
                 },
-            ) if name == "params" => put_over(old, new),
+            ) if ["params", "exposure"].contains(&name.as_str()) => put_over(old, new),
             (Some((_, old)), new) => *old = new,
             (None, new) => all.push((name, new)),
         }

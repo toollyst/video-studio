@@ -8,11 +8,13 @@ use kino_document::{
     Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
-    Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
+    Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
+    Thing,
 };
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
+use crate::exposed::{exposed, scene_ev};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
@@ -437,6 +439,8 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
     all.moment.still = Arc::clone(&stills.things);
+    all.moment.ev = scene_ev(project, scene);
+    all.moment.camera.ev = all.moment.ev;
     // A camera never counts as standing still.
     let mut seen_from = None;
     let mut seen = Seen::default();
@@ -468,6 +472,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {
+        let camera = exposed(project, (scene, None), camera);
         (all.moment.camera, all.camera) = (camera, view);
     } else if let Some(id) = camera
         && !all.left_out.iter().any(|(left, _)| *left == id)
@@ -658,6 +663,7 @@ pub(crate) fn what(
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: now(&body.lens, "lens", time)?,
             sensor_mm: body.sensor,
+            exposure: exposure(&body.exposure, time)?,
             ..Camera::default()
         }),
         Body::Sun(body) => What::Sun(now(&body.params.power, "brightness", time)?),
@@ -677,6 +683,18 @@ pub(crate) fn what(
                 Some((why, true)),
             )
         }
+    })
+}
+
+/// What a camera is set to at `time`.
+fn exposure(is: &kino_document::Exposure, time: Time) -> Result<Exposure, String> {
+    Ok(Exposure {
+        aperture: now(&is.aperture, "aperture", time)?,
+        shutter: now(&is.shutter, "shutter", time)?,
+        iso: now(&is.iso, "iso", time)?,
+        filter: now(&is.filter, "filter", time)?,
+        brighter: now(&is.brighter, "brighter", time)?,
+        keep: is.keep,
     })
 }
 

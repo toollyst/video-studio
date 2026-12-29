@@ -130,7 +130,8 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
   const all: Partial<Record<string, { id: string }>> = meant(here);
   // The camera on screen is the one to change, whatever is chosen.
   if (name === "shot.setCamera") all.shot = here.shot;
-  const camera = name === "camera.aim" && here.now["view.camera"];
+  const isAim = name === "camera.aim" || name === "camera.setExposure";
+  const camera = isAim && here.now["view.camera"];
   if (camera) all.camera = { id: camera };
   if (name.startsWith("audio.")) {
     const clip = here.sounds?.sounds.find(({ sound }) => sound === here.sound);

@@ -50,5 +50,7 @@
   "mute 뮤트 음소거 solo 솔로": ["audio.setTrack"],
   "volume 볼륨 음량 gain 게인": ["audio.setClip"],
   "focal length fov 초점거리 화각": ["view.nextLens"],
-  "thirds letterbox 삼분할 안전영역": ["view.setGuides"]
+  "thirds letterbox 삼분할 안전영역": ["view.setGuides"],
+  "iso aperture shutter 조리개 셔터 감도": ["camera.setExposure"],
+  "zebra 얼룩말 clipping": ["view.setStripes"]
 }

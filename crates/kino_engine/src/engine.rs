@@ -33,6 +33,8 @@ mod choose;
 mod choose_tests;
 pub mod export;
 #[cfg(test)]
+mod exposure_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod landing_tests;

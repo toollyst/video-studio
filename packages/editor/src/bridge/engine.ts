@@ -108,6 +108,10 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
   onerror: ((event: ErrorEvent) => void) | null;
 };
 
+/** For some of them the engine draws something that nobody sees. */
+const askOf = (name: string) =>
+  /^(view\.inBox|view\.meter|shot\.seen)$/.test(name) ? "askDrawn" : "ask";
+
 /**
  * The engine as the editor sees it. It runs in a worker, so a heavy picture never makes a
  * button wait. Nothing outside this folder knows how the two talk.
@@ -481,8 +485,7 @@ export class Engine {
   /** Answers a question about the open project, or says why it cannot. Nothing changes. */
   async ask<Name extends keyof Answers>(name: Name, args?: object): Promise<Answers[Name]> {
     const question = JSON.stringify({ name, args });
-    const does = /^(view\.inBox|shot\.seen)$/.test(name) ? "askDrawn" : "ask";
-    const said = JSON.parse(await this.#ask({ do: does, question }));
+    const said = JSON.parse(await this.#ask({ do: askOf(name), question }));
     // The engine says only once which views are gone.
     if (name === "engine.views") this.#shown(said);
     return said;
@@ -495,7 +498,7 @@ export class Engine {
     const question = JSON.stringify({ name, args });
     let answer = this.#answers.get(question);
     if (!answer) {
-      answer = new Answered(() => this.#ask({ do: "ask", question }), this.#together);
+      answer = new Answered(() => this.#ask({ do: askOf(name), question }), this.#together);
       this.#answers.set(question, answer);
     }
     return answer as Watched<Answers[Name] | undefined>;
@@ -535,6 +538,7 @@ export class Engine {
       size: [1, 1],
       quality: 1,
       hidden: false,
+      stripes: false,
     };
     const size = sized([canvas.width, canvas.height]);
     const view = { ...usual, ...change, ...size, id };

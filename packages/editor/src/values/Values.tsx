@@ -1,5 +1,5 @@
 import { Choice } from "@kopfkino/ui";
-import { type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Baked, Command, Left, Less, Look, Outline, Path } from "../bridge/messages.ts";
@@ -12,6 +12,7 @@ import { Panel } from "../Panel.tsx";
 import { Arrange } from "./Arrange.tsx";
 import { BodyOf } from "./BodyOf.tsx";
 import { Clock } from "./Clock.tsx";
+import { Exposure } from "./Exposure.tsx";
 import { Direction } from "./Facing.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
@@ -55,6 +56,8 @@ type ValuesProps = Does & {
   left: Left[] | undefined;
   /** The moment that is on screen. */
   now: Moment;
+  /** Whether it is shown in the picture where all is white. */
+  stripes: boolean;
   /** How many things in the scene on screen are chosen. */
   many: number;
   children: ReactNode;
@@ -96,7 +99,10 @@ export function Values(props: ValuesProps) {
   const lens = (placement: Outline["placements"][number]) => {
     const value = rows.find(({ field }) => field === "body.lens")?.value;
     return (
-      <Lens key={`${placement.id} lens`} {...{ engine, outline, placement, value, now, run }} />
+      <Fragment key={`${placement.id} lens`}>
+        <Lens {...{ engine, outline, placement, value, now, run }} />
+        <Exposure {...{ engine, outline, placement, now, stripes: props.stripes, run }} />
+      </Fragment>
     );
   };
   const undo = <Do name="history.undoThis">Undo only this</Do>;

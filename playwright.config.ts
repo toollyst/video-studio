@@ -65,6 +65,7 @@ export default defineConfig({
         "leave",
         "library",
         "lens",
+        "exposure",
         "list",
         "make",
         "mesh",

@@ -266,6 +266,17 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
   },
   {
+    name: "camera.exposure", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "카메라의 노출", en: "The exposure of a camera" },
+    args: [
+      { name: "camera", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "shot", is: "sh_…", needed: false },
+    ],
+    when: ["engine", "placement"],
+    example: "{\"camera\":\"pl_…\",\"t\":705600000}",
+  },
+  {
     name: "camera.follow", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "따라가기", en: "Follow something" },
     args: [
@@ -313,6 +324,26 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"sensor\":[36,24],\"aspect\":1.85,\"lens\":35}",
+  },
+  {
+    name: "camera.setExposure", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "카메라 노출 바꾸기", en: "Change the exposure of a camera" },
+    args: [
+      { name: "camera", is: "pl_…", needed: true },
+      { name: "aperture", is: "a number", needed: false },
+      { name: "shutter", is: "a number", needed: false },
+      { name: "iso", is: "a number", needed: false },
+      { name: "filter", is: "a number", needed: false },
+      { name: "brighter", is: "a number", needed: false },
+      { name: "keep", is: "true or false", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+    ],
+    when: ["engine", "aimed"],
+    example: "{\"camera\":\"pl_…\",\"aperture\":4,\"shutter\":180,\"iso\":800,\"filter\":3,\"brighter\":0.5,\"t\":705600000,\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
   },
   {
     name: "camera.setRig", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2123,7 +2154,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/17\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/18\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2138,6 +2169,16 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
+  },
+  {
+    name: "scene.setExposure", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬의 노출 바꾸기", en: "Change the exposure of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "ev", is: "a number", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"ev\":12}",
   },
   {
     name: "scene.setNumber", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2572,6 +2613,23 @@ export const TABLE = [
     example: "{\"x\":40}",
   },
   {
+    name: "view.meter", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "밝기 재기", en: "Measure how bright a picture is" },
+    args: [
+      { name: "film", is: "fi_…", needed: false },
+      { name: "n", is: "a whole number", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "shot", is: "sh_…", needed: false },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "view", is: "{ p, q, lens, sensor, across, cut }", needed: false },
+      { name: "box", is: "a list of 4, each a number", needed: false },
+      { name: "size", is: "a list of 2, each a whole number from 1", needed: true },
+    ],
+    when: ["engine"],
+    example: "{\"film\":\"fi_…\",\"n\":0,\"box\":[0.2,0.2,0.6,0.5],\"size\":[960,540]}",
+  },
+  {
     name: "view.nextLens", kind: "app", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다음 렌즈", en: "Take the next lens" },
     args: [
@@ -2696,6 +2754,15 @@ export const TABLE = [
     ],
     when: [],
     example: "{\"grid\":0.5}",
+  },
+  {
+    name: "view.setStripes", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "넘친 곳 보기", en: "Show what is too bright" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{}",
   },
   {
     name: "view.setTogether", kind: "app", permission: "see", cost: "quick", cancel: false,

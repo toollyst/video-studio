@@ -278,6 +278,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     { lens: 50, p: undefined, q: undefined, byHand: undefined, t: undefined },
     ["50"],
   ],
+  "camera.setExposure": [aCamera, types("Brighter by", "1"), ["1"]],
   "camera.follow": [aCamera, follows, ["Box", "0"]],
   "camera.deleteSpan": [
     both(aCamera, types("Arm length m", "2")),
@@ -288,6 +289,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.create": [null, { name: "A", sky: undefined }, ["A"]],
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, colors("scene.setSky"), sameColor],
+  "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],
   "scene.applySet": [leave, clicks('button[data-do="scene.applySet"]'), [""]],
   "placement.drop": [null, clicks("li:has-text('Box (prop)') [data-do='placement.drop']"), ["Box"]],
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],

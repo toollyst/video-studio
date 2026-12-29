@@ -1,7 +1,7 @@
 //! What pictures can use of a value. Keys and their handles can lead beyond it.
 
 use kino_document::{Color, Field, Is, Json, Property, Sort};
-use kino_frame::Camera;
+use kino_frame::{Camera, Exposure};
 
 use crate::surface::light_of;
 
@@ -37,6 +37,8 @@ pub fn as_drawn(field: &str, json: &Json) -> Json {
     let new = match field {
         _ if field.starts_with("body.params.") => each(&from_0),
         "body.lens" | "body.sensor" => each(&Camera::some),
+        "body.exposure.aperture" | "body.exposure.iso" => each(&Exposure::above_0),
+        "body.exposure.shutter" => each(&Exposure::open),
         _ => {
             let name = field.strip_prefix("materials.main.base.");
             name.and_then(Property::named)

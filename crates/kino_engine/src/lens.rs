@@ -1,9 +1,9 @@
 //! What a lens sees, for people who think in angles and for those who think in millimetres.
 
 use kino_commands::Refusal;
-use kino_commands::others::LensOf;
+use kino_commands::others::{ExposureOf, LensOf};
 use kino_document::{Field, Json, Project};
-use kino_evaluate::all_across;
+use kino_evaluate::{all_across, ev_of, exposed_at};
 use kino_frame::Camera;
 
 use crate::outline::object;
@@ -54,5 +54,33 @@ pub fn answer_lens(project: &Project, args: LensOf) -> Result<Json, Refusal> {
         ("lens", mm.write()),
         ("used", camera.used_mm(aspect).write()),
         ("angles", camera.angles(aspect).map(f64::to_degrees).write()),
+    ]))
+}
+
+/// The answer to `camera.exposure`.
+pub fn answer_exposure(project: &Project, args: &ExposureOf) -> Result<Json, Refusal> {
+    let ExposureOf {
+        camera: id,
+        t,
+        shot,
+    } = *args;
+    let there = project.placements.get(&id);
+    let (scene, _) =
+        there.ok_or_else(|| Refusal::unknown(format!("there is no placement {id}")))?;
+    let camera = exposed_at(project, (*scene, shot), id, t);
+    let camera = camera.map_err(Refusal::bad)?;
+    let is = camera.exposure;
+    // With what is kept the filter is what is between them.
+    let ev100 = camera.ev + is.brighter - is.filter;
+    Ok(object([
+        ("aperture", is.aperture.write()),
+        ("shutter", is.shutter.write()),
+        ("iso", is.iso.write()),
+        ("filter", is.filter.write()),
+        ("brighter", is.brighter.write()),
+        ("keep", is.keep.write()),
+        ("ev100", ev100.write()),
+        ("scene", ev_of(&project.scenes[scene]).write()),
+        ("ev", camera.ev.write()),
     ]))
 }

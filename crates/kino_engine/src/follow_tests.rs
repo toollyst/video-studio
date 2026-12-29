@@ -40,8 +40,10 @@ fn how_many_pictures_a_film_has_changes_nothing() {
     };
     let (slow, fast) = (film("24"), film("30"));
     let camera = |frames: &FilmFrames, n: i64| {
-        let is = evaluate_film(&project, frames, n, 0.0).unwrap();
+        let mut is = evaluate_film(&project, frames, n, 0.0).unwrap();
         assert!(is.at.left_out.is_empty(), "{:?}", is.at.left_out);
+        // This makes up for how long the shutter is open.
+        is.at.moment.camera.exposure.filter = 0.0;
         format!("{:?}", is.at.moment.camera)
     };
     // Every fourth and every fifth picture is the same moment.

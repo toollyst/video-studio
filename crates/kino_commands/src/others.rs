@@ -9,11 +9,11 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_AT,
-    FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING,
-    LAYERS, LEGS, LENS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED,
-    PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN, SIGHT, SLEEPING,
-    SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS,
+    FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
+    LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN,
+    SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -257,6 +257,32 @@ define! {
         covered: Option<bool>,
         /// Whether what is pinned is in there. Without it it is.
         pinned: Option<bool>,
+    }
+
+    /// How bright a part of a picture is, measured in the picture as it is drawn. A color
+    /// that somebody chose for what is behind everything is no light, so it does not count.
+    Question "view.meter" -> Either(&[METER, REFUSED]), See, Quick,
+        ["밝기 재기", "Measure how bright a picture is"],
+    Meter {
+        /// The film.
+        film: Option<FilmId> => ["\"fi_…\""],
+        /// The number of its frame. The first one is 0.
+        n: Option<i64> => ["0"],
+        /// Or the scene.
+        scene: Option<SceneId>,
+        /// The moment of the scene.
+        t: Option<Time>,
+        /// The shot in which that is, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// The camera in the scene that it is seen through.
+        camera: Option<PlacementId>,
+        /// Or from where it is seen.
+        view: Option<View>,
+        /// Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y.
+        /// Without it all of the picture.
+        r#box as "box": Option<[f64; 4]> => ["[0.2,0.2,0.6,0.5]"],
+        /// How many points the picture has.
+        size: [u32; 2] => ["[960,540]"],
     }
 
     /// From where a plan shows all of a scene, or all of some things: from above, and nothing gets
@@ -527,6 +553,19 @@ define! {
         /// Of what that is the angle: from left to right when nothing is said, from top to bottom,
         /// or from corner to corner.
         side: Option<String> where ["across", "up", "corner"],
+    }
+
+    /// What a camera is set to at a moment, with the filter that it has then, and which exposure
+    /// value that is.
+    Question "camera.exposure" -> Either(&[EXPOSED, REFUSED]), See, Quick,
+        ["카메라의 노출", "The exposure of a camera"],
+    ExposureOf {
+        /// The camera in a scene.
+        camera: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+        /// The shot that films it. Its film says how long a frame is. Without it the first film.
+        shot: Option<ShotId>,
     }
 
     /// What was done, the oldest step first.
@@ -1019,6 +1058,14 @@ define! {
         count: Option<i64> => ["3"],
         /// How many frames from one to the next, from 1 to 240. At first 6.
         every: Option<i64> => ["6"],
+    }
+
+    /// Puts stripes where so much light comes that all is white and nothing can be seen any more.
+    /// They are in no film.
+    App "view.setStripes" -> NOTHING, See, Quick, ["넘친 곳 보기", "Show what is too bright"],
+    SetStripes {
+        /// Without it the other way round.
+        on: Option<bool>,
     }
 
     /// Puts arrows for all three axes and squares for two of them at what is chosen. A hand moves

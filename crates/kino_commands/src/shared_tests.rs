@@ -186,8 +186,10 @@ fn no_other_shot_changes_before_somebody_said_so() {
         }
         let its = |one: &&ShotId| was.shots[*one].1.camera == Some(camera);
         let its = was.shots.keys().filter(its).count();
+        // A shot that was deleted before that is none of them any more.
+        let fewer = args.contains("shot.delete") && shared.shots.len() < its;
         assert!(
-            shared.cameras == [camera] && shared.shots.len() == its,
+            shared.cameras == [camera] && (shared.shots.len() == its || fewer),
             "{name} {args}"
         );
         let gone = shared.own != seen.is_some();

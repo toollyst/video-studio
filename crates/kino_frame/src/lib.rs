@@ -10,6 +10,7 @@ use std::fmt;
 use std::sync::Arc;
 
 mod camera;
+mod exposure;
 mod fingerprint;
 mod finish;
 mod picture;
@@ -17,15 +18,16 @@ mod sound;
 mod surface;
 
 pub use camera::{Camera, Flat};
+pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
-use kino_math::Mat3;
+use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
 pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
 /// Everything there is to see at one moment, and from where. How it is split into what stands
 /// still and what does not makes no difference: two are the same when they show the same.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Moment {
     /// What can be seen and may be different at another moment.
     pub things: Vec<Thing>,
@@ -38,11 +40,34 @@ pub struct Moment {
     pub camera: Camera,
     /// What is behind everything.
     pub background: Behind,
+    /// The exposure value of a camera that sees `background` as it is said. One with another sees
+    /// it brighter or darker.
+    pub ev: f64,
     /// How the light becomes a picture.
     pub finish: Finish,
 }
 
+impl Default for Moment {
+    fn default() -> Self {
+        Self {
+            things: Vec::new(),
+            still: Arc::default(),
+            lights: Vec::new(),
+            camera: Camera::default(),
+            background: Behind::default(),
+            ev: Camera::SUNNY,
+            finish: Finish::default(),
+        }
+    }
+}
+
 impl Moment {
+    /// How many times as bright `background` is for the camera.
+    #[must_use]
+    pub fn brighter(&self) -> f64 {
+        pow(2.0, self.ev - self.camera.ev)
+    }
+
     /// Everything that can be seen, in the order of the numbers.
     pub fn all(&self) -> impl Iterator<Item = &Thing> + Clone {
         let mut things = self.things.iter().peekable();
@@ -54,10 +79,6 @@ impl Moment {
         })
     }
 }
-
-/// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
-/// is the usual allowance for what a lens keeps for itself. The shader has the same number.
-pub const WHITE: f64 = 1.2 * 32768.0;
 
 /// Written as if there was one list of things, because [`Moment::fingerprint`] is made of this.
 impl fmt::Debug for Moment {
@@ -75,6 +96,7 @@ impl fmt::Debug for Moment {
             lights,
             camera,
             background,
+            ev,
             finish,
         } = self;
         f.debug_struct("Moment")
@@ -82,6 +104,7 @@ impl fmt::Debug for Moment {
             .field("lights", lights)
             .field("camera", camera)
             .field("background", background)
+            .field("ev", ev)
             .field("finish", finish)
             .finish()
     }
@@ -95,6 +118,7 @@ impl PartialEq for Moment {
             lights,
             camera,
             background,
+            ev,
             finish,
         } = self;
         let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
@@ -102,6 +126,7 @@ impl PartialEq for Moment {
             && *lights == other.lights
             && *camera == other.camera
             && *background == other.background
+            && *ev == other.ev
             && *finish == other.finish
     }
 }

@@ -78,7 +78,7 @@ fn call(engine: &mut Engine, of: &About, args: &str) -> bool {
     let text = format!(r#"{{"name":"{}","args":{args}}}"#, of.name);
     let said = match of.kind {
         // It has to be waited for.
-        Kind::Question if ["view.inBox", "shot.seen"].contains(&of.name) => {
+        Kind::Question if ["view.inBox", "shot.seen", "view.meter"].contains(&of.name) => {
             pollster::block_on(engine.ask_drawn(&text)).unwrap()
         }
         Kind::Question => engine.ask(&text),
@@ -169,6 +169,10 @@ fn every_answer_looks_as_described() {
             (
                 "camera.lens",
                 r#"{"sensor":[36,24],"aspect":1.8,"angle":40}"#,
+            ),
+            (
+                "camera.exposure",
+                &format!(r#"{{"camera":"{camera}","t":0,"shot":"{first}"}}"#),
             ),
             // By chance the scene, the moment and from where it is seen hardly ever go together.
             (

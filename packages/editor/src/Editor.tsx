@@ -260,6 +260,8 @@ export function Editor() {
   const [guides, setGuides] = useState(GUIDES);
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** Whether there are stripes in the picture where all is white. */
+  const [stripes, setStripes] = useState(false);
   /** What was made once more last, and of what. */
   const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
   /** What is being made once more right now. */
@@ -907,7 +909,7 @@ export function Editor() {
       name === "placement.align" ||
       name === "placement.distribute" ||
       name === "placement.duplicate";
-    const isAim = name === "camera.aim";
+    const isAim = name === "camera.aim" || name === "camera.setExposure";
     if (!isOne && !isSome && !isAim && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
     const one = isOne ? args.placement : isAim ? args.camera : undefined;
@@ -2149,6 +2151,7 @@ export function Editor() {
       });
       return said;
     },
+    "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
     "view.setSnap": ({ on, grid, things, onto }) => {
@@ -2523,6 +2526,7 @@ export function Editor() {
     filming: shot?.camera ?? cameraId,
     quiet: silent?.id,
     turnSight,
+    stripes,
     guides: guides.on && later && <later.Guides guides={guides} size={shapeOf(settings?.size)} />,
     aiming: aims && through && look.camera && later && !(here || drawing || carrying) && (
       <later.Aiming
@@ -2884,6 +2888,7 @@ export function Editor() {
                 where={where}
                 paths={paths}
                 on={on}
+                stripes={stripes}
                 layer={layer}
                 chooseLayer={setWanted}
                 less={less}

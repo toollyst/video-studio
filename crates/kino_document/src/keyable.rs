@@ -40,7 +40,11 @@ impl Keyed {
 }
 
 /// What does not change with keys though it could, and why.
-pub const NOT_KEYED: [(&str, &str); 9] = [
+pub const NOT_KEYED: [(&str, &str); 10] = [
+    (
+        "body.exposure.keep",
+        "it says who decides how bright the pictures are",
+    ),
     ("at.p", "its path says where it is"),
     ("at.q", "its path or what it looks at says how it is turned"),
     (
@@ -404,7 +408,15 @@ mod tests {
         assert_eq!(list("point", "{}"), here);
         assert_eq!(
             list("camera", "{}"),
-            ["body.sensor numbers", "body.lens number"]
+            [
+                "body.sensor numbers",
+                "body.lens number",
+                "body.exposure.aperture number",
+                "body.exposure.shutter number",
+                "body.exposure.iso number",
+                "body.exposure.filter number",
+                "body.exposure.brighter number",
+            ]
         );
         assert_eq!(
             list("light", r#"{"shape":"sun"}"#),

@@ -80,6 +80,8 @@ export type Shared = {
   turnSight: (camera: string, at: Point, from: globalThis.PointerEvent) => void;
   /** The lines that help to place things in it. */
   guides: ReactNode;
+  /** Whether what is filmed has stripes where all is white. */
+  stripes: boolean;
   /** What lies over what is filmed while somebody aims the camera. */
   aiming: ReactNode;
   /** What says what is where in a plan. It comes later than the page. */
@@ -346,7 +348,12 @@ export function Picture(props: Props) {
       onPointerLeave={() => below.over(undefined)}
       onWheel={wheel}
     >
-      <Canvas {...{ id, engine, what, quality, refuse }} from={eye} shape={props.size}>
+      <Canvas
+        {...{ id, engine, what, quality, refuse }}
+        from={eye}
+        stripes={what === "filmed" && props.stripes}
+        shape={props.size}
+      >
         {isPlan && Marks && (
           <Marks
             {...{ id, engine, outline, plan, size, all }}

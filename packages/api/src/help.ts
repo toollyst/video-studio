@@ -190,6 +190,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "The moment of the film.",
     },
   },
+  "camera.exposure": {
+    help: "What a camera is set to at a moment, with the filter that it has then, and which exposure value that is.",
+    args: {
+      camera: "The camera in a scene.",
+      t: "The moment of the scene.",
+      shot: "The shot that films it. Its film says how long a frame is. Without it the first film.",
+    },
+  },
   "camera.follow": {
     help: "Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there.",
     args: {
@@ -228,6 +236,23 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       lens: "How long the lens is, in mm.",
       angle: "Instead of `lens` how much is to be seen, in degrees.",
       side: "Of what that is the angle: from left to right when nothing is said, from top to bottom, or from corner to corner.",
+    },
+  },
+  "camera.setExposure": {
+    help: "Changes what a camera is set to, as on a real one. Only what is given changes. As long as it is to `keep` how bright its scene says it is, none of the first three makes the picture brighter or darker: a filter in front takes as much light as it has to.",
+    args: {
+      camera: "The camera in the scene.",
+      aperture: "The f-number: how long the lens is, divided by how wide it is open.",
+      shutter: "How long light comes in, in degrees of a turn that takes as long as a frame: 180 is half of it.",
+      iso: "How little light the sensor needs. Twice of it is twice as bright.",
+      filter: "How many times the filter halves the light. Whoever says it decides how bright the picture is, so nothing is kept any more.",
+      brighter: "So many stops brighter than all of that says. Below 0 it is darker.",
+      keep: "Whether it is always as bright as its scene says. Without that it keeps the filter that it has at this moment.",
+      t: "The moment of the scene. Needed when a value has keys.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
     },
   },
   "camera.setRig": {
@@ -1533,6 +1558,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       sky: "What is behind everything.",
     },
   },
+  "scene.setExposure": {
+    help: "Says how bright a scene is for all cameras that keep to it: with which exposure value, at ISO 100, its pictures are as they should be. A sunny day has 15, a room about 6 and a night in a street about 2.",
+    args: {
+      scene: "The scene.",
+      ev: "The exposure value. One less is twice as bright. Without it it is that of a sunny day.",
+    },
+  },
   "scene.setNumber": {
     help: "Gives a scene another number. Its shots keep theirs.",
     args: {
@@ -1845,6 +1877,20 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       nearer: "How far the wheel goes. Less than 0 is nearer.",
     },
   },
+  "view.meter": {
+    help: "How bright a part of a picture is, measured in the picture as it is drawn. A color that somebody chose for what is behind everything is no light, so it does not count.",
+    args: {
+      film: "The film.",
+      n: "The number of its frame. The first one is 0.",
+      scene: "Or the scene.",
+      t: "The moment of the scene.",
+      shot: "The shot in which that is, because something can be different there alone.",
+      camera: "The camera in the scene that it is seen through.",
+      view: "Or from where it is seen.",
+      box: "Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. Without it all of the picture.",
+      size: "How many points the picture has.",
+    },
+  },
   "view.nextLens": {
     help: "Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.",
     args: {
@@ -1936,6 +1982,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
       things: "Sides and middles go to those of others. At first they do.",
       onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+    },
+  },
+  "view.setStripes": {
+    help: "Puts stripes where so much light comes that all is white and nothing can be seen any more. They are in no film.",
+    args: {
+      on: "Without it the other way round.",
     },
   },
   "view.setTogether": {
