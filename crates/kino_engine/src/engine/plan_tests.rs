@@ -28,7 +28,13 @@ fn read(eye: &str) -> Eye {
 fn numbers(engine: &mut Engine, scene: SceneId, view: &str) -> Vec<Option<PlacementId>> {
     let is = engine.moment(scene, Through::View(read(view)), Time::default());
     let mut pass = Drawing::new(&engine.gpu).scene;
-    let picture = pass.numbers(&engine.gpu, SIZE, &is.moment, &engine.meshes);
+    let picture = pass.numbers(
+        &engine.gpu,
+        SIZE,
+        &is.moment,
+        &engine.meshes,
+        &engine.album.borrow().on_card,
+    );
     let picture = pollster::block_on(picture).unwrap();
     let points = picture.rgba.as_chunks::<4>().0.iter();
     let points = points.map(|point| u32::from_le_bytes(*point) as usize);

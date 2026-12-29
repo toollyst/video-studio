@@ -63,6 +63,12 @@ test("a dark room is lit by a lamp and a spotlight", async ({ page }, info) => {
   await put(page, "Lamp");
   const lit = await another(page, dark);
   await expect(field(page, "Power")).toHaveValue("800");
+  // The ball stands in its way, unless nothing shall.
+  await expect(field(page, "Shadows")).toBeChecked();
+  await field(page, "Shadows").click();
+  await another(page, lit);
+  await field(page, "Shadows").click();
+  await expect.poll(() => looks(page)).toBe(lit);
   await enter(page, "Temperature K", "2700");
   const warm = await another(page, lit);
 

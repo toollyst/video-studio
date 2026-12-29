@@ -102,7 +102,13 @@ const pace = (here: Here): Step[] => {
 /** Which value of what is chosen, and when. */
 const aValue = (here: Here): Step[] => {
   const { entity } = meant(here);
-  const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
+  const surface = [
+    "base_color",
+    "specular_roughness",
+    "base_metalness",
+    "emission_luminance",
+    "geometry_opacity",
+  ];
   const isShape = measuresOf(entity) !== undefined;
   const all: Options = [
     ...(entity?.kind === "camera"

@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { looksLike } from "./looks.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -34,6 +35,14 @@ test("the surface of a box is changed, kept and reset", async ({ page }, info) =
     await field(page, name).press("Enter");
     await expect.poll(async () => (await picture(page)).equals(before)).toBe(false);
   }
+  // Cut out as a whole it is gone, and its shadow with it.
+  const there = await picture(page);
+  await field(page, "Opacity").fill("0");
+  await field(page, "Opacity").press("Enter");
+  await expect.poll(async () => (await picture(page)).equals(there)).toBe(false);
+  await field(page, "Opacity").fill("1");
+  await field(page, "Opacity").press("Enter");
+  await expect.poll(async () => (await picture(page)).equals(there)).toBe(true);
   // Dragged by its name, up to where it ends.
   const name = page.getByText("Coat", { exact: true });
   await name.hover();
@@ -124,7 +133,6 @@ test("forty balls look like they do outside of the browser", async ({ page }) =>
   await page.getByRole("button", { name: "Do", exact: true }).click();
   await page.getByRole("combobox", { name: "Show" }).selectOption({ label: "Forty balls" });
   await expect(async () => {
-    const how = { threshold: 0.004, maxDiffPixels: 100 };
-    expect(await picture(page)).toMatchSnapshot("surfaces.png", how);
+    looksLike(await picture(page), "surfaces.png");
   }).toPass({ timeout: 10_000 });
 });

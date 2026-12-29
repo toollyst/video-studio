@@ -24,10 +24,6 @@ const ASLEEP: &[(&str, &str)] = &[
     ("entities/en_01kdvdna21e008000000000021.json", "body"),
     ("entities/en_01kdvdna22e008000000000022.json", "body"),
     (
-        "entities/en_01kdvdna29e008000000000029.json",
-        "body/params/shadows",
-    ),
-    (
         "entities/en_01kdvdna22e008000000000022/placements.jsonl",
         "all in a group",
     ),
@@ -223,7 +219,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 180);
+    assert_eq!(wanted.len(), 179);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

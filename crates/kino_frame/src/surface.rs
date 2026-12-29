@@ -28,7 +28,7 @@ pub struct Surface {
     pub coat_darkening: f32,
     /// The light it makes itself, in cd/m².
     pub emission: [f32; 3],
-    /// Kept, and not drawn yet.
+    /// Below 0.5 nothing is there. Nothing can be seen through a little yet.
     pub opacity: f32,
 }
 

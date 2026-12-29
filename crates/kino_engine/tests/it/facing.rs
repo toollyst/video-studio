@@ -180,6 +180,15 @@ fn leaning_first_or_giving_it_a_path_first_is_the_same_picture() {
         let is = engine.picture_of_film(&frames, 30, None, 160, 90);
         pollster::block_on(is).unwrap().unwrap().0
     });
-    assert!(pictures[0] == pictures[1]);
-    assert!(pictures[0] != pictures[2]);
+    // It is turned the same but for the last digits, and with them the edge of a shadow can take
+    // or leave a point.
+    let differ = |other: usize| {
+        let both = pictures[0]
+            .rgba
+            .chunks(4)
+            .zip(pictures[other].rgba.chunks(4));
+        both.filter(|(a, b)| a != b).count()
+    };
+    assert!(differ(1) <= 10, "{}", differ(1));
+    assert!(differ(2) > 100, "{}", differ(2));
 }

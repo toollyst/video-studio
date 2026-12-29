@@ -90,6 +90,7 @@ pub enum Slot {
     Luminance,
     EmissionColor,
     Normal,
+    Opacity,
 }
 
 /// The pictures on a surface.

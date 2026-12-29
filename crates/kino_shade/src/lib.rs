@@ -101,6 +101,12 @@ impl Paint {
         defined(&words(&self.text)).any(|word| word.text == "push")
     }
 
+    /// Whether it can say that nothing is somewhere on the surface.
+    #[must_use]
+    pub fn cuts(&self) -> bool {
+        words(&self.text).iter().any(|word| word.text == "opacity")
+    }
+
     /// Puts the paint in front of `light`, which is one of the constants here, and `rest`, which
     /// draws with both. Only with `pictured` there can be pictures on the surface. Nothing is wrong
     /// with one of the two that is not with the other.

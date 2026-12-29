@@ -69,8 +69,11 @@ test("numbers say when something is where and how fast it goes", async ({ page }
   steps += 1;
   await expect(history(page)).toHaveCount(steps);
   await expect(there(page, 1, "Speed")).toHaveValue("50.0");
+  // The field of the speed can say it before those of the times do.
+  await expect
+    .poll(async () => Math.abs(seconds((await arrives())[1] ?? "") - after))
+    .toBeLessThan(0.5 / 24 + 0.001);
   const [, second = "", last = ""] = await arrives();
-  expect(Math.abs(seconds(second) - after)).toBeLessThan(0.5 / 24 + 0.001);
   expect(seconds(last) - seconds(second)).toBeCloseTo(2, 5);
   // It arrives between two frames now, and says so and when exactly.
   await expect(point(page, 2).getByRole("img", { name: /^between two frames/ })).toHaveCount(1);
