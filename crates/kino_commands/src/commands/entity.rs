@@ -36,7 +36,7 @@ define! {
         /// degrees, of which the part `soft` gets darker towards the edge. The `power` of those
         /// two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have
         /// a `temperature` in kelvins and the `color` of something in front of it, and without
-        /// `shadows` the light of a sun goes through everything.
+        /// `shadows` its light goes through everything.
         body: Option<Json> => [
             r#"{"shape":"box","origin":"floor","params":{"size":[1,2,3],"round":0.05}}"#,
             r#"{"shape":"ball","params":{"radius":0.5}}"#,

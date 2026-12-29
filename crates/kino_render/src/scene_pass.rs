@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
-use kino_frame::{Behind, Camera, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Thing};
+use kino_frame::{
+    Behind, Camera, Maps, MeshKey, Moment, PaintKey, PictureKey, Repeat, Slot, Thing,
+};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract};
 use kino_shade::Paint;
 
 use crate::lamps::{self, lamps};
 use crate::marks::Marks;
-use crate::paints::{Now, Paints};
+use crate::paints::{Looks, Now, Paints};
 use crate::pictures::{Pictures, TAKE_BYTES};
 use crate::shadows::{self, Plan};
 use crate::{Meshes, WrongPaint};
@@ -80,16 +82,35 @@ pub(crate) struct Ready {
     pub(crate) shadow: bool,
     pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
+    /// Whether nothing can be at some points of it.
+    pub(crate) holes: bool,
+    /// The first of what it takes out of pictures and how many, and the same for what makes holes.
+    takes: [u32; 2],
+    pub(crate) hole_takes: [u32; 2],
 }
 
 impl Ready {
     fn pictures(&self) -> &[(PictureKey, Repeat)] {
         self.maps.as_ref().map_or(&[], |maps| &maps.pictures)
     }
+
+    /// How to draw where it is.
+    pub(crate) fn looks(&self) -> Looks {
+        Looks {
+            paint: self.paint,
+            holes: self.holes.then(|| self.pictures().to_vec()),
+        }
+    }
+
+    /// Its number and what makes holes in it, for what only looks which thing is where.
+    pub(crate) fn numbered(&self, number: u32) -> [u32; 2] {
+        let [first, count] = self.hole_takes;
+        [number, first << 4 | count]
+    }
 }
 
 /// Where every picture lies on what has it, and which one that is.
-type Takes = Vec<[u32; 12]>;
+pub(crate) type Takes = Vec<[u32; 12]>;
 
 impl ScenePass {
     /// Gets ready to draw. `format` is that of the pictures.
@@ -126,7 +147,7 @@ impl ScenePass {
             paints,
             input,
             things: None,
-            lamps: [48, 4].map(|size| storage(gpu, "lamps", size)),
+            lamps: [64, 4].map(|size| storage(gpu, "lamps", size)),
             plan: Plan::default(),
             shadows: shadows::OnCard::new(maps),
             in_cells: true,
@@ -162,22 +183,14 @@ impl ScenePass {
         let mut all = self.ready(gpu, size, moment, meshes, Some(&mut skipped));
         let count = all.len();
         all.extend(self.ghosts(&moment.camera, meshes));
-        self.write_things(gpu, &all, &|thing, takes| {
-            if thing.ghost {
-                return [thing.number, 0];
-            }
-            let uvs = meshes.get(thing.mesh).flatten();
-            let uvs = uvs.is_some_and(|mesh| mesh.uvs);
-            let first = takes.len() as u32;
-            if let Some(maps) = &thing.maps {
-                let rows = maps.takes.iter();
-                takes.extend(rows.filter_map(|take| pictures.take(maps, take, uvs)));
-            }
-            [first, takes.len() as u32 - first]
+        let takes = self.take(&mut all, meshes, pictures);
+        self.write_things(gpu, &all, &takes, &|thing| match thing.ghost {
+            true => thing.numbered(thing.number),
+            false => thing.takes,
         });
         self.paints.look();
         let ready = &all[..count];
-        self.draw_shadows(gpu, ready, meshes);
+        self.draw_shadows(gpu, ready, meshes, pictures);
         let marked = self.marks.runs(ready);
         let is_marked = !marked.is_empty() || all.len() > count;
         let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
@@ -211,21 +224,27 @@ impl ScenePass {
         if self.begins(&mut pass) {
             let mut first = 0;
             for painted in ready.chunk_by(|a, b| a.paint == b.paint) {
-                let any = painted.iter().any(|one| !one.pictures().is_empty());
+                let any = [false, true].map(|holes| {
+                    let mut all = painted.iter();
+                    all.any(|one| one.holes == holes && !one.pictures().is_empty())
+                });
                 let (bare, with) = match self.paints.now(gpu, painted[0].paint, any) {
                     Now::Ready(ready) => (ready.bare, ready.pictured),
                     Now::Waiting(plain) => {
                         skipped.waiting += 1;
-                        (plain, None)
+                        (plain, [None, None])
                     }
                     Now::Wrong(checks, why) => {
                         skipped.wrong.push(why);
-                        (checks, None)
+                        (checks, [None, None])
                     }
                 };
-                for pictured in painted.chunk_by(|a, b| a.pictures() == b.pictures()) {
+                let same =
+                    |a: &Ready, b: &Ready| a.holes == b.holes && a.pictures() == b.pictures();
+                for pictured in painted.chunk_by(same) {
                     let list = pictured[0].pictures();
-                    let with = with.as_ref().filter(|_| !list.is_empty());
+                    let with = with[usize::from(pictured[0].holes)].as_ref();
+                    let with = with.filter(|_| !list.is_empty());
                     pass.set_pipeline(with.unwrap_or(&bare));
                     let group = pictures.group(gpu, self.paints.blank(), list);
                     pass.set_bind_group(1, &group, &[]);
@@ -239,8 +258,9 @@ impl ScenePass {
         }
         drop(pass);
         let part = self.marks.part(ready, meshes, &moment.camera, size);
-        self.draw_marked(gpu, &mut work, size, (&marked, part), meshes);
-        self.draw_ghosts(gpu, &mut work, size, (&all, count), meshes);
+        let on_card = (meshes, pictures);
+        self.draw_marked(gpu, &mut work, size, (&marked, part), on_card);
+        self.draw_ghosts(gpu, &mut work, size, (&all, count), on_card);
         gpu.queue.submit([work.finish()]);
         skipped
     }
@@ -255,6 +275,7 @@ impl ScenePass {
             let number = u32::from_le_bytes(ghost.color);
             let ready = ghost.things.iter();
             let ready = ready.filter_map(|thing| prepare(thing, camera, &axes, meshes).ok());
+            let ready = ready.filter_map(|one| self.there(one));
             ready.map(move |one| Ready {
                 number,
                 ghost: true,
@@ -264,6 +285,40 @@ impl ScenePass {
         let mut all: Vec<_> = all.collect();
         kino_math::sort_by(&mut all, |a, b| (a.paint, a.mesh).cmp(&(b.paint, b.mesh)));
         all
+    }
+
+    /// The same with whether it can have holes, and nothing when it is one as a whole.
+    fn there(&self, one: Ready) -> Option<Ready> {
+        let mut takes = one.maps.iter().flat_map(|maps| &maps.takes);
+        let [_, cuts] = self.paints.does(one.paint);
+        let holes = cuts || takes.any(|take| take.slot == Slot::Opacity);
+        let [.., opacity] = one.surface;
+        (holes || opacity >= 0.5).then_some(Ready { holes, ..one })
+    }
+
+    /// Looks up where the pictures lie on these.
+    pub(crate) fn take(&self, all: &mut [Ready], meshes: &Meshes, pictures: &Pictures) -> Takes {
+        let mut takes = Takes::new();
+        for one in all {
+            let Some(maps) = &one.maps else { continue };
+            let uvs = meshes.get(one.mesh).flatten();
+            let uvs = uvs.is_some_and(|mesh| mesh.uvs);
+            let first = takes.len() as u32;
+            for take in &maps.takes {
+                let Some(row) = pictures.take(maps, take, uvs) else {
+                    continue;
+                };
+                if take.slot == Slot::Opacity {
+                    one.hole_takes = [takes.len() as u32, 1];
+                }
+                takes.push(row);
+            }
+            one.takes = [first, takes.len() as u32 - first];
+            if self.paints.does(one.paint)[1] {
+                one.hole_takes = one.takes;
+            }
+        }
+        takes
     }
 
     /// Whether there is something to draw. Then the things and what they are like are there for it.
@@ -293,7 +348,10 @@ impl ScenePass {
         if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
             for thing in moment.all() {
                 match prepare(thing, &moment.camera, &axes, meshes) {
-                    Ok(values) => ready.push(values),
+                    Ok(one) => match self.there(one) {
+                        Some(one) => ready.push(one),
+                        None => skipped.hidden += 1,
+                    },
                     Err(count) => *count(skipped) += 1,
                 }
             }
@@ -301,7 +359,9 @@ impl ScenePass {
             // depend on the order in which the things came.
             let order = |one: &Ready| (one.mesh, one.number);
             kino_math::sort_by(&mut ready, |a, b| {
-                let groups = (a.paint, a.pictures()).cmp(&(b.paint, b.pictures()));
+                let group = |one: &Ready| (one.paint, one.holes);
+                let groups = group(a).cmp(&group(b));
+                let groups = groups.then_with(|| a.pictures().cmp(b.pictures()));
                 groups.then(order(a).cmp(&order(b)))
             });
             // In a plan they would only be in the way.
@@ -313,6 +373,7 @@ impl ScenePass {
                     camera,
                     lens,
                     size,
+                    white: moment.camera.white(),
                 };
                 shadows::plan(&moment.lights, &seen, &ready, meshes, &self.paints)
             } else {
@@ -360,20 +421,21 @@ impl ScenePass {
     }
 
     /// Gets the things onto the card. The buffers only ever grow.
-    /// `numbers` gives the two numbers that a thing has on its surface.
+    /// `numbers` gives the two that a thing has on its surface.
     pub(crate) fn write_things(
         &mut self,
         gpu: &Gpu,
         ready: &[Ready],
-        numbers: &dyn Fn(&Ready, &mut Takes) -> [u32; 2],
+        takes: &Takes,
+        numbers: &dyn Fn(&Ready) -> [u32; 2],
     ) {
         if ready.is_empty() {
             return;
         }
-        let (mut things, mut takes) = (Vec::new(), Vec::new());
+        let mut things = Vec::new();
         for (thing, row) in ready.iter().zip(0_u32..) {
             things.extend(bytes(thing.values.as_flattened()));
-            let [a, b] = numbers(thing, &mut takes);
+            let [a, b] = numbers(thing);
             let numbers = [row, a, b];
             things.extend(numbers.map(u32::to_le_bytes).as_flattened());
         }
@@ -421,13 +483,14 @@ impl ScenePass {
         }
     }
 
-    /// Looks at the things from the suns, for the picture that comes next.
-    fn draw_shadows(&mut self, gpu: &Gpu, ready: &[Ready], meshes: &Meshes) {
+    /// Looks at the things from the lights, for the picture that comes next.
+    fn draw_shadows(&mut self, gpu: &Gpu, ready: &[Ready], meshes: &Meshes, pictures: &Pictures) {
         let Some(there) = &self.things else { return };
         let [lamps, cells] = &self.lamps;
         let rows = [&there[1], &there[2], lamps, cells];
         let (plan, paints) = (&self.plan, &self.paints);
-        if self.shadows.draw(gpu, plan, ready, meshes, paints, rows) {
+        let on_card = (meshes, pictures, paints);
+        if self.shadows.draw(gpu, plan, ready, on_card, rows) {
             self.bindings = None;
             self.bind(gpu);
         }
@@ -559,6 +622,9 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         shadow: thing.shadow,
         values: [at, x, y, z, nx, ny, nz],
         surface,
+        holes: false,
+        takes: [0; 2],
+        hole_takes: [0; 2],
     })
 }
 

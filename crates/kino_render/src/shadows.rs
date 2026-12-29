@@ -1,22 +1,27 @@
-//! What stands between the suns and what a camera sees.
+//! What stands between the lights and what a camera sees.
 //!
 //! The distance from the camera is cut into parts, each so many times as far away as the one
 //! before, and the light of a sun is looked at once for each part in which something is. Where the
 //! parts begin depends on the lens and on nothing else, and what is looked at only moves by whole
 //! points of its picture (Valient, "Stable cascaded shadow maps", 2008). So no edge of a shadow
 //! moves when the camera does, or something else.
+//!
+//! What a lamp sees is a picture like that of a camera, or six of them, each in a part of the same
+//! sort of pictures. The more of the picture it lights, the larger that is. They are turned like
+//! the world, or like the lamp, so they do not move with the camera either.
 
 use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use kino_frame::{Camera, Light, MeshKey, PaintKey};
+use kino_frame::{Camera, Lamp, Light, MeshKey, PaintKey};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::{cross, dot, log2, pow, sqrt, unit};
+use kino_math::{cross, dot, length, log2, pow, sqrt, subtract, unit};
 
-use crate::Meshes;
-use crate::paints::{Draws, Paints};
+use crate::lamps::{self, faint};
+use crate::paints::{Draws, Looks, Paints};
 use crate::scene_pass::{Axes, Ready, THING_BYTES, bytes, seen_from};
+use crate::{Meshes, Pictures};
 
 /// The last part of a slice, where it goes over into the next one.
 const BAND: f64 = 0.85;
@@ -28,17 +33,35 @@ const ROOM: u64 = 256 << 20;
 const MOST: usize = 256;
 /// Nobody looks at a point that is nearer than this part of what it belongs to.
 const INSIDE: f64 = 1.0 / 500.0;
+/// What is nearer to a lamp than this, or inside of what shines, throws no shadow in its light.
+const NEAR: f64 = 0.05;
+/// What lamps see has at most so many bytes, unless one picture has more.
+const LAMPS: u64 = 128 << 20;
+/// How large at most the picture of a lamp that shines one way is, and of one that shines all
+/// around each of six. And the least that one can be.
+const LARGEST: [f64; 2] = [2048.0, 1024.0];
+const SMALL: f64 = 64.0;
+const SMALLEST: f64 = 16.0;
+/// What of a picture from its middle to its edge is what a lamp looks at. The rest is around it, so
+/// that edges of shadows can be as wide there as elsewhere.
+const USED: f64 = 0.75;
+/// Where a lamp makes white as bright as this, somebody looks at the shadows.
+const BRIGHT: f64 = 0.05;
+/// How wide the edge of a shadow is at least to each side, in points.
+const LEAST: f64 = 1.5;
 /// The tangent of how much of the sky a sun takes up, from its middle to its edge.
 const SUN: f64 = 0.004_625;
 
-/// Part of what a camera sees, as one sun sees it.
+/// What a sun sees of a part of what the camera sees, or what a lamp sees one way.
 pub(crate) struct Slice {
     /// What the shader needs to draw it, like the first of its inputs.
     input: [f32; 16],
     /// From the space of the camera to that of the light: three rows and how far to move.
     turn: [[f32; 4]; 3],
     /// What the shader needs to look it up.
-    pub(crate) rows: [[f32; 12]; 2],
+    pub(crate) rows: [[f32; 16]; 2],
+    /// Which picture, where in it, and how large. That is 0 when nobody looks there.
+    tile: [u32; 4],
     /// What throws a shadow into it, by where it is in the list.
     casters: Vec<usize>,
 }
@@ -49,9 +72,10 @@ pub(crate) struct Plan {
     pub(crate) slices: Vec<Slice>,
     /// For each light the first of its slices, and how many it has.
     pub(crate) of: Vec<[usize; 2]>,
-    /// How many points each picture has across and down.
+    /// How many points each picture has across and down, and how many there are.
     size: u32,
-    /// How many suns would need more pictures than there can be.
+    layers: usize,
+    /// How many lights would need more pictures than there can be.
     pub(crate) left_out: u32,
 }
 
@@ -61,6 +85,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) camera: &'a Camera,
     pub(crate) lens: [f32; 3],
     pub(crate) size: [u32; 2],
+    /// The light that is white.
+    pub(crate) white: f64,
 }
 
 /// The corners of the box around a thing. Those of a side that differ in one bit are beside each
@@ -150,6 +176,14 @@ fn axes_of(toward: [f32; 3]) -> Option<Axes> {
     Some([right, cross(back, right), back])
 }
 
+/// What of all things matters for shadows.
+struct Things<'a> {
+    ready: &'a [Ready],
+    boxes: Vec<Option<Corners>>,
+    /// Those that the camera sees, and how far away the nearest and the farthest of each is.
+    seen: Vec<(usize, [f64; 2])>,
+}
+
 /// Which slices there are, and what is in each.
 pub(crate) fn plan(
     lights: &[Light],
@@ -175,15 +209,18 @@ pub(crate) fn plan(
         (lux.is_finite() && *lux > 0.0).then(|| Some((at, axes_of(*toward)?)))?
     });
     let suns: Vec<_> = suns.collect();
-    if suns.is_empty() || !ready.iter().any(|one| one.shadow) {
+    let lamps = lights.iter().enumerate().filter_map(|(at, light)| {
+        let Light::Lamp(lamp) = light else {
+            return None;
+        };
+        lamp.shadows.then_some((at, lamp))
+    });
+    let lamps: Vec<_> = lamps.collect();
+    if (suns.is_empty() && lamps.is_empty()) || !ready.iter().any(|one| one.shadow) {
         return plan;
     }
-    let [sx, sy, near] = seen.lens.map(f64::from);
-    // The longer the lens, the less there is to see from the side of each slice.
-    let times = (1.0 + 4.3 / sx).clamp(1.5, 3.0);
-    let step = log2(times);
-    let slice_at = |far: f64| (log2(far) / step).floor().clamp(-64.0, 63.0) as i32;
 
+    let [sx, sy, near] = seen.lens.map(f64::from);
     let planes = [
         [-sx, 0.0, -1.0, 0.0],
         [sx, 0.0, -1.0, 0.0],
@@ -195,15 +232,39 @@ pub(crate) fn plan(
     let boxes = ready.iter().map(|one| {
         let pushes = match pushing {
             Some((paint, is)) if paint == one.paint => is,
-            _ => paints.pushes(one.paint),
+            _ => paints.does(one.paint)[0],
         };
         pushing = Some((one.paint, pushes));
         corners(one, meshes, pushes)
     });
     let boxes: Vec<Option<Corners>> = boxes.collect();
+    let there = boxes.iter().enumerate().filter_map(|(at, corners)| {
+        let [farthest, nearest] = within(corners.as_ref()?, &planes)?;
+        Some((at, [-nearest, -farthest]))
+    });
+    let things = Things {
+        seen: there.collect(),
+        ready,
+        boxes,
+    };
+
+    // At least as many points as the picture has.
+    let wide = seen.size[0].max(seen.size[1]);
+    plan.size = wide.next_power_of_two().clamp(256, 4096);
+    add_suns(&mut plan, &suns, seen, &things);
+    add_lamps(&mut plan, &lamps, seen, &things, faint(lights));
+    plan
+}
+
+fn add_suns(plan: &mut Plan, suns: &[(usize, Axes)], seen: &Seen<'_>, things: &Things<'_>) {
+    let [sx, sy, near] = seen.lens.map(f64::from);
+    // The longer the lens, the less there is to see from the side of each slice.
+    let times = (1.0 + 4.3 / sx).clamp(1.5, 3.0);
+    let step = log2(times);
+    let slice_at = |far: f64| (log2(far) / step).floor().clamp(-64.0, 63.0) as i32;
     let mut used = 0_u128;
-    for corners in boxes.iter().flatten() {
-        let Some([z, nearest]) = within(corners, &planes) else {
+    for (at, [nearest, farthest]) in &things.seen {
+        let Some(corners) = &things.boxes[*at] else {
             continue;
         };
         let size = [0, 1, 2].map(|i| (corners[7][i] - corners[0][i]).powi(2));
@@ -212,9 +273,9 @@ pub(crate) fn plan(
             all.iter().any(|x| *x <= 0.0) && all.iter().any(|x| *x >= 0.0)
         });
         let least = sqrt(size.iter().sum()) * INSIDE;
-        let first = if inside { least } else { -nearest };
+        let first = if inside { least } else { *nearest };
         let from = slice_at(first.max(least).max(near));
-        let to = slice_at((-z).max(near) / BAND).max(from);
+        let to = slice_at(farthest.max(near) / BAND).max(from);
         for k in from..=to {
             used |= 1 << (k + 64);
         }
@@ -224,20 +285,19 @@ pub(crate) fn plan(
     plan.left_out = (suns.len() - count) as u32;
     let layers = count * used.len();
     if layers == 0 {
-        return plan;
+        return;
     }
-    // At least as many points as the picture has.
-    let wide = seen.size[0].max(seen.size[1]);
-    plan.size = wide.next_power_of_two().clamp(256, 4096);
+    plan.layers = layers;
     while plan.size > 256 && u64::from(plan.size).pow(2) * 4 * layers as u64 > ROOM {
         plan.size /= 2;
     }
     let half = f64::from(plan.size) / 2.0;
 
-    for (light, axes) in suns.into_iter().take(count) {
-        plan.of[light] = [plan.slices.len(), used.len()];
+    for (light, axes) in suns.iter().take(count) {
+        plan.of[*light] = [plan.slices.len(), used.len()];
         let turn = axes.map(|axis| seen_from(seen.axes, axis).map(f64::from));
-        let casters = boxes.iter().enumerate().filter(|(at, _)| ready[*at].shadow);
+        let casters = things.boxes.iter().enumerate();
+        let casters = casters.filter(|(at, _)| things.ready[*at].shadow);
         let casters = casters.filter_map(|(at, corners)| {
             let corners = corners.as_ref()?;
             let turned = corners.map(|at| turn.map(|row| dot(row, at)));
@@ -295,41 +355,281 @@ pub(crate) fn plan(
                 within_it.push(*at);
             }
             let deep = first - last;
-            let row = |i: usize, by: f64, more: f64| {
-                let [x, y, z] = turn[i].map(|x| (x * by) as f32);
-                [x, y, z, more as f32]
-            };
             // Nothing is behind the last one.
             let end = if Some(k) == used.last() { 1e30 } else { to };
-            let mut rows = [[0.0; 12]; 2];
+            let layer = plan.slices.len() as u32;
+            let tile = [layer, 0, 0, plan.size];
             let looked_up = [
-                row(0, 1.0 / point, half - middle[0] / point),
-                row(1, -1.0 / point, half + middle[1] / point),
-                row(2, 1.0 / deep, -last / deep),
+                row(turn[0], 1.0 / point, half - middle[0] / point),
+                row(turn[1], -1.0 / point, half + middle[1] / point),
+                row(turn[2], 1.0 / deep, -last / deep),
+                tile.map(|x| x as f32),
             ];
-            rows[0].copy_from_slice(looked_up.as_flattened());
-            rows[1][..4].copy_from_slice(&[end, to * BAND, point, deep].map(|x| x as f32));
+            let ends = [end, to * BAND, point, deep].map(|x| x as f32);
             let scale = (1.0 / reach) as f32;
-            let input = [
-                [scale, scale, 0.0, 1.0],
-                [
-                    0.0,
-                    0.0,
-                    (1.0 / deep) as f32,
-                    ((middle[2] - last) / deep) as f32,
-                ],
-                [0.0; 4],
-                [0.0; 4],
-            ];
+            let ahead = ((middle[2] - last) / deep) as f32;
             plan.slices.push(Slice {
-                input: flat(input),
-                turn: [0, 1, 2].map(|i| row(i, 1.0, -middle[i])),
-                rows,
+                input: flat([
+                    [scale, scale, 0.0, 1.0],
+                    [0.0, 0.0, (1.0 / deep) as f32, ahead],
+                    [0.0; 4],
+                    [0.0; 4],
+                ]),
+                turn: [0, 1, 2].map(|i| row(turn[i], 1.0, -middle[i])),
+                rows: [flat(looked_up), flat([ends, [0.0; 4], [0.0; 4], [0.0; 4]])],
+                tile,
                 casters: within_it,
             });
         }
     }
-    plan
+}
+
+fn row(turn: [f64; 3], by: f64, more: f64) -> [f32; 4] {
+    let [x, y, z] = turn.map(|x| (x * by) as f32);
+    [x, y, z, more as f32]
+}
+
+/// One way in which a lamp looks, before it is known where that is drawn.
+struct Look {
+    /// Its axes as the camera sees them, and where the lamp is.
+    turn: [[f64; 3]; 3],
+    at: [f64; 3],
+    /// The tangent of the angle from the middle to the edge of what it looks at.
+    half: f64,
+    near: f64,
+    radius: f64,
+    /// How large its picture should be, and is, in points.
+    wanted: f64,
+    size: u32,
+    casters: Vec<usize>,
+}
+
+fn add_lamps(
+    plan: &mut Plan,
+    lamps: &[(usize, &Lamp)],
+    seen: &Seen<'_>,
+    things: &Things<'_>,
+    faint: f64,
+) {
+    let ball = |corners: &Corners| {
+        let middle = [0, 1, 2].map(|i| (corners[0][i] + corners[7][i]) / 2.0);
+        (middle, length(subtract(corners[7], middle)))
+    };
+    let balls: Vec<_> = things
+        .boxes
+        .iter()
+        .map(|corners| corners.as_ref().map(ball))
+        .collect();
+    let mut looks: Vec<Look> = Vec::new();
+    let first = plan.slices.len();
+    for (light, lamp) in lamps {
+        let Some((most, reach)) = lamps::reach(lamp, seen.white, faint) else {
+            continue;
+        };
+        let at = subtract(lamp.at, seen.camera.place.at);
+        let at = seen_from(seen.axes, at).map(f64::from);
+        if most <= 0.0 || !at.iter().all(|x| x.is_finite()) {
+            continue;
+        }
+        let close = |at_thing: usize| {
+            let (middle, radius) = balls[at_thing]?;
+            (length(subtract(middle, at)) < radius + reach).then_some(at_thing)
+        };
+        let lit: Vec<_> = things
+            .seen
+            .iter()
+            .filter_map(|(at, _)| close(*at))
+            .collect();
+        if lit.is_empty() {
+            continue;
+        }
+        let casters = (0..things.ready.len()).filter(|at| things.ready[*at].shadow);
+        let casters: Vec<_> = casters.filter_map(close).collect();
+
+        // One picture as wide as the cone, or six when that is too wide for one.
+        let cone = lamp.cone.map(|cone| (cone, f64::from(cone.cos[1])));
+        let cone = cone.filter(|(_, cos)| *cos >= 0.5).and_then(|(cone, cos)| {
+            let axes = axes_of(cone.toward.map(|x| -x))?;
+            Some((axes, sqrt((1.0 - cos * cos).max(1e-8)) / cos))
+        });
+        let half = cone.map_or(1.0, |(_, half)| half);
+        let ways: Vec<Axes> = match cone {
+            Some((axes, _)) => vec![axes],
+            None => {
+                let ways = [0, 1, 2, 3, 4, 5].map(|way: usize| {
+                    let mut back = [0.0; 3];
+                    back[way / 2] = if way.is_multiple_of(2) { -1.0 } else { 1.0 };
+                    axes_of(back)
+                });
+                ways.into_iter().flatten().collect()
+            }
+        };
+        // Its picture has about as many points as what it lights has in the picture of the
+        // camera.
+        let bright = sqrt(most / BRIGHT).min(reach);
+        let points = f64::from(seen.lens[0]) * f64::from(seen.size[0]);
+        let wanted = points * half / USED * bright / length(at).max(bright);
+        let largest = LARGEST[usize::from(cone.is_none())];
+        let wanted = wanted.clamp(SMALL, largest.min(f64::from(plan.size)));
+
+        plan.of[*light] = [first + looks.len(), ways.len()];
+        for axes in ways {
+            let turn = axes.map(|axis| seen_from(seen.axes, axis).map(f64::from));
+            let wide = half / USED;
+            let sides = [
+                [1.0, 0.0, -wide, 0.0],
+                [-1.0, 0.0, -wide, 0.0],
+                [0.0, 1.0, -wide, 0.0],
+                [0.0, -1.0, -wide, 0.0],
+            ];
+            // How far away from the lamp it begins, if it is there at all. For what is small and
+            // far from the lamp a ball around it is good enough, and that is most.
+            let beside = 1.0 / sqrt(1.0 + wide * wide);
+            let begins = |thing: usize| {
+                let (middle, radius) = balls[thing]?;
+                let from = subtract(middle, at);
+                let [x, y, z] = turn.map(|axis| dot(axis, from));
+                if (x.abs().max(y.abs()) + z * wide) * beside > radius {
+                    return None;
+                }
+                if radius * 4.0 < -z {
+                    return Some(-z - radius);
+                }
+                let corners = things.boxes[thing].as_ref()?;
+                let corners = corners.map(|corner| {
+                    let from = subtract(corner, at);
+                    turn.map(|axis| dot(axis, from))
+                });
+                let [_, nearest] = within(&corners, &sides)?;
+                Some(-nearest)
+            };
+            let is_used = lit.iter().any(|thing| begins(*thing).is_some());
+            let mut nearest = f64::MAX;
+            let mut own = Vec::new();
+            for thing in casters.iter().filter(|_| is_used) {
+                if let Some(begins) = begins(*thing) {
+                    nearest = nearest.min(begins);
+                    own.push(*thing);
+                }
+            }
+            let radius = f64::from(lamp.size).clamp(1e-3, 1e6);
+            looks.push(Look {
+                turn,
+                at,
+                half: wide,
+                // The nearer what it sees begins, the further beside a place something can be that
+                // is in front of a part of the lamp there.
+                near: (nearest * 0.99).clamp(radius.min(NEAR), reach.max(NEAR)),
+                radius,
+                wanted,
+                size: 0,
+                casters: own,
+            });
+        }
+    }
+
+    // When there is too little room all get smaller by the same part. How wide edges are follows
+    // that and not the size, so nothing jumps where one becomes half as large.
+    let whole = u64::from(plan.size).pow(2);
+    let left = MOST - plan.layers.min(MOST);
+    let room = whole * (LAMPS / 4 / whole).max(1).min(left as u64);
+    let size = |look: &Look, part: f64| match look.casters.is_empty() {
+        true => 0,
+        false => {
+            let wanted = (look.wanted * part).max(SMALLEST) as u32;
+            wanted.next_power_of_two().min(plan.size)
+        }
+    };
+    let area = |part: f64| -> u64 {
+        let all = looks.iter().map(|look| u64::from(size(look, part)).pow(2));
+        all.sum()
+    };
+    let mut part = 1.0;
+    if area(part) > room {
+        let mut step = 0.5;
+        part = 0.0;
+        for _ in 0..24 {
+            if area(part + step) <= room {
+                part += step;
+            }
+            step /= 2.0;
+        }
+    }
+    let mut needed = area(part);
+    for look in &mut looks {
+        look.size = size(look, part);
+        look.wanted = (look.wanted * part).max(SMALLEST);
+    }
+    if needed > room {
+        // There are tens of thousands of them.
+        for (light, _) in lamps.iter().rev() {
+            let [from, count] = plan.of[*light];
+            if needed <= room || count == 0 {
+                continue;
+            }
+            for look in &mut looks[from - first..from - first + count] {
+                needed -= u64::from(look.size).pow(2);
+                look.size = 0;
+            }
+            plan.of[*light] = [0, 0];
+            plan.left_out += 1;
+        }
+    }
+
+    // The largest first, one behind the other on a way that goes through squares in squares. So
+    // each has a place without any gap.
+    let mut order: Vec<usize> = (0..looks.len()).collect();
+    kino_math::sort_by(&mut order, |a, b| {
+        looks[*b].size.cmp(&looks[*a].size).then(a.cmp(b))
+    });
+    let mut tiles = vec![[0; 4]; looks.len()];
+    let mut from = 0_u64;
+    for at in order {
+        let size = looks[at].size;
+        if size > 0 {
+            let layer = plan.layers as u64 + from / whole;
+            let within = from % whole;
+            tiles[at] = [
+                layer as u32,
+                every_other(within),
+                every_other(within >> 1),
+                size,
+            ];
+            from += u64::from(size).pow(2);
+        }
+    }
+    plan.layers += from.div_ceil(whole) as usize;
+
+    for (look, tile) in looks.into_iter().zip(tiles) {
+        let scale = f64::from(look.size) / 2.0 / look.half;
+        let least = LEAST * (f64::from(look.size) / look.wanted).max(1.0);
+        let turn = look.turn.map(|axis| row(axis, 1.0, -dot(axis, look.at)));
+        let [x, y, z] = turn;
+        let ends = [look.near, scale, look.radius, least].map(|x| x as f32);
+        let lens = (1.0 / look.half) as f32;
+        plan.slices.push(Slice {
+            input: flat([
+                [lens, lens, look.near as f32, 1.0],
+                [0.0; 4],
+                [0.0; 4],
+                [0.0; 4],
+            ]),
+            turn,
+            rows: [
+                flat([x, y, z, tile.map(|x| x as f32)]),
+                flat([ends, [0.0; 4], [0.0; 4], [0.0; 4]]),
+            ],
+            tile,
+            casters: look.casters,
+        });
+    }
+}
+
+/// Every other bit of a number, together.
+fn every_other(number: u64) -> u32 {
+    (0..32).fold(0, |all, bit| {
+        all | ((number >> (2 * bit) & 1) as u32) << bit
+    })
 }
 
 fn flat(rows: [[f32; 4]; 4]) -> [f32; 16] {
@@ -339,11 +639,11 @@ fn flat(rows: [[f32; 4]; 4]) -> [f32; 16] {
 }
 
 impl Plan {
-    /// What the row of a sun says about its slices: the first, how many, and how wide the edge of a
-    /// shadow gets for each metre.
-    pub(crate) fn row_of(&self, light: usize) -> [f32; 3] {
+    /// What the row of a light says about its slices: the first, how many, and how wide the edge of
+    /// a shadow gets for each metre in the light of a sun.
+    pub(crate) fn row_of(&self, light: usize) -> [f32; 4] {
         let [first, count] = self.of.get(light).copied().unwrap_or_default();
-        [first as f32, count as f32, SUN as f32]
+        [first as f32, count as f32, SUN as f32, 0.0]
     }
 }
 
@@ -430,35 +730,48 @@ impl OnCard {
         gpu: &Gpu,
         plan: &Plan,
         ready: &[Ready],
-        meshes: &Meshes,
-        paints: &Paints,
+        (meshes, pictures, paints): (&Meshes, &Pictures, &Paints),
         rows: [&wgpu::Buffer; 4],
     ) -> bool {
-        if plan.slices.is_empty() {
+        if plan.layers == 0 {
             return self.texture.take().is_some();
         }
-        let texture = self.maps.of(gpu, plan.size, plan.slices.len() as u32);
+        let texture = self.maps.of(gpu, plan.size, plan.layers as u32);
         let is_new = self.texture.as_ref() != Some(&texture);
         self.texture = Some(texture.clone());
 
         let (mut inputs, mut things) = (Vec::new(), Vec::new());
-        let mut runs: Vec<Vec<(PaintKey, MeshKey, Range<u32>)>> = Vec::new();
+        let mut runs: Vec<Vec<(Looks, MeshKey, Range<u32>)>> = Vec::new();
         for slice in &plan.slices {
             inputs.extend(bytes(&slice.input));
             inputs.resize(inputs.len().next_multiple_of(APART as usize), 0);
-            let mut all: Vec<_> = slice.casters.iter().map(|at| &ready[*at]).collect();
-            let key = |one: &Ready| {
-                let paint = Some(one.paint).filter(|paint| paints.pushes(*paint));
-                (paint.unwrap_or_default(), one.mesh, one.number)
-            };
-            kino_math::sort_by(&mut all, |a, b| key(a).cmp(&key(b)));
-            let mut own: Vec<(PaintKey, MeshKey, Range<u32>)> = Vec::new();
-            for one in all {
+            let mut all = slice.casters.clone();
+            // They are sorted by their paints and pictures already, and those without holes that
+            // no paint pushes are all alike.
+            let differs = |one: &Ready| one.holes || paints.does(one.paint)[0];
+            let differs: Vec<bool> = all.iter().map(|at| differs(&ready[*at])).collect();
+            let alike = all.iter().zip(&differs).filter(|(_, differs)| !**differs);
+            let mut alike: Vec<usize> = alike.map(|(at, _)| *at).collect();
+            let key = |at: &usize| (ready[*at].mesh, ready[*at].number);
+            kino_math::sort_by(&mut alike, |a, b| key(a).cmp(&key(b)));
+            let count = alike.len();
+            let mut others = differs.iter();
+            all.retain(|_| others.next() == Some(&true));
+            alike.extend(all);
+            let mut own: Vec<(Looks, MeshKey, Range<u32>)> = Vec::new();
+            for (n, row) in alike.into_iter().enumerate() {
+                let one = &ready[row];
                 let at = (things.len() as u64 / THING_BYTES) as u32;
-                let (paint, mesh, _) = key(one);
+                let looks = if n < count {
+                    Looks::default()
+                } else {
+                    one.looks()
+                };
                 match own.last_mut() {
-                    Some((p, m, rows)) if (*p, *m) == (paint, mesh) => rows.end = at + 1,
-                    _ => own.push((paint, mesh, at..at + 1)),
+                    Some((is, mesh, rows)) if (&*is, *mesh) == (&looks, one.mesh) => {
+                        rows.end = at + 1;
+                    }
+                    _ => own.push((looks, one.mesh, at..at + 1)),
                 }
                 let [place, x, y, z, ..] = one.values;
                 let turned = |v: [f32; 3], more: f32| {
@@ -473,7 +786,10 @@ impl OnCard {
                     turned(z, 0.0),
                 ];
                 things.extend(bytes(values.as_flattened()));
-                things.resize(things.len() + THING_BYTES as usize - 48, 0);
+                things.resize(things.len() + THING_BYTES as usize - 60, 0);
+                let [first, takes] = one.hole_takes;
+                let numbers = [row as u32, first, takes];
+                things.extend(numbers.map(u32::to_le_bytes).as_flattened());
             }
             runs.push(own);
         }
@@ -501,14 +817,15 @@ impl OnCard {
         gpu.queue.write_buffer(casters, 0, &things);
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
-        for (at, runs) in runs.iter().enumerate() {
+        let mut there: Vec<usize> = (0..plan.slices.len()).collect();
+        there.retain(|at| plan.slices[*at].tile[3] > 0);
+        for layer in 0..plan.layers as u32 {
             let view = texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2),
-                base_array_layer: at as u32,
+                base_array_layer: layer,
                 array_layer_count: Some(1),
                 ..Default::default()
             });
-            let bindings = paints.bind(gpu, (input, at as u64 * APART), rows, None);
             let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadows"),
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -521,15 +838,25 @@ impl OnCard {
                 }),
                 ..Default::default()
             });
-            pass.set_bind_group(0, &bindings, &[]);
             pass.set_vertex_buffer(1, casters.slice(..));
             let mut now = None;
-            for (paint, mesh, rows) in runs {
-                if now != Some(*paint) {
-                    pass.set_pipeline(&paints.places(gpu, *paint, Draws::Depth));
-                    now = Some(*paint);
+            for at in &there {
+                let [on, x, y, size] = plan.slices[*at].tile;
+                if on != layer {
+                    continue;
                 }
-                meshes.draw(&mut pass, *mesh, rows.clone());
+                let bindings = paints.bind(gpu, (input, *at as u64 * APART), rows, None);
+                let [left, top, wide] = [x, y, size].map(|x| x as f32);
+                pass.set_viewport(left, top, wide, wide, 0.0, 1.0);
+                pass.set_scissor_rect(x, y, size, size);
+                pass.set_bind_group(0, &bindings, &[]);
+                for (looks, mesh, rows) in &runs[*at] {
+                    if now != Some(looks) {
+                        paints.set_places(gpu, &mut pass, pictures, looks, Draws::Depth);
+                        now = Some(looks);
+                    }
+                    meshes.draw(&mut pass, *mesh, rows.clone());
+                }
             }
         }
         gpu.queue.submit([work.finish()]);

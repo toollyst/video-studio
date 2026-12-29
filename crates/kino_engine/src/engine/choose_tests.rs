@@ -94,7 +94,13 @@ fn a_hand_takes_what_the_picture_shows() {
         let through = Through::View(Json::read(VIEW, 1).unwrap().to().unwrap());
         let is = engine.moment(scene, through, Time::default());
         let mut pass = Drawing::new(&engine.gpu).scene;
-        let picture = pass.numbers(&engine.gpu, SIZE, &is.moment, &engine.meshes);
+        let picture = pass.numbers(
+            &engine.gpu,
+            SIZE,
+            &is.moment,
+            &engine.meshes,
+            &engine.album.borrow().on_card,
+        );
         let picture = pollster::block_on(picture).unwrap();
         let points = picture.rgba.as_chunks::<4>().0;
         let number = |x: usize, y: usize| u32::from_le_bytes(points[y * 480 + x]) as usize;

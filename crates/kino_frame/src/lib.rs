@@ -222,6 +222,8 @@ pub struct Lamp {
     pub reach: Option<f32>,
     /// Where it shines when that is not all around.
     pub cone: Option<Cone>,
+    /// Whether things throw shadows in its light.
+    pub shadows: bool,
 }
 
 /// Part of all directions.

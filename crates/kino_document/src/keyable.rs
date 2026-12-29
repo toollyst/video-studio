@@ -431,8 +431,14 @@ mod tests {
             assert_eq!(is[1..], own.collect::<Vec<_>>());
         };
         light("sun", &["shadows switch"]);
-        light("point", &["size number", "reach number"]);
-        let all = ["size number", "reach number", "cone number", "soft number"];
+        light("point", &["size number", "reach number", "shadows switch"]);
+        let all = [
+            "size number",
+            "reach number",
+            "cone number",
+            "soft number",
+            "shadows switch",
+        ];
         light("spot", &all);
         // What only a newer version knows takes everything, and so nothing.
         assert_eq!(list("shape", r#"{"shape":"torus","size":1}"#), here);

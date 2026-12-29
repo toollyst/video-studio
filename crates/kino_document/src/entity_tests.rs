@@ -212,7 +212,7 @@ fn what_an_edit_was_about_can_be_gone() {
 fn every_value_of_a_material_has_one_name() {
     let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();
     assert_eq!(names.len(), 41);
-    assert_eq!(OPENPBR.iter().filter(|one| one.drawn).count(), 13);
+    assert_eq!(OPENPBR.iter().filter(|one| one.drawn).count(), 14);
     for one in &OPENPBR {
         let count = match one.sort {
             Sort::Number | Sort::Switch => 1,

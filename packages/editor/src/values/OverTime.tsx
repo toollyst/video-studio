@@ -86,6 +86,7 @@ const LABELS: Record<string, string> = {
   "materials.main.base.base_metalness": "Metal",
   "materials.main.base.coat_weight": "Coat",
   "materials.main.base.emission_luminance": "Glow",
+  "materials.main.base.geometry_opacity": "Opacity",
 };
 /** The usual name, or else the last word of the way to it. */
 const labelOf = (field: string) =>

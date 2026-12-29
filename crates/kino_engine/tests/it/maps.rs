@@ -242,6 +242,28 @@ fn numbers_are_no_colors() {
     }
 }
 
+/// The upper half of the box is not there, neither in front nor behind. A picture that says it
+/// with red is believed as well.
+#[test]
+fn a_picture_cuts_out() {
+    let Some(mut shown) = Shown::new("map-cut") else {
+        return;
+    };
+    let clear = png(64, 64, |_, y| [255, 0, 0, if y < 32 { 0 } else { 255 }]);
+    let red = png(64, 64, |_, y| [if y < 32 { 0 } else { 255 }, 9, 9, 255]);
+    let [clear, red] = [clear, red].map(|png| add(&shown.folder, &png));
+    let maps = [map(&clear, ""), map(&red, r#","channel":"r""#)];
+    let mut whole = None;
+    for map in maps {
+        let maps = format!(r#""geometry_opacity":{map}"#);
+        let picture = shown.draw(BOX, WHITE, &maps, 256);
+        let whole = whole.get_or_insert_with(|| shown.draw(BOX, WHITE, "", 256));
+        let sides = [[0.5, 0.75], [0.5, 0.25]].map(|place| on_box(&picture, place));
+        assert!(sides[0][1] > 200 && sides[1][1] < 200, "{sides:?}");
+        assert_eq!(on_box(whole, [0.5, 0.25]), sides[0]);
+    }
+}
+
 #[test]
 fn black_and_white_far_away_is_half_the_light() {
     let Some(mut shown) = Shown::new("map-half") else {
@@ -738,7 +760,7 @@ fn one_file_is_asked_for_once_and_nine_are_too_many() {
         .iter()
         .filter(|one| one.takes_picture());
     let names: Vec<_> = drawn.map(|one| one.name).collect();
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), 15);
     let maps = (0..9).map(|i| format!(r#""{}":{}"#, names[i], map(&format!("{i}").repeat(64), "")));
     let project = shown.open(BOX, "", &maps.collect::<Vec<_>>().join(","));
     let said = shown.ask(&project, "material.notDrawn");

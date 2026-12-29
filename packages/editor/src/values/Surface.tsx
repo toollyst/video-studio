@@ -23,6 +23,7 @@ const FIRST = {
   base_metalness: "Metal",
   coat_weight: "Coat",
   emission_luminance: "Glow",
+  geometry_opacity: "Opacity",
 };
 const DOES = "entity.setMaterial";
 

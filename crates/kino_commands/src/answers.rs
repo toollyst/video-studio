@@ -315,6 +315,7 @@ const BODY: Shape = Named(
             size: OrNull(&Number),
             /// Beyond this many meters it lights nothing. `null` when nobody said.
             reach: OrNull(&Number),
+            shadows: Yes,
         ]),
         Group(group![
             shape: Word(&["spot"]),
@@ -328,6 +329,7 @@ const BODY: Shape = Named(
             cone: OrNull(&Number),
             /// Which part of that gets darker towards the edge.
             soft: OrNull(&Number),
+            shadows: Yes,
         ]),
         Group(group![
             /// In millimeters.

@@ -74,8 +74,8 @@ export function PictureOf({
   const { map } = is;
   if (!map) return null;
   const written: Written = { ...USUAL, ...(map.is as Partial<Written>) };
-  // A number comes from red when nobody says otherwise.
-  written.channel ||= "r";
+  // A number comes from red when nobody says otherwise, and what is cut out from what is not there.
+  written.channel ||= is.name === "geometry_opacity" ? "a" : "r";
   const choice = (what: keyof Written, called: string, all: Record<string, string>) => (
     <label>
       {called}{" "}

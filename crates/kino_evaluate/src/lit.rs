@@ -69,7 +69,12 @@ pub(crate) fn lit(body: &Body, time: Time) -> Result<What, String> {
     let lit = Lit {
         power: one(power, "brightness")?,
         color: [0, 1, 2].map(|i| color[i] * by[i]),
-        shadows: !matches!(body, Body::Sun(is) if !is.params.shadows),
+        shadows: match body {
+            Body::Sun(is) => is.params.shadows,
+            Body::Bulb(is) => is.params.shadows,
+            Body::Spot(is) => is.params.shadows,
+            _ => true,
+        },
         lamp: size.map(bulb).transpose()?,
     };
     Ok(What::Light(lit, why))
@@ -111,6 +116,7 @@ impl Lit {
             size: bulb.size as f32,
             reach: bulb.reach.map(|x| x as f32),
             cone,
+            shadows: self.shadows,
         })
     }
 }
