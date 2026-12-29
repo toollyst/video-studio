@@ -96,7 +96,7 @@ export function listed(
     const rows = inEachOther(its).map(([{ id, entity, shown }, depth]): Listed => {
       const kind = byId(outline.entities, entity)?.kind;
       const name = `${placementName(outline, id)}${kind === "camera" ? " (camera)" : ""}`;
-      const can = kind !== "camera" && kind !== "light" && group !== "sounds";
+      const can = kind !== "camera" && group !== "sounds";
       return { id, depth: depth + 1, text: name, ...(can && { seen: shown }) };
     });
     return [head, ...rows];

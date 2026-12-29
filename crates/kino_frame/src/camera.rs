@@ -1,6 +1,6 @@
 use kino_math::{add, atan, cross, dot, sqrt, subtract, tan, unit};
 
-use crate::Place;
+use crate::{Exposure, Place, white_at};
 
 /// Where a picture is taken from and with which lens. The only place that knows how a lens
 /// turns directions into points of a picture.
@@ -22,6 +22,10 @@ pub struct Camera {
     pub near: f64,
     /// How many metres from its sensor all is sharp, when somebody said that.
     pub focus_m: Option<f64>,
+    /// What it is set to.
+    pub exposure: Exposure,
+    /// The exposure value of the picture, at ISO 100. See [`Exposure::ev`].
+    pub ev: f64,
     /// What is farther away is not smaller then, as in a plan. The lens and `near` mean nothing.
     pub flat: Option<Flat>,
 }
@@ -58,12 +62,34 @@ impl Default for Camera {
             all_across: false,
             near: 0.1,
             focus_m: None,
+            exposure: Exposure::default(),
+            ev: Self::SUNNY,
             flat: None,
         }
     }
 }
 
 impl Camera {
+    /// The exposure value for a sunny day, at ISO 100.
+    pub const SUNNY: f64 = 15.0;
+
+    /// The light in cd/m² that is white in its picture.
+    #[must_use]
+    pub fn white(&self) -> f64 {
+        white_at(self.ev)
+    }
+
+    /// The same in a scene that has this exposure value, for so many frames a second.
+    #[must_use]
+    pub fn exposed(self, scene: f64, fps: f64) -> Self {
+        let exposure = self.exposure.some();
+        Self {
+            exposure: exposure.filtered(scene, fps),
+            ev: exposure.ev(scene, fps),
+            ..self
+        }
+    }
+
     /// How wide and how high the part of the sensor is that a picture is taken with.
     #[must_use]
     pub fn used_mm(&self, aspect: f64) -> [f64; 2] {

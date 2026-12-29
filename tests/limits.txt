@@ -1,6 +1,17 @@
 power | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 power | entity.setBody {"entity":"$sun","body":{"shape":"sun","params":{"power":-1}}} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
 power | motion.setValueKey {"of":"$shining","field":"body.params.power","t":0,"v":-1} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}
+size.lamp | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"size":-1}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"size":-1}}}
+size.lamp | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"size":-1}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"size":-1}}}
+unit | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"unit":"watt"}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"unit":"watt"}}}
+unit | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"unit":"watt"}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"unit":"watt"}}}
+temperature | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"temperature":999}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"temperature":999}}}
+temperature | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"temperature":999}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"temperature":999}}}
+cone | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"cone":181}}}
+cone | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"cone":181}}}
+soft | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"soft":1.5}}}
+soft | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["body"],"to":{"shape":"spot","params":{"soft":1.5}}}
+temperature | motion.setValueKey {"of":"$shining","field":"body.params.temperature","t":0,"v":20001} | {"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"temperature":20001}}}
 size.box | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.box | entity.setBody {"entity":"$box","body":{"shape":"box","params":{"size":[1,0,1]}}} | {"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[1,0,1]}}}
 size.plane | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"plane","params":{"size":[-2,1]}}} | {"of":"$floor","path":["body"],"to":{"shape":"plane","params":{"size":[-2,1]}}}
@@ -24,6 +35,18 @@ lens | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"lens"
 lens | entity.setBody {"entity":"$lens","body":{"lens":0}} | {"of":"$lens","path":["body"],"to":{"lens":0}}
 lens | camera.createFromView {"id":"$new_pl","newEntity":"$new_en","scene":"$scene","name":"New","view":{"p":[0,1,2],"lens":-50}} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
 lens | motion.setValueKey {"of":"$looking","field":"body.lens","t":0,"v":0} | {"of":"$lens","path":["body"],"to":{"lens":-50}}
+exposure | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"aperture":0}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+exposure | entity.setBody {"entity":"$lens","body":{"exposure":{"iso":-100}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"iso":-100}}}
+exposure | camera.setExposure {"camera":"$looking","aperture":0} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+exposure | motion.setValueKey {"of":"$looking","field":"body.exposure.aperture","t":0,"v":0} | {"of":"$lens","path":["body"],"to":{"exposure":{"aperture":0}}}
+shutter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"shutter":361}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | entity.setBody {"entity":"$lens","body":{"exposure":{"shutter":361}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | camera.setExposure {"camera":"$looking","shutter":361} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+shutter | motion.setValueKey {"of":"$looking","field":"body.exposure.shutter","t":0,"v":361} | {"of":"$lens","path":["body"],"to":{"exposure":{"shutter":361}}}
+filter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | entity.setBody {"entity":"$lens","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | camera.setExposure {"camera":"$looking","filter":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
+filter | motion.setValueKey {"of":"$looking","field":"body.exposure.filter","t":0,"v":-1} | {"of":"$lens","path":["body"],"to":{"exposure":{"filter":-1}}}
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
@@ -148,6 +171,8 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.setDaylight | any number is one, and less than nothing is nothing
+- | scene.setExposure | any number is one, and what is out of all bounds is the nearest that shows something
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"
 - | shot.again | V-08 looks at the camera

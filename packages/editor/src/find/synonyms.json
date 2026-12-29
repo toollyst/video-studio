@@ -50,5 +50,9 @@
   "mute 뮤트 음소거 solo 솔로": ["audio.setTrack"],
   "volume 볼륨 음량 gain 게인": ["audio.setClip"],
   "focal length fov 초점거리 화각": ["view.nextLens"],
-  "thirds letterbox 삼분할 안전영역": ["view.setGuides"]
+  "thirds letterbox 삼분할 안전영역": ["view.setGuides"],
+  "dark night indoors window sun 어둡게 밤 실내 창문 햇빛": ["scene.setDaylight"],
+  "iso aperture shutter 조리개 셔터 감도": ["camera.setExposure"],
+  "light lamp lumen kelvin 빛 조명 루멘 색온도 전구": ["entity.create", "entity.setBody"],
+  "zebra 얼룩말 clipping": ["view.setStripes"]
 }

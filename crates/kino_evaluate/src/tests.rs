@@ -192,7 +192,12 @@ fn how_many_pictures_a_film_has_in_a_second_changes_nothing() {
     });
     for i in 0..240 {
         let time = at(f64::from(i) / 60.0);
-        let [a, b, c] = [0, 1, 2].map(|i| bits(&worlds[i].at(Some(CAMERA), time)));
+        let [a, b, c] = [0, 1, 2].map(|i| {
+            let mut is = worlds[i].at(Some(CAMERA), time);
+            // Only the filter is another one, which makes up for how long the shutter is open.
+            is.moment.camera.exposure.filter = 0.0;
+            bits(&is)
+        });
         assert!(a == b && b == c);
     }
     let code = [
@@ -351,6 +356,7 @@ fn the_front_and_the_top_of_a_camera_come_along() {
     let expected = Camera {
         place: camera.place,
         focal_mm: 50.0,
+        exposure: camera.exposure,
         ..Camera::default()
     };
     assert_eq!((camera, camera.place.at), (expected, [12.0, 2.0, 7.0]));

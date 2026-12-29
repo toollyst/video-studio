@@ -125,6 +125,8 @@ impl Paints {
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
             table,
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            buffer(wgpu::BufferBindingType::Storage { read_only: true }),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -325,14 +327,15 @@ impl Paints {
         &self,
         gpu: &Gpu,
         input: &wgpu::Buffer,
-        rows: &wgpu::Buffer,
-        takes: &wgpu::Buffer,
+        [rows, takes, lamps, cells]: [&wgpu::Buffer; 4],
     ) -> wgpu::BindGroup {
         let resources = [
             input.as_entire_binding(),
             rows.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.0.split),
             takes.as_entire_binding(),
+            lamps.as_entire_binding(),
+            cells.as_entire_binding(),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)

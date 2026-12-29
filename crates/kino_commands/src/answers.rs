@@ -297,12 +297,49 @@ const BODY: Shape = Named(
             shape: Word(&["sun"]),
             /// In lux.
             power: OrNull(&Number),
+            /// In kelvins.
+            temperature: OrNull(&Number),
+            /// What gets through something in front of it.
+            color: OrNull(&COLOR),
+        ]),
+        Group(group![
+            shape: Word(&["point"]),
+            /// In what `unit` says.
+            power: OrNull(&Number),
+            unit: Word(&["lumen", "candela"]),
+            temperature: OrNull(&Number),
+            color: OrNull(&COLOR),
+            /// The radius of what shines, in meters.
+            size: OrNull(&Number),
+            /// Beyond this many meters it lights nothing. `null` when nobody said.
+            reach: OrNull(&Number),
+        ]),
+        Group(group![
+            shape: Word(&["spot"]),
+            power: OrNull(&Number),
+            unit: Word(&["lumen", "candela"]),
+            temperature: OrNull(&Number),
+            color: OrNull(&COLOR),
+            size: OrNull(&Number),
+            reach: OrNull(&Number),
+            /// How many degrees wide it shines in all.
+            cone: OrNull(&Number),
+            /// Which part of that gets darker towards the edge.
+            soft: OrNull(&Number),
         ]),
         Group(group![
             /// In millimeters.
             lens: OrNull(&Number),
             /// In millimeters.
             sensor: PAIR,
+            aperture: OrNull(&Number),
+            /// In degrees.
+            shutter: OrNull(&Number),
+            iso: OrNull(&Number),
+            /// In stops.
+            filter: OrNull(&Number),
+            brighter: OrNull(&Number),
+            keep: Yes,
         ]),
     ]),
 );
@@ -317,6 +354,9 @@ const SCENE: Shape = named!["SceneRow":
     /// `null` when the scene does not say, or only a newer version knows it.
     sky: OrNull(&Word(&["day", "color"])),
     skyColor: OrNull(&COLOR),
+    /// With which exposure value its pictures are as bright as they should be.
+    exposure: Number,
+    daylight: Number,
 ];
 
 const FILM: Shape = named!["FilmRow":
@@ -997,6 +1037,36 @@ pub(crate) const LENS: Shape = Either(&[
     ],
     REFUSED,
 ]);
+
+pub(crate) const EXPOSED: Shape = named!["Exposed":
+    aperture: Number,
+    /// In degrees.
+    shutter: Number,
+    iso: Number,
+    /// How many times it halves the light. Below 0 so much light is missing, and no filter gives
+    /// that. The picture is as bright as it should be all the same.
+    filter: Number,
+    /// In stops.
+    brighter: Number,
+    keep: Yes,
+    /// The exposure value at ISO 100 without the filter.
+    ev100: Number,
+    /// That of the scene.
+    scene: Number,
+    /// That of the picture, with everything.
+    ev: Number,
+];
+
+pub(crate) const METER: Shape = named!["Metered":
+    /// How much light comes on average from what is there, where 1 is white.
+    average: OrNull(&Number),
+    /// How many stops that is above middle grey, which is 0.18.
+    stops: OrNull(&Number),
+    /// Which part of the points is white without anything to be seen in it.
+    over: Number,
+    /// Which part of the points has light, and not only a color behind everything.
+    lit: Number,
+];
 
 pub(crate) const PROJECTS: Shape = Either(&[
     named!["Projects":

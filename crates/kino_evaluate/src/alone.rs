@@ -147,7 +147,8 @@ mod tests {
         let cameras = project.placements.keys().filter_map(|id| {
             let whole = evaluate_scene(&project, scene, Some(*id), time);
             let camera = whole.camera.map(|_| whole.moment.camera);
-            assert_eq!(crate::camera_at(&project, scene, *id, time).ok(), camera);
+            let alone = crate::exposed_at(&project, (scene, None), *id, time);
+            assert_eq!(alone.ok(), camera);
             camera
         });
         assert_eq!(cameras.count(), 2);

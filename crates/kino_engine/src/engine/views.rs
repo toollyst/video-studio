@@ -9,7 +9,7 @@ use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
 use kino_evaluate::{
-    DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, unseen,
+    DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, exposed, unseen,
 };
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
@@ -49,6 +49,8 @@ pub struct View {
     size: [u32; 2],
     quality: f64,
     hidden: bool,
+    /// Whether there are stripes where all is white.
+    stripes: bool,
 }
 
 impl View {
@@ -61,6 +63,7 @@ impl View {
             size: args.take("size")?,
             quality: 1.0,
             hidden: false,
+            stripes: false,
         };
         if !(1..=64).contains(&view.id.chars().count()) {
             return Err(Refusal::range("an \"id\" has 1 to 64 letters"));
@@ -93,6 +96,7 @@ impl View {
         self.size = args.maybe("size")?.unwrap_or(self.size);
         self.quality = args.maybe("quality")?.unwrap_or(self.quality);
         self.hidden = args.maybe("hidden")?.unwrap_or(self.hidden);
+        self.stripes = args.maybe("stripes")?.unwrap_or(self.stripes);
         if !(self.quality > 0.0 && self.quality <= 1.0) {
             return Err(Refusal::range("\"quality\" goes from above 0 to 1"));
         }
@@ -357,7 +361,7 @@ fn over_plan(marks: &Marks, film: f64) -> Json {
 /// What one view shows of a moment.
 enum Shows {
     AsItIs,
-    Through(Camera),
+    Through(Box<Camera>),
     /// Everything in it is somewhere else on the card then, but not on the way there.
     Plan(Box<Moment>),
     /// Something of its own.
@@ -391,12 +395,18 @@ fn shows(
         }
         (From::Usual, _) => return (shows, say),
         (From::Camera(id), Some((scene, time))) => {
+            let whole = project;
             let (kept, project) = kept.in_shot(project, shot);
-            kept.camera_at(project, scene, *id, time)
+            let camera = kept.camera_at(project, scene, *id, time);
+            camera.map(|camera| exposed(whole, (scene, shot), camera))
         }
         (From::Camera(_), None) => Err("there is no scene now".into()),
         (From::Eye(eye), _) => {
-            camera_of(project, eye).ok_or("it has no direction, or no lens".into())
+            let camera = camera_of(project, eye).map(|camera| Camera {
+                ev: is.moment.ev,
+                ..camera
+            });
+            camera.ok_or("it has no direction, or no lens".into())
         }
     };
     match (from, shows) {
@@ -410,7 +420,7 @@ fn shows(
             let is_plan = view.what == What::Above && scene.is_some();
             let shows = match is_plan {
                 true => Shows::Plan(Box::new(is.plain(project, camera))),
-                false => Shows::Through(camera),
+                false => Shows::Through(Box::new(camera)),
             };
             (shows, say)
         }
@@ -549,6 +559,9 @@ impl Engine {
             all.collect()
         });
         let at = &mut all.moment;
+        // Those who see what is filmed see only that.
+        let around = |view: &View| matches!(view.from, From::Eye(_));
+        let lights = at.lights.clone();
         for (shows, ..) in &mut shown {
             if let Shows::Alone(alone) = shows {
                 self.ready_too(alone, true);
@@ -561,10 +574,11 @@ impl Engine {
             let (shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
             (one.say, one.marks) = (why, marks);
             at.camera = usual;
+            at.finish.stripes = one.view.stripes;
             let moment = match &shows {
                 Shows::AsItIs => &*at,
                 Shows::Through(camera) => {
-                    at.camera = *camera;
+                    at.camera = **camera;
                     &*at
                 }
                 Shows::Plan(plan) => plan,
@@ -574,14 +588,19 @@ impl Engine {
                 }
             };
             let all = self.all_paths || matches!(shows, Shows::Plan(_));
+            let mut strokes = paths.over(&moment.camera, one.on.size(), all);
+            if all || around(&one.view) {
+                strokes.extend(super::lamps::over(&lights, &moment.camera));
+            }
             let marked = Marked {
                 numbers: numbers.clone(),
-                strokes: paths.over(&moment.camera, one.on.size(), all),
+                strokes,
                 ghosts: ghosts.clone(),
             };
             (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
         });
         at.camera = usual;
+        at.finish.stripes = false;
     }
 }
 

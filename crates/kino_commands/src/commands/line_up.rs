@@ -245,6 +245,9 @@ fn distribute(work: &mut Work, args: Distribute) -> Done {
         return Err(Refusal::bad(why).fix("choose more of them"));
     }
     let middle = |[from, to]: [f64; 2]| (from + to) / 2.0;
+    // Those that are at the same place stay in the order in which they were given.
+    let given = |id| args.placements.iter().position(|one| *one == id);
+    kino_math::sort_by(&mut all, |a, b| given(a.0).cmp(&given(b.0)));
     kino_math::sort_by(&mut all, |a, b| middle(a.1).total_cmp(&middle(b.1)));
     // From middle to middle is the same as gaps between points.
     let row: Vec<[f64; 2]> = match args.what.as_deref() {

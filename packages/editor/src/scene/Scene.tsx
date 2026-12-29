@@ -8,6 +8,7 @@ import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
 import { byId, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
+import { Numbers, short } from "../values/Numbers.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
 import { closedOf, foldedOf, headOf, type InShot, type Listed, listed } from "./groups.ts";
 
@@ -72,6 +73,38 @@ export function Scene(props: Props) {
           color={now.skyColor ?? DAY}
           args={(color) => ({ scene: now.id, sky: { kind: "color", color } })}
         />
+      )}
+      {now && (
+        <p>
+          <Numbers
+            key={`exposure ${now.id}`}
+            as="number"
+            unit="EV"
+            step={0.05}
+            min={-6}
+            max={20}
+            labels={["Exposure of the scene"]}
+            values={[now.exposure]}
+            show={(x) => short(x, 2)}
+            does="scene.setExposure"
+            args={([ev]) => ({ scene: now.id, ev })}
+          />{" "}
+          15 in the sun, 6 in a room, 2 in a street at night{" "}
+          <Numbers
+            key={`daylight ${now.id}`}
+            as="number"
+            unit="of the day"
+            step={0.05}
+            min={0}
+            max={1}
+            labels={["Daylight"]}
+            values={[now.daylight]}
+            show={(x) => short(x, 4)}
+            does="scene.setDaylight"
+            args={([daylight]) => ({ scene: now.id, daylight })}
+          />{" "}
+          0 in a room without windows, where only lamps shine
+        </p>
       )}
       <h2>Scenes</h2>
       <ul aria-label="Scenes">

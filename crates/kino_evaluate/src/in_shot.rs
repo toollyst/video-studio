@@ -7,6 +7,7 @@ use kino_document::{Override, Place, PlacementId, Project, SceneId, Shot, ShotId
 use kino_math::Time;
 
 use crate::color::chosen_finish;
+use crate::exposed::exposed;
 use crate::kept::Kept;
 use crate::scene::{SceneMoment, Through};
 
@@ -157,6 +158,22 @@ impl Kept {
         shot: Option<ShotId>,
         (scene, time): (SceneId, Time),
         through: impl Into<Through>,
+    ) -> SceneMoment {
+        let mut all = self.evaluate_as_seen(project, shot, (scene, time), through.into());
+        if all.camera.is_some() {
+            // Only here is it known which film it is.
+            let camera = all.moment.camera;
+            all.moment.camera = exposed(project, (scene, shot), camera);
+        }
+        all
+    }
+
+    fn evaluate_as_seen(
+        &mut self,
+        project: &Project,
+        shot: Option<ShotId>,
+        (scene, time): (SceneId, Time),
+        through: Through,
     ) -> SceneMoment {
         if !self.shot_of(project, shot) {
             return self.evaluate_scene(project, scene, through, time);

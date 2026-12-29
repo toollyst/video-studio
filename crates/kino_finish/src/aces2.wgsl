@@ -29,7 +29,7 @@ struct Aces {
 @fragment
 fn aces2(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let is = textureLoad(light, vec2u(at.xy), 0);
-    return shown(aces2_of(graded(is.rgb)), is.a);
+    return shown(at, aces2_of(graded(is.rgb)), is.a);
 }
 
 fn squeeze(x: vec3f) -> vec3f {

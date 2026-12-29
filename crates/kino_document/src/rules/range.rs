@@ -36,10 +36,11 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 39] = [
+pub const LIMITS: [&str; 47] = [
     "power",
     "size.box",
     "size.plane",
+    "size.lamp",
     "size.keys",
     "radius",
     "height",
@@ -48,6 +49,13 @@ pub const LIMITS: [&str; 39] = [
     "count",
     "sensor",
     "lens",
+    "exposure",
+    "shutter",
+    "filter",
+    "unit",
+    "temperature",
+    "cone",
+    "soft",
     "sky.color",
     "sky.nits",
     "sky.least",
@@ -86,6 +94,8 @@ pub const RANGES: [(&str, f64, f64); 4] = [
     ("temperature", 1000.0, 15000.0),
     ("tint", -150.0, 150.0),
 ];
+/// The temperatures that a light can have.
+pub const LIGHT_KELVINS: [f64; 2] = [1000.0, 20_000.0];
 const GRADES: [&str; 4] = [
     "grade.bright",
     "grade.contrast",
@@ -155,15 +165,35 @@ pub fn body(body: &Body) -> Vec<Limit> {
         let all = is.fixed().unwrap_or_default();
         let (name, from_0) = match path {
             "params.size" if all.len() == 2 => ("size.plane", false),
+            "params.size" if all.len() == 1 => ("size.lamp", true),
+            "params.reach" => ("size.lamp", false),
             "params.size" => ("size.box", false),
             "params.radius" => ("radius", false),
             "params.height" => ("height", false),
             "params.length" => ("length", true),
             "params.round" => ("round", true),
             "params.power" => ("power", true),
+            "exposure.aperture" | "exposure.iso" => ("exposure", false),
+            "exposure.filter" => ("filter", true),
+            // This one has an end too, and darker is less than nothing.
+            "exposure.shutter" | "exposure.brighter" => continue,
+            "params.temperature" | "params.cone" | "params.soft" => continue,
             _ => ("lens", false),
         };
         length(name, path, all, from_0);
+    }
+    if let Body::Camera(is) = body {
+        let all = is.exposure.shutter.fixed().copied();
+        out.extend(shutter("exposure.shutter", all.as_slice()));
+    }
+    for (path, is) in body.lengths().into_iter().flatten() {
+        out.extend(of_light(path, path, is.fixed().unwrap_or_default()));
+    }
+    if let Some(unit) = body.unit()
+        && !Body::UNITS.contains(&unit)
+    {
+        let (say, fix) = ("a lamp has no such \"unit\"", "write lumen or candela");
+        out.extend(limit("unit", "params.unit", 0, vec![unit.into()], say, fix));
     }
     for (path, is, [least, most]) in body.counts().into_iter().flatten() {
         let bad = Vec::from_iter((is < least || is > most).then(|| is.to_string()));
@@ -172,17 +202,63 @@ pub fn body(body: &Body) -> Vec<Limit> {
         let fix = format!("write a number from {least} to {most}");
         out.extend(limit("count", path, 0, bad, &say, &fix));
     }
-    if let Body::Point(is) = body
-        && is.color.is_some()
-    {
-        let names = ["value.color", "value.nits", "value.least", "value.most"];
-        let all = color(names, "color", is.color.as_ref(), true).into_iter();
-        out.extend(all.map(|one| {
-            let path = [&[field("color")], &one.path[..]].concat();
+    let colored = match body {
+        Body::Point(is) => is.color.as_ref().map(|is| (vec![field("color")], is)),
+        _ => {
+            let tone = body.tone().and_then(Value::fixed);
+            tone.map(|is| (vec![field("params"), field("color")], &is.0))
+        }
+    };
+    if let Some((way, json)) = colored {
+        out.extend(tone(json).into_iter().map(|one| {
+            let path = [&way[..], &one.path[..]].concat();
             Limit { path, ..one }
         }));
     }
     out
+}
+
+/// A color that says how much of the light is left.
+fn tone(json: &Json) -> Vec<Limit> {
+    let names = ["value.color", "value.nits", "value.least", "value.most"];
+    color(names, "color", Some(json), true)
+}
+
+/// What a number of a light can be, when that has two ends. `path` is where it is written.
+fn of_light(name: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
+    let (name, least, most, say, fix) = match name {
+        "params.temperature" => (
+            "temperature",
+            LIGHT_KELVINS[0],
+            LIGHT_KELVINS[1],
+            "\"temperature\" goes from 1000 to 20000 kelvins",
+            "write 2700 for a warm bulb, or 6500 for white",
+        ),
+        "params.cone" => (
+            "cone",
+            1.0,
+            180.0,
+            "\"cone\" goes from 1 to 180 degrees",
+            "write how wide it shines, or make it shine all around",
+        ),
+        "params.soft" => (
+            "soft",
+            0.0,
+            1.0,
+            "\"soft\" goes from 0 to 1",
+            "write 0 for a sharp edge",
+        ),
+        _ => return Vec::new(),
+    };
+    let bad = those(all, &|x| !(least..=most).contains(&x));
+    limit(name, path, 0, bad, say, fix)
+}
+
+/// How far a shutter is open.
+fn shutter(path: &'static str, all: &[f64]) -> Vec<Limit> {
+    let bad = those(all, &|x| x <= 0.0 || x > 360.0);
+    let say = "\"shutter\" is more than 0 and at most 360 degrees";
+    limit("shutter", path, 0, bad, say, "write 180 for the usual one")
 }
 
 /// The value of a key in `field`. It is as for a fixed one, only that what grows can begin with
@@ -211,7 +287,15 @@ pub fn key(field: &str, json: &Json) -> Vec<Limit> {
     match field {
         "body.sensor" => above_0("sensor"),
         "body.lens" => above_0("lens"),
+        "body.exposure.aperture" | "body.exposure.iso" => above_0("exposure"),
+        "body.exposure.filter" => from_0("filter", "\"filter\" cannot be below 0"),
+        "body.exposure.shutter" => shutter("", &all),
         "body.params.power" => from_0("power", "\"power\" cannot be below 0"),
+        "body.params.color" if !is_newer(json) => tone(json),
+        "body.params.color" => Vec::new(),
+        "body.params.temperature" | "body.params.cone" | "body.params.soft" => {
+            of_light(&field["body.".len()..], "", &all)
+        }
         _ if field.starts_with("body.params.") => {
             from_0("size.keys", &format!("\"{field}\" has to be 0 or more"))
         }

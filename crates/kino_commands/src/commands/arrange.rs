@@ -20,7 +20,7 @@ define! {
     }
 
     /// Lets the camera see these, or not. They stay where they are, and what goes along with them
-    /// is still seen.
+    /// is still seen. A light that is not seen is off.
     Command "placement.setShow" => set_show, Edit, Quick,
         ["보이고 숨기기", "Show or hide"] when ["placement"],
     SetShow {

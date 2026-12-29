@@ -2,8 +2,8 @@
 //! contrast, in this order.
 
 use kino_frame::Finish;
-use kino_math::color::{AP1, CONES, Rows, after, back, scaled, through, to_xyz, white};
-use kino_math::{log2, pow, sqrt};
+use kino_math::color::{AP1, CONES, Rows, after, back, scaled, through, to_xyz, white_of};
+use kino_math::{log2, pow};
 
 /// The most that a 16 bit float can hold.
 pub const MOST: f64 = 65504.0;
@@ -66,26 +66,4 @@ pub fn balance(how: &Finish) -> Rows {
     let by = [0, 1, 2].map(|i| bright * to[i] / from[i].max(0.01));
     let to_cones = after(&CONES, &to_xyz(AP1));
     after(&back(&to_cones), &scaled(&to_cones, by))
-}
-
-/// The XYZ of the light that becomes white. A tint above 0 is for a light that is greener than
-/// what glows at this temperature, so that the picture gets more magenta.
-fn white_of(kelvin: f64, tint: f64) -> [f64; 3] {
-    let ([u, v], [a, b]) = (glow(kelvin), glow(kelvin + 1.0));
-    // Colder is to the left, so this points up.
-    let (across, up) = (b - v, u - a);
-    let by = tint / 3000.0 / sqrt(across * across + up * up);
-    let (u, v) = (u + across * by, v + up * by);
-    let all = 2.0 * u - 8.0 * v + 4.0;
-    white([3.0 * u / all, 2.0 * v / all])
-}
-
-/// Where the light of something that glows is, as u and v of 1960. The formula is from M.
-/// Krystek, "An algorithm to calculate correlated colour temperature", 1985.
-fn glow(t: f64) -> [f64; 2] {
-    let u = (0.860_117_757 + 1.541_182_54e-4 * t + 1.286_412_12e-7 * t * t)
-        / (1.0 + 8.424_202_35e-4 * t + 7.081_451_63e-7 * t * t);
-    let v = (0.317_398_726 + 4.228_062_45e-5 * t + 4.204_816_91e-8 * t * t)
-        / (1.0 - 2.897_418_16e-5 * t + 1.614_560_53e-7 * t * t);
-    [u, v]
 }

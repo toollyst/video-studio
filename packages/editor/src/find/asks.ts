@@ -12,7 +12,7 @@ import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { fraction } from "../values/Numbers.tsx";
-import { measuresOf } from "../values/table.ts";
+import { measuresOf, shapeOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
 /** What begins at 0 and how long something is are read in the same way. */
@@ -105,8 +105,17 @@ const aValue = (here: Here): Step[] => {
   const surface = ["base_color", "specular_roughness", "base_metalness", "emission_luminance"];
   const isShape = measuresOf(entity) !== undefined;
   const all: Options = [
-    ...(entity?.kind === "camera" ? [["body.lens", "Lens"] as const] : []),
-    ...(entity?.kind === "light" ? [["body.params.power", "Brightness"] as const] : []),
+    ...(entity?.kind === "camera"
+      ? [["body.lens", "Lens"] as const, ["body.exposure.aperture", "Aperture"] as const]
+      : []),
+    ...(entity?.kind === "light"
+      ? [
+          ["body.params.power", "Brightness"] as const,
+          ["body.params.temperature", "Temperature"] as const,
+          ["body.params.color", "Color of the light"] as const,
+          ...(shapeOf(entity) === "shape.spot" ? [["body.params.cone", "Cone"] as const] : []),
+        ]
+      : []),
     ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
     ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
   ].map(([field, label]) => [field, label]);
@@ -137,6 +146,8 @@ const KOREAN: Record<Kind, string> = {
   Ramp: "경사로",
   Point: "표시점",
   Sun: "해",
+  Lamp: "전등",
+  Spotlight: "스포트라이트",
   Camera: "카메라",
 };
 const makeOne = (ko: string, one: string, given: object): Way => {
@@ -177,6 +188,16 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "camera.aim": (here) => [
     ...(here.now["view.camera"] ? [] : camera("camera", here, here.scene)),
     { arg: "lens", label: "How long the lens is, in mm", type: "number" },
+  ],
+  "camera.setExposure": (here) => [
+    ...(here.now["view.camera"] ? [] : camera("camera", here, here.scene)),
+    { arg: "brighter", label: "How many stops brighter, or -1 for darker", type: "number" },
+  ],
+  "scene.setExposure": () => [
+    { arg: "ev", label: "Exposure value: 15 in the sun, 6 in a room", type: "number" },
+  ],
+  "scene.setDaylight": () => [
+    { arg: "daylight", label: "Daylight: 1 is all of it, 0 none", type: "number" },
   ],
   "camera.follow": (here) => [
     pick("target", "What it follows", targetsOf(here.outline, meant(here).placement)),

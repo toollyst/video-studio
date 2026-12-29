@@ -163,6 +163,10 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                     Length::Three(is) => own(is, project, at, to, out),
                 }
             }
+            if let Some(is) = entity.body.tone() {
+                let to = way(&[field("body")], "params.color", &[]);
+                own(is, project, at, to, out);
+            }
             for (slot, material) in entity.materials.iter() {
                 for value in material.base.values() {
                     if let Value::Keys(is) = value {

@@ -8,14 +8,17 @@ use kino_document::{
     Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
-    Camera, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface, Thing,
+    Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
+    Thing,
 };
 use kino_math::{Quat, Time, subtract};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
+use crate::exposed::{daylight_of, exposed, scene_ev};
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
+use crate::lit::{Lit, lit};
 use crate::shape::Shape;
 use crate::stand::{Standing, Stands};
 use crate::still::Stills;
@@ -30,6 +33,8 @@ pub struct SceneMoment {
     /// The one color behind everything, as a screen shows it, when the scene has that instead of
     /// a sky.
     pub sky: Option<[f32; 3]>,
+    /// How much of the light of the day comes in, when it is not all of it, which is 1.
+    pub daylight: Option<f64>,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
     /// other ones stand there it is the same `Arc`.
     pub numbers: Arc<Vec<PlacementId>>,
@@ -108,6 +113,7 @@ impl fmt::Debug for SceneMoment {
         let Self {
             moment,
             sky,
+            daylight,
             numbers,
             shapes: _,
             pictures: _,
@@ -122,6 +128,7 @@ impl fmt::Debug for SceneMoment {
         f.debug_struct("SceneMoment")
             .field("moment", moment)
             .field("sky", sky)
+            .field("daylight", daylight)
             .field("numbers", numbers)
             .field("shapes", &kino_math::map(self.all_shapes()))
             .field("pictures", &kino_math::map(pictures))
@@ -137,6 +144,7 @@ impl PartialEq for SceneMoment {
         let Self {
             moment,
             sky,
+            daylight,
             numbers,
             shapes: _,
             pictures: _,
@@ -149,6 +157,7 @@ impl PartialEq for SceneMoment {
         let pictures = |of: &Self| kino_math::set(of.all_pictures().map(Picture::key));
         *moment == other.moment
             && *sky == other.sky
+            && *daylight == other.daylight
             && *numbers == other.numbers
             && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
             && pictures(self) == pictures(other)
@@ -174,7 +183,7 @@ enum Shows {
     /// is not known yet.
     Thing(Thing, Shape, Vec<Picture>, bool),
     Camera(Camera, Option<View>),
-    Sun(Light),
+    Light(Light),
     Overlay(Overlay),
 }
 
@@ -185,8 +194,7 @@ pub(crate) struct Seen {
     pub needs: StillNeeds,
     left_out: Vec<(PlacementId, String)>,
     boxes: BTreeMap<PlacementId, [f64; 3]>,
-    /// Only the first of all counts.
-    suns: Vec<(PlacementId, Light)>,
+    lights: Vec<(PlacementId, Light)>,
     overlays: Vec<(PlacementId, Overlay)>,
 }
 
@@ -204,7 +212,7 @@ impl Seen {
                 let number = number as u32;
                 self.things.push(Thing { number, ..thing });
             }
-            Shows::Sun(sun) => self.suns.push((id, sun)),
+            Shows::Light(light) => self.lights.push((id, light)),
             Shows::Overlay(is) => self.overlays.push((id, is)),
             Shows::Nothing | Shows::Camera(..) => {}
         }
@@ -227,12 +235,13 @@ impl Seen {
             self.things.push(Thing { number, ..thing });
         }
         let stays = |id: PlacementId| now(id).is_some();
-        let (said, boxes, suns) = (&was.seen.left_out, &was.seen.boxes, &was.seen.suns);
+        let (said, boxes, lights) = (&was.seen.left_out, &was.seen.boxes, &was.seen.lights);
         let said = said.iter().filter(|(id, _)| stays(*id));
         self.left_out.extend(said.cloned());
         let boxes = boxes.iter().filter(|(id, _)| stays(**id));
         self.boxes.extend(boxes.map(|(id, at)| (*id, *at)));
-        self.suns.extend(suns.iter().filter(|(id, _)| stays(*id)));
+        self.lights
+            .extend(lights.iter().filter(|(id, _)| stays(*id)));
         let overlays = was.seen.overlays.iter().filter(|(id, _)| stays(*id));
         self.overlays.extend(overlays);
     }
@@ -396,11 +405,14 @@ pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
             let (camera, view) = seen_by(lens, &stands);
             Shows::Camera(camera, Some(view))
         }
-        What::Sun(lux) => Shows::Sun(Light::Sun {
-            toward: stands.whereabouts.facing.map(|x| -x as f32),
-            lux: lux.clamp(-1e18, 1e18) as f32,
-            color: [1.0; 3],
-        }),
+        What::Light(lit, why) => {
+            say.extend(why);
+            // Whoever hides a light turns it off.
+            match stands.seen {
+                true => Shows::Light(lit.at(stands.place.at, stands.whereabouts.facing)),
+                false => Shows::Nothing,
+            }
+        }
         What::Point(form, color, why) => {
             say.extend(why);
             let (place, facing) = (stands.place, stands.whereabouts.facing);
@@ -426,10 +438,12 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         Through::Camera(camera) => (camera, None),
         Through::View(view) => (None, Some(view)),
     };
-    let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
+    let of = project.scenes.get(&scene);
+    let sky = of.map(|scene| &scene.sky);
     let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
     let mut all = SceneMoment {
         sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
+        daylight: of.map(daylight_of).filter(|is| *is != 1.0),
         numbers: Arc::clone(&stills.numbers),
         still: Arc::clone(&stills.needs),
         ..SceneMoment::default()
@@ -437,6 +451,8 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
     all.moment.still = Arc::clone(&stills.things);
+    all.moment.ev = scene_ev(project, scene);
+    all.moment.camera.ev = all.moment.ev;
     // A camera never counts as standing still.
     let mut seen_from = None;
     let mut seen = Seen::default();
@@ -458,16 +474,16 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     all.overlays = seen.overlays;
     all.overlays.extend(&stills.seen.overlays);
     kino_math::sort_by(&mut all.overlays, |(a, _), (b, _)| a.cmp(b));
-    let mut suns = seen.suns;
-    suns.extend(&stills.seen.suns);
-    kino_math::sort_by(&mut suns, |(a, _), (b, _)| a.cmp(b));
-    let mut suns = suns.into_iter();
-    all.moment.lights.extend(suns.next().map(|(_, sun)| sun));
-    let others = suns.map(|(id, _)| (id, "only one sun is drawn so far".into()));
-    all.left_out.extend(others);
+    // Every point adds them up, so their order must not depend on which of them stand still.
+    let mut lights = seen.lights;
+    lights.extend(&stills.seen.lights);
+    kino_math::sort_by(&mut lights, |(a, _), (b, _)| a.cmp(b));
+    let lights = lights.into_iter().map(|(_, light)| light);
+    all.moment.lights.extend(lights);
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {
+        let camera = exposed(project, (scene, None), camera);
         (all.moment.camera, all.camera) = (camera, view);
     } else if let Some(id) = camera
         && !all.left_out.iter().any(|(left, _)| *left == id)
@@ -608,8 +624,8 @@ pub(crate) enum What {
     /// knows yet how it looks.
     Shape(Shape, Surface, Option<Pictured>, Option<(String, bool)>),
     Camera(Camera),
-    /// How bright, in lux.
-    Sun(f64),
+    /// And what is not as it should be.
+    Light(Lit, Option<String>),
     /// See [`Overlay`], and what is not as it should be.
     Point(&'static str, [f32; 3], Option<String>),
 }
@@ -620,7 +636,8 @@ const ORANGE: [f32; 3] = [1.0, 0.318_546_8, 0.0];
 /// Whether the measures of a shape, a lens or a light are written down as they are.
 pub(crate) fn measured(body: &Body) -> bool {
     let mut all = body.lengths().into_iter().flatten();
-    all.all(|(_, is)| is.fixed().is_some())
+    let color = body.tone().is_none_or(|is| is.fixed().is_some());
+    color && all.all(|(_, is)| is.fixed().is_some())
 }
 
 /// The keys of all shapes that the entities of a project have now.
@@ -658,9 +675,10 @@ pub(crate) fn what(
         Body::Camera(body) => What::Camera(Camera {
             focal_mm: now(&body.lens, "lens", time)?,
             sensor_mm: body.sensor,
+            exposure: exposure(&body.exposure, time)?,
             ..Camera::default()
         }),
-        Body::Sun(body) => What::Sun(now(&body.params.power, "brightness", time)?),
+        Body::Sun(_) | Body::Bulb(_) | Body::Spot(_) => lit(body, time)?,
         _ => {
             let kind = &entity.kind;
             if NOTHING_TO_SEE.contains(&kind.as_str()) {
@@ -677,6 +695,18 @@ pub(crate) fn what(
                 Some((why, true)),
             )
         }
+    })
+}
+
+/// What a camera is set to at `time`.
+fn exposure(is: &kino_document::Exposure, time: Time) -> Result<Exposure, String> {
+    Ok(Exposure {
+        aperture: now(&is.aperture, "aperture", time)?,
+        shutter: now(&is.shutter, "shutter", time)?,
+        iso: now(&is.iso, "iso", time)?,
+        filter: now(&is.filter, "filter", time)?,
+        brighter: now(&is.brighter, "brighter", time)?,
+        keep: is.keep,
     })
 }
 

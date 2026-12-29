@@ -136,10 +136,11 @@ fn the_sun_and_the_color_are_what_the_numbers_say() {
             assert!((f64::from(is) - 255.0 * shown).abs() <= 1.0, "{is} {shown}");
         }
     }
-    // A second one is not drawn, and says so.
+    // Both of two shine, and one that shines from below does nothing.
     let (one, two) = (top(&sun(-half)), top(&(sun(-half) + &sun(half))));
-    assert_eq!((one.0, two.1.len()), (two.0, 1));
-    assert_eq!(two.1[0].1, "only one sun is drawn so far");
+    assert_eq!(one, two);
+    let (two, none) = (top(&sun(-half).repeat(2)), vec![]);
+    assert!(two.0[0] > one.0[0] + 30 && two.1 == none, "{two:?} {one:?}");
 }
 
 #[test]
@@ -158,7 +159,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
     };
     for n in 0..100 {
         let entity = format!(
-            "{{\n  \"format\": \"entity/4\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
+            "{{\n  \"format\": \"entity/6\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"kind\": \"새것\",\n  \"category\": \"prop\",\n  \"body\": {{\"n{n}\":[1.0]}}\n}}\n"
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         lines += &format!(
@@ -232,7 +233,7 @@ fn whatever_cannot_be_drawn_is_named_before() {
             _ => ("plane", format!(r#""size":[{a:?},{b:?}]"#)),
         };
         let entity = format!(
-            r#"{{"format":"entity/4","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
+            r#"{{"format":"entity/6","id":"en_{n:026}","name":"a","order":"a0","kind":"shape","category":"prop","body":{{"shape":"{shape}","params":{{{params}}}}}}}"#
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         let [p, s] = [[-9.0, 9.0], [-2.0, 2.0]].map(|usual| [(); 3].map(|()| odd(usual)));

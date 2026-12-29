@@ -13,6 +13,8 @@ type Props = {
   from?: Eye | undefined;
   /** How many points it has on every side, compared with the screen. */
   quality?: number;
+  /** Whether there are stripes where all is white. */
+  stripes?: boolean;
   /** The shape of the film. */
   shape: Size | undefined;
   /** Hears why the engine cannot show anything here. */
@@ -27,13 +29,14 @@ export const shapeOf = (size: Size | undefined): Size =>
 
 /** One picture of the moment that is on screen, in any window. */
 export function Canvas(props: Props) {
-  const { id, engine, what, from, quality = 1, shape, refuse, children } = props;
+  const { id, engine, what, from, quality = 1, stripes = false, shape, refuse, children } = props;
   const place = useRef<HTMLDivElement>(null);
   const size = useRef<Size>([0, 0]);
   const name = typeof what === "object" ? what.entity : (what ?? "");
   const failed = useEffectEvent(refuse);
   const wanted = useEffectEvent((page: Document) => {
-    return { ...(what && { what }), from: from ?? null, quality, hidden: !what || page.hidden };
+    const hidden = !what || page.hidden;
+    return { ...(what && { what }), from: from ?? null, quality, stripes, hidden };
   });
   const tell = useEffectEvent(() => {
     const canvas = place.current?.querySelector("canvas");
@@ -79,7 +82,7 @@ export function Canvas(props: Props) {
   }, [engine, id]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what is told
-  useEffect(() => tell(), [engine, name, from, quality]);
+  useEffect(() => tell(), [engine, name, from, quality, stripes]);
 
   const [width, height] = shapeOf(shape);
   const style = { "--width": width, "--height": height } as CSSProperties;

@@ -192,6 +192,8 @@ export type View = {
   size: Size;
   quality: number;
   hidden: boolean;
+  /** Whether there are stripes where all is white. */
+  stripes: boolean;
 };
 export type ViewChange = Partial<Omit<View, "id">>;
 

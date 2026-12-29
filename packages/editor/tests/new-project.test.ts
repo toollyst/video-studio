@@ -113,7 +113,18 @@ function newProject(sky: "day" | "color"): Outline {
       entity("cam", "camera"),
     ],
     locations: [],
-    scenes: [{ id: SCENE, order: "a0", name: "", number: "001", sky, skyColor: null }],
+    scenes: [
+      {
+        id: SCENE,
+        order: "a0",
+        name: "",
+        number: "001",
+        sky,
+        skyColor: null,
+        exposure: 15,
+        daylight: 1,
+      },
+    ],
     films: [
       {
         id: "fi",

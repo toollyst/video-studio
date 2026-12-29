@@ -65,8 +65,8 @@ fn an_empty_file_is_named_and_stays_as_it_is() {
             // What an older version wrote is a new file from then on, like that of the project.
             for (path, is) in &mut left {
                 let text = String::from_utf8_lossy(is);
-                let old =
-                    ["entity", "motion", "placements", "shots"].map(|kind| format!("\"{kind}/1\""));
+                let old = ["entity", "motion", "placements", "scene", "shots"]
+                    .map(|kind| format!("\"{kind}/1\""));
                 if path == "project.json" || old.iter().any(|one| text.contains(one.as_str())) {
                     is.clone_from(&now[path]);
                 }

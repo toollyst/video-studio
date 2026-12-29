@@ -67,6 +67,31 @@ const RADIUS = measure("radius", "radius");
 const HEIGHT = measure("height", "height");
 const AROUND = measure("around", "pieces around", "number");
 const UP = measure("up", "pieces up", "number");
+/** One number of a light. The hand stops at `max`, and without a value there is no line. */
+const light = (
+  name: string,
+  label: string,
+  more: Pick<ValueRow, "max" | "step"> & { min?: number; as?: "length" } = {},
+): ValueRow => ({
+  label,
+  path: `body.params.${name}`,
+  as: "number",
+  min: 0,
+  ...more,
+  does: "entity.setBody",
+  read: (of) => {
+    const is = (shape(of) as Record<string, unknown> | undefined)?.[name];
+    return typeof is === "number" ? [is] : name === "reach" ? undefined : null;
+  },
+  args: ({ id }, [is]) => ({ entity: id, body: { params: { [name]: is } } }),
+});
+const KELVINS = light("temperature", "Temperature K", { min: 1000, max: 20000, step: 20 });
+const LAMP = [
+  light("power", "Power", { step: 5 }),
+  KELVINS,
+  light("size", "Bulb radius", { min: 0.001, as: "length" }),
+  light("reach", "Ends after", { min: 0.01, as: "length" }),
+];
 const text = (label: string, does: Name, of: "shot" | "entity" | "scene", name: string) =>
   ({
     label,
@@ -96,6 +121,13 @@ export const TABLE: Record<string, ValueRow[]> = {
   "shape.capsule": [RADIUS, measure("length", "straight part"), AROUND, UP],
   "shape.stairs": [SIZE, measure("steps", "steps", "number")],
   "shape.ramp": [SIZE],
+  "shape.sun": [light("power", "Lux", { step: 200 }), KELVINS],
+  "shape.point": LAMP,
+  "shape.spot": [
+    ...LAMP,
+    light("cone", "Cone", { min: 1, max: 180, step: 0.25 }),
+    light("soft", "Soft edge", { max: 1, step: 0.005 }),
+  ],
   placement: [
     {
       label: ["x", "y", "z"],
@@ -136,5 +168,6 @@ export const TABLE: Record<string, ValueRow[]> = {
 
 /** The kind of a shape in `TABLE`. */
 export const shapeOf = (entity: Of["entity"]) => `shape.${shape({ entity })?.shape}`;
-/** The measures of a shape. A sun and whatever else is no shape has none. */
-export const measuresOf = (entity: Of["entity"]) => TABLE[shapeOf(entity)];
+/** The measures of a shape. A light and whatever else is no shape has none. */
+export const measuresOf = (entity: Of["entity"]) =>
+  entity?.kind === "shape" ? TABLE[shapeOf(entity)] : undefined;

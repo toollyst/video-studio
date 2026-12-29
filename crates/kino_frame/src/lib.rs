@@ -10,6 +10,7 @@ use std::fmt;
 use std::sync::Arc;
 
 mod camera;
+mod exposure;
 mod fingerprint;
 mod finish;
 mod picture;
@@ -17,15 +18,16 @@ mod sound;
 mod surface;
 
 pub use camera::{Camera, Flat};
+pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
-use kino_math::Mat3;
+use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
 pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
 /// Everything there is to see at one moment, and from where. How it is split into what stands
 /// still and what does not makes no difference: two are the same when they show the same.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Moment {
     /// What can be seen and may be different at another moment.
     pub things: Vec<Thing>,
@@ -38,11 +40,34 @@ pub struct Moment {
     pub camera: Camera,
     /// What is behind everything.
     pub background: Behind,
+    /// The exposure value of a camera that sees `background` as it is said. One with another sees
+    /// it brighter or darker.
+    pub ev: f64,
     /// How the light becomes a picture.
     pub finish: Finish,
 }
 
+impl Default for Moment {
+    fn default() -> Self {
+        Self {
+            things: Vec::new(),
+            still: Arc::default(),
+            lights: Vec::new(),
+            camera: Camera::default(),
+            background: Behind::default(),
+            ev: Camera::SUNNY,
+            finish: Finish::default(),
+        }
+    }
+}
+
 impl Moment {
+    /// How many times as bright `background` is for the camera.
+    #[must_use]
+    pub fn brighter(&self) -> f64 {
+        pow(2.0, self.ev - self.camera.ev)
+    }
+
     /// Everything that can be seen, in the order of the numbers.
     pub fn all(&self) -> impl Iterator<Item = &Thing> + Clone {
         let mut things = self.things.iter().peekable();
@@ -54,10 +79,6 @@ impl Moment {
         })
     }
 }
-
-/// How bright white is: a camera set for a sunny day, exposure value 15 at ISO 100. The 1.2
-/// is the usual allowance for what a lens keeps for itself. The shader has the same number.
-pub const WHITE: f64 = 1.2 * 32768.0;
 
 /// Written as if there was one list of things, because [`Moment::fingerprint`] is made of this.
 impl fmt::Debug for Moment {
@@ -75,6 +96,7 @@ impl fmt::Debug for Moment {
             lights,
             camera,
             background,
+            ev,
             finish,
         } = self;
         f.debug_struct("Moment")
@@ -82,6 +104,7 @@ impl fmt::Debug for Moment {
             .field("lights", lights)
             .field("camera", camera)
             .field("background", background)
+            .field("ev", ev)
             .field("finish", finish)
             .finish()
     }
@@ -95,6 +118,7 @@ impl PartialEq for Moment {
             lights,
             camera,
             background,
+            ev,
             finish,
         } = self;
         let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
@@ -102,6 +126,7 @@ impl PartialEq for Moment {
             && *lights == other.lights
             && *camera == other.camera
             && *background == other.background
+            && *ev == other.ev
             && *finish == other.finish
     }
 }
@@ -154,7 +179,8 @@ pub struct Thing {
     pub seen: bool,
 }
 
-/// Something that lights a scene. `lux` is how much of it falls on a surface that faces it.
+/// Something that lights a scene. `lux` is how much of it falls on a surface that faces it. Where
+/// nothing is said about a colour, it is how much of each part of the light there is.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Light {
     /// From one direction, the same everywhere.
@@ -173,4 +199,78 @@ pub enum Light {
         /// Its colour.
         color: [f32; 3],
     },
+    /// From one place, and less with the square of the distance.
+    Lamp(Lamp),
+}
+
+/// A bulb, or one that shines only one way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    /// Where it is.
+    pub at: [f64; 3],
+    /// How bright, in the middle when it does not shine all around.
+    pub candela: f32,
+    /// Its colour.
+    pub color: [f32; 3],
+    /// The radius of what shines. It is no brighter inside of that.
+    pub size: f32,
+    /// Beyond this it lights nothing. Without one that is where nobody sees it any more.
+    pub reach: Option<f32>,
+    /// Where it shines when that is not all around.
+    pub cone: Option<Cone>,
+}
+
+/// Part of all directions.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cone {
+    /// The way it shines.
+    pub toward: [f32; 3],
+    /// The cosines of the angles between the middle and where it begins to get darker, and between
+    /// the middle and where it ends.
+    pub cos: [f32; 2],
+}
+
+impl Cone {
+    /// One that is `angle` degrees wide in all, of which the part `soft` gets darker and darker.
+    #[must_use]
+    pub fn new(toward: [f32; 3], angle: f64, soft: f64) -> Self {
+        let half = angle.clamp(0.1, 360.0) / 2.0;
+        let cos = [half * (1.0 - soft.clamp(0.0, 1.0)), half];
+        let cos = cos.map(|x| kino_math::cos(x * std::f64::consts::PI / 180.0) as f32);
+        Self { toward, cos }
+    }
+
+    /// How bright its middle is for each lumen that it sends in all.
+    #[must_use]
+    pub fn candela(&self) -> f64 {
+        let [inside, outside] = self.cos.map(f64::from);
+        // The edge gets darker with the square of the cosine, of which the mean is a third.
+        let all = (1.0 - inside) + (inside - outside) / 3.0;
+        1.0 / (2.0 * std::f64::consts::PI * all.max(1e-9))
+    }
+}
+
+#[cfg(test)]
+mod light_tests {
+    use super::*;
+
+    /// All the light of a cone, added up in rings, is what goes into it.
+    #[test]
+    fn a_cone_sends_all_of_its_light() {
+        for angle in [1.0, 20.0, 45.0, 90.0, 180.0] {
+            for soft in [0.0, 0.3, 1.0] {
+                let cone = Cone::new([0.0, 0.0, -1.0], angle, soft);
+                let [inside, outside] = cone.cos.map(f64::from);
+                let rings = 100_000;
+                let wide = (1.0 - outside) / f64::from(rings);
+                let sum = (0..rings).map(|ring| {
+                    let cos = outside + (f64::from(ring) + 0.5) * wide;
+                    let edge = (cos - outside) / (inside - outside);
+                    edge.min(1.0) * edge.min(1.0) * 2.0 * std::f64::consts::PI * wide
+                });
+                let all = sum.sum::<f64>() * cone.candela();
+                assert!((all - 1.0).abs() < 1e-3, "{angle} {soft}: {all}");
+            }
+        }
+    }
 }

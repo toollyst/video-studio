@@ -508,7 +508,7 @@ fn as_long_as_nothing_changes_it_is_the_same_that_is_given() {
     assert_eq!(same(&b, &see(&project, 1.1)), [false, false, true]);
 }
 
-/// The suns, what is too far away, the grey boxes and one picture on two of them: each once
+/// The lights, what is too far away, the grey boxes and one picture on two of them: each once
 /// standing still before what moves, and once after it.
 #[test]
 fn it_is_put_together_in_the_order_of_the_ids() {
@@ -543,8 +543,8 @@ fn it_is_put_together_in_the_order_of_the_ids() {
             let is = check(&mut Kept::default(), (&project, scene), camera, at(0.5), "");
             let said = is.left_out.iter().map(|(_, why)| why);
             let says = |text: &str| said.clone().filter(|why| why.contains(text)).count();
-            let counts = ["one sun", "a grey box", "too far"].map(says);
-            assert_eq!((counts, is.moment.lights.len()), ([1, 2, 2], 1));
+            let counts = ["a grey box", "too far"].map(says);
+            assert_eq!((counts, is.moment.lights.len()), ([2, 2], 2));
             assert_eq!((is.all_pictures().count(), is.boxes.len()), (1, 2));
         }
     }

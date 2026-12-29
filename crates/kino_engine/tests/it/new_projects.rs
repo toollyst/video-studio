@@ -112,8 +112,7 @@ fn a_new_project_shows_its_floor_below_the_sky() {
     engine.open(&run_file(&files, &two).unwrap().files).unwrap();
     let drawn = engine.picture_of_scene(scene, None, Time::default(), 96, 54);
     let (_, left_out) = pollster::block_on(drawn).unwrap();
-    assert_eq!(left_out.len(), 1);
-    assert_eq!(left_out[0].1, "only one sun is drawn so far");
+    assert_eq!(left_out, []);
 }
 
 #[test]
