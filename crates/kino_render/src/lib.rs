@@ -10,6 +10,9 @@ mod marks;
 mod meshes;
 mod paints;
 mod pictures;
+mod rows;
+#[cfg(test)]
+mod rows_tests;
 mod scene_pass;
 #[cfg(test)]
 mod shadow_tests;
@@ -23,5 +26,5 @@ pub use marks::{Ghost, Marked, Stroke};
 pub use meshes::Meshes;
 pub use paints::WrongPaint;
 pub use pictures::Pictures;
-pub use scene_pass::{ScenePass, Skipped};
+pub use scene_pass::{Report, ScenePass, Skipped};
 pub use test_card::TestCard;

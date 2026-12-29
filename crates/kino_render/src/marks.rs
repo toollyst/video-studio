@@ -10,7 +10,8 @@ use kino_gpu::{Coming, Gpu, wgpu};
 use kino_math::{dot, subtract};
 
 use crate::paints::{Draws, Looks, shader};
-use crate::scene_pass::{Ready, depth, kept};
+use crate::rows::{List, Ready};
+use crate::scene_pass::{depth, kept};
 use crate::{Meshes, Pictures, ScenePass};
 
 /// Things that stand beside each other in the row, look the same and have the same shape.
@@ -98,12 +99,12 @@ impl Marks {
     }
 
     /// What of these is marked.
-    pub(crate) fn runs(&self, ready: &[Ready]) -> Vec<Run> {
+    pub(crate) fn runs(&self, ready: &List) -> Vec<Run> {
         let numbers = &self.marked.numbers;
         let is_marked = |one: &Ready| numbers.binary_search(&one.number).is_ok();
         match numbers.is_empty() {
             true => Vec::new(),
-            false => runs(ready, &mut |one| is_marked(one)),
+            false => runs(ready.iter().zip(0..), &|one| is_marked(one)),
         }
     }
 
@@ -111,7 +112,7 @@ impl Marks {
     /// takes as long as drawing a small scene when no real card does it.
     pub(crate) fn part(
         &self,
-        ready: &[Ready],
+        ready: &List,
         meshes: &Meshes,
         camera: &Camera,
         size: wgpu::Extent3d,
@@ -119,7 +120,8 @@ impl Marks {
         let [wide, high] = [size.width, size.height].map(f64::from);
         let [sx, sy] = camera.scale(wide / high);
         let (mut least, mut most) = ([f64::MAX; 2], [f64::MIN; 2]);
-        for one in ready {
+        let axes = camera.axes().filter(|_| !self.marked.numbers.is_empty())?;
+        for one in ready.iter() {
             if self.marked.numbers.binary_search(&one.number).is_err() {
                 continue;
             }
@@ -129,7 +131,7 @@ impl Marks {
             let Some(ends) = ends else {
                 return Some([0, 0, size.width, size.height]);
             };
-            let [at, x, y, z, ..] = one.values;
+            let [at, x, y, z] = one.seen(camera.place.at, &axes);
             for corner in 0..8_usize {
                 let own = [0, 1, 2].map(|axis| ends[corner >> axis & 1][axis]);
                 let [right, up, back] = [0, 1, 2].map(|i| {
@@ -193,9 +195,12 @@ impl Marks {
     }
 }
 
-fn runs(ready: &[Ready], which: &mut dyn FnMut(&Ready) -> bool) -> Vec<Run> {
+fn runs<'a>(
+    ready: impl Iterator<Item = (&'a Ready, u32)>,
+    which: &dyn Fn(&Ready) -> bool,
+) -> Vec<Run> {
     let mut all: Vec<Run> = Vec::new();
-    for (one, row) in ready.iter().zip(0..) {
+    for (one, row) in ready {
         if !which(one) {
             continue;
         }
@@ -234,22 +239,21 @@ impl ScenePass {
         self.draw_places(gpu, work, (None, &depth), marked, on_card);
     }
 
-    /// Draws which ghost is where, for [`ScenePass::draw_marks`]. They stand in the row from
-    /// `first` on.
+    /// Draws which ghost is where, for [`ScenePass::draw_marks`].
     pub(crate) fn draw_ghosts(
         &mut self,
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
         size: wgpu::Extent3d,
-        (ready, first): (&[Ready], usize),
         on_card: (&Meshes, &Pictures),
     ) {
-        self.marks.has_ghosts = ready.len() > first;
+        let faint = self.list.faint();
+        self.marks.has_ghosts = !faint.is_empty();
         if !self.marks.has_ghosts {
             return;
         }
-        let mut row = 0_usize..;
-        let runs = runs(ready, &mut |_| row.next().is_some_and(|row| row >= first));
+        let faint = faint.map(|at| (self.list.get(at), at as u32));
+        let runs = runs(faint, &|_| true);
         let format = wgpu::TextureFormat::R32Uint;
         let [colors, far] = &mut self.marks.ghosts;
         let colors = kept(gpu, colors, size, format).create_view(&Default::default());
@@ -400,14 +404,11 @@ impl ScenePass {
     ) -> Coming {
         gpu.picture_of(wgpu::TextureFormat::R32Uint, [width, height], &mut |view| {
             let size = view.texture().size();
-            let mut ready = self.ready(gpu, size, moment, meshes, None);
-            let takes = self.take(&mut ready, meshes, pictures);
-            let number = |thing: &Ready| thing.numbered(thing.number + 1);
-            self.write_things(gpu, &ready, &takes, &number);
+            self.ready(gpu, size, moment, (meshes, pictures), None);
             self.paints.look();
             let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
             let mut work = gpu.device.create_command_encoder(&Default::default());
-            let all = runs(&ready, &mut |_| true);
+            let all = runs(self.list.iter().zip(0..), &|_| true);
             let on_card = (meshes, pictures);
             self.draw_places(gpu, &mut work, (Some(view), &depth), &all, on_card);
             gpu.queue.submit([work.finish()]);

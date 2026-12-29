@@ -13,6 +13,8 @@ pub struct Pictures {
     all: BTreeMap<PictureKey, OnCard>,
     /// What the shaders see of several together. They change when one of them does.
     groups: RefCell<BTreeMap<List, wgpu::BindGroup>>,
+    /// Goes up when something changes about one of them.
+    version: u64,
 }
 
 enum OnCard {
@@ -27,9 +29,6 @@ struct Texture {
     /// So many of its largest levels are too large for the card.
     left_out: u32,
 }
-
-/// How many bytes a row of the table has that `kino_takes` is.
-pub(crate) const TAKE_BYTES: u64 = 48;
 
 impl Pictures {
     /// Makes room for a picture. Gives how large it is there: one that is too large for the card
@@ -141,7 +140,12 @@ impl Pictures {
         self.all.values().filter(ready).count()
     }
 
+    pub(crate) fn version(&self) -> u64 {
+        self.version
+    }
+
     fn change(&mut self, key: PictureKey, to: Option<OnCard>) -> Option<OnCard> {
+        self.version += 1;
         self.groups
             .borrow_mut()
             .retain(|list, _| list.iter().all(|(one, _)| *one != key));

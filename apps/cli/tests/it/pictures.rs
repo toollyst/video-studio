@@ -459,7 +459,7 @@ fn a_picture_that_is_there_is_not_drawn_again() {
     // With nothing to draw it needs no card.
     let words = format!("{words} --report");
     let (number, line, _) = said(without_card(&mut kino(&folder, &words)));
-    let report = "{\"card\":null,\"drawn\":0,\"kept\":5,\"seconds\":0.000}\n";
+    let report = "{\"card\":null,\"drawn\":0,\"kept\":5,\"seconds\":0.000,\"last\":null}\n";
     assert!(number == 0 && line.starts_with("drawn: 0, ") && line.ends_with(report));
 
     let line = answer(&folder, &format!("{words} --again"));
@@ -467,7 +467,9 @@ fn a_picture_that_is_there_is_not_drawn_again() {
     let report = line.strip_prefix("drawn: 5, already there: 0\n{\"card\":\"");
     let (card, rest) = report.unwrap().split_once("\",\"drawn\":5,").unwrap();
     let seconds = rest.strip_prefix("\"kept\":0,\"seconds\":").unwrap();
-    let seconds: f64 = seconds.strip_suffix("}\n").unwrap().parse().unwrap();
+    let (seconds, last) = seconds.split_once(",\"last\":{\"uploaded\":").unwrap();
+    let seconds: f64 = seconds.parse().unwrap();
+    assert!(last.contains("\"still\":"), "{line}");
     assert!(!card.is_empty() && seconds > 0.0, "{line}");
 }
 

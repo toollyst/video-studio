@@ -97,13 +97,14 @@ test("a command that is refused is an answer and not an error", async () => {
   expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
 });
 
+const cost = { uploaded: 0, draws: 0, triangles: 0, moving: 0, still: 0 };
 /** What the engine says about views with these names. */
 const views = (stamp: number, ids: string[], gone: string[] = []): Views => ({
   stamp,
   evaluated: stamp,
   shapes: { count: 1, bytes: 9 },
   gone,
-  views: ids.map((id) => ({ id, size: [1, 1], stamp, drawn: 1, say: null, plan: null })),
+  views: ids.map((id) => ({ id, size: [1, 1], cost, stamp, drawn: 1, say: null, plan: null })),
   waiting: 0,
   wrong: [],
   pictures: 0,
