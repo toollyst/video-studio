@@ -8,9 +8,9 @@ use kino_shade::Paint;
 
 use crate::lamps::{self, lamps};
 use crate::marks::Marks;
-use crate::paints::{Now, Paints};
+use crate::paints::{Now, Paints, Way};
 use crate::pictures::Pictures;
-use crate::rows::{List, Run, Stills, Table, faint, prepare};
+use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
 use crate::shadows::{self, Plan};
 use crate::{Meshes, WrongPaint};
 
@@ -220,24 +220,11 @@ impl ScenePass {
         if self.begins(&mut pass) {
             let shaded = self.plan.has_shadows();
             let like = |run: &Run| self.list.get(run.like);
+            let aspect = f64::from(size.width) / f64::from(size.height);
+            let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
             let paint = |a: &Run, b: &Run| like(a).paint == like(b).paint;
             for painted in self.list.runs.chunk_by(paint) {
-                let any = [false, true].map(|holes| {
-                    let mut all = painted.iter().map(like);
-                    all.any(|one| one.holes == holes && !one.pictures().is_empty())
-                });
-                let (bare, with) = match self.paints.now(gpu, like(&painted[0]).paint, any, shaded)
-                {
-                    Now::Ready(bare, with) => (bare, with),
-                    Now::Waiting(plain) => {
-                        skipped.waiting += 1;
-                        (plain, [None, None])
-                    }
-                    Now::Wrong(checks, why) => {
-                        skipped.wrong.push(why);
-                        (checks, [None, None])
-                    }
-                };
+                let mut said = false;
                 let same = |a: &Run, b: &Run| {
                     let (a, b) = (like(a), like(b));
                     a.holes == b.holes && a.pictures() == b.pictures()
@@ -245,12 +232,35 @@ impl ScenePass {
                 for pictured in painted.chunk_by(same) {
                     let one = like(&pictured[0]);
                     let list = one.pictures();
-                    let with = with[usize::from(one.holes)].as_ref();
-                    let with = with.filter(|_| !list.is_empty());
-                    pass.set_pipeline(with.unwrap_or(&bare));
                     let group = pictures.group(gpu, self.paints.blank(), list);
                     pass.set_bind_group(1, &group, &[]);
+                    let mut last = None;
                     for run in pictured {
+                        let way = Way {
+                            shaded,
+                            sides: self.list.sides(run, &near, meshes, &self.paints),
+                            pictured: !list.is_empty(),
+                            holes: one.holes,
+                        };
+                        if last != Some(way) {
+                            last = Some(way);
+                            let pipeline = match self.paints.now(gpu, one.paint, way) {
+                                Now::Ready(pipeline) => pipeline,
+                                Now::Waiting(plain) => {
+                                    skipped.waiting += u32::from(!said);
+                                    said = true;
+                                    plain
+                                }
+                                Now::Wrong(checks, why) => {
+                                    if !said {
+                                        skipped.wrong.push(why);
+                                    }
+                                    said = true;
+                                    checks
+                                }
+                            };
+                            pass.set_pipeline(&pipeline);
+                        }
                         meshes.draw(&mut pass, like(run).mesh, run.all.clone());
                     }
                 }
