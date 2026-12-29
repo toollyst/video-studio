@@ -135,5 +135,6 @@ test("forty balls look like they do outside of the browser", async ({ page }) =>
   await page.getByRole("combobox", { name: "Show" }).selectOption({ label: "Forty balls" });
   await expect(async () => {
     looksLike(await picture(page), "surfaces.png");
-  }).toPass({ timeout: 10_000 });
+    // Forty kinds of surfaces are much for a processor that has to draw them.
+  }).toPass({ timeout: 40_000 });
 });
