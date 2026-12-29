@@ -4323,6 +4323,19 @@ export type Views = {
     count: number;
     bytes: number;
   };
+  /** How many bytes everything has on the graphics card. */
+  card: {
+    /** The points of shapes. */
+    shapes: number;
+    /** The pictures on surfaces. Each is only as fine as it is needed. */
+    pictures: number;
+    /** The pictures that lights see. */
+    shadows: number;
+    /** What the views and other pictures are drawn into, and what they are drawn with. */
+    views: number;
+    /** So much there can be in all. Pictures get coarser when that is not enough. */
+    limit: number;
+  };
   /** The views whose place on screen is gone since this was said last. */
   gone: string[];
   views: {

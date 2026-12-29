@@ -5,15 +5,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 
-use kino_assets::{Found, Levels, cached, paths_of, prepare};
+use kino_assets::{Found, Levels as Made, cached, paths_of, prepare};
 use kino_document::{Broken, EntityId, Field, Is, Json, Place, Project, Step, wrong_asset};
 use kino_evaluate::{Picture as File, SceneMoment};
-use kino_frame::{PictureKey, PictureShape};
+use kino_frame::{Moment, PictureKey, PictureShape};
 use kino_gpu::Gpu;
-use kino_render::Pictures;
+use kino_render::{Levels, Meshes, Needs, Pictures};
 use kino_store::{Folder, sum};
 
 use super::Engine;
+use super::room::{self, Album as Known, Room, Who};
 use crate::outline::{object, text};
 
 /// So much is given to the card at once.
@@ -27,6 +28,8 @@ pub(crate) struct State {
     pub end: Option<Result<(), String>>,
     /// What it is like on this card, when that is not as it should be.
     pub smaller: Option<[u32; 2]>,
+    /// Whether somebody is bringing some of its levels.
+    coming: bool,
     /// The path of its file, when that is not what it was, and what is wrong with it.
     pub wrong: Option<(String, Broken)>,
 }
@@ -39,13 +42,16 @@ impl State {
 
 /// How a file is read. Whoever reads none itself never names this, so that what a browser gets
 /// first is without the code that does it.
-type Read = fn(&[u8], &str) -> Result<(Found, Levels), String>;
+type Read = fn(&[u8], &str) -> Result<(Found, Made), String>;
 
 /// All pictures that something in the project asked for.
 #[derive(Default)]
 pub(crate) struct Album {
     pub on_card: Pictures,
     all: BTreeMap<PictureKey, (File, State)>,
+    /// Those of them that can be used.
+    known: Known,
+    pub room: Room,
     /// Those that nobody was told about.
     wanted: Vec<PictureKey>,
     /// The projects of the films that are being exported, each for as long as it is there.
@@ -56,28 +62,90 @@ pub(crate) struct Album {
 impl Album {
     /// How far this one is. From now on it is needed.
     pub fn look(&mut self, gpu: &Gpu, file: &File) -> &State {
+        self.wants(file);
+        self.fetch(gpu);
+        &self.all[&file.key()].1
+    }
+
+    /// From now on this one is needed. Gives whether nobody has to wait for it.
+    fn wants(&mut self, file: &File) -> bool {
         let key = file.key();
-        let is_new = !self.all.contains_key(&key);
-        if is_new {
-            self.all.insert(key, (file.clone(), State::default()));
-            match self.folder.clone() {
-                Some(from) => {
-                    let end = self.read(gpu, &from, key, file);
-                    self.ends(key, end);
-                }
-                None => self.wanted.push(key),
-            }
-        }
-        &self.all[&key].1
+        let (_, state) = self.all.entry(key).or_insert_with(|| {
+            self.wanted.push(key);
+            let coming = State {
+                coming: true,
+                ..State::default()
+            };
+            (file.clone(), coming)
+        });
+        state.end.is_some()
     }
 
     fn waits(&self, key: PictureKey) -> bool {
-        self.all
-            .get(&key)
-            .is_some_and(|(_, state)| state.end.is_none())
+        self.all.get(&key).is_some_and(|(_, state)| state.coming)
     }
 
-    /// Reads one from the folder and gives it to the card. What was made of it is kept there.
+    /// `who` is about to draw something, and needs that for it. `others` is how many bytes
+    /// everything else has on the card. Gives from which levels on it is drawn, once all of that
+    /// is there.
+    pub fn need(&mut self, gpu: &Gpu, who: &Who, needs: Needs, others: u64) -> Option<Levels> {
+        let of: Vec<_> = needs.all().collect();
+        self.room.ask(who, needs, others);
+        self.fetch(gpu);
+        let gets = self.room.gets(who)?;
+        // Nobody knows how large it is before something of it came.
+        let is_new = |key| (self.all.get(key)).is_some_and(|(_, state)| state.end.is_none());
+        if of.iter().any(is_new) {
+            return None;
+        }
+        let is_there = |(key, level): (&PictureKey, &u32)| {
+            let first = self.on_card.first(*key);
+            !self.known.contains_key(key) || first.is_some_and(|first| first <= *level)
+        };
+        gets.iter().all(is_there).then(|| gets.clone())
+    }
+
+    /// What is drawn next is this moment, in a view of that size. `needs` gets what it needs.
+    pub fn shows(&self, needs: &mut Needs, moment: &Moment, size: [u32; 2], meshes: &Meshes) {
+        let own = Needs::of(moment, size, meshes);
+        let level = |(key, known): (&PictureKey, &room::Known)| {
+            Some((*key, own.level(*key, &known.shape)?))
+        };
+        (self.on_card).see(kino_math::map(self.known.iter().filter_map(level)));
+        needs.add(moment, size, meshes);
+    }
+
+    /// Asks for all levels that are needed and not there. Where there is a folder they are there
+    /// when this returns.
+    fn fetch(&mut self, gpu: &Gpu) {
+        loop {
+            self.room.plan(&self.known);
+            for (key, level) in self.room.taken() {
+                let is_there = self.on_card.first(key).is_none_or(|first| first <= level);
+                let Some((_, state)) = self.all.get_mut(&key).filter(|_| !is_there) else {
+                    continue;
+                };
+                if !state.coming {
+                    state.coming = true;
+                    self.wanted.push(key);
+                }
+            }
+            let Some(from) = self.folder.clone() else {
+                return;
+            };
+            let Some(key) = self.wanted.pop() else {
+                return;
+            };
+            if let Some((file, _)) = self.all.get(&key) {
+                let file = file.clone();
+                let end = self.read(gpu, &from, key, &file);
+                self.ends(key, end);
+            }
+        }
+    }
+
+    /// Reads what is needed of one from the folder and gives it to the card. What was made of it
+    /// is kept there.
     fn read(
         &mut self,
         gpu: &Gpu,
@@ -86,14 +154,20 @@ impl Album {
         file: &File,
     ) -> Result<(), String> {
         let kept = kept_at(file);
-        if let Ok(Some(bytes)) = folder.asset(&kept)
-            && let Some((found, mut levels)) = cached(&bytes)
-        {
-            self.starts(gpu, key, found);
-            for level in 0..found.shape.levels() {
-                let (now, rest) = levels.split_at(level_bytes(&found.shape, level));
-                self.level(gpu, key, &found.shape, level, now);
-                levels = rest;
+        let start = folder.part(&kept, 0, 200).ok().flatten();
+        let there = start.zip(folder.size(&kept));
+        if let Some((found, mut at)) = there.and_then(|(start, size)| cached(&start, size)) {
+            let Some([from, to]) = self.starts(gpu, key, found) else {
+                return Ok(());
+            };
+            for level in 0..to {
+                let size = level_bytes(&found.shape, level) as u64;
+                if level >= from {
+                    let part = folder.part(&kept, at, size)?;
+                    let bytes = part.ok_or("what was made of it is gone")?;
+                    self.level(gpu, key, &found.shape, level, &bytes);
+                }
+                at += size;
             }
             return Ok(());
         }
@@ -142,24 +216,80 @@ impl Album {
         }
     }
 
-    fn starts(&mut self, gpu: &Gpu, key: PictureKey, found: Found) -> bool {
-        let Some((_, state)) = self
-            .all
-            .get_mut(&key)
-            .filter(|(_, state)| state.end.is_none())
-        else {
-            return false;
-        };
-        let there = self.on_card.start(gpu, key, found.shape);
-        state.smaller = (there != found.shape.size).then_some(there);
+    /// Makes room for one of them. Gives which levels have to come: from the first of these two
+    /// to the one before the second. `None` when nobody waits for any.
+    fn starts(&mut self, gpu: &Gpu, key: PictureKey, found: Found) -> Option<[u32; 2]> {
+        let (_, state) = self.all.get_mut(&key).filter(|(_, state)| state.coming)?;
+        let shape = found.shape;
+        let largest = Pictures::largest(gpu, &shape);
+        state.smaller = (largest > 0).then(|| shape.level(largest));
         state.found = Some(found);
-        true
+        let known = room::Known { shape, largest };
+        self.known.insert(key, known);
+        // Now that its size is known there may not be enough for all of it.
+        self.room.plan(&self.known);
+        let taken = self.room.taken();
+        let level = taken.get(&key).copied().unwrap_or(known.tail());
+        let there = self.on_card.first(key).unwrap_or(shape.levels());
+        if level >= there {
+            state.coming = false;
+            return None;
+        }
+        self.make_room(gpu, (key, level), &taken);
+        let level = level.min(self.on_card.room(key).unwrap_or(level));
+        self.on_card.start(gpu, key, shape, level);
+        Some([level, there])
+    }
+
+    /// Others get smaller until this one fits: first those that nobody needs, and then down to
+    /// what somebody does.
+    fn make_room(&mut self, gpu: &Gpu, (new, level): (PictureKey, u32), taken: &Levels) {
+        let has = |all: &Pictures, key, shape: &PictureShape| {
+            all.room(key).map_or(0, |level| shape.bytes_from(level))
+        };
+        let shape = self.known[&new].shape;
+        let more = (shape.bytes_from(level)).saturating_sub(has(&self.on_card, new, &shape));
+        let others = |is_needed| {
+            let which = move |(key, _): &(&PictureKey, &room::Known)| {
+                **key != new && taken.contains_key(key) == is_needed
+            };
+            self.known.iter().filter(which)
+        };
+        for (key, known) in [false, true].into_iter().flat_map(others) {
+            if self.on_card.bytes() + more <= self.room.for_pictures() {
+                break;
+            }
+            let least = taken.get(key).copied().unwrap_or(known.tail());
+            if self.on_card.room(*key).is_some_and(|level| level < least) {
+                self.on_card.start(gpu, *key, known.shape, least);
+            }
+        }
     }
 
     fn ends(&mut self, key: PictureKey, end: Result<(), String>) {
-        if let Some((_, state)) = self.all.get_mut(&key) {
-            self.on_card.end(key, end.is_ok());
-            state.end = Some(end);
+        let Some((_, state)) = self.all.get_mut(&key) else {
+            return;
+        };
+        state.coming = false;
+        let end = end.and_then(|()| match self.on_card.first(key) {
+            Some(_) => Ok(()),
+            None => Err("not all of it could be read".into()),
+        });
+        if end.is_err() {
+            self.on_card.is_wrong(key);
+            self.known.remove(&key);
+        }
+        state.end = Some(end);
+    }
+
+    /// Nobody brings this one any more. What is there of it stays, and whoever needs more asks
+    /// again.
+    fn stops(&mut self, key: PictureKey) {
+        let state = self.all.get(&key).map(|(_, state)| state);
+        if state.is_some_and(|state| state.end.is_none()) {
+            self.ends(key, Err("it was cancelled".into()));
+        } else if let Some((_, state)) = self.all.get_mut(&key) {
+            state.coming = false;
         }
     }
 
@@ -181,14 +311,25 @@ impl Album {
         self.all
             .retain(|key, (_, state)| state.is_good() && used.contains(key));
         self.wanted.clear();
-        let Self { on_card, all, .. } = self;
+        // Whoever brings some of it stops now.
+        self.all
+            .values_mut()
+            .for_each(|(_, state)| state.coming = false);
+        self.room.leave();
+        let Self {
+            on_card,
+            all,
+            known,
+            ..
+        } = self;
+        known.retain(|key, _| all.contains_key(key));
         on_card.keep(|key| all.contains_key(&key));
     }
 
     /// How many the project still waits for, and which of its pictures are not as they should be,
     /// with the reason.
     fn told(&self, project: &Project) -> (usize, BTreeSet<(String, String)>) {
-        let (mut waiting, mut bad) = (Vec::new(), Vec::new());
+        let (mut waiting, mut bad) = (Vec::new(), self.coarser(project, &Who::Screen));
         for on in on(project) {
             let file = &on.file;
             match self
@@ -197,6 +338,8 @@ impl Album {
                 .map(|(_, state)| (state, state.end.as_ref()))
             {
                 Some((_, None)) => waiting.push(file.key()),
+                // It is seen already, and gets finer.
+                Some((state, Some(_))) if state.coming => waiting.push(file.key()),
                 Some((state, Some(end))) => {
                     let why = end.as_ref().err().cloned().or_else(|| said_smaller(state));
                     bad.extend(why.map(|why| (on.called().to_string(), why)));
@@ -205,6 +348,25 @@ impl Album {
             }
         }
         (kino_math::set(waiting).len(), kino_math::set(bad))
+    }
+
+    /// The pictures of a project that are not as fine as `who` needs them, because the card has no
+    /// more room, and that this is so.
+    pub fn coarser(&self, project: &Project, who: &Who) -> Vec<(String, String)> {
+        let (all, gets) = (self.room.coarser(who), self.room.gets(who));
+        if all.is_empty() {
+            return Vec::new();
+        }
+        let one = |on: On| {
+            let key = on.file.key();
+            let known = self.known.get(&key).filter(|_| all.contains(&key))?;
+            let [width, height] = known.shape.level(*gets?.get(&key)?);
+            let why = format!(
+                "the graphics card has no room for all of it, so it is drawn with {width} × {height} points"
+            );
+            Some((on.called().to_string(), why))
+        };
+        on(project).into_iter().filter_map(one).collect()
     }
 
     /// The files of the project that are not what they were, each of them once.
@@ -352,25 +514,43 @@ impl Engine {
     #[must_use]
     pub fn files_for_exports(&self) -> String {
         let album = self.album.borrow();
-        let is_there = |file: &File| {
-            let one = album.all.get(&file.key());
-            one.is_some_and(|(_, state)| state.is_good())
+        // One that is there as fine as it can be needs no file.
+        let is_whole = |file: &File| {
+            let known = album.known.get(&file.key());
+            known.is_some_and(|is| album.on_card.first(file.key()) == Some(is.largest))
         };
         let exported = album.exported();
         let files = exported.iter().flat_map(|one| on(one));
-        let missing = files.filter(|on| !is_there(&on.file));
-        let paths: Vec<_> = missing.flat_map(|on| paths_of(&on.file.asset)).collect();
+        let missing = files.filter(|on| !is_whole(&on.file));
+        let paths: Vec<_> = missing
+            .flat_map(|on| {
+                let kept = kept_at(&on.file);
+                std::iter::once(kept).chain(paths_of(&on.file.asset))
+            })
+            .collect();
         crate::answer::line(&paths.write())
     }
 
-    /// One of them comes now. `line` is what [`Found::line`] says. Gives `false` when nobody
-    /// waits for it any more.
-    pub fn picture_starts(&mut self, key: PictureKey, line: &str) -> bool {
-        let found = Found::read(line);
-        found.is_some_and(|found| self.album.get_mut().starts(&self.gpu, key, found))
+    /// One of them comes now. `line` is what [`Found::line`] says. Gives which of its levels are
+    /// needed: from the first of these two to the one before the second. `None` when nobody waits
+    /// for it any more.
+    pub fn picture_starts(&mut self, key: PictureKey, line: &str) -> Option<[u32; 2]> {
+        self.album
+            .get_mut()
+            .starts(&self.gpu, key, Found::read(line)?)
     }
 
-    /// Whole rows of one of its levels, from the row `first` on.
+    /// Whoever brings one of them stops before all of it is there.
+    pub fn picture_stops(&mut self, key: PictureKey) {
+        let album = self.album.get_mut();
+        if album.waits(key) {
+            album.stops(key);
+            self.still = None;
+        }
+    }
+
+    /// Whole rows of one of its levels, from the row `first` on. Those that are not needed can
+    /// come too.
     pub fn picture_rows(&mut self, key: PictureKey, level: u32, first: u32, bytes: &[u8]) -> bool {
         let album = self.album.get_mut();
         album.waits(key) && album.on_card.rows(&self.gpu, key, level, first, bytes)
@@ -420,11 +600,32 @@ impl Engine {
         self.album.get_mut().keep(&self.project);
     }
 
-    /// Asks for all pictures of a moment. Gives whether they are all there.
+    /// Asks for all pictures of a moment. Gives whether something can be seen of all of them.
     pub(super) fn has_pictures<'a>(&self, all: impl IntoIterator<Item = &'a File>) -> bool {
         let mut album = self.album.borrow_mut();
-        let waits = |file: &&File| album.look(&self.gpu, file).end.is_none();
+        let waits = |file: &&File| !album.wants(file);
         all.into_iter().filter(waits).count() == 0
+    }
+
+    /// The same for as fine as a picture of `moment` with this size needs them. Gives from which
+    /// levels on `who` draws it, once they are there.
+    pub(super) fn pictures_for(
+        &self,
+        who: &Who,
+        moment: &Moment,
+        size: [u32; 2],
+    ) -> Option<Levels> {
+        let needs = Needs::of(moment, size, &self.meshes);
+        let others = self.ledger().others();
+        let mut album = self.album.borrow_mut();
+        album.need(&self.gpu, who, needs, others)
+    }
+
+    /// From now on everything has at most so many bytes on the graphics card, as far as that is
+    /// possible. Pictures get coarser for that.
+    pub fn set_card_limit(&mut self, bytes: u64) {
+        self.album.get_mut().room.set_limit(bytes);
+        self.still = None;
     }
 
     /// One number for those of them that cannot be drawn, and 0 when all of them can.

@@ -669,6 +669,15 @@ struct Kept {
 }
 
 impl Maps {
+    /// How many bytes they have on the card.
+    pub(crate) fn bytes(&self) -> u64 {
+        let of = |kept: &Kept| {
+            let layers = u64::from(kept.texture.depth_or_array_layers());
+            u64::from(kept.size) * u64::from(kept.size) * layers * 4
+        };
+        self.0.borrow().iter().map(of).sum()
+    }
+
     /// So many of this size, or more.
     fn of(&self, gpu: &Gpu, size: u32, count: u32) -> wgpu::Texture {
         let mut all = self.0.borrow_mut();

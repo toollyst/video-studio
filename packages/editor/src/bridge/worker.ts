@@ -97,6 +97,8 @@ let behind = new Map<string, Blob>();
 let media: PromiseWithResolvers<WebAssembly.Module> | undefined;
 /** The pictures that could not be read because it did not come. */
 const unread = new Set<string>();
+/** Why it did not come. */
+let noMedia: string | undefined;
 /** Whether a hand moves something right now. */
 let dragging = false;
 /** The placements that somebody wants to know the place of. They have a line around them. */
@@ -614,6 +616,8 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     const say = `${what} cannot be ${width} × ${height}: ${tooLarge(side)}`;
     return no(say, "take a smaller size");
   }
+  // Now it can come again.
+  readAgain();
   const kept = engine.export(film, shots, from, to);
   const { frames, tape, title: called } = kept;
   const cannot = (refused: Refused) => {
@@ -633,7 +637,13 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   const source: Source = {
     ready: async (n) => {
       await engine.settled();
-      if (engine.isReady(kept, n)) return true;
+      if (engine.isReady(kept, n, width, height)) {
+        // To go on without them would give a file that only looks finished.
+        const no = noMedia;
+        const why = no && kept.notShown().find((one) => one.includes(no));
+        if (why) throw new Error(why);
+        return true;
+      }
       readPictures(engine);
       await new Promise((later) => setTimeout(later, SOON));
       return false;
@@ -695,15 +705,20 @@ function needMedia(): Promise<WebAssembly.Module> {
 function mediaCame({ module, why }: Part): void {
   if (!module) {
     media?.reject(new Error(why));
-    media = undefined;
+    [media, noMedia] = [undefined, why];
     return;
   }
   media ??= Promise.withResolvers();
   media.resolve(module);
-  if (unread.size === 0) return;
+  if (readAgain()) tell({ again: "pictures" });
+}
+
+/** The pictures that could not be read count as new ones. Gives whether there were any. */
+function readAgain(): boolean {
+  const any = unread.size > 0;
   for (const asset of unread) engine?.pictureCame(asset);
   unread.clear();
-  tell({ again: "pictures" });
+  return any;
 }
 
 /** Puts the pictures into the row that the engine turned out to need. Everything waits for them. */
@@ -721,6 +736,10 @@ function readPictures(engine: Engine): void {
     wrong: (key, path, sum) => engine.pictureIsWrong(key, path, sum),
     ends: (key, why) => {
       engine.pictureEnds(key, why);
+      tell({ again: "pictures" });
+    },
+    stops: (key) => {
+      engine.pictureStops(key);
       tell({ again: "pictures" });
     },
   };

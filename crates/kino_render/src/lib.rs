@@ -8,6 +8,9 @@ mod by_hand;
 mod lamps;
 mod marks;
 mod meshes;
+mod needs;
+#[cfg(test)]
+mod needs_tests;
 mod paints;
 mod pictures;
 mod rows;
@@ -24,6 +27,7 @@ mod tests;
 pub use kino_shade::Paint;
 pub use marks::{Ghost, Marked, Stroke};
 pub use meshes::Meshes;
+pub use needs::{Levels, Needs};
 pub use paints::WrongPaint;
 pub use pictures::Pictures;
 pub use scene_pass::{Report, ScenePass, Skipped};

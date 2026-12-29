@@ -463,14 +463,13 @@ fn a_shape_without_coordinates_has_its_pictures_from_the_sides() {
         space: None,
     };
     let key = PictureKey(1);
-    scene.3.start(&scene.0, key, shape);
+    scene.3.start(&scene.0, key, shape, 0);
     for level in 0..shape.levels() {
         let [width, height] = shape.level(level);
         let point = |i| [(60 * (i % width)) as u8, (60 * (i / width)) as u8, 90, 255];
         let points: Vec<_> = (0..width * height).map(point).collect();
         assert!(scene.3.rows(&scene.0, key, level, 0, points.as_flattened()));
     }
-    scene.3.end(key, true);
     let with = block([1.0; 3]);
     let without = Mesh {
         uvs: Vec::new(),

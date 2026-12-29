@@ -58,11 +58,12 @@ impl Found {
     }
 }
 
-/// What a file that was kept has in it. `None` when it is not whole, or of another version.
+/// What a file that was kept has in it, and where the first level begins. `start` are its first
+/// 200 bytes, and `size` is how many it has. `None` when it is not whole, or of another version.
 #[must_use]
-pub fn cached(bytes: &[u8]) -> Option<(Found, &[u8])> {
-    let end = 1 + bytes.iter().take(200).position(|byte| *byte == b'\n')?;
-    let (line, levels) = bytes.split_at(end);
-    let found = Found::read(str::from_utf8(line).ok()?)?;
-    (levels.len() == found.shape.bytes()).then_some((found, levels))
+pub fn cached(start: &[u8], size: u64) -> Option<(Found, u64)> {
+    let end = 1 + start.iter().take(200).position(|byte| *byte == b'\n')?;
+    let found = Found::read(str::from_utf8(&start[..end]).ok()?)?;
+    let end = end as u64;
+    (size == end + found.shape.bytes() as u64).then_some((found, end))
 }

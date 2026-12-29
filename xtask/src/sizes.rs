@@ -25,7 +25,7 @@ const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1536;
+const FIRST_KB: usize = 1549;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -224,7 +224,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // The page that measures how fast it is on somebody's own computer took 18. Nobody else gets it.
 // That what stands still is prepared once, and that the page says what is drawn, took 8: 7 of the
 // engine and 1 of the page.
-const EVERYTHING_KB: usize = 2003;
+// That of a picture only comes what is needed to see it, and that everything on the card has room
+// there, took 16: 15 of the engine and 1 of the page.
+const EVERYTHING_KB: usize = 2019;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

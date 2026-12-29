@@ -223,6 +223,8 @@ test("what is up in the air comes to stand on what is pressed", async ({ page })
     await pull(page, [0.3, 0.85], [0, 0]);
     await page.mouse.up();
     await expect(points(page)).toHaveCount(2);
+    // It was in the middle, and the page says where it is now a moment after the point is there.
+    await expect.poll(async () => (await place(page))?.[0]).not.toBe(0);
     const is = await place(page);
     await page.keyboard.press("Control+z");
     await expect(points(page)).toHaveCount(0);

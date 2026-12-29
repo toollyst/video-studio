@@ -230,6 +230,13 @@ impl Finishing {
         result
     }
 
+    /// How many bytes the picture for the light has on the card.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        let of = |light: &wgpu::Texture| u64::from(light.width()) * u64::from(light.height()) * 8;
+        self.light.as_ref().map_or(0, |(light, _)| of(light))
+    }
+
     /// A picture for the light, and what the shader sees of it.
     fn light_of(&self, gpu: &Gpu, size: wgpu::Extent3d) -> (wgpu::Texture, wgpu::BindGroup) {
         let light = gpu.device.create_texture(&wgpu::TextureDescriptor {

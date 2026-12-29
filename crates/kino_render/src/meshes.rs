@@ -37,6 +37,8 @@ pub(crate) struct OnCard {
     pub(crate) count: u32,
     /// Whether it has coordinates. They are all 0 when not.
     pub(crate) uvs: bool,
+    /// How far its coordinates go in a metre, at least. See `needs.rs`.
+    pub(crate) tightest: f32,
     /// The least and the most of all its places along each axis.
     pub(crate) ends: [[f32; 3]; 2],
 }
@@ -161,6 +163,7 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
         corners: upload(gpu, wgpu::BufferUsages::INDEX, &each.collect::<Vec<_>>()),
         count: corners.len() as u32,
         uvs: !mesh.uvs.is_empty(),
+        tightest: crate::needs::tightest(mesh),
         ends,
     })
 }
