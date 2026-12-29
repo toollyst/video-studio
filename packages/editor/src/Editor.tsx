@@ -815,6 +815,8 @@ export function Editor() {
     setTrouble(undefined);
     stop();
     try {
+      // What was typed right before still belongs to the one that is open.
+      await typedFirst(() => {});
       if (!running.current) return;
       let opened = await how(running.current, false);
       if (typeof opened === "string") {
