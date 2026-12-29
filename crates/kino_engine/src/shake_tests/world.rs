@@ -41,6 +41,7 @@ pub enum Rule {
     Again,
     Picture,
     Hidden,
+    Files,
 }
 
 impl Rule {
@@ -54,6 +55,7 @@ impl Rule {
             Self::Again => "doing it again did not lead to what was there",
             Self::Picture => "a number of a picture is none",
             Self::Hidden => "taking one step back hid a later one",
+            Self::Files => "a record says something else about its files than what is there",
         }
     }
 }
@@ -472,6 +474,12 @@ impl World {
 
     /// The scenes at three moments, and a picture of every film.
     fn looks(&self) -> Held {
+        let mut all = vec![(kino_document::Place::Project, false)];
+        let pointing = self.project.pointing().into_iter();
+        all.extend(pointing.map(|at| (at, false)));
+        if let Some(wrong) = self.project.say_files(&all).first() {
+            return Err((Rule::Files, format!("{wrong:?}")));
+        }
         let some = (self.acts as i64 * 7919 % 2000) * FLICKS_PER_SECOND / 24;
         for scene in self.project.scenes.keys() {
             let mut all = self.project.placements.iter();

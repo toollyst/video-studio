@@ -29,8 +29,12 @@ use crate::value::{Key, Keys, Tone, Value};
 
 record! {
     /// What `project.json` holds. `shotNumbers` says how new shots are called: `tens` or
-    /// `letters`. Anything else counts as `tens`. `calc` are the formulas it is made with.
-    Settings { name: String, shot_numbers as "shotNumbers": String = "tens".into(), calc: Calc, }
+    /// `letters`. Anything else counts as `tens`. `calc` are the formulas it is made with. `has`
+    /// are the files with a line for each record that belong to it, here as in the others.
+    Settings {
+        name: String, shot_numbers as "shotNumbers": String = "tens".into(), calc: Calc,
+        has: BTreeSet<String> = BTreeSet::new(),
+    }
 
     /// Something that can be put into a scene: a shape, a camera, later a text or a sound.
     /// Lengths are in meters, `cruise` in meters per second. `materials` go by the place on it
@@ -46,7 +50,7 @@ record! {
         rig_map as "rigMap": BTreeMap<String, String> = BTreeMap::new() => asleep,
         standin: Option<Standin> = None => asleep, physics: Option<Physics> = None => asleep,
         locked: bool = false => asleep, source: CameFrom = CameFrom::default(),
-        code: Vec<Code> = vec![] => asleep,
+        code: Vec<Code> = vec![] => asleep, has: BTreeSet<String> = BTreeSet::new(),
     }
     /// `shape` says which one, and that decides the parameters. `origin` says what of it is where
     /// it is put: the middle of it, or `floor`, that of what it stands on. A plane has no height,
@@ -146,17 +150,18 @@ record! {
         daylight: Option<Value<f64>> = None,
         weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,
         story_scene as "storyScene": Option<StorySceneId> = None => asleep,
-        changes: Vec<Override> = vec![] => asleep,
+        changes: Vec<Override> = vec![] => asleep, has: BTreeSet<String> = BTreeSet::new(),
     }
     /// An entity put into a scene. Without a `release` it is always as the entity is now. `was`
-    /// is what stood there before, and `overrides` are what is different only here.
+    /// is what stood there before, and `overrides` are what is different only here. `moves` says
+    /// that it has a file with its motion.
     Placement {
         id: PlacementId, entity: EntityId, order: Order, label: Option<String> = None,
         parent: Option<Parent> = None, at: At = At::default(), pinned: bool = false,
         release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
         states: Kept<String, Value<Json>> = Kept::default() => asleep,
         show: Show = Show::default(), clock: Clock = Clock::default(),
-        overrides: Vec<Override> = vec![] => asleep,
+        overrides: Vec<Override> = vec![] => asleep, moves: bool = false,
     }
     /// Another placement that this one goes along with, or a part of it. Without `inheritScale`
     /// the size of that one moves this one, but does not stretch it.
@@ -257,7 +262,7 @@ record! {
         based_on as "basedOn": Option<BasedOn> = None => asleep,
         lock: Option<Lock> = None => asleep, grades: Vec<GradeStep> = vec![] => asleep,
         sections: Vec<Section> = vec![] => asleep, layers: Vec<LayerRow> = vec![] => asleep,
-        audio: Audio = Audio::default(),
+        audio: Audio = Audio::default(), has: BTreeSet<String> = BTreeSet::new(),
     }
     /// How light becomes colors: one of [`Output::KNOWN`]. A formula that changes gets a new
     /// version, so that a film looks the same forever.

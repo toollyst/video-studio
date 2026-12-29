@@ -1,5 +1,5 @@
 {
-  "format": "scene/2",
+  "format": "scene/3",
   "id": "sc_01kdvdna03e008000000000003",
   "name": "Night",
   "number": "002",
@@ -8,5 +8,6 @@
   "sky": {
     "kind": "color",
     "color": {"space":"srgb","v":[0.03,0.04,0.12]}
-  }
+  },
+  "has": ["placements"]
 }

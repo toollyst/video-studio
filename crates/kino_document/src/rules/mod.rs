@@ -30,6 +30,7 @@ use kino_math::Time;
 use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::{Files, Project};
+use crate::has::owner;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId};
 use crate::json::{Is, Json, read};
 use crate::records::{Layer, Motion, Placement};
@@ -263,7 +264,7 @@ impl Project {
     /// Looks at everything, and keeps what is broken for [`Project::broken`].
     pub fn check(&mut self) {
         let mut out = Vec::new();
-        for at in self.pointing() {
+        for at in [Place::Project].into_iter().chain(self.pointing()) {
             alone(self, at, true, &mut out);
         }
         for id in self.locations.keys() {
@@ -312,7 +313,9 @@ impl Project {
     /// entities `in_parts` every change [is in a part](Change::is_in_a_part). Gives back what
     /// must not have changed.
     pub fn check_changed(&mut self, changed: &[Was], in_parts: &BTreeSet<Place>) -> Vec<Broken> {
-        let near = near(self, changed);
+        let mut near = near(self, changed);
+        // Whoever has the file that they are in misses it, or does not any more.
+        near.extend(changed.iter().filter_map(|(at, _)| Some(owner(*at)?.0)));
         let mut fine = in_parts.clone();
         fine.retain(|at| self.broken.iter().all(|one| one.at != *at));
         let mut all = self.broken.all.clone();

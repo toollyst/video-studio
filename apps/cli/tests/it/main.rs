@@ -403,7 +403,7 @@ fn what_another_version_wrote_is_said_and_not_written_over() {
     let said = info(&older);
     assert!(
         said.contains(
-            "older formats: entity/1, motion/1, placements/1, project/1, scene/1, shots/1 (files: 10)"
+            "older formats: entity/1, film/1, motion/1, placements/1, project/1, scene/1, shots/1 (files: 11)"
         ),
         "{said}"
     );
@@ -683,7 +683,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/20\",")
+            .starts_with(b"{\n  \"format\": \"set/21\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

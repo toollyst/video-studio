@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
@@ -23,7 +23,7 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   };
   const nowhere = '"entity":"en_00000000000000000000000009"';
   change(PLACEMENTS, '"entity":"en_01kdvdna06e008000000000006"', nowhere);
-  change(PLACEMENTS, '{"format":"placements/5"}', '{"format":"placements/1"}\nwhat?');
+  change(PLACEMENTS, '{"format":"placements/6"}', '{"format":"placements/1"}\nwhat?');
   change(SHOTS, '"length":1764000000', '"length":1764000000,"time":[{"u":5,"t":0}]');
 
   await page.goto("/");
@@ -61,6 +61,24 @@ test("what is wrong is listed, found and corrected", async ({ page }, info) => {
   await open(page, "tests/projects/two-shots");
   await expect(heading).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("a file that is gone is named, and not taken for an empty one", async ({ page }, info) => {
+  const project = info.outputPath("lost");
+  cpSync("tests/projects/two-shots", project, { recursive: true });
+  const motion = "scenes/sc_01kdvdna02e008000000000002/motion/pl_01kdvdna0ae00800000000000a.json";
+  for (const path of [SHOTS, motion]) unlinkSync(join(project, path));
+  await page.goto("/");
+  await open(page, project);
+  await expect(page.getByRole("heading", { name: /^Problems/ })).toHaveText("Problems (2)");
+  const problems = page.getByRole("list", { name: "Problems" });
+  await expect(problems).toContainText(
+    `"shots" of "Film" (fi_01kdvdna01e008000000000001) is not there: ${SHOTS} is missing`,
+  );
+  await expect(problems).toContainText(
+    `(pl_01kdvdna0ae00800000000000a) is not there: ${motion} is missing`,
+  );
+  await page.screenshot({ path: info.outputPath("lost.png") });
 });
 
 test("only what was chosen is open, also when others are corrected or come back", async ({

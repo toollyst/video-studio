@@ -62,6 +62,7 @@ fn placement_moves(is: &Placement) -> bool {
         // Whatever moment it is for it, it is the same then.
         clock: _,
         overrides,
+        moves: _,
         unknown: _,
     } = is;
     let stands = p.fixed().is_some() && q.fixed().is_some() && s.fixed().is_some();
@@ -268,6 +269,7 @@ fn entity_moves(entity: &Entity) -> bool {
         locked: _,
         source: _,
         code,
+        has: _,
         unknown: _,
     } = entity;
     let later = !edits.is_empty() || !sets.is_empty() || physics.is_some() || !code.is_empty();

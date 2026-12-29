@@ -40,7 +40,7 @@ impl Keyed {
 }
 
 /// What does not change with keys though it could, and why.
-pub const NOT_KEYED: [(&str, &str); 10] = [
+pub const NOT_KEYED: [(&str, &str); 11] = [
     (
         "body.exposure.keep",
         "it says who decides how bright the pictures are",
@@ -56,6 +56,7 @@ pub const NOT_KEYED: [(&str, &str); 10] = [
         "it is a part of what it goes along with",
     ),
     ("pinned", "it is nothing that a picture shows"),
+    ("moves", "it only says whether there is a motion"),
     ("forward", "it says which side of the entity is its front"),
     ("pivot", "it says around what the entity turns"),
     (

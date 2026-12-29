@@ -21,6 +21,7 @@ mod entity_tests;
 mod field;
 mod files;
 mod film_records;
+mod has;
 mod id;
 mod in_shot;
 mod json;

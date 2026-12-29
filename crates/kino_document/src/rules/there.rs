@@ -41,6 +41,24 @@ pub fn look(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
         }
     });
     inside(project, at, parts, &mut say);
+    for (name, path) in project.lost(at) {
+        let (field, what) = match name {
+            Some(name) => ("has", format!("\"{name}\"")),
+            None => ("moves", "the motion".into()),
+        };
+        let say = format!(
+            "{what} of {} is not there: {path} is missing",
+            project.call(at)
+        );
+        let fix = "put an older copy of that file there, and open the project again";
+        out.push(Broken::new(
+            Rule::There,
+            at,
+            vec![Step::Field(field)],
+            say,
+            fix,
+        ));
+    }
 }
 
 /// Whether it waits for that to which it is attached.
