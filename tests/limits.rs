@@ -7,7 +7,7 @@
 
 pub const TABLE: &str = include_str!("limits.txt");
 
-const NAMES: [(&str, &str); 20] = [
+const NAMES: [(&str, &str); 22] = [
     ("$new_", "_00000000000000000000000077"),
     ("$sun", "en_01kdvdna12e008000000000012"),
     ("$box", "en_01kdvdna05e008000000000005"),
@@ -26,6 +26,8 @@ const NAMES: [(&str, &str); 20] = [
     ("$middle", "pt_01kdvdna0ge00800000000000g"),
     ("$last", "pt_01kdvdna0me00800000000000m"),
     ("$data", "da_00000000000000000000000d01"),
+    ("$sound", "au_00000000000000000000000001"),
+    ("$track", "tr_00000000000000000000000002"),
     ("$layer", r#""takes",0,"layers",0"#),
     (
         "$asset",
@@ -36,7 +38,7 @@ const NAMES: [(&str, &str); 20] = [
 /// With the ids of the project `every-field`.
 pub fn named(text: &str) -> String {
     let mut text = text.to_string();
-    for kind in ["en", "pl", "sc", "da", "pt"] {
+    for kind in ["en", "pl", "sc", "da", "pt", "au"] {
         text = text.replace(&format!("$new_{kind}"), &format!("{kind}{}", NAMES[0].1));
     }
     let names = NAMES[1..].iter();

@@ -203,8 +203,8 @@ fn a_scene_is_as_bright_as_somebody_says() {
         "{day} {dark}"
     );
     assert_eq!(to(&mut stage, ""), (day, 15.0));
-    // There is always a picture, also of a number that nobody needs.
-    for ev in [r#","ev":1e300"#, r#","ev":-1e300"#] {
+    // There is always a picture, also at both ends.
+    for ev in [r#","ev":60"#, r#","ev":-60"#] {
         assert!(to(&mut stage, ev).0.is_finite());
     }
 }

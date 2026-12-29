@@ -1,7 +1,7 @@
 import type { Turn } from "@kopfkino/ui";
 import { createContext } from "react";
 import type { Drag } from "../bridge/drag.ts";
-import type { Args, Command, Name } from "../bridge/messages.ts";
+import type { Args, Command, Name, Refused } from "../bridge/messages.ts";
 import type { Count } from "../bridge/time.ts";
 import type { ReadTime } from "./TimeField.tsx";
 
@@ -17,6 +17,8 @@ export type Cells = Does & {
   count: Count;
   /** Which one a shot is in its film, from 1 on. */
   numberOf?: (shot: string) => number;
+  /** Passes on what the engine said. When that is no, whoever typed it is told why. */
+  understood: <Said extends object>(said: Said | Refused | undefined) => Said | undefined;
   /** Without it nothing can be dragged. */
   drag?: (name: Name, seenShot?: string) => Drag;
   /** In a turn, the film and the layer count that were chosen when it was taken. */

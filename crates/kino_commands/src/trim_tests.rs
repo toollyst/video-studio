@@ -32,6 +32,15 @@ fn roll(world: &mut World, front: ShotId, back: ShotId, by: i64) {
     done.unwrap_or_else(|why| panic!("{args}: {why:?}"));
 }
 
+/// Of a shot at least one frame has to be left. Whoever asks for less hears that.
+fn is_refused(world: &mut World, name: &str, args: &str) {
+    let before = world.project.to_files();
+    let why = world.run(name, args).unwrap_err();
+    assert_eq!(why.code.as_str(), "outOfRange", "{args}");
+    assert!(why.fix.is_some_and(|fix| fix.contains("can go away")));
+    assert!(world.project.to_files() == before);
+}
+
 fn shot(world: &World, id: ShotId) -> &Shot {
     &world.project.shots[&id].1
 }
@@ -54,7 +63,7 @@ fn all_moments(project: &Project) -> (i64, BTreeMap<ShotId, Vec<Time>>) {
 #[test]
 fn nothing_else_changes_in_ten_thousand_changes() {
     let (like, mut dice) = (World::new().project, Dice(65));
-    let (mut done, mut rolled) = (0, 0);
+    let (mut done, mut rolled, mut refused) = (0, 0, 0);
     while done < 10_000 {
         let rate = [[24, 1], [30000, 1001], [60, 1]][dice.below(3)];
         let mut world = any_film(&mut dice, &like, rate, 5);
@@ -73,6 +82,14 @@ fn nothing_else_changes_in_ten_thousand_changes() {
                 let back = ids[at + 1].0;
                 let end = |world: &World| scene_time(shot(world, back), shot(world, back).length);
                 let ends = end(&world);
+                let left = [(id, n), (back, -n)].map(|(id, n)| before[&id].len() as i64 + n);
+                if left[0] < 1 || left[1] < 1 {
+                    let by = by + more;
+                    let args = format!(r#"{{"front":"{id}","back":"{back}","by":{by}}}"#);
+                    is_refused(&mut world, "shot.roll", &args);
+                    refused += 1;
+                    continue;
+                }
                 roll(&mut world, id, back, by + more);
                 let (now, after) = all_moments(&world.project);
                 assert_eq!((now, end(&world)), (all, ends));
@@ -91,14 +108,21 @@ fn nothing_else_changes_in_ten_thousand_changes() {
                 continue;
             }
             let edge = ["start", "end"][dice.below(2)];
+            let wanted = if edge == "end" { n } else { -n };
+            if before[&id].len() as i64 + wanted < 1 {
+                let by = by + more;
+                let args = format!(r#"{{"shot":"{id}","edge":"{edge}","by":{by}}}"#);
+                is_refused(&mut world, "shot.trim", &args);
+                refused += 1;
+                continue;
+            }
             trim(&mut world, id, edge, by + more);
             let (now, mut after) = all_moments(&world.project);
             let (mut before, is) = (before, after.remove(&id).unwrap());
             let was = before.remove(&id).unwrap();
             assert!(before == after);
-            let wanted = if edge == "end" { n } else { -n };
             let grown = is.len() as i64 - was.len() as i64;
-            assert_eq!(grown, wanted.max(1 - was.len() as i64));
+            assert_eq!(grown, wanted);
             assert_eq!(now - all, grown);
             let kept = is.len().min(was.len());
             if edge == "end" {
@@ -108,7 +132,7 @@ fn nothing_else_changes_in_ten_thousand_changes() {
             }
         }
     }
-    assert!(rolled > 1000, "{rolled}");
+    assert!(rolled > 1000 && refused > 100, "{rolled} {refused}");
 }
 
 /// The first two shots of the usual film.
@@ -122,14 +146,9 @@ fn there_and_back_leaves_no_trace() {
     let mut world = World::new();
     let [front, back] = two(&world);
     let before = world.project.to_files();
-    for by in [1, 12, 59, -7, -300] {
+    for by in [1, 12, 59, -7, -59] {
         for edge in ["start", "end"] {
             trim(&mut world, front, edge, by * FRAME);
-            let by = match (edge, by) {
-                // It stops when one frame is left.
-                ("end", -300) => -59,
-                (_, by) => by,
-            };
             trim(&mut world, front, edge, -by * FRAME);
             assert!(world.project.to_files() == before, "{edge} {by}");
         }

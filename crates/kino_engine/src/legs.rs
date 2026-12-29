@@ -84,34 +84,29 @@ pub struct Paced {
     placement: PlacementId,
     into: Option<LayerId>,
     before: Slower,
-    /// The number that it says itself, and about what.
-    says: Option<((PointId, &'static str), f64)>,
 }
 
 impl Paced {
     pub fn of(project: &Project, command: &Envelope) -> Option<Self> {
-        let (point, number, what) = match command.name.as_str() {
-            "motion.setSpeed" => ("from", "speed", "speed"),
-            "motion.setArrive" => ("point", "to", "arrive"),
-            "motion.setLeave" => ("point", "to", "leave"),
-            "motion.setPointTime"
-            | "motion.clearPointTime"
-            | "motion.evenSpeed"
-            | "motion.setStay" => ("", "", ""),
-            _ => return None,
-        };
+        let paces = [
+            "motion.setSpeed",
+            "motion.setArrive",
+            "motion.setLeave",
+            "motion.setPointTime",
+            "motion.clearPointTime",
+            "motion.evenSpeed",
+            "motion.setStay",
+        ];
+        if !paces.contains(&command.name.as_str()) {
+            return None;
+        }
         let id = |name| command.args.get(name)?.is.text();
         let placement = PlacementId::parse(id("placement")?)?;
         let into = id("into").and_then(LayerId::parse);
-        let mut asked = 0.0;
-        let number = command.args.get(number).cloned();
-        let is_one = number.is_some_and(|json| asked.read(json, &mut Vec::new()).is_ok());
-        let point = id(point).and_then(PointId::parse).filter(|_| is_one);
         Some(Self {
             placement,
             into,
             before: slower(project, placement, into),
-            says: point.map(|point| ((point, what), asked)),
         })
     }
 
@@ -119,21 +114,6 @@ impl Paced {
     pub fn less(self, project: &Project) -> Option<Json> {
         let mut now = slower(project, self.placement, self.into);
         now.retain(|at, is| self.before.get(at) != Some(is));
-        match self.says {
-            // Nothing takes less than a millisecond, and this would.
-            Some((at, asked)) if at.1 == "speed" => {
-                let (way, legs) = both(project, self.placement, self.into).ok()?;
-                let mut legs = legs.legs.iter();
-                let leg = legs.find(|leg| way.points[leg.from].id == at.0)?;
-                if leg.meters < asked / 1000.0 {
-                    now.insert(at, [asked, leg.speed()]);
-                }
-            }
-            Some((at, asked)) if asked < 0.0 => {
-                now.insert(at, [asked, 0.0]);
-            }
-            _ => {}
-        }
         let rows = now.into_iter().map(|((point, what), [asked, is])| {
             object([
                 ("point", text(point)),

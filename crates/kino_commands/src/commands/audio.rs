@@ -1,5 +1,6 @@
 //! Tracks, and the sounds on them. A sound is a part of a file that never changes itself.
 
+use kino_document::range;
 use kino_document::{
     Anchor, Bus, BusId, Change, Field, FilmId, Home, Json, Map, Place, Row, RowId, ShotId, Sound,
     SoundId, Step, Track, TrackId, Value,
@@ -8,6 +9,7 @@ use kino_evaluate::{FilmFrames, begins};
 use kino_math::Time;
 
 use crate::about::define;
+use crate::args::within;
 use crate::commands::cut::add;
 use crate::envelope::Refusal;
 use crate::names::Called;
@@ -112,13 +114,14 @@ define! {
         on_shot_end as "onShotEnd": Option<String> where ["goOn", "cut"],
     }
 
-    /// Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is.
+    /// Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is, and
+    /// at least a millisecond has to be left.
     Command "audio.trimClip" => trim_clip, Edit, Quick,
         ["소리의 앞뒤 다듬기", "Trim a sound"],
     TrimClip {
         /// The sound.
         clip: SoundId,
-        /// How much goes away at its beginning. Below 0 that comes back.
+        /// How much goes away at its beginning. Below 0 that comes back, as far as there is any.
         start: Option<Time>,
         /// How long it is then.
         len: Option<Time>,
@@ -145,6 +148,8 @@ define! {
 const AUDIO: Step = Step::Field("audio");
 const TRACKS: Step = Step::Field("tracks");
 const NO_TIME: Time = Time::from_flicks(0);
+/// A millisecond.
+const MOMENT: Time = Time::from_flicks(705_600);
 
 /// How far the moment `a` is after `b`.
 fn apart(a: Time, b: Time) -> Time {
@@ -272,10 +277,12 @@ fn sound(work: &Work, id: SoundId) -> Done<(FilmId, Place, Sound)> {
     there(found, "sound", id)
 }
 
-/// Without any length there would be nothing to hear and nothing to take hold of, so at least a
-/// millisecond is left.
-fn long(len: Time) -> Time {
-    len.max(Time::from_flicks(705_600))
+/// Without any length there would be nothing to hear and nothing to take hold of.
+fn long(len: Time) -> Done<Time> {
+    match len < MOMENT {
+        true => Err(Refusal::range("a sound is at least a millisecond long")),
+        false => Ok(len),
+    }
 }
 
 fn add_clip(work: &mut Work, args: AddClip) -> Done {
@@ -293,6 +300,7 @@ fn add_clip(work: &mut Work, args: AddClip) -> Done {
             .ok_or_else(other)
     });
     let of = of.transpose()?;
+    args.gain.map_or(Ok(()), |gain| within(range::loud(gain)))?;
     let sound = Sound {
         id: args.id,
         track: args.track,
@@ -306,7 +314,7 @@ fn add_clip(work: &mut Work, args: AddClip) -> Done {
             ..Anchor::default()
         },
         from: args.from.unwrap_or_default(),
-        len: args.len.map(long),
+        len: args.len.map(long).transpose()?,
         gain: Value::Fixed(args.gain.unwrap_or_default()),
         ..Sound::default()
     };
@@ -341,7 +349,11 @@ fn set_clip(work: &mut Work, args: SetClip) -> Done {
         work.set(at, &path, &offset)?;
     }
     let (name, gain) = (args.name.map(|name| name.0), args.gain.map(Value::Fixed));
-    let [comes, goes] = [args.fade_in, args.fade_out].map(|len| Some(len?.max(NO_TIME)));
+    args.gain.map_or(Ok(()), |gain| within(range::loud(gain)))?;
+    let (comes, goes) = (args.fade_in, args.fade_out);
+    for (name, len) in [("fadeIn", comes), ("fadeOut", goes)] {
+        within(range::fade(name, len.unwrap_or_default()))?;
+    }
     // A new one is all in this sound, also when the one before was cut.
     let faded = [(comes, is.faded[0]), (goes, is.faded[1])];
     let faded = faded.map(|(new, faded)| new.map_or(faded, |_| NO_TIME));
@@ -485,7 +497,7 @@ pub(super) fn split(
             work.set(at, &ANCHOR, &anchor)?;
         } else if is.on_shot_end == "cut" && is.len.is_none_or(|len| len > before) {
             let id = SoundId::parse(&back.nth(n, "au")).unwrap_or_default();
-            let len = is.len.map(|len| long(apart(len, before)));
+            let len = is.len.map(|len| apart(len, before).max(MOMENT));
             // How much of each fade is over at the cut, or comes after it. One that is cut goes
             // on in the other part.
             let over = add(is.faded[0], before);
@@ -536,7 +548,7 @@ pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -
         let Ok(begins) = begins(work.project, film, &is) else {
             continue;
         };
-        let heard = long(apart(cut, begins));
+        let heard = apart(cut, begins).max(MOMENT);
         if is.on_shot_end != "cut" || is.len.is_some_and(|len| len <= heard) {
             continue;
         }
@@ -574,17 +586,17 @@ fn trim_clip(work: &mut Work, TrimClip { clip, start, len }: TrimClip) -> Done {
     let (_, at, is) = sound(work, clip)?;
     let mut left = is.len;
     if let Some(start) = start {
-        // There is nothing before the file, and it does not begin after its end.
-        let most = is.len.map(|len| apart(len, long(NO_TIME)));
-        let start = start.min(most.unwrap_or(start));
-        let start = start.max(apart(NO_TIME, is.from));
+        if add(is.from, start) < NO_TIME {
+            let why = "its file has nothing more before that";
+            return Err(Refusal::range(why).fix("\"from\" of the sound says how much there is"));
+        }
         let path = [Step::Field("anchor"), Step::Field("offset")];
         work.set(at, &path, &add(is.anchor.offset, start))?;
         work.set(at, &[Step::Field("from")], &add(is.from, start))?;
         left = left.map(|len| apart(len, start));
     }
     match len.or(left) {
-        Some(len) if Some(len) != is.len => work.set(at, &[Step::Field("len")], &long(len)),
+        Some(len) if Some(len) != is.len => work.set(at, &[Step::Field("len")], &long(len)?),
         _ => Ok(()),
     }
 }

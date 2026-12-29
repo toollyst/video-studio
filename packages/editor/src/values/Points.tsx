@@ -172,6 +172,7 @@ function Passes({ placement, row, legs, run }: PassesProps) {
       as="speed"
       labels={[label]}
       values={[speed]}
+      min={0}
       does={does}
       args={([to]) => ({ placement, point, to })}
     />

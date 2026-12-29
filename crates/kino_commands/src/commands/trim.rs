@@ -18,7 +18,7 @@ const ROUNDED: i64 = 1000;
 
 define! {
     /// Lets a shot begin or end earlier or later. The shots after it move up. At least one frame
-    /// is left, and it can begin before the scene does: then everything waits.
+    /// has to be left, and it can begin before the scene does: then everything waits.
     Command "shot.trim" => trim, Edit, Quick,
         ["샷의 처음이나 끝 옮기기", "Let a shot begin or end elsewhere"],
     Trim {
@@ -32,6 +32,7 @@ define! {
     }
 
     /// Moves the cut between two shots. The film stays as long as it is, and nothing else moves.
+    /// Of both at least one frame has to be left.
     Command "shot.roll" => roll, Edit, Quick,
         ["두 샷이 바뀌는 순간 옮기기", "Move the cut between two shots"] when ["joint"],
     Roll {
@@ -67,10 +68,25 @@ fn frames(rate: FrameRate, n: i64) -> Time {
     Time::from_flicks(long.flicks() * n.signum())
 }
 
-/// The fewest frames that have to come to a shot so that it has one. Most have some to give, and
-/// then this is below 0.
-fn fewest(rate: FrameRate, shot: &Shot) -> i64 {
-    -rate.frame_at(subtract(shot.length, rate.start_of(1)))
+/// How many frames can go away from a shot so that one is left. It is below 0 for one that is
+/// shorter than that.
+fn spare(rate: FrameRate, shot: &Shot) -> i64 {
+    rate.frame_at(subtract(shot.length, rate.start_of(1)))
+}
+
+/// Whether so many frames can go away from this shot.
+fn gives(rate: FrameRate, shot: &Shot, n: i64) -> Done {
+    let most = spare(rate, shot);
+    if n <= most.max(0) {
+        return Ok(());
+    }
+    let why = format!("shot {} would have no frame left", shot.number);
+    let count = if most == 1 { "frame" } else { "frames" };
+    let fix = match most {
+        1.. => format!("at most {most} {count} of it can go away"),
+        _ => "nothing of it can go away".into(),
+    };
+    Err(Refusal::range(why).fix(fix))
 }
 
 fn trim(work: &mut Work, Trim { shot: id, edge, by }: Trim) -> Done {
@@ -78,9 +94,11 @@ fn trim(work: &mut Work, Trim { shot: id, edge, by }: Trim) -> Done {
     let rate = rate_of(work, film)?;
     let n = rate.nearest_frame(by);
     if edge == "end" {
-        return end(work, film, &shot, frames(rate, n.max(fewest(rate, &shot))));
+        gives(rate, &shot, -n)?;
+        return end(work, film, &shot, frames(rate, n));
     }
-    start(work, film, &shot, frames(rate, n.min(-fewest(rate, &shot))))
+    gives(rate, &shot, n)?;
+    start(work, film, &shot, frames(rate, n))
 }
 
 /// Without this a speed that changes up to the end of the shot would change up to the new one.
@@ -116,9 +134,10 @@ fn start(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
 fn roll(work: &mut Work, Roll { front, back, by }: Roll) -> Done {
     let (film, a, b) = neighbours(work, front, back)?;
     let rate = rate_of(work, film)?;
-    // Of two that are too short already, the one before the cut gets its frame.
-    let n = rate.nearest_frame(by).min(-fewest(rate, &b));
-    let by = frames(rate, n.max(fewest(rate, &a)));
+    let n = rate.nearest_frame(by);
+    gives(rate, &a, n.saturating_neg())?;
+    gives(rate, &b, n)?;
+    let by = frames(rate, n);
     end(work, film, &a, by)?;
     start(work, film, &b, by)
 }

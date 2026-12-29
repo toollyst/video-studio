@@ -1,3 +1,4 @@
+use kino_document::range;
 use kino_document::{Body, Field, Is, LayerId, Place, PlacementId, SceneId, Step, TakeId};
 use kino_evaluate::exposed_at;
 use kino_math::Time;
@@ -7,6 +8,7 @@ use super::keys::{Ids, has_keys, say_value};
 use super::motion::When;
 use super::spin::Now;
 use crate::about::define;
+use crate::args::within;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
@@ -136,6 +138,7 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
 
 fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {
     work.scene(args.scene)?;
+    args.ev.map_or(Ok(()), |is| within(range::ev(is)))?;
     work.set(
         Place::Scene(args.scene),
         &[Step::Field("exposure")],
@@ -145,6 +148,8 @@ fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {
 
 fn set_daylight(work: &mut Work, args: SetDaylight) -> Done {
     work.scene(args.scene)?;
+    args.daylight
+        .map_or(Ok(()), |is| within(range::daylight(is)))?;
     work.set(
         Place::Scene(args.scene),
         &[Step::Field("daylight")],

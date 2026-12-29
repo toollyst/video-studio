@@ -12,6 +12,8 @@ use crate::tests::World;
 
 const FILE: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 const SECOND: i64 = FLICKS_PER_SECOND;
+/// A sound is a millisecond long at least.
+const LEAST: i64 = SECOND / 1000;
 
 fn run(world: &mut World, name: &str, args: &str) {
     let done = world.run(name, args);
@@ -47,7 +49,7 @@ pub fn with_sounds(dice: &mut Dice, rate: [u32; 2], shots: usize, sounds: usize)
         let at = dice.below(SECOND as usize) as i64 - SECOND / 10;
         let len = match dice.below(2) {
             0 => String::new(),
-            _ => format!(r#","len":{}"#, dice.below(SECOND as usize)),
+            _ => format!(r#","len":{}"#, LEAST + dice.below(SECOND as usize) as i64),
         };
         let args = format!(
             r#"{{"id":{},"film":"{film}","track":"{track}","asset":"{FILE}","at":{at},"from":{}{shot}{len}}}"#,
@@ -368,6 +370,7 @@ fn what_is_left_of_a_trimmed_sound_stays_where_it_is() {
     let mut dice = Dice(5);
     let mut world = with_sounds(&mut dice, [24, 1], 3, 60);
     let ids: Vec<_> = world.project.rows.keys().copied().collect();
+    let mut refused = 0;
     for _ in 0..500 {
         let at = dice.below(ids.len());
         let before = heard(&world.project)[at];
@@ -377,11 +380,22 @@ fn what_is_left_of_a_trimmed_sound_stays_where_it_is() {
             .map(|len| format!(r#","len":{len}"#))
             .unwrap_or_default();
         let args = format!(r#"{{"clip":"{}","start":{by}{more}}}"#, ids[at]);
+        let is = &all(&world.project)[at];
+        let [from, was] = [Some(is.sound.from), is.sound.len].map(|t| t.map(Time::flicks));
+        let left = len.map(|len| len as i64).or(was.map(|len| len - by));
+        // Nothing before the file is there, and there is always something left.
+        if from.unwrap() + by < 0 || left.is_some_and(|left| left < LEAST) {
+            let files = world.project.to_files();
+            let why = world.run("audio.trimClip", &args).unwrap_err();
+            assert_eq!(why.code.as_str(), "outOfRange", "{args}");
+            assert!(world.project.to_files() == files);
+            refused += 1;
+            continue;
+        }
         run(&mut world, "audio.trimClip", &args);
         let after = heard(&world.project)[at];
         let (is, sounds) = (after.1.unwrap().flicks(), all(&world.project));
         assert_eq!(after.0, before.0, "{args}");
-        // Nothing before the file is there, and there is always something left.
         assert!(sounds[at].sound.from >= Time::default());
         assert!(
             after.2.is_none_or(|end| end.flicks() - is >= 705_600),
@@ -396,6 +410,7 @@ fn what_is_left_of_a_trimmed_sound_stays_where_it_is() {
         }
         assert_eq!(sounds[at].sound.len.is_some(), after.2.is_some());
     }
+    assert!((50..450).contains(&refused), "{refused}");
 }
 
 /// Everything that nobody can do says why, and changes nothing.

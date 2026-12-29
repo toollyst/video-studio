@@ -403,11 +403,11 @@ export type Args = {
     /** And the one of the whole film. */
     newMaster: string;
   };
-  /** Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is. */
+  /** Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is, and at least a millisecond has to be left. */
   "audio.trimClip": {
     /** The sound. */
     clip: string;
-    /** How much goes away at its beginning. Below 0 that comes back. */
+    /** How much goes away at its beginning. Below 0 that comes back, as far as there is any. */
     start?: number | null | undefined;
     /** How long it is then. */
     len?: number | null | undefined;
@@ -1155,7 +1155,7 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
-    /** How long it takes until then, or from then on. */
+    /** How long it takes until then, or from then on. It does not begin before the scene does. */
     len: number;
     /** Whether it does nothing after the moment, or before it. Without it `after`. */
     side?: "after" | "before" | null | undefined;
@@ -2076,7 +2076,7 @@ export type Args = {
     /** What is behind everything. */
     sky?: unknown;
   };
-  /** The last moment at which anything in a scene is said to happen, or that a shot shows. */
+  /** The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself. */
   "scene.end": {
     /** The scene. */
     scene: string;
@@ -2185,7 +2185,7 @@ export type Args = {
     /** The shot before them. `null` is the beginning of the film. */
     after: string | null;
   };
-  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. */
+  /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. Of both at least one frame has to be left. */
   "shot.roll": {
     /** The shot before the cut. */
     front: string;
@@ -2251,7 +2251,7 @@ export type Args = {
     /** The moment of the film. */
     t: number;
   };
-  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame is left, and it can begin before the scene does: then everything waits. */
+  /** Lets a shot begin or end earlier or later. The shots after it move up. At least one frame has to be left, and it can begin before the scene does: then everything waits. */
   "shot.trim": {
     /** The shot. */
     shot: string;
@@ -3690,8 +3690,8 @@ export type LensAngles = {
 export type Less = {
   /** The point that it comes to or leaves. */
   point: string;
-  /** `speed` is the average from there to the next point. */
-  what: "arrive" | "leave" | "speed";
+  /** Which of its two sides it is. */
+  what: "arrive" | "leave";
   /** In meters per second. */
   asked: number;
   /** What it is instead. */

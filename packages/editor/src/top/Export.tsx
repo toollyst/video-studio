@@ -20,6 +20,7 @@ import { Do } from "../Do.tsx";
 import { layerNames, layersIn } from "../move/layer.ts";
 import { byId } from "../names.ts";
 import { useWatch, useWatchEach } from "../use.ts";
+import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 
 /** What can be done here, also from the list of all commands. */
@@ -36,6 +37,7 @@ type Props = {
   frames: number;
   now: number | undefined;
   read: ReadTime;
+  understood: Cells["understood"];
   disabled: boolean;
 };
 
@@ -104,6 +106,17 @@ export function Export(props: Props) {
   const name = (t: number) =>
     film ? timecode(nearestFrame(t, film.fps), film.fps, film.startTimecode) : "";
   const { what, from = 0, to = start(last) } = partNow();
+
+  /** Nothing is seen before the first frame, and nothing after the last one. */
+  function choosePart({ what, from, to }: Args["export.part"]): Refused | undefined {
+    for (const t of [from, to]) {
+      const n = film && t != null ? nearestFrame(t, film.fps) : 0;
+      if (n < 0 || n > last) {
+        return refused("outOfRange", `the film goes from ${name(0)} to ${name(start(last))}`);
+      }
+    }
+    setPart({ what, ...(from != null && { from }), ...(to != null && { to }) });
+  }
 
   /** What a command asks for, or without that what is chosen here. */
   function partOf(asked: Asked): PartOfFilm | Refused {
@@ -186,8 +199,7 @@ export function Export(props: Props) {
   const does: Exporter = {
     "export.open": () => setOpen(!open),
     "export.size": ({ short }) => choose(short),
-    "export.part": ({ what, from, to }) =>
-      setPart({ what, ...(from != null && { from }), ...(to != null && { to }) }),
+    "export.part": choosePart,
     "export.how": (asked) => setHow((old) => howIs(asked, old)),
     "export.video": (asked) => make("video", asked),
     "export.pictures": (asked) => make("pictures", asked),
@@ -234,8 +246,9 @@ export function Export(props: Props) {
                       does="export.part"
                       read={read}
                       enter={({ frame = 0 }) => {
-                        setPart({ [end]: start(Math.min(Math.max(frame, 0), last)) });
-                        return true;
+                        const no = choosePart({ what, [end]: start(frame) });
+                        props.understood(no);
+                        return !no;
                       }}
                     />{" "}
                     <Do

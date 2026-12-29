@@ -16,7 +16,7 @@ use crate::json::{Is, Json};
 use crate::keyable::{Own, SURFACE};
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
-use crate::scene_records::{Clock, Follow};
+use crate::scene_records::{Clock, Follow, Row};
 use crate::value::{Color, Value};
 
 /// A value that nothing can have.
@@ -36,7 +36,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 47] = [
+pub const LIMITS: [&str; 52] = [
     "power",
     "size.box",
     "size.plane",
@@ -52,6 +52,11 @@ pub const LIMITS: [&str; 47] = [
     "exposure",
     "shutter",
     "filter",
+    "brighter",
+    "ev",
+    "daylight",
+    "loud",
+    "fade",
     "unit",
     "temperature",
     "cone",
@@ -94,6 +99,12 @@ pub const RANGES: [(&str, f64, f64); 4] = [
     ("temperature", 1000.0, 15000.0),
     ("tint", -150.0, 150.0),
 ];
+/// What a sensor, a lens, an aperture and a speed can be. Nobody makes a picture with more.
+const RANGE_OF_CAMERA: [f64; 2] = [0.001, 1_000_000.0];
+/// How many times light can be doubled or halved, and which exposure values there are.
+pub const STOPS: f64 = 60.0;
+/// The loudest that anything can be made, in dB.
+pub const LOUDEST: f64 = 100.0;
 /// The temperatures that a light can have.
 pub const LIGHT_KELVINS: [f64; 2] = [1000.0, 20_000.0];
 const GRADES: [&str; 4] = [
@@ -158,9 +169,6 @@ pub fn body(body: &Body) -> Vec<Limit> {
         };
         out.extend(limit(name, path, 0, bad, &say, fix));
     };
-    if let Body::Camera(is) = body {
-        length("sensor", "sensor", &is.sensor, false);
-    }
     for (path, is) in body.lengths().into_iter().flatten() {
         let all = is.fixed().unwrap_or_default();
         let (name, from_0) = match path {
@@ -173,22 +181,20 @@ pub fn body(body: &Body) -> Vec<Limit> {
             "params.length" => ("length", true),
             "params.round" => ("round", true),
             "params.power" => ("power", true),
-            "exposure.aperture" | "exposure.iso" => ("exposure", false),
-            "exposure.filter" => ("filter", true),
-            // This one has an end too, and darker is less than nothing.
-            "exposure.shutter" | "exposure.brighter" => continue,
-            "params.temperature" | "params.cone" | "params.soft" => continue,
-            _ => ("lens", false),
+            // All others have two ends.
+            _ => continue,
         };
         length(name, path, all, from_0);
     }
     if let Body::Camera(is) = body {
-        let all = is.exposure.shutter.fixed().copied();
-        out.extend(shutter("exposure.shutter", all.as_slice()));
+        out.extend(of_camera("sensor", "sensor", &is.sensor));
     }
     for (path, is) in body.lengths().into_iter().flatten() {
-        out.extend(too_far(path, is.fixed().unwrap_or_default()));
-        out.extend(of_light(path, path, is.fixed().unwrap_or_default()));
+        let all = is.fixed().unwrap_or_default();
+        out.extend(match body {
+            Body::Camera(_) => of_camera(path, path, all),
+            _ => [too_far(path, all), of_light(path, path, all)].concat(),
+        });
     }
     if let Some(unit) = body.unit()
         && !Body::UNITS.contains(&unit)
@@ -268,11 +274,67 @@ fn of_light(name: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
     limit(name, path, 0, bad, say, fix)
 }
 
-/// How far a shutter is open.
-fn shutter(path: &'static str, all: &[f64]) -> Vec<Limit> {
-    let bad = those(all, &|x| x <= 0.0 || x > 360.0);
-    let say = "\"shutter\" is more than 0 and at most 360 degrees";
-    limit("shutter", path, 0, bad, say, "write 180 for the usual one")
+/// What a number of a camera can be. `path` is where it is written.
+fn of_camera(field: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
+    let last = field.rsplit('.').next().unwrap_or_default();
+    let (name, [least, most]) = match last {
+        "sensor" => ("sensor", RANGE_OF_CAMERA),
+        "lens" => ("lens", RANGE_OF_CAMERA),
+        "shutter" => ("shutter", [RANGE_OF_CAMERA[0], 360.0]),
+        "filter" => ("filter", [0.0, STOPS]),
+        "brighter" => ("brighter", [-STOPS, STOPS]),
+        _ => ("exposure", RANGE_OF_CAMERA),
+    };
+    between(name, path, last, all, [least, most])
+}
+
+/// The numbers called `field` that are not from `least` to `most`.
+fn between(
+    name: &'static str,
+    path: &'static str,
+    field: &str,
+    all: &[f64],
+    [least, most]: [f64; 2],
+) -> Vec<Limit> {
+    let bad = those(all, &|x| !(least..=most).contains(&x));
+    let range = format!("from {least} to {most}");
+    let say = format!("\"{field}\" goes {range}");
+    limit(name, path, 0, bad, &say, &format!("write a number {range}"))
+}
+
+/// How bright a scene is to its cameras.
+#[must_use]
+pub fn ev(is: f64) -> Vec<Limit> {
+    between("ev", "", "ev", &[is], [-STOPS, STOPS])
+}
+
+/// How much of the light of the day comes in.
+#[must_use]
+pub fn daylight(is: f64) -> Vec<Limit> {
+    between("daylight", "", "daylight", &[is], [0.0, STOPS])
+}
+
+/// How much louder something is made, in dB. As quiet as one likes is all right.
+#[must_use]
+pub fn loud(gain: f64) -> Vec<Limit> {
+    let bad = those(&[gain], &|x| x > LOUDEST);
+    let say = format!("\"gain\" is at most {LOUDEST} dB");
+    limit(
+        "loud",
+        "",
+        0,
+        bad,
+        &say,
+        "write 0 for as loud as the file is",
+    )
+}
+
+/// How long a sound takes to come, or to go away. `path` is where it is written.
+#[must_use]
+pub fn fade(path: &'static str, len: Time) -> Vec<Limit> {
+    let bad = Vec::from_iter((len < Time::default()).then(|| written(&len)));
+    let say = "a sound cannot come or go away in less than no time";
+    limit("fade", path, 0, bad, say, "write 0 or more")
 }
 
 /// The value of a key in `field`. It is as for a fixed one, only that what grows can begin with
@@ -288,28 +350,19 @@ pub fn key(field: &str, json: &Json) -> Vec<Limit> {
         Is::List(all) => all.iter().filter_map(|x| x.clone().to().ok()).collect(),
         _ => json.clone().to().into_iter().collect(),
     };
-    let last = field.rsplit('.').next().unwrap_or_default();
-    let above_0 = |name| {
-        let bad = those(&all, &|x| x <= 0.0);
-        let say = format!("\"{last}\" has to be more than 0");
-        limit(name, "", 0, bad, &say, "write only numbers above 0")
-    };
     let from_0 = |name, say: &str| {
         let bad = those(&all, &|x| x < 0.0);
         limit(name, "", 0, bad, say, "write 0 or more")
     };
     match field {
-        "body.sensor" => above_0("sensor"),
-        "body.lens" => above_0("lens"),
-        "body.exposure.aperture" | "body.exposure.iso" => above_0("exposure"),
-        "body.exposure.filter" => from_0("filter", "\"filter\" cannot be below 0"),
-        "body.exposure.shutter" => shutter("", &all),
+        "body.sensor" | "body.lens" => of_camera(field, "", &all),
         "body.params.power" => from_0("power", "\"power\" cannot be below 0"),
         "body.params.color" if !is_newer(json) => tone(json),
         "body.params.color" => Vec::new(),
         "body.params.temperature" | "body.params.cone" | "body.params.soft" => {
             of_light(&field["body.".len()..], "", &all)
         }
+        _ if field.starts_with("body.exposure.") => of_camera(field, "", &all),
         _ if field.starts_with("body.params.") => {
             from_0("size.keys", &format!("\"{field}\" has to be 0 or more"))
         }
@@ -567,6 +620,12 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             if json.is_some() {
                 say(&[field("sky"), field("color")], sky(json));
             }
+            if let Some(Value::Fixed(is)) = scene.exposure {
+                say(&[field("exposure")], ev(is));
+            }
+            if let Some(Value::Fixed(is)) = scene.daylight {
+                say(&[field("daylight")], daylight(is));
+            }
         }
         Place::Film(id) if let Some(film) = project.films.get(&id) => {
             let is = &film.grade;
@@ -578,6 +637,13 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 &[field("startTimecode")],
                 timecode(&film.start_timecode, film.fps),
             );
+        }
+        Place::Row(_, id) if let Some((_, Row::Sound(is))) = project.rows.get(&id) => {
+            if let Value::Fixed(gain) = is.gain {
+                say(&[field("gain")], loud(gain));
+            }
+            say(&[], fade("fadeIn", is.fade_in));
+            say(&[], fade("fadeOut", is.fade_out));
         }
         Place::Data(id) if let Some(data) = project.data.get(&id) => {
             say(&[], word(data.word));

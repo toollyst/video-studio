@@ -769,3 +769,42 @@ fn a_camera_looks_where_it_did_when_what_it_stands_on_goes_along_with_something(
     }
     assert!(worst < 1e-5, "{worst}");
 }
+
+/// What a camera carries stands in what the camera is said to be, and that can only be turned.
+#[test]
+fn what_a_camera_carries_stays_when_the_camera_goes_along_with_something() {
+    let mut dice = Dice(70);
+    let mut worst = 0.0_f64;
+    for round in 0..200 {
+        let (mut world, _) = many(&mut dice, 3);
+        let camera = world.project.placements.values().map(|(_, is)| is);
+        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind == "camera");
+        let camera = camera.next().unwrap().id;
+        let [load, base, below] = [0, 1, 2].map(|n| world.all()[n]);
+        world.attach(load, Some(camera), "");
+        // Whatever stands on that, or between the two, is none the wiser.
+        if round % 3 == 0 {
+            world.attach(below, Some(load), "");
+        } else if round % 3 == 1 {
+            world.attach(camera, Some(below), "");
+        }
+        let on = if round % 3 == 1 { below } else { camera };
+        let t = Time::from_flicks((round % 4) * FLICKS_PER_SECOND);
+        let at = format!(r#","t":{}"#, t.flicks());
+        for to in [Some(base), None] {
+            let was = [camera, load, below].map(|id| frame(&world.project, id, t));
+            world.attach(on, to, &at);
+            let is = [camera, load, below].map(|id| frame(&world.project, id, t));
+            for (which, (was, is)) in was.into_iter().zip(is).enumerate() {
+                worst = worst.max(far(was.p, is.p));
+                // A camera has no size that anybody sees.
+                let [a, b] = [was, is].map(|one| if which == 0 { one.turn } else { one.axes() });
+                worst = a
+                    .iter()
+                    .zip(b)
+                    .fold(worst, |most, (a, b)| most.max(far(*a, b)));
+            }
+        }
+    }
+    assert!(worst < 1e-9, "{worst}");
+}

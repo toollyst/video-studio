@@ -338,8 +338,14 @@ fn set_speed(work: &mut Work, args: SetSpeed) -> Done {
     // Whatever takes longer than all there is comes too late anyway.
     let takes = leg.meters / args.speed * FLICKS_PER_SECOND as f64;
     let takes = takes.round().min(1e30) as i128;
+    if takes < MOMENT.into() {
+        let why = "it would be at the next point in less than a millisecond";
+        // Rounded down, or that would be too fast as well.
+        let most = (leg.meters * 1e6).floor() / 1e3;
+        return Err(Refusal::range(why).fix(format!("write at most {most} meters per second")));
+    }
     let left = line.points[index].leaves().unwrap_or_default();
-    let to = i128::from(left.flicks()) + takes.max(MOMENT.into());
+    let to = i128::from(left.flicks()) + takes;
     let was = line.points[leg.to].t.unwrap_or_default();
     let rest = (args.keep_rest != Some(true)).then_some(to - i128::from(was.flicks()));
     go(work, &mut line.points, leg.to, to, rest, (None, false))?;
@@ -446,7 +452,10 @@ fn known(to: Pace) -> Done<Pace> {
         Pace::Speed(speed) if !speed.is_finite() => {
             Err(Refusal::bad("\"to\" is so many meters per second"))
         }
-        Pace::Speed(speed) if speed <= 0.0 => Ok(Pace::Speed(0.0)),
+        Pace::Speed(speed) if speed < 0.0 => {
+            let why = "\"to\" is 0 meters per second or more";
+            Err(Refusal::range(why).fix("0 is as good as \"slow\", and it goes along its path"))
+        }
         Pace::Word(word) if !["auto", "even", "slow"].contains(&&*word) => {
             Err(Refusal::bad(format!("nothing goes \"{word}\""))
                 .fix("the words are auto, even and slow, and a number is meters per second"))

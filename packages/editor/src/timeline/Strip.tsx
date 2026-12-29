@@ -82,15 +82,15 @@ export function Strip(props: StripProps) {
     };
     return {
       update: (part: number) => {
-        const more = nearestFrame(part * whole, film.fps);
+        // A hand stops where a shot has only one frame left.
+        const front = rolls ? its(edge.front) : edge.edge === "end" ? is : undefined;
+        const back = rolls || edge.edge === "start" ? is.frames - 1 : Number.POSITIVE_INFINITY;
+        const least = front ? 1 - front.frames : Number.NEGATIVE_INFINITY;
+        const more = Math.max(Math.min(nearestFrame(part * whole, film.fps), back), least);
         const by = Math.sign(more) * startOf(Math.abs(more), film.fps);
         started.update({ ...edge, by });
-        if (rolls) {
-          const least = 1 - (its(edge.front)?.frames ?? 1);
-          show(is.first + Math.max(Math.min(more, is.frames - 1), least));
-        } else {
-          show(is.first + (edge.edge === "end" ? Math.max(is.frames + more, 1) - 1 : 0));
-        }
+        if (rolls) show(is.first + more);
+        else show(is.first + (edge.edge === "end" ? is.frames + more - 1 : 0));
       },
       commit: end(started.commit),
       cancel: end(started.cancel),
