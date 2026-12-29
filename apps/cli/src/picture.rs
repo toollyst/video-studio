@@ -379,8 +379,10 @@ impl<'a> Studio<'a> {
         let mut name = String::new();
         card.write().write_line(&mut name);
         let (name, drawn, took) = (name.trim_end(), self.drawn, self.took.as_secs_f64());
+        let cost = self.engine.as_ref().map(Engine::cost);
+        let last = cost.as_deref().map_or("null", str::trim_end);
         let said = format!(
-            "{{\"card\":{name},\"drawn\":{drawn},\"kept\":{kept},\"seconds\":{took:.3}}}\n"
+            "{{\"card\":{name},\"drawn\":{drawn},\"kept\":{kept},\"seconds\":{took:.3},\"last\":{last}}}\n"
         );
         print(&said, "the report")
     }

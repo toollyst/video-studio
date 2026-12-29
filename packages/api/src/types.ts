@@ -4333,6 +4333,17 @@ export type Views = {
     stamp: number;
     /** How often it was drawn. */
     drawn: number;
+    /** What it took to draw it for the last time. */
+    cost: {
+      /** How many bytes went to the graphics card. */
+      uploaded: number;
+      /** How often something was drawn, however many times it stands there. */
+      draws: number;
+      triangles: number;
+      /** How many things may move, and how many stand still in the whole scene. */
+      moving: number;
+      still: number;
+    };
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;
     /** What is written and drawn over it when it shows a plan. */
