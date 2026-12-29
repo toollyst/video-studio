@@ -69,6 +69,21 @@ fn film(world: &World) -> String {
     world.project.films.keys().next().unwrap().to_string()
 }
 
+/// The slider of a scene goes as far as the longest shot of it, and as far as anything happens.
+#[test]
+fn a_scene_goes_on_as_long_as_it_is_shown_or_anything_happens() {
+    let mut world = with_path();
+    let scene = *world.project.scenes.keys().next().unwrap();
+    let end = |world: &mut World| {
+        let said = world.ask("scene.end", &format!(r#"{{"scene":"{scene}"}}"#));
+        whole(get(&said, "t")) / SECOND
+    };
+    shots(&mut world, &[(0, 4 * SECOND)]);
+    assert_eq!(end(&mut world), 5);
+    shots(&mut world, &[(0, 4 * SECOND), (10 * SECOND, 30 * SECOND)]);
+    assert_eq!(end(&mut world), 39);
+}
+
 #[test]
 fn what_three_shots_show_is_changed_in_all_three() {
     let mut world = with_path();

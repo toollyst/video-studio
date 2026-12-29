@@ -74,6 +74,11 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   await expect(projects).toHaveText([/^Untitled 2 .* Open now$/, /^Untitled 1 .* Open$/]);
   await projects.nth(1).getByRole("button").click();
   await expect(width).toHaveValue("1080");
+  // The number is one that no other project has, also after the page was loaded again.
+  await page.reload();
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
+  await make.click();
+  await expect(page.getByRole("status")).toHaveText("Untitled 3");
   expect(asked).toEqual([]);
   expect(errors).toEqual([]);
 });

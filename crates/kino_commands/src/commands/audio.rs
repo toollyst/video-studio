@@ -202,7 +202,7 @@ fn add_track(work: &mut Work, args: AddTrack) -> Done {
     let tracks = &work.film(film)?.audio.tracks;
     let track = Track {
         id,
-        name: args.name.0,
+        name: args.name.some()?,
         bus: Some(bus),
         order: at_the_end(tracks.iter().map(|track| &track.order))?,
         ..Track::default()
@@ -232,7 +232,8 @@ fn set_track(work: &mut Work, args: SetTrack) -> Done {
         let new = [args.new_bus, args.new_master];
         bus_for(work, film, &kind, new)
     });
-    let (name, bus) = (args.name.map(|name| name.0), bus.transpose()?);
+    let name = args.name.map(Called::some).transpose()?;
+    let bus = bus.transpose()?;
     let all: [Given; 5] = [
         ("name", name.as_ref().map(|is| is as _)),
         ("on", args.on.as_ref().map(|is| is as _)),

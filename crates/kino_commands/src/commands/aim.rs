@@ -5,7 +5,7 @@ use kino_math::{Quat, Time, add, length, subtract};
 use super::entity::{SetBody, set_body};
 use super::keys::{Ids, has_keys, keep_value, say_value};
 use super::motion::{When, has_path};
-use super::spin::{Now, TurnBy, turn_by};
+use super::spin::{Now, TurnBy, turned_by};
 use crate::about::define;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
@@ -88,7 +88,7 @@ fn aim(work: &mut Work, args: Aim) -> Done {
                 point: args.point,
                 start: args.start,
             };
-            turn_by(work, args)?;
+            turned_by(work, args, true)?;
         }
     }
     if let Some(p) = args.p {

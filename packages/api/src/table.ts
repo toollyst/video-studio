@@ -2172,6 +2172,15 @@ export const TABLE = [
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
   },
   {
+    name: "scene.end", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬이 끝나는 순간", en: "When a scene ends" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\"}",
+  },
+  {
     name: "scene.setDaylight", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬에 드는 낮의 빛 바꾸기", en: "Change the daylight of a scene" },
     args: [

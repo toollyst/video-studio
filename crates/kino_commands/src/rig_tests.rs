@@ -605,3 +605,40 @@ fn a_rig_is_taken_back_level_by_level() {
     );
     assert!(world.project.to_files() == begin);
 }
+
+/// A part is seen in as many frames, whichever way its time goes and however fast.
+#[test]
+fn a_part_lasts_as_long_when_time_runs_back() {
+    let frame = SECOND / 24;
+    for (rate, frames) in [
+        ("1,1", 24),
+        ("-1,1", 24),
+        ("2,1", 12),
+        ("-2,1", 12),
+        ("1,2", 48),
+        ("-1,2", 48),
+    ] {
+        let mut world = World::new();
+        let wide = world.wide();
+        let clock = format!(r#"{{"placement":"{wide}","rate":[{rate}],"shift":7056000000}}"#);
+        world.run("clock.set", &clock).unwrap();
+        let before: Vec<_> = (0..120).map(|n| world.eye(n * frame)).collect();
+        world.film(
+            "camera.addSpan",
+            &format!(
+                r#""level":"arm","t":{SECOND},"len":{SECOND},"blend":0,"values":{{"length":1,"raise":30,"swing":0}}"#
+            ),
+        );
+        let seen = |world: &World| -> Vec<_> {
+            let differs = |n: &usize| world.eye(*n as i64 * frame) != before[*n];
+            (0..120).filter(differs).collect()
+        };
+        let all: Vec<_> = (24..24 + frames).collect();
+        assert_eq!(seen(&world), all, "{rate}");
+        // It is moved, and lasts as long.
+        let later = format!(r#""level":"arm","span":0,"t":{}"#, 30 * frame);
+        world.film("camera.setRig", &later);
+        let all: Vec<_> = (30..30 + frames).collect();
+        assert_eq!(seen(&world), all, "{rate}");
+    }
+}

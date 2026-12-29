@@ -728,3 +728,44 @@ fn what_a_camera_sees_stays_when_it_goes_along_with_something_stretched() {
     }
     assert!(worst < 1e-9, "{worst}");
 }
+
+/// Two uneven sizes make a slant, and what stands in that can be turned in many ways.
+#[test]
+fn a_camera_looks_where_it_did_when_what_it_stands_on_goes_along_with_something() {
+    let mut dice = Dice(60);
+    let mut worst = 0.0_f64;
+    for round in 0..200 {
+        let (mut world, _) = many(&mut dice, 2);
+        let all = world.project.placements.values();
+        let camera = all.map(|(_, is)| is);
+        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind == "camera");
+        let camera = camera.next().unwrap().id;
+        let [on, under] = [1, 0].map(|n| world.all()[n]);
+        world.attach(camera, Some(on), "");
+        let t = Time::from_flicks((round % 3) * FLICKS_PER_SECOND);
+        if round % 2 == 0 {
+            for (t, v) in [(0, 10), (2, 50)] {
+                let t = t * FLICKS_PER_SECOND;
+                let (take, layer) = (dice.id("tk"), dice.id("ly"));
+                world.go("motion.setValueKey", &format!(
+                    r#"{{"of":"{camera}","field":"turn.y","t":{t},"v":{v},"take":{take},"layer":{layer}}}"#
+                ));
+            }
+        }
+        let mut same = |world: &mut World, how: &dyn Fn(&mut World)| {
+            let was = frame(&world.project, camera, t);
+            how(world);
+            let is = frame(&world.project, camera, t);
+            let turned = was.turn.iter().zip(is.turn);
+            worst = turned.fold(worst, |most, (was, is)| most.max(far(*was, is)));
+            worst = worst.max(far(was.p, is.p) / 1000.0);
+        };
+        let at = format!(r#","t":{}"#, t.flicks());
+        same(&mut world, &|world| world.attach(on, Some(under), &at));
+        same(&mut world, &|world| world.attach(on, None, &at));
+        let args = format!(r#"{{"placement":"{on}","parent":"{under}"{at}}}"#);
+        let done = world.run("placement.setParent", &args).unwrap();
+        assert!(!format!("{done:?}").contains("slant"), "{done:?}");
+    }
+    assert!(worst < 1e-5, "{worst}");
+}

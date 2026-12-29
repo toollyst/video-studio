@@ -591,16 +591,19 @@ pub fn camera_of(project: &Project, view: &View) -> Option<Camera> {
     camera.axes().map(|_| camera)
 }
 
-/// Whether the card can still calculate with it. Its numbers end at 3.4e38.
+/// Whether the card can still calculate with it. Its numbers end at 3.4e38, and it squares them.
 fn fits(x: f64) -> bool {
-    x.abs() < 1e38
+    x.abs() < 1e18
 }
 
 /// Why nothing would be seen of a shape, though all of it can be calculated.
 fn no_picture(shape: Shape, place: &Place) -> Option<&'static str> {
     let size = shape.size;
     let columns = place.turn.columns();
-    if !size.iter().chain(columns.as_flattened()).all(|x| fits(*x)) {
+    let far = [0, 1, 2].map(|axis| columns[axis].map(|x| x * size[axis]));
+    let all = [size, columns[0], columns[1], columns[2]];
+    let mut all = all.iter().chain(&far).flatten();
+    if !all.all(|x| fits(*x)) {
         return Some("it is too large to be drawn");
     }
     // As flat as a photo it can be seen, and as thin as a line it cannot.

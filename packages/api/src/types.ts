@@ -161,6 +161,7 @@ export type QuestionName =
   | "project.problems"
   | "project.sleeping"
   | "project.tryCalc"
+  | "scene.end"
   | "shot.seen"
   | "time.read"
   | "timeline.rows"
@@ -1793,7 +1794,7 @@ export type Args = {
     /** What it is called from now on. With nothing in it, it is called as before. */
     label: string;
   };
-  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. */
+  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says it of a camera or a light that so looks elsewhere. */
   "placement.setParent": {
     /** What goes along. */
     placement: string;
@@ -2074,6 +2075,11 @@ export type Args = {
     locationName?: string | null | undefined;
     /** What is behind everything. */
     sky?: unknown;
+  };
+  /** The last moment at which anything in a scene is said to happen, or that a shot shows. */
+  "scene.end": {
+    /** The scene. */
+    scene: string;
   };
   /** Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before. */
   "scene.setDaylight": {
@@ -2973,6 +2979,7 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.end": SceneEnds | Refused;
   "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
   "scene.setNumber": Done | Refused;
@@ -4072,6 +4079,11 @@ export type Rows = {
     from: number;
     to: number;
   }[];
+};
+
+export type SceneEnds = {
+  /** 0 when nothing happens in it. */
+  t: number;
 };
 
 export type SceneRow = {

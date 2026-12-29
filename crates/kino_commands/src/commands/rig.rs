@@ -377,9 +377,11 @@ impl Says {
                 // What begins at a moment is there then, also when that is its end.
                 let more = if back { MOMENT } else { 0 };
                 let end = Time::from_flicks(from.flicks().saturating_add(more));
+                // Nor is it there any more at its other end, as nothing is at its end.
+                let less = more - i64::from(back);
                 let long = |was: During| {
                     let long = was.end?.flicks().saturating_sub(was.from.flicks());
-                    Some(long.saturating_sub(more))
+                    Some(long.saturating_sub(less))
                 };
                 let was = was.filter(|_| !always && never.is_none()).and_then(long);
                 let Some(len) = len.map(Time::flicks).or(was) else {
@@ -392,7 +394,8 @@ impl Says {
                     }));
                 };
                 let other = if back {
-                    from.flicks().checked_sub(len)
+                    let last = end.flicks().saturating_sub(less);
+                    last.checked_sub(len)
                 } else {
                     from.flicks().checked_add(len)
                 };

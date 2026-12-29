@@ -6,7 +6,7 @@
 use kino_math::color::Space;
 use kino_math::{FrameRate, Time, Timecode};
 
-use super::{Broken, Rule, field, motion, placed, times, way};
+use super::{Broken, Rule, field, is_beyond, motion, placed, times, way};
 use crate::change::{Place, Step};
 use crate::data::Piece;
 use crate::entity_records::Map;
@@ -187,6 +187,7 @@ pub fn body(body: &Body) -> Vec<Limit> {
         out.extend(shutter("exposure.shutter", all.as_slice()));
     }
     for (path, is) in body.lengths().into_iter().flatten() {
+        out.extend(too_far(path, is.fixed().unwrap_or_default()));
         out.extend(of_light(path, path, is.fixed().unwrap_or_default()));
     }
     if let Some(unit) = body.unit()
@@ -217,6 +218,19 @@ pub fn body(body: &Body) -> Vec<Limit> {
     }
     out
 }
+
+/// Whether a length goes further than any can. How bright a light is has no end.
+fn too_far(path: &'static str, all: &[f64]) -> Vec<Limit> {
+    let bad = match path {
+        "params.power" => Vec::new(),
+        _ => those(all, &is_beyond),
+    };
+    let field = path.rsplit('.').next().unwrap_or_default();
+    let say = format!("\"{field}\" is further than anything can be");
+    limit("far", path, 0, bad, &say, SHORTER)
+}
+
+const SHORTER: &str = "write at most 10000000000000000, which is a year of light";
 
 /// A color that says how much of the light is left.
 fn tone(json: &Json) -> Vec<Limit> {
@@ -427,7 +441,11 @@ pub fn follow(is: &Follow) -> Vec<Limit> {
         "most" => "the limit of how late it follows is less than 0".into(),
         _ => format!("\"{field}\" of what it follows is less than 0"),
     };
-    limit("follow", field, 0, bad, &say, "write 0 or more")
+    let mut out = limit("follow", field, 0, bad, &say, "write 0 or more");
+    out.extend(too_far("distance", &[far]));
+    out.extend(too_far("most", &[most]));
+    out.extend(too_far("offset", &is.offset.unwrap_or_default()));
+    out
 }
 
 /// Whether numbers go as far as a point and its handles.
@@ -436,12 +454,12 @@ pub fn far(point: &Point) -> Vec<Limit> {
     let (mut first, mut bad) = ("", Vec::new());
     for (name, handle) in [("p", None), ("in", point.r#in), ("out", point.out)] {
         let end = kino_math::add(point.p, handle.unwrap_or_default());
-        if end.iter().any(|x| !x.is_finite()) {
+        if end.into_iter().any(is_beyond) {
             first = if first.is_empty() { name } else { first };
             bad.push(written(&point.p) + &written(&handle.unwrap_or_default()));
         }
     }
-    let say = "a point of its path would be endlessly far away";
+    let say = "a point of its path would be further away than anything can be";
     limit("far", first, 0, bad, say, "bring the point nearer")
 }
 

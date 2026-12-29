@@ -352,16 +352,18 @@ function Sleeping({ outline, ...rows }: Props) {
 
 type FieldsProps = {
   engine: Engine | undefined;
+  outline: Outline | undefined;
   within: Within;
   run: (command: Command) => Promise<boolean>;
 };
 
 /** Every field of what was chosen, each as it stands in the file. */
-export function AllFields({ engine, within, run }: FieldsProps) {
+export function AllFields({ engine, outline, within, run }: FieldsProps) {
+  const called = outline && nameOf(outline, within.of.split("/")[0]);
   const fields = useFields(engine, within);
   return (
     <fieldset>
-      <legend>All fields</legend>
+      <legend>All fields{called && ` of ${called}`}</legend>
       {fields.map((field) => {
         const path = [...within.path, /^\d+$/.test(field.name) ? Number(field.name) : field.name];
         // Without a value it is the usual one again.

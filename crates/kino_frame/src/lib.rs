@@ -181,6 +181,18 @@ pub struct Thing {
     pub shadow: bool,
 }
 
+impl Thing {
+    /// Whether it is so clear that nothing of it is drawn, though it is in the picture. What has
+    /// its holes from a picture or a paint has something to see somewhere.
+    #[must_use]
+    pub fn is_clear(&self) -> bool {
+        let mut takes = self.maps.iter().flat_map(|maps| &maps.takes);
+        self.surface.opacity < 0.5
+            && self.paint == PaintKey::default()
+            && !takes.any(|take| take.slot == Slot::Opacity)
+    }
+}
+
 /// Something that lights a scene. `lux` is how much of it falls on a surface that faces it. Where
 /// nothing is said about a colour, it is how much of each part of the light there is.
 #[derive(Clone, Copy, Debug, PartialEq)]

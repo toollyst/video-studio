@@ -233,7 +233,7 @@ fn create(work: &mut Work, args: Create) -> Done {
         None => category_of_kind.into(),
     };
     let body = known(&kind, body)?;
-    add(work, id, name.0, kind, category, body)
+    add(work, id, name.some()?, kind, category, body)
 }
 
 pub fn add(
@@ -258,7 +258,7 @@ pub fn add(
 
 fn rename(work: &mut Work, Rename { entity: id, name }: Rename) -> Done {
     work.entity(id)?;
-    work.set(Place::Entity(id), &[Step::Field("name")], &name.0)
+    work.set(Place::Entity(id), &[Step::Field("name")], &name.some()?)
 }
 
 /// What there is to be found in the library.
@@ -323,7 +323,8 @@ pub(super) fn copied(work: &mut Work, args: Duplicate) -> Done<BTreeMap<String, 
     let orders = project.entities.values().map(|one| &one.order);
     let after = orders.filter(|order| **order > entity.order).min();
     let order = between(Some(&entity.order), after)?;
-    let name = name.map_or_else(|| next_name(project, &entity.name), |name| name.0);
+    let name = name.map(Called::some).transpose()?;
+    let name = name.unwrap_or_else(|| next_name(project, &entity.name));
     let mut json = entity.write();
     let ids = born_again(&mut json, &id.to_string(), &|n, kind| id.nth(n, kind));
     let new = Entity {

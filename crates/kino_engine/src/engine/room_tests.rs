@@ -233,3 +233,28 @@ fn whoever_came_first_keeps_what_it_has() {
     }
     assert!(engine.pictures_for(&second, &right, size).is_some());
 }
+
+/// Of a shot without a camera nothing is seen, and whoever gets the file is told which one it is.
+#[test]
+fn a_shot_without_a_camera_is_named_after_it_was_exported() {
+    let Some(mut engine) = engine() else { return };
+    let export = engine.export(film(), &export::Part::default()).unwrap();
+    for n in [0, 239] {
+        assert!(engine.is_ready(&export, n, [480, 270]));
+    }
+    assert_eq!(export.not_shown(), []);
+    let shot = "sh_01kdvdna0qe00800000000000q";
+    let args = format!(r#"{{"of":"{shot}","path":["camera"],"to":null}}"#);
+    let said = engine.run(&format!(
+        r#"{{"name":"value.set","args":{args},"by":"pe_me"}}"#
+    ));
+    assert!(said.contains("changed"), "{said}");
+    let export = engine.export(film(), &export::Part::default()).unwrap();
+    // The second shot begins with the frame 120.
+    for n in [0, 119, 120, 239] {
+        assert!(engine.is_ready(&export, n, [480, 270]));
+    }
+    let said = export.not_shown();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, "shot 001-0020", "{said:?}");
+}

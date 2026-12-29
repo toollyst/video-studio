@@ -12,8 +12,9 @@ use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS,
     FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
     LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN,
-    SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
+    SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS,
+    WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -470,6 +471,14 @@ define! {
         scene: SceneId,
         /// The moments of the scene.
         moments: Vec<Time> => ["[705600000]"],
+    }
+
+    /// The last moment at which anything in a scene is said to happen, or that a shot shows.
+    Question "scene.end" -> Either(&[SCENE_END, REFUSED]), See, Quick,
+        ["씬이 끝나는 순간", "When a scene ends"],
+    SceneEnd {
+        /// The scene.
+        scene: SceneId,
     }
 
     /// When what moves, in the time of a film, or of one of its scenes alone.

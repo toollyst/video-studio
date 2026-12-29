@@ -358,7 +358,7 @@ fn what_begins_here_goes_on_too_when_time_runs_back() {
         world.film("camera.setRig", &format!(r#""level":"head",{args}"#));
         assert_eq!(ranges(&world.rig().head), [wanted], "{args}");
     };
-    let ended = format!("[{},{}] {HALF}", -SECOND, SECOND + MOMENT);
+    let ended = format!("[{},{}] {HALF}", 1 - SECOND, SECOND + MOMENT);
     let own = format!(r#""own":{SECOND}"#);
     let len = format!(r#""len":{}"#, 2 * SECOND);
     let t = |seconds: i64| format!(r#""t":{}"#, seconds * SECOND);
@@ -420,7 +420,8 @@ fn what_comes_later_covers_what_came_before_when_time_runs_back() {
 /// Something with an end that is there at such a frame, in a time that runs back.
 fn back_for(frames: [i64; 2], blend: i64) -> String {
     let [from, end] = frames.map(|frame| 2 * SECOND - frame * FRAME);
-    format!("[{end},{}] {blend}", from + MOMENT)
+    // One flick less, because nothing is at its end any more.
+    format!("[{},{}] {blend}", end + 1, from + MOMENT)
 }
 
 fn len(frames: i64, blend: Option<i64>) -> String {
