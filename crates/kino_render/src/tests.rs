@@ -366,12 +366,19 @@ impl Wake for Count {
     }
 }
 
+/// [`boxes`] without shadows. With them there is one pipeline more for each.
+fn unshaded() -> Moment {
+    let mut moment = boxes();
+    moment.things.iter_mut().for_each(|one| one.shadow = false);
+    moment
+}
+
 #[test]
 fn numbers_make_no_new_shaders() {
     let Some(mut scene) = Scene::new() else {
         return;
     };
-    let mut moment = boxes();
+    let mut moment = unshaded();
     let mut dice = Dice(3);
     moment.things = (0..1000)
         .map(|number| {
@@ -416,7 +423,7 @@ fn pictures_make_one_more_pipeline_and_only_where_they_are() {
     let Some(mut scene) = Scene::new() else {
         return;
     };
-    let mut moment = boxes();
+    let mut moment = unshaded();
     let (bare, _) = scene.draw(&moment);
     assert_eq!(scene.2.paints.made(), 1);
     // Whatever a paint calls its own things does not matter to the pictures.
@@ -428,7 +435,7 @@ fn pictures_make_one_more_pipeline_and_only_where_they_are() {
     for (paint, made) in [(PaintKey::default(), 3), (other, 4)] {
         moment.things = (0..100)
             .map(|number| {
-                let mut one = boxes().things[1].clone();
+                let mut one = unshaded().things[1].clone();
                 (one.number, one.paint) = (number, paint);
                 one.maps = colored(number.into(), false);
                 one
@@ -437,9 +444,11 @@ fn pictures_make_one_more_pipeline_and_only_where_they_are() {
         assert_eq!(scene.draw(&moment).1, Skipped::default());
         assert_eq!(scene.2.paints.made(), made);
     }
-    let (again, _) = scene.draw(&boxes());
+    let (again, _) = scene.draw(&unshaded());
     assert!(again == bare);
-    assert_eq!(scene.2.another(&scene.0).paints.made(), 4);
+    // Shadows need one more, only for the paint that is there and without pictures.
+    scene.draw(&boxes());
+    assert_eq!(scene.2.another(&scene.0).paints.made(), 5);
 }
 
 /// A shape without coordinates gets its pictures from three sides, whatever was said about it.

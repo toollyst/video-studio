@@ -60,7 +60,8 @@ async function rename(page: Page, name: string) {
     const now = all.findIndex((step) => step.endsWith("◀"));
     return { now, isLast: now === all.length - 1 };
   };
-  const { now } = await at();
+  // The list of a project that was just opened can still be on its way.
+  const { at: now } = JSON.parse(await call(page, "history.list"));
   await entity(page).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Name", { exact: true }).press("Enter");
