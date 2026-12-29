@@ -54,13 +54,20 @@ async function openShots(page: Page) {
 }
 
 async function rename(page: Page, name: string) {
-  const before = await steps(page).allInnerTexts();
+  /** Which step it is at, and whether that is the last one. */
+  const at = async () => {
+    const all = await steps(page).allInnerTexts();
+    const now = all.findIndex((step) => step.endsWith("◀"));
+    return { now, isLast: now === all.length - 1 };
+  };
+  // The list of a project that was just opened can still be on its way.
+  const { at: now } = JSON.parse(await call(page, "history.list"));
   await entity(page).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Name", { exact: true }).press("Enter");
   await expect(entity(page)).toContainText(`${name} (`);
-  // The list of what was done comes a moment later.
-  await expect.poll(() => steps(page).allInnerTexts()).not.toEqual(before);
+  // The list of what was done comes a moment later than the new name in it.
+  await expect.poll(at).toEqual({ now: now + 1, isLast: true });
 }
 
 const sizeOf = (disk: Disk, id: string) =>
