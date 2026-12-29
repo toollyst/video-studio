@@ -479,7 +479,7 @@ fn disc(moment: &mut Moment, scene: &mut Scene) -> f64 {
         kind: PictureKind::Flat8,
         space: None,
     };
-    scene.3.start(&scene.0, key, shape);
+    scene.3.start(&scene.0, key, shape, 0);
     for level in 0..shape.levels() {
         let [wide, _] = shape.level(level);
         let far = |x: u32| (f64::from(x) + 0.5) / f64::from(wide) - 0.5;
@@ -493,7 +493,6 @@ fn disc(moment: &mut Moment, scene: &mut Scene) -> f64 {
         let points: Vec<_> = points.collect();
         assert!(scene.3.rows(&scene.0, key, level, 0, points.as_flattened()));
     }
-    scene.3.end(key, true);
     let mut thing = white(7, sheet, [0.0, 1.0, 0.0]);
     thing.maps = Some(Arc::new(Maps {
         pictures: vec![(key, Repeat::Edge)],

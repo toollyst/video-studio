@@ -539,6 +539,11 @@ impl Table {
         Some([rows, takes, zones])
     }
 
+    /// How many bytes all of it has.
+    pub(crate) fn bytes(&self) -> u64 {
+        self.buffers.iter().flatten().map(wgpu::Buffer::size).sum()
+    }
+
     pub(crate) fn order(&self) -> Option<&wgpu::Buffer> {
         self.buffers.as_ref().map(|[.., order]| order)
     }

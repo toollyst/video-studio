@@ -222,9 +222,10 @@ fn levels(file: &[u8], wanted: &str) -> (Found, Vec<Vec<u8>>) {
     let (found, levels) = prepare(file, wanted).unwrap();
     let levels: Vec<_> = levels.collect();
     assert_eq!(levels.len(), found.shape.levels() as usize);
-    let kept = [found.line().into_bytes(), levels.concat()].concat();
-    assert_eq!(cached(&kept).unwrap(), (found, &levels.concat()[..]));
-    assert_eq!(cached(&kept[..kept.len() - 1]), None);
+    let line = found.line().into_bytes();
+    let size = (line.len() + levels.concat().len()) as u64;
+    assert_eq!(cached(&line, size), Some((found, line.len() as u64)));
+    assert_eq!(cached(&line, size - 1), None);
     (found, levels)
 }
 

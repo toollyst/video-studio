@@ -1,5 +1,5 @@
 use std::fs::{self, File, OpenOptions};
-use std::io::{Error, ErrorKind, Write};
+use std::io::{Error, ErrorKind, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::disk::{Disk, Listing, Result, Sort, sort};
@@ -31,6 +31,30 @@ impl Folder {
     /// When it is there and cannot be read.
     pub fn asset(&self, path: &str) -> Result<Option<Vec<u8>>> {
         self.read(path)
+    }
+
+    /// So many bytes of such a file from there on, or fewer where it ends.
+    ///
+    /// # Errors
+    /// When it is there and cannot be read.
+    pub fn part(&self, path: &str, from: u64, count: u64) -> Result<Option<Vec<u8>>> {
+        let path = self.at(path);
+        let mut bytes = Vec::new();
+        let read = File::open(&path).and_then(|mut file| {
+            file.seek(SeekFrom::Start(from))?;
+            file.take(count).read_to_end(&mut bytes)
+        });
+        match read {
+            Ok(_) => Ok(Some(bytes)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(why(&path, &e)),
+        }
+    }
+
+    /// How many bytes such a file has.
+    #[must_use]
+    pub fn size(&self, path: &str) -> Option<u64> {
+        fs::metadata(self.at(path)).ok().map(|is| is.len())
     }
 
     /// Keeps such a file. It is on the disk when this returns, and it is either whole or not

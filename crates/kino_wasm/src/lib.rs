@@ -311,8 +311,15 @@ impl Engine {
 
     /// See `kino_engine::Engine::picture_starts`. `key` is as `takeWanted` says it.
     #[wasm_bindgen(js_name = pictureStarts)]
-    pub fn picture_starts(&mut self, key: &str, line: &str) -> bool {
-        self.engine.picture_starts(picture_key(key), line)
+    pub fn picture_starts(&mut self, key: &str, line: &str) -> Option<Vec<u32>> {
+        let levels = self.engine.picture_starts(picture_key(key), line);
+        levels.map(Vec::from)
+    }
+
+    /// See `kino_engine::Engine::picture_stops`.
+    #[wasm_bindgen(js_name = pictureStops)]
+    pub fn picture_stops(&mut self, key: &str) {
+        self.engine.picture_stops(picture_key(key));
     }
 
     /// See `kino_engine::Engine::picture_rows`.

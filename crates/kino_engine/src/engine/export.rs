@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use kino_audio::Depth;
@@ -11,6 +12,7 @@ use kino_gpu::{GpuError, Picture};
 use kino_math::Time;
 
 use super::Engine;
+use super::room::Who;
 use crate::film::{frames_of, tape_of};
 use crate::sounds::SoundFile;
 
@@ -45,6 +47,8 @@ pub struct Export {
     not_shown: RefCell<BTreeSet<(String, String)>>,
     /// Its own, because the project of the engine goes another way.
     kept: RefCell<Kept>,
+    /// As long as this is there it needs pictures.
+    needs: Rc<()>,
 }
 
 /// The same project, in which no layer is seen alone. That is only for whoever works on it.
@@ -73,6 +77,10 @@ impl Export {
     #[must_use]
     pub fn not_shown(&self) -> Vec<(String, String)> {
         self.not_shown.borrow().iter().cloned().collect()
+    }
+
+    fn who(&self) -> Who {
+        Who::Export(Rc::downgrade(&self.needs))
     }
 
     /// What the frame `n` of the file shows.
@@ -109,6 +117,7 @@ impl Engine {
             project: with_all_layers(&self.project),
             not_shown: RefCell::default(),
             kept: RefCell::default(),
+            needs: Rc::default(),
         })
     }
 
@@ -130,14 +139,22 @@ impl Engine {
 
     /// Asks for all pictures on the surfaces of the frame `n` of the file, and gives whether they are there.
     /// One that cannot be used is not waited for, and is among [`Export::not_shown`] from then on.
-    pub fn is_ready(&self, export: &Export, n: i64) -> bool {
-        let Some(is) = export.at(n) else {
+    ///
+    /// They are as fine as a picture of this size needs them, and stay so until it is made. When
+    /// the card has not enough room for that, this is among them too.
+    pub fn is_ready(&mut self, export: &Export, n: i64, size: [u32; 2]) -> bool {
+        let Some(mut is) = export.at(n) else {
             return true;
         };
-        let is_ready = self.has_pictures(is.at.all_pictures());
+        self.ready(&mut is.at, is.scene.is_some());
+        let who = export.who();
+        let is_there = self.pictures_for(&who, &is.at.moment, size).is_some();
+        let is_ready = is_there && self.has_pictures(is.at.all_pictures());
         if is_ready {
-            let missing = self.album.borrow().missing(&export.project, &is.at);
-            export.not_shown.borrow_mut().extend(missing);
+            let album = self.album.borrow();
+            let mut not_shown = export.not_shown.borrow_mut();
+            not_shown.extend(album.missing(&export.project, &is.at));
+            not_shown.extend(album.coarser(&export.project, &who));
         }
         is_ready
     }
@@ -150,7 +167,7 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        self.picture_of_moment(export.at(n), width, height)
+        self.picture_of_moment(&export.who(), export.at(n), width, height)
     }
 }
 
@@ -179,7 +196,7 @@ mod tests {
             };
             let key = PictureKey(u64::from_str_radix(&is("key"), 16).unwrap());
             let (found, levels) = kino_assets::prepare(bytes, "file").unwrap();
-            assert!(engine.picture_starts(key, &found.line()));
+            assert!(engine.picture_starts(key, &found.line()).is_some());
             for (level, bytes) in (0..).zip(levels) {
                 assert!(engine.picture_rows(key, level, 0, &bytes));
             }
@@ -215,7 +232,7 @@ mod tests {
         };
         let export = engine.export(film(), &Part::default()).unwrap();
         // Somebody leaves before the second one is read.
-        assert!(!engine.is_ready(&export, 30));
+        assert!(!engine.is_ready(&export, 30, [320, 180]));
         assert_eq!(read(&mut engine, &files[..1]).matches("asset\"").count(), 2);
         let left = engine.files_for_exports();
         assert!(
@@ -226,13 +243,13 @@ mod tests {
         for _ in 0..2 {
             engine.open(&other).unwrap();
         }
-        assert!(!engine.is_ready(&export, 30));
+        assert!(!engine.is_ready(&export, 30, [320, 180]));
         let wanted = read(&mut engine, &files);
         assert!(
             wanted.contains(&hash(1)) && !wanted.contains(&hash(0)),
             "{wanted}"
         );
-        assert!(engine.is_ready(&export, 30));
+        assert!(engine.is_ready(&export, 30, [320, 180]));
         assert_eq!(engine.files_for_exports(), "[]\n");
         let away = draw(&mut engine, &export);
 
@@ -240,14 +257,14 @@ mod tests {
         let project = export.project.to_files();
         engine.open(&project).unwrap();
         let stayed = engine.export(film(), &Part::default()).unwrap();
-        assert!(engine.is_ready(&stayed, 30) && engine.bad_pictures().is_empty());
+        assert!(engine.is_ready(&stayed, 30, [320, 180]) && engine.bad_pictures().is_empty());
         assert!(draw(&mut engine, &stayed) == away);
         // Nothing stays longer than it is needed.
         drop((export, stayed));
         engine.open(&other).unwrap();
         engine.open(&project).unwrap();
         let again = engine.export(film(), &Part::default()).unwrap();
-        assert!(!engine.is_ready(&again, 30));
+        assert!(!engine.is_ready(&again, 30, [320, 180]));
     }
 
     /// To see a layer alone is only for whoever works on it.
@@ -291,7 +308,7 @@ mod tests {
             return;
         };
         let export = engine.export(film(), &Part::default()).unwrap();
-        assert!(engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        assert!(engine.is_ready(&export, 30, [320, 180]) && export.not_shown().is_empty());
         let hash = |n: usize| n.to_string().repeat(64);
         let mut run = |name: &str, args: &str| {
             let said = format!(r#"{{"name":"{name}","by":"pe_me","args":{args}}}"#);
@@ -311,16 +328,16 @@ mod tests {
             run("entity.setMaterial", &args);
         }
         let export = engine.export(film(), &Part::default()).unwrap();
-        assert!(!engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        assert!(!engine.is_ready(&export, 30, [320, 180]) && export.not_shown().is_empty());
         let key = |n| {
             let (asset, wanted) = (hash(n), "file-upright");
             kino_evaluate::Picture { asset, wanted }.key()
         };
         engine.picture_ends(key(1), Err("its file is missing".into()));
-        assert!(!engine.is_ready(&export, 30) && export.not_shown().is_empty());
+        assert!(!engine.is_ready(&export, 30, [320, 180]) && export.not_shown().is_empty());
         engine.picture_ends(key(2), Err("it is cut off".into()));
         for n in [30, 31] {
-            assert!(engine.is_ready(&export, n));
+            assert!(engine.is_ready(&export, n, [320, 180]));
         }
         let all = [
             ("22222222", "it is cut off"),

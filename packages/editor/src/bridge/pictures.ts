@@ -87,12 +87,17 @@ export type Needed = { key: string; asset: string; wanted: string; files: string
 export type Between = {
   file: (path: string) => Promise<Blob | undefined>;
   keep: (path: string, bytes: Blob) => void;
-  /** Says whether it is still needed. */
-  starts: (key: string, line: string) => boolean;
+  /**
+   * Which of its levels are needed: from the first one to the one before the second. Nothing when
+   * it is not needed any more.
+   */
+  starts: (key: string, line: string) => Iterable<number> | undefined;
   rows: (key: string, level: number, first: number, bytes: Uint8Array) => void;
   /** What is in its file is not what it was. Ends it, and says that for people. */
   wrong: (key: string, path: string, sum: string) => string | undefined;
   ends: (key: string, why?: string) => void;
+  /** Somebody cancelled it. What came of it stays. */
+  stops: (key: string) => void;
   read: () => Pick<Reader, "ask" | "close">;
 };
 
@@ -109,7 +114,7 @@ export function levelsOf(line: string): { rows: number; row: number }[] {
   return all;
 }
 
-/** Gets one picture to the engine, level after level: what was kept of it, or its file. */
+/** Gets what is needed of one picture to the engine: from what was kept of it, or its file. */
 export class PictureWork implements Work {
   #is: Needed;
   #says: Says;
@@ -117,8 +122,12 @@ export class PictureWork implements Work {
   /** Gives the bytes of a level, once its turn comes. */
   #level: ((level: number) => Promise<Uint8Array>) | undefined;
   #levels: ReturnType<typeof levelsOf> = [];
+  /** Those that are still to come, one after the other. */
+  #left: number[] = [];
+  /** Which of them the engine wants, and how many there were. */
+  #wants: number[] = [];
+  #count = 0;
   #now: { bytes: Uint8Array; level: number; first: number } | undefined;
-  #next = 0;
   #reader: ReturnType<Between["read"]> | undefined;
   /** What is kept for the next time. */
   #parts: BlobPart[] = [];
@@ -142,17 +151,18 @@ export class PictureWork implements Work {
   async #step(): Promise<"more" | "done"> {
     if (!this.#level) {
       if (!(await this.#kept()) && !(await this.#read())) return "done";
-    } else if (!this.#now && this.#next < this.#levels.length) {
-      const level = this.#next;
+    } else if (!this.#now && this.#left.length > 0) {
+      const [level = 0] = this.#left;
       const bytes = await this.#level(level).catch((error) => {
         if (this.#reader || this.#ended) throw error;
       });
       if (bytes) {
-        this.#now = { bytes, level, first: 0 };
-        this.#next++;
+        this.#left.shift();
+        const [from = 0, to = 0] = this.#wants;
+        // Its file gives all of them, and the others are only kept.
+        if (level >= from && level < to) this.#now = { bytes, level, first: 0 };
       } else {
-        // What was made of it before is gone since it was opened. Its file gives all of it again.
-        this.#next = 0;
+        // What was made of it before is gone since it was opened. Its file gives the rest.
         if (!(await this.#read())) return "done";
       }
     } else if (this.#now) this.#piece(this.#now);
@@ -174,7 +184,7 @@ export class PictureWork implements Work {
     now.first = end;
     if (end < rows) return;
     this.#now = undefined;
-    this.#says.done(this.#next, this.#levels.length);
+    this.#says.done(this.#count - this.#left.length, this.#count);
   }
 
   /** Whether what was made of it before is there and whole. It can go at any time. */
@@ -194,13 +204,31 @@ export class PictureWork implements Work {
       at += rows * row;
     }
     if (levels.length === 0 || at !== file.size) return false;
-    if (this.#ended || !this.#how.starts(this.#is.key, line)) return false;
-    this.#levels = levels;
+    // When nobody waits for it any more its file does not have to be read either.
+    if (!this.#wanted(line)) return true;
+    // The coarse ones are small. With them there is something to see at once.
+    const [from = 0, to = 0] = this.#wants;
+    this.#list(Array.from({ length: to - from }, (_, n) => to - 1 - n));
     this.#level = async (level) => {
       const piece = file.slice(starts[level], starts[level + 1]);
       return new Uint8Array(await piece.arrayBuffer());
     };
     return true;
+  }
+
+  /** Asks which levels are wanted. When there are none it is done. */
+  #wanted(line: string): boolean {
+    const wants = this.#ended ? undefined : this.#how.starts(this.#is.key, line);
+    if (!wants) {
+      this.#close();
+      return false;
+    }
+    [this.#wants, this.#levels] = [[...wants], levelsOf(line)];
+    return true;
+  }
+
+  #list(levels: number[]): void {
+    [this.#left, this.#count] = [levels, levels.length];
   }
 
   /** Begins to read its file. Gives `false` when nobody needs it any more. */
@@ -226,9 +254,9 @@ export class PictureWork implements Work {
   }
 
   #begin(reader: ReturnType<Between["read"]>, line: string): boolean {
-    if (this.#ended || !this.#how.starts(this.#is.key, line)) return false;
-    this.#levels = levelsOf(line);
-    this.#parts.push(line);
+    if (!this.#wanted(line)) return false;
+    this.#list(this.#levels.map((_, level) => level));
+    this.#parts = [line];
     this.#level = async () => {
       const next = await reader.ask("next");
       if (!("level" in next) || !next.level) throw new Error("not all of it could be read");
@@ -239,14 +267,19 @@ export class PictureWork implements Work {
   }
 
   #end(why?: string): void {
-    if (this.#ended) return;
+    if (this.#close()) this.#how.ends(this.#is.key, why);
+  }
+
+  /** Whether it went on until now. */
+  #close(): boolean {
+    if (this.#ended) return false;
     this.#ended = true;
     this.#reader?.close();
     this.#parts = [];
-    this.#how.ends(this.#is.key, why);
+    return true;
   }
 
   free(): void {
-    this.#end("it was cancelled");
+    if (this.#close()) this.#how.stops(this.#is.key);
   }
 }
