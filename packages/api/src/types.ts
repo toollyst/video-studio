@@ -531,6 +531,8 @@ export type Args = {
     film?: string | null | undefined;
     /** The moment of the film. */
     T?: number | null | undefined;
+    /** The layer that is meant. When it is not there, the one that counts. */
+    into?: string | null | undefined;
   };
   /** What a camera is set to at a moment, with the filter that it has then, and which exposure value that is. */
   "camera.exposure": {
@@ -1301,6 +1303,8 @@ export type Args = {
   "motion.facing": {
     /** What looks there. */
     placement: string;
+    /** The moment of the scene at which another layer can decide. Without it nothing is said about other layers. */
+    t?: number | null | undefined;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
@@ -1366,7 +1370,7 @@ export type Args = {
     placement: string;
     /** The points. */
     points: string[];
-    /** How far they go, in meters. */
+    /** How far they go, in meters. Of a layer that adds it is how far the thing itself goes at that moment, however much of the layer counts. */
     by: [number, number, number];
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
@@ -3366,6 +3370,10 @@ export type Facing = {
   } | null;
   /** Whether that is not in the scene any more. Then it looks where it was last. */
   targetGone: boolean;
+  /** The layer that decides at that moment which way it looks. `null` when it looks as it was placed. */
+  decides: string | null;
+  /** The layer that covers what this one says about it at that moment. */
+  coveredBy: string | null;
 };
 
 export type Fields = {
@@ -4009,8 +4017,10 @@ export type Rig = {
   placement: string;
   /** The moment of the scene. */
   t: number;
-  /** The layer that says so. Without one the camera stands on nothing. */
+  /** The layer whose levels these are. Without one the camera stands on nothing. */
   layer: string | null;
+  /** The layer that counts at this moment. When it is another one, these levels are not seen. */
+  decides: string | null;
   /** How long the lens is, in millimeters. */
   lens: number;
   /** How many meters from the camera all is sharp, when anybody says that. */
@@ -4308,6 +4318,10 @@ export type ValueOverTime = {
   keyed: boolean;
   /** Why this is not what is seen, or not all of it. */
   say: string | null;
+  /** What the keys of the layer that is meant say by themselves, or `null` without any. */
+  its: unknown;
+  /** The layer that covers these keys, so that nothing of them is seen. */
+  coveredBy: string | null;
 };
 
 export type ValuePicture = {

@@ -372,13 +372,22 @@ fn what_is_put_into_a_layer_is_seen_as_it_was_said() {
             };
             let args = format!(r#"{{"of":"{id}","field":"{field}","v":{v},{into}}}"#);
             world.run("motion.setValueKey", &args).map(|_| {
-                let said = said(&world.project, id, field, t, None, false).unwrap();
+                // What a layer above covers is seen as that says, and this one keeps its own.
+                let into = hidden.then_some(layer_id(one));
+                let said = said(&world.project, id, field, t, into, false).unwrap();
+                assert_eq!(said.covered_by.is_some(), hidden, "{args}");
                 let keyed = if field == "at.s" {
                     Keyed::Numbers(3)
                 } else {
                     Keyed::Color
                 };
-                let is = numbers_of(keyed, &said.value().1, false).unwrap();
+                let is = if hidden {
+                    covered += 1;
+                    said.its.unwrap()
+                } else {
+                    said.value().1
+                };
+                let is = numbers_of(keyed, &is, false).unwrap();
                 for (is, should) in is.iter().zip(x) {
                     assert!(
                         (is - should).abs() < 1e-9 * should,
@@ -389,7 +398,7 @@ fn what_is_put_into_a_layer_is_seen_as_it_was_said() {
             })
         };
         match done {
-            Ok(()) => assert!(!hidden),
+            Ok(()) => assert!(!hidden || field != "position"),
             Err(refusal) => {
                 assert!(hidden, "{refusal:?}");
                 assert_eq!(refusal.code, Code::BadValue, "{refusal:?}");

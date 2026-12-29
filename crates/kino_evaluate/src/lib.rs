@@ -123,8 +123,8 @@ pub use shape::{Form, Shape};
 pub use snap::{Met, SnapTo, Snapped};
 pub use sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
 pub use stack::{
-    Angles, LayerNow, Now, adds, angle_hidden, is_alone, laid_at, layers_now, looks, order_of,
-    place_for, tells, that_count, that_lean, value_for,
+    Angles, LayerNow, Now, adds, angle_hidden, covered, is_alone, laid_at, layers_now, looks,
+    order_of, place_for, tells, that_count, that_faces, that_lean, value_for,
 };
 pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
 pub use step::{Step, StepTo};

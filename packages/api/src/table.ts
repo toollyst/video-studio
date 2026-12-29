@@ -261,6 +261,7 @@ export const TABLE = [
       { name: "t", is: "a time in flicks", needed: false },
       { name: "film", is: "fi_…", needed: false },
       { name: "T", is: "a time in flicks", needed: false },
+      { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
@@ -1161,6 +1162,7 @@ export const TABLE = [
     title: { ko: "어디를 보나 묻기", en: "What it looks at" },
     args: [
       { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
       { name: "into", is: "ly_…", needed: false },
     ],
     when: ["engine", "placement"],

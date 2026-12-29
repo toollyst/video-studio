@@ -31,7 +31,7 @@ pub fn explain_rig(
     there(project, id)?;
     let now = kept
         .borrow_mut()
-        .rig_now(project, id, t)
+        .rig_now(project, (id, args.into), t)
         .map_err(Refusal::bad)?;
     let Camera {
         focal_mm: lens,
@@ -52,6 +52,7 @@ pub fn explain_rig(
             "layer",
             or_nothing(now.layer.as_ref().map(|layer| layer.id.to_string())),
         ),
+        ("decides", or_nothing(now.decides)),
         ("lens", lens.write()),
         ("focus", focus_m.write()),
         ("levels", Is::List(levels.collect()).into()),

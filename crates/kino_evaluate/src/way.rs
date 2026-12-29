@@ -334,27 +334,20 @@ impl Way {
 }
 
 /// The path of a placement in one of its layers, or else in the uppermost that was made by hand.
-/// It is empty when there is none.
-///
-/// # Errors
-/// When its points are no places, because the layer only adds.
-pub fn way_of(project: &Project, id: PlacementId, into: Option<LayerId>) -> Result<Way, String> {
+/// It is empty when there is none. Of a layer that adds it is how far away that goes, and
+/// [`Kept::trace`](crate::Kept::trace) knows where that is seen.
+#[must_use]
+pub fn way_of(project: &Project, id: PlacementId, into: Option<LayerId>) -> Way {
     let motion = project.placements.get(&id);
     let motion = motion.and_then(|(scene, _)| project.motions.get(&(*scene, id)));
     let layer = motion.and_then(|motion| layer_of(motion, into));
-    let layer = layer.map(|layer| (layer, points_of(layer)));
-    let Some((layer, points)) = layer.filter(|(_, all)| !all.is_empty()) else {
-        return Ok(Way::default());
-    };
-    if layer.mode != "over" {
-        return Err("its points are added to where something is, so they are no places".into());
-    }
+    let points = layer.map_or(&[][..], points_of);
     let handles = handles_of(points);
-    Ok(Way {
+    Way {
         points: points.to_vec(),
         curves: curves_of(points, &handles),
         handles,
-    })
+    }
 }
 
 /// This layer of the take that counts, or the uppermost that was made by hand when it is not

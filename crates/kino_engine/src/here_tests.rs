@@ -194,7 +194,7 @@ impl World {
             .map(|row| row.get("moves").unwrap().is == Is::Bool(true));
         moves.collect()
     }
-    fn place(&self, number: usize, t: Time) -> [f64; 3] {
+    pub fn place(&self, number: usize, t: Time) -> [f64; 3] {
         whereabouts(&self.project, self.id(number), t).unwrap().p
     }
 }
@@ -667,7 +667,7 @@ fn a_hand_on_a_path_of_a_hundred_points_hears_soon() {
             assert!(ways.contains(r#""line":[["#));
             // What of that is about the path itself. Its last point but one only bends it.
             let begun = std::time::Instant::now();
-            let way = way_of(&world.project, id, None).unwrap();
+            let way = way_of(&world.project, id, None);
             let moment = passes_at(&world.project.settings.calc, &way.points, 98);
             let place = whereabouts(&world.project, id, Time::from_flicks(t));
             assert!(way.line().len() == 99 * 16 + 1 && moment.is_some() && place.is_ok());

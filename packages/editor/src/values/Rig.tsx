@@ -5,9 +5,10 @@ import { newId } from "../bridge/id.ts";
 import type { Args, Command, Name, Outline, RigLevel, RigSpan } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
-import type { Chosen } from "../move/layer.ts";
+import { type Chosen, into } from "../move/layer.ts";
 import { useWatch } from "../use.ts";
 import { IN_ITS_OWN, useClock } from "./Clock.tsx";
+import { useLayerName } from "./Covered.tsx";
 import { targetsOf } from "./Facing.tsx";
 import { useFilmTime } from "./film.ts";
 import { short as exact, type How, Numbers, useLength, useTimeText } from "./Numbers.tsx";
@@ -66,7 +67,8 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
   const [t, setT] = useState(now.t);
   if (now.t !== undefined && now.t !== t) setT(now.t);
   const args = { placement: placement.id, t };
-  const said = useWatch(t === undefined ? undefined : engine, "camera.explain", args);
+  const asked = into("camera.explain", args, layer);
+  const said = useWatch(t === undefined ? undefined : engine, "camera.explain", asked);
   const [last, setLast] = useState(said);
   const clock = useClock(engine, placement.id);
   if (said && said !== last) setLast(said);
@@ -83,18 +85,22 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
     return run({ name, args: all, ...(then || stays ? { seenShot } : {}) } as Command);
   });
   const targets = useSame(targetsOf(outline, placement));
+  // Another layer can say on what it stands. That is what is seen then.
+  const is = last && "levels" in last ? last : undefined;
+  const by = is && is.decides !== is.layer ? is.decides : null;
+  const more = useWatch(by ? engine : undefined, "camera.explain", { ...args, into: by });
+  const other = by && more && "levels" in more ? more.levels : undefined;
+  const byName = useLayerName(engine, placement.id, t, by);
   if (!last || !("levels" in last)) return null;
   return (
     <fieldset aria-label="Camera levels">
       <legend>Camera levels</legend>
       {clock?.usual === false && <p>{IN_ITS_OWN}</p>}
-      {layer?.placement === placement.id && last.layer && last.layer !== layer.id && (
-        <p>These are of another layer than the one that changes go into</p>
-      )}
       {last.levels.map((one) => (
         <Row
           key={one.level}
           {...{ one, targets, tell, about, engine }}
+          seen={other && `${byName}: ${briefly(byLevel(other, one.level), targets)}`}
           back={(clock?.speed ?? 1) < 0}
           // What is in its own time is no moment of the scene.
           film={clock?.usual ? now.film?.id : undefined}
@@ -106,14 +112,39 @@ export function Rig({ engine, outline, placement, now, layer, run }: Props) {
   );
 }
 
+const byLevel = (all: RigLevel[], level: string) => all.find((one) => one.level === level);
+
+const lookedAt = (targets: Options, { target }: RigSpan) =>
+  targets.find(([id]) => id === target)?.[1] ?? "something that is gone";
+
+/** What a level does now, in a few words. */
+function briefly(one: RigLevel | undefined, targets: Options): string {
+  const all = one?.counts ? one.spans.filter(({ weight }) => weight > 0) : [];
+  const said = all.map((span) => {
+    if (span.kind === "look") return `look at ${lookedAt(targets, span)}`;
+    const values = span.values as Record<string, number>;
+    const numbers = Object.entries(NUMBERS[span.kind] ?? {}).map(([name, label]) => {
+      const [called, unit] = label.split(" ");
+      return `${called} ${round(values[name] ?? 0)}${unit === "°" ? "°" : ` ${unit}`}`;
+    });
+    return [span.kind, ...numbers].join(", ");
+  });
+  return said.join(" · ") || (one?.level === "base" ? "its path" : "nothing");
+}
+
 /** `back` is whether its own time runs back. */
-type RowProps = { one: RigLevel; targets: Options; tell: Tell; about: About; back: boolean } & Pick<
-  Parameters<typeof useFilmTime>[0],
-  "engine" | "film" | "scene" | "shot"
->;
+type RowProps = {
+  one: RigLevel;
+  /** What another layer says instead, when that is seen. */
+  seen: string | undefined;
+  targets: Options;
+  tell: Tell;
+  about: About;
+  back: boolean;
+} & Pick<Parameters<typeof useFilmTime>[0], "engine" | "film" | "scene" | "shot">;
 
 /** One level. It is only drawn again when it does something else itself. */
-const Row = memo(function Row({ one, targets, tell, about, back, ...where }: RowProps) {
+const Row = memo(function Row({ one, seen, targets, tell, about, back, ...where }: RowProps) {
   const { on, spans, why } = one;
   const level = one.level as Level;
   const called = CALLED[level];
@@ -171,8 +202,7 @@ const Row = memo(function Row({ one, targets, tell, about, back, ...where }: Row
     if (!(await tell("camera.addSpan", begun(), true))) setBefore(undefined);
   };
   const named = (span: RigSpan, at: number) => {
-    const name = targets.find(([id]) => id === span.target)?.[1] ?? "something that is gone";
-    const what = span.kind === "look" ? `look at ${name}` : span.kind;
+    const what = span.kind === "look" ? `look at ${lookedAt(targets, span)}` : span.kind;
     const [begins = null, stops = null] = onScreen(span.range, back);
     const since = begins === null ? "– " : film.text(2 * at);
     const until = stops === null ? " –" : `${begins === null ? "" : "–"}${film.text(2 * at + 1)}`;
@@ -191,7 +221,7 @@ const Row = memo(function Row({ one, targets, tell, about, back, ...where }: Row
         />
         <strong>{called}</strong>
       </label>{" "}
-      {why}
+      {why} {seen && <span data-seen-instead>{seen}</span>}
       <ol>
         {spans.map((span, at_) => (
           <li key={span.span}>

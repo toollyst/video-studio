@@ -52,10 +52,11 @@ export function Surface({ engine, entity, run, changes }: Props) {
     return { as, after, set: (map: object | null) => change(as(map)) };
   };
   const value = (one: SurfaceValue, label: string) =>
-    changes.has(`materials.main.base.${one.name}`) ? (
-      `${label}: ${BELOW}`
-    ) : one.map ? (
+    // It is seen instead of all that changes.
+    one.map ? (
       <PictureOf is={one} label={label} {...picture(one)} />
+    ) : changes.has(`materials.main.base.${one.name}`) ? (
+      `${label}: ${BELOW}`
     ) : (
       written(one, label)
     );

@@ -7,6 +7,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, into } from "../move/layer.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
+import { useLayerName, useStillTime } from "./Covered.tsx";
 import { Numbers, useTimeText } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { ValueRows } from "./ValueRows.tsx";
@@ -28,6 +29,9 @@ export const LOOKS: [Asked["kind"], string][] = [
   ["along", "Where it goes"],
   ["at", "At something"],
 ];
+
+/** The same as the first one, when another layer says where it looks. */
+const NOTHING = "Nothing in this layer";
 
 /** Where something looks while its path has not begun. */
 const EARLY: [string, string][] = [
@@ -70,14 +74,31 @@ function Flip({ placement: { id, s } }: Pick<Props, "placement">) {
   );
 }
 
+/** What the head of a camera looks at now, whichever way that is turned itself. */
+function useHead(engine: Engine | undefined, placement: string, t: number | undefined) {
+  const said = useWatch(t === undefined ? undefined : engine, "camera.explain", { placement, t });
+  const levels = said && "levels" in said ? said.levels : [];
+  const head = levels.find(({ level, counts }) => level === "head" && counts);
+  const now = head?.spans.filter(({ weight }) => weight > 0) ?? [];
+  return now.length > 0 && now.every(({ kind }) => kind === "look") ? now.at(-1) : undefined;
+}
+
 /** How it is turned by hand, and what else decides which way it looks. */
 export function Direction(props: Props) {
   const { engine, outline, entity, placement, layer, now, rows, run } = props;
   const { id } = placement;
   const moves = placement.moves && !placement.follows;
-  const said = useWatch(engine, "motion.facing", into("motion.facing", { placement: id }, layer));
+  const t = useStillTime(now.t);
+  const asked = { placement: id, t };
+  const said = useWatch(engine, "motion.facing", into("motion.facing", asked, layer));
   const ways = useWatch(engine, "project.calc")?.ways;
   const is = said && "kind" in said ? said : undefined;
+  // Another layer can decide, and then that is what is seen.
+  const by = is && (is.coveredBy ?? (is.kind === "stand" ? is.decides : null));
+  const other = useWatch(by ? engine : undefined, "motion.facing", { ...asked, into: by });
+  const seen = by && other && "kind" in other ? other : is;
+  const byName = useLayerName(engine, id, t, by);
+  const head = useHead(entity.kind === "camera" ? engine : undefined, id, t);
   /** "At something" was chosen, and not yet at what. */
   const [asks, setAsks] = useState(false);
   const textOf = useTimeText();
@@ -91,17 +112,20 @@ export function Direction(props: Props) {
   };
   const early = is?.along?.early;
   const target = is?.at?.target ?? "";
-  const name = placementName(outline, target);
   const only = alone && moves;
   /** What turning it by hand does not do, because something else decides that. */
   let hidden: string | undefined;
-  if (is?.kind === "at") {
-    const looks = `It looks at ${name || "something"}:`;
+  const looksAt = (id: string | null | undefined) =>
+    placementName(outline, id ?? "") || "something";
+  if (head || seen?.kind === "at") {
+    const looks = head
+      ? `Its head looks at ${looksAt(head.target)}:`
+      : `It looks at ${looksAt(seen?.at?.target)}:`;
     hidden =
       moves && !only
         ? `${looks} turn y turns only the path, turn x and z do not show`
         : `${looks} turning it does not show`;
-  } else if (is?.kind === "along" && moves) {
+  } else if (seen?.kind === "along" && moves) {
     hidden = only
       ? "turn y does not show while it looks where it goes"
       : "It looks where it goes: turn y turns only the path";
@@ -110,6 +134,7 @@ export function Direction(props: Props) {
       hidden += `. Turn x and z show only in the new way of "${way.title}" (Ways of calculating)`;
     }
   }
+  const looksNow = seen?.kind === "at" ? `At ${looksAt(seen.at?.target)}` : "Where it goes";
   const names: [string, string][] = [["", "…"], ...targetsOf(outline, placement)];
   return (
     <div data-facing={is?.kind}>
@@ -137,9 +162,16 @@ export function Direction(props: Props) {
           label="Looks"
           does="motion.setFacing"
           value={asks ? "at" : (is?.kind ?? "stand")}
-          options={LOOKS}
+          options={is?.kind === "stand" && by ? [["stand", NOTHING], ...LOOKS.slice(1)] : LOOKS}
           choose={(kind) => (kind === "at" ? setAsks(true) : set({ kind: kind as Asked["kind"] }))}
         />{" "}
+        {by && !asks && (
+          <span data-covered-by={by}>
+            {is?.coveredBy
+              ? `${byName} covers it: ${looksNow}`
+              : `${looksNow}, from ${byName}`}{" "}
+          </span>
+        )}
         {(asks || is?.kind === "at") && (
           <Choice
             label="At"
