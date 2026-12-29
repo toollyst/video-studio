@@ -17,6 +17,12 @@ type Kind = { unit: string; step: number; show: (x: number) => string };
 const KMH = 3.6;
 /** With so many places behind the point at most, and never -0. */
 export const short = (x: number, places = 3) => String(Number(x.toFixed(places)) + 0);
+/** The same for what somebody typed: what is not 0 does not look like it. */
+export function brief(x: number, places: number): string {
+  const is = short(x, places);
+  // Less than that comes from calculating.
+  return is === "0" && Math.abs(x) > 1e-6 ? String(Number(x.toPrecision(2))) : is;
+}
 
 /** `0.5` is `[1, 2]`. It is the simplest one that nobody can tell from the number. */
 export function fraction(speed: number): [number, number] {

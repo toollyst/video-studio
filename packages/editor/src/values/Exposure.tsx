@@ -3,7 +3,7 @@ import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { useWatch } from "../use.ts";
-import { Numbers, short } from "./Numbers.tsx";
+import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
 type Props = {
@@ -66,7 +66,7 @@ export function Exposure({ engine, outline, placement, now, stripes, run }: Prop
               {...kind}
               labels={[label]}
               values={[said[is]]}
-              show={(x) => short(x, 2)}
+              show={(x) => brief(x, 2)}
               does={does}
               seen={seen}
               args={([to], { ids }) => its({ [is]: to, ...ids })}

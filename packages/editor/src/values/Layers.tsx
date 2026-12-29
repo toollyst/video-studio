@@ -8,7 +8,7 @@ import { Do } from "../Do.tsx";
 import { type Chosen, goesInto, handGoesInto, layerNames, layersIn } from "../move/layer.ts";
 import { nextName } from "../names.ts";
 import { useWatch } from "../use.ts";
-import { Numbers, short, useLength } from "./Numbers.tsx";
+import { brief, Numbers, useLength } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 import { Slider } from "./Slider.tsx";
 
@@ -227,7 +227,7 @@ export function Layers(props: Props) {
                 as="number"
                 labels={[`${called} %`]}
                 values={[(weight ?? 0) * 100]}
-                show={(x) => short(x, 1)}
+                show={(x) => brief(x, 1)}
                 step={1}
                 min={0}
                 max={100}
