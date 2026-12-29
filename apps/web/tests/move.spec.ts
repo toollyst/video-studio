@@ -303,13 +303,18 @@ test("several go together, and what is let go of can be undone at once", async (
     await page.mouse.up();
     await page.keyboard.press("Control+z");
   }
+  // After the last one it looks like after the one before, which can still be on screen.
+  const names: string[] = [];
+  const undone = async () => {
+    names.push(...(await asked(page)));
+    return names.filter((name) => name === "history.undo").length;
+  };
+  await expect.poll(undone, { timeout: 30_000 }).toBe(50);
   await expect(page.getByRole("button", { name: /^Redo/ })).toBeEnabled();
   await expect(history(page)).toHaveCount(steps + 1);
   await expect(x).toHaveValue(stood);
   await expect(now(page)).toHaveText(before ?? "");
-  const names = await asked(page);
   expect(names.filter((name) => name === "drag.commit")).toHaveLength(50);
-  expect(names.filter((name) => name === "history.undo")).toHaveLength(50);
   for (const [at, name] of names.entries()) {
     if (name === "history.undo") expect(names[at - 1]).toBe("drag.commit");
   }
