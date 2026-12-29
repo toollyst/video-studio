@@ -118,7 +118,8 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
     let (new, mut old) = (two_shots(), two_shots());
     let project = old.get_mut("project.json").unwrap();
     let text = String::from_utf8(project.clone()).unwrap();
-    *project = text.replace(r#""facing":5"#, r#""facing":1"#).into_bytes();
+    let text = text.replace(r#""facing":5"#, r#""facing":1"#);
+    *project = text.replace(r#""lens":2"#, r#""lens":1"#).into_bytes();
     let scene = Project::open(&old)
         .unwrap()
         .0
@@ -138,7 +139,7 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
         // One of the format before said nothing about it, and there was only the first one.
         let first = set.split_once("  \"calc\"").unwrap();
         let first = format!("{}{}", first.0, first.1.split_once('\n').unwrap().1);
-        let first = first.replace("set/16", "set/2");
+        let first = first.replace("set/17", "set/2");
         let olds = (std::ptr::eq(from, &old)).then_some(first);
         for set in [Some(set), olds].into_iter().flatten() {
             engine.open(to).unwrap();
@@ -147,7 +148,8 @@ fn a_set_says_when_it_was_made_with_other_formulas() {
             );
             let args = args.replace('\n', " ");
             let said = run(&mut engine, "scene.applySet", &args);
-            assert_eq!(said.contains(r#""calcDiffers":["facing"]"#), says, "{said}");
+            let differs = r#""calcDiffers":["facing","lens"]"#;
+            assert_eq!(said.contains(differs), says, "{said}");
             let batch =
                 format!(r#"{{"name":"A","commands":[{{"name":"scene.applySet","args":{args}}}]}}"#);
             run(&mut engine, "history.undo", "{}");

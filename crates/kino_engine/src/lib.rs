@@ -23,6 +23,9 @@ mod landing;
 mod legs;
 #[cfg(test)]
 mod legs_tests;
+mod lens;
+#[cfg(test)]
+mod lens_tests;
 #[cfg(test)]
 mod limit_tests;
 mod material;

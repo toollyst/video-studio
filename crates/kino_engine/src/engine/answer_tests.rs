@@ -166,6 +166,10 @@ fn every_answer_looks_as_described() {
                 ),
             ),
             ("amount.read", r#"{"text":"3.2+50cm","as":"length"}"#),
+            (
+                "camera.lens",
+                r#"{"sensor":[36,24],"aspect":1.8,"angle":40}"#,
+            ),
             // By chance the scene, the moment and from where it is seen hardly ever go together.
             (
                 "view.landing",

@@ -8,6 +8,7 @@ import type { Spot } from "../move/plane.ts";
 import {
   aimedOf,
   around,
+  dollied,
   leaned,
   nearer,
   nudged,
@@ -44,6 +45,7 @@ const TOOLS: [Tool, string][] = [
   ["shift", "Shift"],
   ["nearer", "Nearer"],
   ["lean", "Lean"],
+  ["dolly", "Dolly zoom"],
 ];
 const ARROWS: Record<string, [right: number, up: number]> = {
   ArrowLeft: [-1, 0],
@@ -117,6 +119,7 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
       if (kind === "around") return around(start, right, low);
       if (kind === "shift") return shifted(start, at);
       if (kind === "nearer") return nearer(start, -low * PULL);
+      if (kind === "dolly") return dollied(start, low * PULL);
       return kind === "lean" ? leaned(start, right) : turned(start, at);
     });
   };
@@ -131,12 +134,17 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
     event.stopPropagation();
     if (hand.current?.pointer !== undefined) return;
     const isLens = event.ctrlKey || event.metaKey;
-    const by = isLens ? "lens" : event.altKey ? "through" : "wheel";
-    const now = take(by, isLens ? "lens" : "nearer", [event.clientX, event.clientY]);
+    const isBoth = isLens && event.altKey;
+    const by = isBoth ? "dolly" : isLens ? "lens" : event.altKey ? "through" : "wheel";
+    const kind = isBoth ? "dolly" : isLens ? "lens" : "nearer";
+    const now = take(by, kind, [event.clientX, event.clientY]);
     if (!now) return;
     now.way[0] += event.deltaY * (event.deltaMode === 1 ? LINE : 1);
     const [so] = now.way;
-    now.gesture.to((start) => (isLens ? zoomed(start, so) : nearer(start, so, by === "through")));
+    now.gesture.to((start) => {
+      if (isBoth) return dollied(start, so);
+      return isLens ? zoomed(start, so) : nearer(start, so, by === "through");
+    });
     restSoon();
   });
   const key = useSteady((event: KeyboardEvent) => {

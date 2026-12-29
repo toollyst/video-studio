@@ -11,9 +11,9 @@ use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, FACING, FIELDS, FILM_AT,
     FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING,
-    LAYERS, LEGS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN, SIGHT, SLEEPING, SNAP,
-    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    LAYERS, LEGS, LENS, MESH, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PATHS, PICKED,
+    PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SHOT_SEEN, SIGHT, SLEEPING,
+    SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -512,6 +512,23 @@ define! {
         film: Option<FilmId>,
     }
 
+    /// How much a lens sees with this sensor in a picture of this ratio, or which lens sees just
+    /// so much. The picture is the largest one with that ratio out of the middle of the sensor.
+    Question "camera.lens" -> LENS, See, Quick, ["화각 묻기", "How much a lens sees"],
+    LensOf {
+        /// How wide and how high it is, in mm.
+        sensor: [f64; 2] => ["[36,24]"],
+        /// The width of the picture divided by its height.
+        aspect: f64 => ["1.85"],
+        /// How long the lens is, in mm.
+        lens: Option<f64> => ["35"],
+        /// Instead of `lens` how much is to be seen, in degrees.
+        angle: Option<f64>,
+        /// Of what that is the angle: from left to right when nothing is said, from top to bottom,
+        /// or from corner to corner.
+        side: Option<String> where ["across", "up", "corner"],
+    }
+
     /// What was done, the oldest step first.
     Question "history.list" -> STEPS, See, Quick, ["한 일의 목록", "What was done"],
     HistoryList {
@@ -889,11 +906,34 @@ define! {
     /// Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns
     /// it, with Shift it goes to the side and up and down, and with Alt around what is in the
     /// middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another
-    /// lens. The arrow keys go one step.
+    /// lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while
+    /// everything behind it changes. The arrow keys go one step.
     App "view.aim" -> NOTHING, See, Quick, ["구도 잡기", "Aim the camera"] when ["aimed"],
     AimByHand {
         /// What a drag without any key does. Without it this begins, or ends.
-        with: Option<String> where ["turn", "shift", "nearer", "lean"],
+        with: Option<String> where ["turn", "shift", "nearer", "lean", "dolly"],
+    }
+
+    /// Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.
+    App "view.nextLens" -> NOTHING, Edit, Quick, ["다음 렌즈", "Take the next lens"] when ["aimed"],
+    NextLens {
+        /// Takes the next one that is shorter instead.
+        back: Option<bool>,
+    }
+
+    /// Shows lines over what a camera sees that help to place things. They are in no film.
+    App "view.setGuides" -> NOTHING, See, Quick, ["안내선", "Show guide lines"],
+    SetGuides {
+        /// Without it the other way round, or on when something else is given.
+        on: Option<bool>,
+        /// Lines that divide it into three parts each way. At first they are there.
+        thirds: Option<bool>,
+        /// A cross in its middle.
+        middle: Option<bool>,
+        /// Up to where every screen shows it, and up to where letters are safe.
+        safe: Option<bool>,
+        /// What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most.
+        frames: Option<Vec<String>> => ["[\"9:16\"]"],
     }
 
     /// Says which shots change, when something is about a camera that several are taken with.

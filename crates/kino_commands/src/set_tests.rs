@@ -75,7 +75,9 @@ fn another_frame_rate_and_back_changes_no_byte_and_no_moment() {
 #[test]
 fn a_ratio_gives_the_same_size_wherever_one_comes_from() {
     let table = [
+        ("143,100", [1544, 1080]),
         ("16,9", [1920, 1080]),
+        ("22000,10000", [1920, 872]),
         ("37,20", [1920, 1038]),
         ("239,100", [1920, 804]),
         ("4,3", [1440, 1080]),
@@ -90,6 +92,34 @@ fn a_ratio_gives_the_same_size_wherever_one_comes_from() {
                 format(&mut world, film, &format!(r#""aspect":[{ratio}]"#)).unwrap();
             }
             assert_eq!(world.project.films[&film].size, size, "{from} {to}");
+        }
+    }
+    // Back again it is the project that it was, and every side is even.
+    for wide in [1280, 1920, 3840] {
+        let usual = format!(r#""size":[{wide},{}],"aspect":[16,9]"#, wide * 9 / 16);
+        format(&mut world, film, &usual).unwrap();
+        let before = world.project.to_files();
+        for (ratio, _) in table {
+            format(&mut world, film, &format!(r#""aspect":[{ratio}]"#)).unwrap();
+            let [w, h] = world.project.films[&film].size;
+            let (a, b) = ratio.split_once(',').unwrap();
+            let [a, b] = [a, b].map(|x| x.parse::<f64>().unwrap());
+            assert!(w % 2 == 0 && h % 2 == 0, "{wide} {ratio}");
+            // The nearest even number to where the other side would end.
+            let off = [
+                f64::from(w) * b / a - f64::from(h),
+                f64::from(h) * a / b - f64::from(w),
+            ];
+            assert!(
+                off[0].abs() <= 1.0 || off[1].abs() <= 1.0,
+                "{wide} {ratio}: {w} {h}"
+            );
+            assert!(
+                w.max(h) == wide || w.min(h) == wide * 9 / 16,
+                "{wide} {ratio}: {w} {h}"
+            );
+            format(&mut world, film, r#""aspect":[16,9]"#).unwrap();
+            assert!(world.project.to_files() == before, "{wide} {ratio}");
         }
     }
     for (what, size) in [
@@ -545,7 +575,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/16"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/17"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();

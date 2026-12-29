@@ -48,5 +48,7 @@
   "audio 오디오 wav 음원 효과음 sfx": ["sound.add"],
   "mixdown 믹스다운 bounce": ["export.sound"],
   "mute 뮤트 음소거 solo 솔로": ["audio.setTrack"],
-  "volume 볼륨 음량 gain 게인": ["audio.setClip"]
+  "volume 볼륨 음량 gain 게인": ["audio.setClip"],
+  "focal length fov 초점거리 화각": ["view.nextLens"],
+  "thirds letterbox 삼분할 안전영역": ["view.setGuides"]
 }

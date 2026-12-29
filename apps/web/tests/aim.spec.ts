@@ -35,15 +35,16 @@ async function still<T>(page: Page, what: () => Promise<T>): Promise<T> {
 const settled = (page: Page) => still(page, () => seen(page));
 const stepsOf = (page: Page) => still(page, () => howMany(history(page)));
 /** So many turns of the wheel over one place at once, however slow the machine is. */
-const wheel = (page: Page, turns: number, ctrlKey: boolean) =>
+const wheel = (page: Page, turns: number, ctrlKey: boolean, altKey = false) =>
   layer(page).evaluate(
-    (at, [turns, ctrlKey]) => {
+    (at, [turns, ctrlKey, altKey]) => {
       const { x, y, width, height } = at.getBoundingClientRect();
       const [clientX, clientY] = [x + width / 2, y + height / 2];
-      const how = { deltaY: -100, clientX, clientY, ctrlKey, bubbles: true, cancelable: true };
+      const keys = { ctrlKey, altKey };
+      const how = { deltaY: -100, clientX, clientY, ...keys, bubbles: true, cancelable: true };
       for (let i = 0; i < turns; i++) at.dispatchEvent(new WheelEvent("wheel", how));
     },
-    [turns, ctrlKey] as const,
+    [turns, ctrlKey, altKey] as const,
   );
 const goTo = async (page: Page, frame: number) => {
   await field(page, "Frame").fill(String(frame));
@@ -138,6 +139,41 @@ test("a hand on the picture moves the camera, one step each time", async ({ page
   await expect(layer(page)).toBeVisible();
   await page.keyboard.press("c");
   await expect(layer(page)).toHaveCount(0);
+});
+
+test("a dolly zoom changes the lens and the place together, in one step", async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await page.locator("[data-room=shoot]").click();
+  await press(page, "Aim");
+  // Down to the floor, so that there is something in the middle.
+  const { height } = await box(page);
+  await drag(page, [0.5, 0.75], [0, -height / 5]);
+  await expect(says(page)).not.toContainText("level ahead");
+  const first = await says(page).innerText();
+  expect(first).toContain("35 mm");
+  const before = await settled(page);
+  const steps = await stepsOf(page);
+  await page.screenshot({ path: info.outputPath("before.png") });
+  await wheel(page, 8, true, true);
+  await expect(says(page)).not.toContainText("35 mm");
+  await expect(history(page)).toHaveCount(steps + 1);
+  const after = await says(page).innerText();
+  // Further away with a longer lens, or nearer with a shorter one: the height says which.
+  const [high, was] = [after, first].map((text) => Number.parseFloat(text));
+  const lens = Number.parseFloat(after.match(/([\d.]+) mm/)?.[1] ?? "");
+  expect(Math.abs((high ?? 0) / (was ?? 1) / (lens / 35) - 1)).toBeLessThan(0.05);
+  await settled(page);
+  await page.screenshot({ path: info.outputPath("after.png") });
+  await press(page, "Undo");
+  await expect.poll(() => seen(page)).toBe(before);
+  // The same with the button and a hand.
+  await press(page, "Dolly zoom");
+  await drag(page, [0.5, 0.5], [0, 80]);
+  await expect(history(page)).toHaveCount(steps + 1);
+  await expect(says(page)).not.toContainText("35 mm");
 });
 
 test("a thousand turns of the wheel end in front of what is there", async ({ page }) => {

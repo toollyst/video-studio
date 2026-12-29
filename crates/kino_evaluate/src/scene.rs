@@ -475,7 +475,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         all.left_out
             .push((id, "it is not a camera in this scene".into()));
     }
-    if view.is_some_and(|view| !all.see_from(view)) {
+    if view.is_some_and(|view| !all.see_from(project, view)) {
         let why = "this view has no direction, or no lens";
         all.left_out.push((PlacementId::default(), why.into()));
     }
@@ -538,10 +538,17 @@ pub fn camera_at(
     Kept::default().camera_at(project, scene, id, time)
 }
 
-/// The camera that sees what this view does. `None` when it has no direction or no lens. A flat
-/// one still has to be told what there is, see [`SceneMoment::fit`].
+/// Whether the cameras of a project see all of the width of their sensors in any picture, as they
+/// did before one was cut out of the middle of it.
 #[must_use]
-pub fn camera_of(view: &View) -> Option<Camera> {
+pub fn all_across(project: &Project) -> bool {
+    project.settings.calc.way("lens") < 2
+}
+
+/// The camera that sees what this view does in a project. `None` when it has no direction or no
+/// lens. A flat one still has to be told what there is, see [`SceneMoment::fit`].
+#[must_use]
+pub fn camera_of(project: &Project, view: &View) -> Option<Camera> {
     let place = Place {
         at: view.p,
         turn: Quat(view.q).to_mat3()?,
@@ -550,6 +557,7 @@ pub fn camera_of(view: &View) -> Option<Camera> {
         place,
         focal_mm: view.lens,
         sensor_mm: view.sensor,
+        all_across: all_across(project),
         ..Camera::default()
     };
     let [.., back] = camera.axes()?;

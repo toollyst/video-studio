@@ -39,4 +39,6 @@ export { Rows } from "./timeline/Rows.tsx";
 export { Export } from "./top/Export.tsx";
 export { Projects } from "./top/Projects.tsx";
 export { CutTo } from "./values/CutTo.tsx";
+export { nextLens } from "./values/Lens.tsx";
 export { Values } from "./values/Values.tsx";
+export { GuideChoices, Guides, ratioOf } from "./view/Guides.tsx";

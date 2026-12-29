@@ -17,7 +17,7 @@ use crate::layers::{motion_of, own_at};
 use crate::order::{AROUND, Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
-use crate::scene::{What, Whereabouts, fixed, measured, now, what};
+use crate::scene::{What, Whereabouts, all_across, fixed, measured, now, what};
 use crate::stack::{
     Angles, Laid, Now, On, adds, back, laid_at, looks, on_top, places, stack, tells, that_weigh,
 };
@@ -906,6 +906,9 @@ impl<'a> Standing<'a> {
             (&*own.body, &*own.materials)
         });
         let mut what = what(entity, body, materials, self.all[number].time)?;
+        if let What::Camera(lens) = &mut what {
+            lens.all_across = all_across(self.project);
+        }
         // Handles can lead below any lens and any light. What is written down like that stays.
         match &mut what {
             _ if !sized && measured(&entity.body) => {}

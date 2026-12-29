@@ -127,6 +127,7 @@ import { type Around, around, eyeOf, nearer, START, standing, turned } from "./v
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
+import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
@@ -256,6 +257,7 @@ export function Editor() {
   const [quality, setQuality] = useState<Quality>("full");
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
+  const [guides, setGuides] = useState(GUIDES);
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
   /** What was made once more last, and of what. */
@@ -292,6 +294,8 @@ export function Editor() {
   const went = useRef<number>(undefined);
   /** Whether K is held down, and whether J or L goes slowly meanwhile. */
   const slowly = useRef({ k: false, goes: false });
+  /** The lens that was asked for last, for which camera, and until when the screen may not know. */
+  const lensAsked = useRef({ lens: 0, camera: "", until: 0 });
   /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
   const going = useRef(0);
   /** Whether the engine stopped before it said what became of the last thing that was done. */
@@ -1789,6 +1793,7 @@ export function Editor() {
     }
     if (does === "shot.delete" && on) return act("motion.deletePoints");
     if (does === "plan.fit") return act(does, { what: "chosen" });
+    if (does === "view.nextLens") return act(does, { back: way < 0 });
     if (does === "shot.delete" && joint) return act("shot.join");
     if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
     if (!camera) return act(does);
@@ -2107,6 +2112,42 @@ export function Editor() {
         count: count ?? is.count,
         every: every ?? is.every,
       }));
+    },
+    "view.setGuides": ({ on, thirds, middle, safe, frames }) => {
+      const wrong = frames?.find((one) => !later?.ratioOf(one));
+      if (wrong !== undefined || (frames?.length ?? 0) > 2)
+        return refused("badValue", `there can be two ratios like 16:9 or 2.39, not ${frames}`);
+      const isMore = [thirds, middle, safe, frames].some(
+        (one) => one !== undefined && one !== null,
+      );
+      setGuides((is) => ({
+        on: on ?? (isMore || !is.on),
+        thirds: thirds ?? is.thirds,
+        middle: middle ?? is.middle,
+        safe: safe ?? is.safe,
+        frames: frames ?? is.frames,
+      }));
+    },
+    "view.nextLens": ({ back }) => {
+      const now = moment(atOnce());
+      if (!now || !through) return refused("badValue", "nobody looks through a camera now");
+      // Whoever presses it twice means the one after that, whatever is on the screen by then.
+      const { lens: before, camera, until } = lensAsked.current;
+      const isAsked = camera === through && performance.now() < until;
+      const is = isAsked ? before : look.camera?.lens;
+      const lens = is && later?.nextLens(is, back ? -1 : 1);
+      if (!lens) return;
+      const asked = { lens, camera: through, until: Number.POSITIVE_INFINITY };
+      lensAsked.current = asked;
+      standStill(now);
+      const ids = { take: newId("tk"), layer: newId("ly") };
+      const args = { camera: through, ...now.when, lens, ...ids };
+      const said = run({ name: "camera.aim", args, seenShot: now.shot } as Command);
+      // The picture that shows it comes a moment after the answer.
+      said.then((is) => {
+        asked.until = is ? performance.now() + 300 : 0;
+      });
+      return said;
     },
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
@@ -2482,6 +2523,7 @@ export function Editor() {
     filming: shot?.camera ?? cameraId,
     quiet: silent?.id,
     turnSight,
+    guides: guides.on && later && <later.Guides guides={guides} size={shapeOf(settings?.size)} />,
     aiming: aims && through && look.camera && later && !(here || drawing || carrying) && (
       <later.Aiming
         engine={engine}
@@ -2752,6 +2794,15 @@ export function Editor() {
             aims={aims !== undefined}
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
+            guides={guides}
+            guideChoices={
+              later && (
+                <later.GuideChoices
+                  {...guides}
+                  change={(to) => setGuides((is) => ({ ...is, ...to }))}
+                />
+              )
+            }
             {...{ precise, snapping }}
             together={every.length > 1 ? asOne : undefined}
             asks={
