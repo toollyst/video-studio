@@ -11,7 +11,7 @@ use kino_frame::{
     PictureKind, PictureShape, Place, Repeat, Slot, Surface, Take, Thing,
 };
 use kino_gpu::{Gpu, Picture, wgpu};
-use kino_math::Mat3;
+use kino_math::{Mat3, cross, dot, length, subtract};
 use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
@@ -493,6 +493,144 @@ fn a_shape_without_coordinates_has_its_pictures_from_the_sides() {
     assert!(draw(3, false) == sides);
     assert!(draw(3, true) == sides);
     assert!(draw(2, false) != sides);
+}
+
+/// What is closed is not seen from behind, whoever looks from where, and otherwise all is as if
+/// nobody knew that it is closed.
+#[test]
+fn nobody_sees_the_back_of_what_is_closed() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let half = 0.5;
+    let shapes = [
+        block([1.0; 3]),
+        kino_mesh::ball(half, 64, 32),
+        kino_mesh::Model::cylinder(0.5, 1.0, 64).draw(0).mesh,
+    ];
+    for (key, mesh) in (10..).step_by(2).zip(&shapes) {
+        assert!(mesh.closed);
+        let open = Mesh {
+            closed: false,
+            ..mesh.clone()
+        };
+        scene.1.put(&scene.0, MeshKey(key), mesh);
+        scene.1.put(&scene.0, MeshKey(key + 1), &open);
+    }
+    let mut moment = boxes();
+    moment.lights.clear();
+    moment.things.truncate(1);
+    // Each point says which way its surface faces.
+    let white = moment.camera.white();
+    let shows = format!("s.emission = (at.normal * 0.4 + 0.5) * {white:.6};");
+    let dark = "s.base_color = vec3f(); s.specular_weight = 0.0; ";
+    let text = format!("{OPEN}{dark}{shows}{CLOSE}");
+    let paint = scene.put(1, "Faces", &text);
+    let mut dice = Dice(69);
+    let (mut backs, mut others) = ([0; 2], 0);
+    for n in 0..240 {
+        let mut some = |far: f64| dice.between(-far, far);
+        let look = [some(1.0), some(0.7), some(1.0)];
+        let look = kino_math::unit(look).unwrap_or(UP);
+        // Some look from far, some from near, and some from inside.
+        let far = [6.0, 2.5, 1.0, 0.45][n % 4] + some(0.2);
+        let side = kino_math::unit(cross(UP, look)).unwrap();
+        let axes = Mat3([side, cross(look, side), look].map(|way| way.map(|x| x as f32)));
+        let at = look.map(|x| x * far);
+        let flat = (n % 5 == 0).then(|| Flat {
+            toward: look,
+            first: some(1.2),
+            last: -100.0,
+            across: 2.0,
+        });
+        moment.camera.place = Place { at, turn: axes };
+        moment.camera.flat = flat;
+        let thing = &mut moment.things[0];
+        let mirror = if n % 3 == 0 { -1.0 } else { 1.0 };
+        let turn = Mat3([[mirror, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]);
+        (thing.place, thing.paint) = (Place { at: [0.0; 3], turn }, paint);
+        let key = 10 + 2 * (n as u64 % 3 + n as u64 / 3) % 6;
+        let pictures = [0, 1].map(|open| {
+            moment.things[0].mesh = MeshKey(key + open);
+            let (picture, skipped) = scene.draw(&moment);
+            assert_eq!(skipped, Skipped::default());
+            picture
+        });
+        let both = pictures[0].iter().zip(&pictures[1]);
+        others = others.max(both.filter(|(a, b)| a != b).count());
+        let is_out = moment.camera.flat.is_none() && far > 1.5;
+        for (picture, backs) in pictures.iter().zip(&mut backs).filter(|_| is_out) {
+            for point in picture.iter().filter(|point| point[0] > 10) {
+                let [x, y, z] = [0, 1, 2].map(|i| (f64::from(point[i]) / 255.0 - 0.5) / 0.4);
+                let normal = [x * f64::from(mirror), y, z];
+                // At the edge of something round it turns away a little between two points.
+                let way = subtract(at, normal.map(|x| x * 0.5));
+                *backs += usize::from(dot(normal, way) / length(way) < -0.12);
+            }
+        }
+    }
+    println!(
+        "seen from behind, without knowing and now: {} {}",
+        backs[1], backs[0]
+    );
+    assert_eq!(backs[0], 0);
+    assert!(others < 5, "{others}");
+}
+
+/// A flat shape is drawn as if it were two, so that it needs no pipeline of its own. That is the
+/// same picture from either side, also with a surface that is not as flat as the shape.
+#[test]
+fn a_flat_shape_looks_the_same_from_either_side_as_if_drawn_once() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let flat = kino_mesh::Model::plane([1.0, 1.5]).draw(0).mesh;
+    // The same, and one point more that nobody sees. So it is not flat any more.
+    let mut other = flat.clone();
+    other.points.push([0.0, 1.0, 0.0]);
+    other.normals.push(UP.map(|x| x as f32));
+    if !other.uvs.is_empty() {
+        other.uvs.push([0.0; 2]);
+    }
+    let last = other.points.len() as u32 - 1;
+    other.triangles.push([last; 3]);
+    scene.1.put(&scene.0, MeshKey(10), &flat);
+    scene.1.put(&scene.0, MeshKey(11), &other);
+    let bent = "s.normal = normalize(at.normal + 0.4 * sin(9.0 * at.place));";
+    let paint = scene.put(1, "Bent", &format!("{OPEN}{bent}{CLOSE}"));
+    let mut moment = boxes();
+    moment.things.truncate(1);
+    let mut dice = Dice(70);
+    for n in 0..80 {
+        let mut some = |far: f64| dice.between(-far, far);
+        let look = [some(1.0), some(1.0), some(1.0)];
+        let look = kino_math::unit(look).unwrap_or(UP);
+        let side = kino_math::unit(cross(UP, look)).unwrap();
+        let axes = Mat3([side, cross(look, side), look].map(|way| way.map(|x| x as f32)));
+        moment.camera.place = Place {
+            at: look.map(|x| 3.0 * x),
+            turn: axes,
+        };
+        let mirror = if n % 3 == 0 { -1.0 } else { 1.0 };
+        let thing = &mut moment.things[0];
+        thing.place = Place {
+            at: [0.0; 3],
+            turn: Mat3([[mirror, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+        };
+        thing.paint = if n % 2 == 0 {
+            paint
+        } else {
+            PaintKey::default()
+        };
+        let pictures = [10, 11].map(|key| {
+            moment.things[0].mesh = MeshKey(key);
+            let (picture, skipped) = scene.draw(&moment);
+            assert_eq!(skipped, Skipped::default());
+            picture
+        });
+        assert!(pictures[0].iter().any(|point| *point != pictures[0][0]));
+        assert!(pictures[0] == pictures[1], "{n}");
+    }
 }
 
 #[test]

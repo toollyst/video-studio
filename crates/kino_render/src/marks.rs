@@ -462,7 +462,7 @@ impl ScenePass {
                 paints.set_places(gpu, &mut pass, pictures, looks, draws);
                 now = Some(looks);
             }
-            meshes.draw(&mut pass, *mesh, rows.clone());
+            meshes.draw(&mut pass, *mesh, rows.clone(), false);
         }
     }
 }

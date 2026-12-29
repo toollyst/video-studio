@@ -41,6 +41,21 @@ pub(crate) struct OnCard {
     pub(crate) tightest: f32,
     /// The least and the most of all its places along each axis.
     pub(crate) ends: [[f32; 3]; 2],
+    /// Which of its faces can be seen from behind.
+    pub(crate) back: Back,
+}
+
+/// Which faces of a shape can be seen from behind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Back {
+    /// Any of them, because it is open.
+    Seen,
+    /// None, except from inside.
+    Inside,
+    /// None at all. It is flat, and behind its corners there are those of the same faces from
+    /// behind. Nearly every scene has a floor, and without this it would need another pipeline
+    /// than all the rest, which takes a card a while to make.
+    Another,
 }
 
 impl Meshes {
@@ -122,15 +137,23 @@ impl Meshes {
         (self.all.len(), bytes.sum())
     }
 
-    /// Draws the things of these rows, which have this shape.
-    pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass<'_>, key: MeshKey, rows: Range<u32>) {
+    /// Draws the things of these rows, which have this shape. `alone` is whether the pipeline only
+    /// draws faces from their front.
+    pub(crate) fn draw(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        key: MeshKey,
+        rows: Range<u32>,
+        alone: bool,
+    ) {
         if let Some(Some(mesh)) = self.get(key) {
             pass.set_vertex_buffer(0, mesh.points.slice(..));
             pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
             let [draws, triangles] = self.drawn.get();
             let more = u64::from(mesh.count / 3) * rows.len() as u64;
             self.drawn.set([draws + 1, triangles + more]);
-            pass.draw_indexed(0..mesh.count, 0, rows);
+            let twice = alone && mesh.back == Back::Another;
+            pass.draw_indexed(0..mesh.count << u32::from(twice), 0, rows);
         }
     }
 
@@ -155,16 +178,40 @@ fn on_card(gpu: &Gpu, mesh: &Mesh) -> Option<OnCard> {
     let uvs = mesh.uvs.iter().copied().chain(std::iter::repeat([0.0; 2]));
     let points = mesh.points.iter().zip(&mesh.normals).zip(uvs);
     let points = points.map(|(([a, b, c], [x, y, z]), [u, v])| [*a, *b, *c, *x, *y, *z, u, v]);
-    let points = points.flatten().flat_map(f32::to_le_bytes);
-    let corners = mesh.triangles.as_flattened();
-    let each = corners.iter().flat_map(|corner| corner.to_le_bytes());
+    let mut points: Vec<[f32; 8]> = points.collect();
+    let mut triangles = mesh.triangles.clone();
+    let back = match mesh.closed {
+        true => Back::Inside,
+        false if (0..3).any(|axis| ends[0][axis] == ends[1][axis]) => Back::Another,
+        false => Back::Seen,
+    };
+    if back == Back::Another {
+        let first = points.len() as u32;
+        // It faces the same way, and by its length `kino_point` knows from where it is seen.
+        let behind = |[a, b, c, x, y, z, u, v]: [f32; 8]| {
+            let twice = [x, y, z].map(|x| 2.0 * x);
+            [a, b, c, twice[0], twice[1], twice[2], u, v]
+        };
+        points.extend_from_within(..);
+        points[first as usize..]
+            .iter_mut()
+            .for_each(|point| *point = behind(*point));
+        let around = |three: &[u32; 3]| [three[0], three[2], three[1]].map(|at| first + at);
+        triangles.extend(mesh.triangles.iter().map(around));
+    }
+    let points = points.as_flattened().iter().flat_map(|x| x.to_le_bytes());
+    let each = triangles
+        .as_flattened()
+        .iter()
+        .flat_map(|at| at.to_le_bytes());
     Some(OnCard {
         points: upload(gpu, wgpu::BufferUsages::VERTEX, &points.collect::<Vec<_>>()),
         corners: upload(gpu, wgpu::BufferUsages::INDEX, &each.collect::<Vec<_>>()),
-        count: corners.len() as u32,
+        count: 3 * mesh.triangles.len() as u32,
         uvs: !mesh.uvs.is_empty(),
         tightest: crate::needs::tightest(mesh),
         ends,
+        back,
     })
 }
 

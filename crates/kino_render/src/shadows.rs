@@ -861,7 +861,7 @@ impl OnCard {
                         paints.set_places(gpu, &mut pass, pictures, looks, Draws::Depth);
                         now = Some(looks);
                     }
-                    meshes.draw(&mut pass, *mesh, rows.clone());
+                    meshes.draw(&mut pass, *mesh, rows.clone(), false);
                 }
             }
         }

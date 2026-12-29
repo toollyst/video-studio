@@ -89,6 +89,7 @@ fn everything_that_is_drawn_knows_where_it_is_from() {
                     .iter()
                     .map(|at| mesh.triangles[*at].map(|point| now[point as usize]))
                     .collect(),
+                closed: mesh.closed,
             },
             points: points.iter().map(|at| drawn.points[*at]).collect(),
             faces: triangles.iter().map(|at| drawn.faces[*at]).collect(),
