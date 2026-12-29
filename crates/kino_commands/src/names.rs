@@ -33,7 +33,10 @@ impl Shaped for Called {
         };
         let breaks = |letter: char| letter.is_control() || "\u{2028}\u{2029}".contains(letter);
         let is = given.replace("\r\n", " ").replace(breaks, " ");
-        let is = composed(is.trim()).into_owned();
+        let mut is = composed(is.trim()).into_owned();
+        if is.chars().all(|letter| letter == ' ' || is_unseen(letter)) {
+            is.clear();
+        }
         let letters = is.chars().count();
         if letters > LETTERS {
             let why = format!("\"{name}\" has {letters} letters");
@@ -41,6 +44,16 @@ impl Shaped for Called {
         }
         Ok(Some(Self(is)))
     }
+}
+
+/// Whether nobody sees anything of this letter alone. Such ones come along from pages, and are
+/// needed between others: some join them.
+fn is_unseen(letter: char) -> bool {
+    matches!(letter,
+        '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+        | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}'
+        | '\u{feff}' | '\u{ffa0}' | '\u{fff0}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
 }
 
 /// How a browser puts letters together. It has the tables for that already, which would be as

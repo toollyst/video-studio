@@ -111,7 +111,6 @@ export function NumberCells<Its extends Turn>(props: NumberCellsProps<Its>) {
               is={Number.isNaN(x) ? "" : show(x, at)}
               title={off ?? title}
               off={off !== undefined}
-              going={row.going}
               send={row.send}
               pulls={props.pull && props.pulls}
               whole

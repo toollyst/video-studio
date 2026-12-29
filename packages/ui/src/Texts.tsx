@@ -27,7 +27,6 @@ export function Texts({ labels, values, does, enter, list, hint, whole }: TextsP
       key={label}
       {...{ label, at, does, list, hint, whole }}
       is={values[at] ?? ""}
-      going={row.going}
       send={row.send}
     />
   ));

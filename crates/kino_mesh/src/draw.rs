@@ -126,6 +126,33 @@ impl Model {
         first
     }
 
+    /// Whether the surface goes all around something and faces away from that: at every edge two
+    /// faces meet that go on in each other. Then no face can be seen from behind, unless somebody
+    /// is inside.
+    #[must_use]
+    pub fn is_closed(&self) -> bool {
+        let count = self.corners.len();
+        let mut ways = Vec::with_capacity(count);
+        let mut six = 0.0;
+        for face in self.faces() {
+            for (i, a) in face.iter().enumerate() {
+                ways.push([*a, face[(i + 1) % face.len()]]);
+            }
+            let at = |i: usize| self.points[face[i] as usize].map(f64::from);
+            for i in 2..face.len() {
+                six += dot(at(0), cross(at(i - 1), at(i)));
+            }
+        }
+        let ends = |at: usize| {
+            let [a, b] = ways[at];
+            [a.min(b), a.max(b)]
+        };
+        let order = in_order(self.points.len(), count, ends);
+        let mut edges = order.chunk_by(|a, b| ends(*a) == ends(*b));
+        let go_on = |edge: &[usize]| matches!(edge, [a, b] if ways[*a] != ways[*b]);
+        six > 0.0 && edges.all(go_on)
+    }
+
     /// The triangles that are drawn, laid flat in the way with the number `uv`. Corners of one
     /// point that look the same are one, and everything is in the order in which it comes first.
     /// Only for what is fine for [`Model::check`].
@@ -169,6 +196,7 @@ impl Model {
             }
             begin += face.len();
         }
+        to.mesh.closed = self.is_closed();
         to
     }
 

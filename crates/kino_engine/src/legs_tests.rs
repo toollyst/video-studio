@@ -136,20 +136,20 @@ fn a_speed_is_reached_or_it_says_what_it_is_instead() {
     );
     let kmh = number(&list(&legs(&mut world), "legs")[0], "kmh");
     assert!((kmh - 50.0).abs() < 0.01, "{kmh}");
-    let (what, asked, is) = less(&world.run("motion.setSpeed", &speed(1e9))).unwrap();
-    assert_eq!((what.as_str(), asked), ("speed", 1e9));
-    assert!((is - 44_000.0).abs() < 1e-6);
+    // It would take less than a millisecond, and nothing does.
+    let no = line(&world.run("motion.setSpeed", &speed(1e9)));
+    assert!(no.contains("at most 44000 meters per second"), "{no}");
 
     // Ten meters per second on average.
     world.run("motion.setSpeed", &speed(10.0));
     let args = |to: f64| format!(r#"{{"placement":"{id}","point":"{last}","to":{to}}}"#);
-    for (asked, really, file) in [(60.0, 30.0, 60.0), (20.0, 20.0, 20.0), (-5.0, 0.0, 0.0)] {
+    for (asked, really, file) in [(60.0, 30.0, 60.0), (20.0, 20.0, 20.0), (0.0, 0.0, 0.0)] {
         let said = less(&world.run("motion.setArrive", &args(asked)));
         let is = number(&list(&legs(&mut world), "points")[1], "in");
         assert!((is - really).abs() < 1e-6, "{is}");
         match said {
             Some((what, said, now)) => assert!((what.as_str(), said, now) == ("arrive", asked, is)),
-            None => assert_eq!(asked, 20.0),
+            None => assert_eq!(is, asked),
         }
         assert_eq!(world.points(BOX)[1].arrive, Pace::Speed(file));
     }

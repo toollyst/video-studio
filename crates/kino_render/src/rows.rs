@@ -10,11 +10,12 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use kino_frame::{Maps, MeshKey, PaintKey, PictureKey, Place, Repeat, Slot, Thing};
+use kino_frame::{Camera, Maps, MeshKey, PaintKey, PictureKey, Place, Repeat, Slot, Thing};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::subtract;
+use kino_math::{dot, length, sqrt, subtract};
 
-use crate::paints::{Looks, Paints};
+use crate::meshes::Back;
+use crate::paints::{Looks, Paints, Sides};
 use crate::pictures::Pictures;
 use crate::scene_pass::{Axes, seen_from};
 use crate::{Meshes, Skipped};
@@ -45,6 +46,10 @@ pub(crate) struct Ready {
     surface: [f32; 16],
     /// Whether nothing can be at some points of it.
     pub(crate) holes: bool,
+    /// Whether left and right are exchanged. Then its faces go around the other way.
+    mirrored: bool,
+    /// All of it is within so far of its origin.
+    reach: f64,
     /// Which row of the card it has.
     pub(crate) row: u32,
 }
@@ -52,6 +57,11 @@ pub(crate) struct Ready {
 impl Ready {
     pub(crate) fn pictures(&self) -> &Used {
         self.maps.as_ref().map_or(&[], |maps| &maps.pictures)
+    }
+
+    fn around(&self) -> Around {
+        let [x, y, z] = self.place.at;
+        [x, y, z, self.reach]
     }
 
     /// How to draw where it is.
@@ -70,17 +80,45 @@ impl Ready {
         [at, x, y, z]
     }
 
+    /// Whether `eye` could look into the box from `ends[0]` to `ends[1]` that is around it.
+    fn is_open_to(&self, ends: &[[f32; 3]; 2], eye: &Eye) -> bool {
+        let columns = self.place.turn.columns();
+        let [low, high] = ends.map(|end| end.map(f64::from));
+        match *eye {
+            Eye::At(from, near) => {
+                let from = subtract(from, self.place.at);
+                // Along each of its own axes, times how large it is as a whole.
+                let away = self.place.turn.cofactors();
+                let whole = dot(columns[0], away[0]);
+                (0..3).all(|i| {
+                    let (at, near) = (dot(from, away[i]), near * length(away[i]));
+                    let (a, b) = (low[i] * whole, high[i] * whole);
+                    at >= a.min(b) - near && at <= a.max(b) + near
+                })
+            }
+            Eye::Flat(toward, first) => {
+                let most = |i: usize| {
+                    let along = dot(toward, columns[i]);
+                    (along * low[i]).max(along * high[i])
+                };
+                dot(toward, self.place.at) + most(0) + most(1) + most(2) >= first
+            }
+        }
+    }
+
     /// In which order things are drawn: those beside each other that are drawn in the same way,
     /// and then by their numbers. Of two surfaces at the same depth the first one stays, so this
     /// must depend on nothing else.
     fn order(&self, other: &Self) -> Ordering {
         let groups = (self.paint, self.holes).cmp(&(other.paint, other.holes));
         let groups = groups.then_with(|| self.pictures().cmp(other.pictures()));
-        groups.then((self.mesh, self.number).cmp(&(other.mesh, other.number)))
+        let mine = (self.mesh, self.mirrored, self.number);
+        groups.then(mine.cmp(&(other.mesh, other.mirrored, other.number)))
     }
 
     fn is_drawn_like(&self, other: &Self) -> bool {
-        (self.paint, self.holes, self.mesh) == (other.paint, other.holes, other.mesh)
+        (self.paint, self.holes, self.mesh, self.mirrored)
+            == (other.paint, other.holes, other.mesh, other.mirrored)
             && self.pictures() == other.pictures()
     }
 
@@ -110,6 +148,41 @@ impl Ready {
     }
 }
 
+/// The middle of something, and how far it reaches from there at most.
+type Around = [f64; 4];
+
+/// From where something is seen.
+pub(crate) enum Eye {
+    /// From here. What is as near as that is not in the picture.
+    At([f64; 3], f64),
+    /// In a flat picture from everywhere along this way, and from so far on it.
+    Flat([f64; 3], f64),
+}
+
+impl Eye {
+    pub(crate) fn of(camera: &Camera, aspect: f64) -> Self {
+        if let Some(flat) = &camera.flat {
+            return Self::Flat(flat.toward, flat.first);
+        }
+        let [x, y] = camera.scale(aspect).map(|s| 1.0 / (s * s));
+        // Its corners are further away than its middle.
+        Self::At(camera.place.at, camera.near * sqrt(1.0 + x + y))
+    }
+
+    /// Whether something in there can be so near that it is cut off.
+    fn reaches(&self, [x, y, z, reach]: &Around) -> bool {
+        match *self {
+            Self::At(from, near) => {
+                let (way, far) = (subtract(from, [*x, *y, *z]), reach + near);
+                dot(way, way) <= far * far
+            }
+            Self::Flat(toward, first) => {
+                dot(toward, [*x, *y, *z]) + reach * length(toward) >= first
+            }
+        }
+    }
+}
+
 fn largest(cofactors: &[[f64; 3]; 3]) -> f64 {
     let all = cofactors.iter().flatten();
     all.fold(0.0, |largest: f64, x| largest.max(x.abs()))
@@ -129,6 +202,9 @@ pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result
     let columns = turn.columns();
     let ends = mesh.flatten().map_or([[0.0; 3]; 2], |mesh| mesh.ends);
     let far = ends.map(|end| [0, 1, 2].map(|i| columns[i].map(|x| x * f64::from(end[i]))));
+    // Along each axis the further one of both ends.
+    let most = |i: usize| length(far[0][i]).max(length(far[1][i]));
+    let reach = most(0) + most(1) + most(2);
     let places = at.into_iter().chain(columns.into_iter().flatten());
     let places = places.chain(far.into_iter().flatten().flatten());
     // The card has to square them, and some take many seconds for what they cannot.
@@ -151,7 +227,10 @@ pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result
     if !holes && opacity < 0.5 {
         return Err(|skipped| &mut skipped.hidden);
     }
+    let mirrored = dot(columns[0], turn.cofactors()[0]) < 0.0;
     Ok(Ready {
+        mirrored,
+        reach,
         paint: thing.paint,
         maps: thing.maps.clone(),
         mesh: thing.mesh,
@@ -206,6 +285,8 @@ pub(crate) struct Still {
     of: Arc<Vec<Thing>>,
     /// Those that can be drawn, in the order in which they are.
     things: Vec<Ready>,
+    /// Where each of these is.
+    around: Vec<Around>,
     rows: Vec<Row>,
     takes: Takes,
     /// Where the zones are.
@@ -256,6 +337,7 @@ impl Still {
         Self {
             of: Arc::clone(of),
             has_maps: things.iter().any(|one| one.maps.is_some()),
+            around: things.iter().map(Ready::around).collect(),
             things,
             rows,
             takes,
@@ -411,11 +493,53 @@ impl List {
 
     /// Which one is drawn as this one.
     pub(crate) fn get(&self, at: usize) -> &Ready {
-        let which = self.order[at];
+        self.which(self.order[at])
+    }
+
+    fn which(&self, which: u32) -> &Ready {
         match (which.checked_sub(MOVES), &self.still) {
             (Some(at), _) => &self.moving[at as usize],
             (None, Some(still)) => &still.things[which as usize],
             (None, None) => unreachable!("nothing stands still"),
+        }
+    }
+
+    /// Those that are so near that `eye` could look into them, as they stand in the order. Nearly
+    /// always there are none, however many things there are. The first ones come first.
+    pub(crate) fn near(&self, eye: &Eye, meshes: &Meshes) -> Vec<u32> {
+        let still = self.still.as_ref().map_or(&[][..], |still| &still.around);
+        let moving = self.moving.iter().map(Ready::around);
+        let all = (0..).zip(still.iter().copied());
+        let all = all.chain((MOVES..).zip(moving));
+        let near = all.filter(|(_, around)| eye.reaches(around));
+        let open = near.map(|(which, _)| which).filter(|which| {
+            let one = self.which(*which);
+            let mesh = meshes.get(one.mesh).flatten();
+            let mesh = mesh.filter(|mesh| mesh.back == Back::Inside);
+            mesh.is_some_and(|mesh| one.is_open_to(&mesh.ends, eye))
+        });
+        open.collect()
+    }
+
+    /// Which faces of these can be seen, when those are `near`. From outside nobody sees one from
+    /// behind. Where a face is thinner than a point of the picture, however, one from behind it
+    /// can win there, and it would be as dark as the side that is turned away.
+    pub(crate) fn sides(&self, run: &Run, near: &[u32], meshes: &Meshes, paints: &Paints) -> Sides {
+        let like = self.get(run.like);
+        let mesh = meshes.get(like.mesh).flatten();
+        let [pushes, _] = paints.does(like.paint);
+        let back = mesh.map_or(Back::Seen, |mesh| mesh.back);
+        if like.holes || pushes || back == Back::Seen {
+            return Sides::Both;
+        }
+        let Range { start, end } = run.all;
+        let all = &self.order[start as usize..end as usize];
+        if !near.is_empty() && all.iter().any(|which| near.binary_search(which).is_ok()) {
+            return Sides::Both;
+        }
+        match like.mirrored {
+            true => Sides::Mirrored,
+            false => Sides::Front,
         }
     }
 

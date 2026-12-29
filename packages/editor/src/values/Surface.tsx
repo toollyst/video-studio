@@ -111,10 +111,9 @@ type ValueProps = {
 };
 
 function Value({ engine, is, label, set, as, after }: ValueProps) {
-  const { kind, why, min = Number.NEGATIVE_INFINITY, max = Number.POSITIVE_INFINITY } = is;
+  const { kind, why, min, max } = is;
   // The usual one is drawn when nobody can read what is written. That is where a hand begins.
   const value = why === "badValue" ? is.default : is.value;
-  const within = (x: number) => Math.min(max, Math.max(min, x));
   if (kind === "direction") return `${label}: from the shape`;
   if (why === "changes") return `${label}: not a fixed value`;
   if (kind === "color") {
@@ -129,7 +128,9 @@ function Value({ engine, is, label, set, as, after }: ValueProps) {
         labels={["red", "green", "blue"].map((part) => `${label} ${part}`)}
         values={value}
         does={DOES}
-        args={(all) => as(all.map(within))}
+        args={(all) => as(all)}
+        min={min}
+        max={max}
         after={after}
       />
     );
@@ -160,7 +161,7 @@ function Value({ engine, is, label, set, as, after }: ValueProps) {
       // Light is counted in thousands.
       step={is.name === "emission_luminance" ? 10 : 0.01}
       does={DOES}
-      args={([x = 0]) => as(within(x))}
+      args={([x = 0]) => as(x)}
       after={after}
     />
   );

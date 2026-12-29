@@ -416,8 +416,10 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     let largest = max(abs(turned.x), max(abs(turned.y), abs(turned.z)));
     let normal = normalize(turned / largest);
     let is_flat = kino_input.lens.z == 0.0;
+    // Of a flat shape the faces from behind are there as well. See `Back` in `meshes.rs`.
+    let is_behind = dot(in.normal, in.normal) > 2.0;
     let ready = kino_ready(
-        s, select(-normal, normal, front),
+        s, select(-normal, normal, front != is_behind),
         normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)), kino_input.around.rgb,
         in.position.xy,
     );

@@ -1,9 +1,10 @@
 import { Choice } from "@kopfkino/ui";
-import { useState } from "react";
+import { use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { useWatch } from "../use.ts";
+import { CellsContext } from "./cells.ts";
 import { Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
@@ -38,6 +39,7 @@ type Props = {
 /** The sensor of a camera, its lens, and how much it sees with them. */
 export function Lens({ engine, outline, placement, value, now, run }: Props) {
   const [side, setSide] = useState<Side>("across");
+  const cells = use(CellsContext);
   const entity = outline.entities.find(({ id }) => id === placement.entity);
   const body = entity?.body && "sensor" in entity.body ? entity.body : undefined;
   const lens = typeof value === "number" ? value : body?.lens;
@@ -126,8 +128,9 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
             does={does}
             seen={seen}
             args={async ([angle], { ids }) => {
-              const is = await engine?.ask("camera.lens", { ...of, angle: angle ?? 0, side });
-              return is && "lens" in is ? setLens(Math.round(is.lens * 1e4) / 1e4, ids) : undefined;
+              const said = await engine?.ask("camera.lens", { ...of, angle: angle ?? 0, side });
+              const is = cells?.understood(said);
+              return is && setLens(Math.round(is.lens * 1e4) / 1e4, ids);
             }}
           />{" "}
           <Choice

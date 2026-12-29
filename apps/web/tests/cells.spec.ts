@@ -327,6 +327,42 @@ test("what was typed goes to the moment that it was typed at", async ({ page }) 
   expect((await outs())[1]).not.toBe(0.25);
 });
 
+test("what is typed stays when the value changes under it", async ({ page }) => {
+  await openBall(page);
+  const key = { of: BALL, ...later(1), field: "at.s" };
+  for (const at of [1, 3])
+    await call(page, "motion.setValueKey", { ...key, t: at * SECOND, v: [at, at, at] });
+  const size = field(page, "size");
+  await expect(size).toBeVisible();
+  // The answer about another moment comes after the first letter and before Enter.
+  const seen = await page.evaluate(async () => {
+    const at = (name: string) => document.querySelector<HTMLInputElement>(`[aria-label="${name}"]`);
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    const type = (name: string, text: string) => {
+      const input = at(name);
+      if (!input) throw new Error(`there is no ${name}`);
+      value?.set?.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        return input.value;
+      };
+    };
+    type("Frame", "48")();
+    const enter = type("size", "4");
+    await new Promise((later) => setTimeout(later, 1500));
+    return enter();
+  });
+  expect(seen).toBe("4");
+  await expect
+    .poll(() => keysOf(page, BALL, "at.s"))
+    .toEqual([
+      [1, 1, 1, 1],
+      [2, 4, 4, 4],
+      [3, 3, 3, 3],
+    ]);
+});
+
 test("what was typed goes to the place, the layer and the part that it was typed for", async ({
   page,
 }) => {

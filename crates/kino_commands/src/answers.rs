@@ -83,8 +83,8 @@ const LEFT: Shape = named!["Left":
 const LESS: Shape = named!["Less":
     /// The point that it comes to or leaves.
     point: Text,
-    /// `speed` is the average from there to the next point.
-    what: Word(&["arrive", "leave", "speed"]),
+    /// Which of its two sides it is.
+    what: Word(&["arrive", "leave"]),
     /// In meters per second.
     asked: Number,
     /// What it is instead.

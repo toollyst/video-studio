@@ -172,6 +172,11 @@ fn the_room_between_things_is_the_same_everywhere() {
     let args = format!(r#"{{"placements":{},"axis":"x"}}"#, list(&two));
     let no = stage.world.run("placement.distribute", &args).unwrap_err();
     assert_eq!(no.code, Code::BadValue);
+    // Whoever is named twice is there once.
+    let twice = [two[0], two[1], two[0]];
+    let args = format!(r#"{{"placements":{},"axis":"x"}}"#, list(&twice));
+    let no = stage.world.run("placement.distribute", &args).unwrap_err();
+    assert_eq!(no.code, Code::BadValue);
 }
 
 const BOX: &str = "pl_01kdvdna0ae00800000000000a";

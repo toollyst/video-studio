@@ -239,16 +239,18 @@ fn distribute(work: &mut Work, args: Distribute) -> Done {
     let axis = number(&args.axis);
     let all = here.boxes(work.project, &args.placements);
     let mut all = along(work, all, axis);
-    let least = if args.far.is_some() { 2 } else { 3 };
-    if all.len() < least {
-        let why = format!("there is only room between {least} or more that stand by themselves");
-        return Err(Refusal::bad(why).fix("choose more of them"));
-    }
     let middle = |[from, to]: [f64; 2]| (from + to) / 2.0;
     // Those that are at the same place stay in the order in which they were given.
     let given = |id| args.placements.iter().position(|one| *one == id);
     kino_math::sort_by(&mut all, |a, b| given(a.0).cmp(&given(b.0)));
     kino_math::sort_by(&mut all, |a, b| middle(a.1).total_cmp(&middle(b.1)));
+    // Whoever is named twice is there once.
+    all.dedup_by_key(|one| one.0);
+    let least = if args.far.is_some() { 2 } else { 3 };
+    if all.len() < least {
+        let why = format!("there is only room between {least} or more that stand by themselves");
+        return Err(Refusal::bad(why).fix("choose more of them"));
+    }
     // From middle to middle is the same as gaps between points.
     let row: Vec<[f64; 2]> = match args.what.as_deref() {
         Some("middles") => all.iter().map(|(_, is)| [middle(*is); 2]).collect(),

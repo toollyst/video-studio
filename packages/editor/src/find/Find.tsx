@@ -286,7 +286,8 @@ function Value({ name, step, label, engine, enter, back }: ValueProps) {
     return true;
   };
   const keeps = cells && {
-    ...{ run, read: cells.read, time: cells.time, count: cells.count },
+    ...{ run, read: cells.read, time: cells.time },
+    ...{ understood: cells.understood, count: cells.count },
     turn: () => ({ ...cells.turn(), run }),
   };
   const surface = name === "entity.setMaterial";
