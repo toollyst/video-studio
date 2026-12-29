@@ -382,7 +382,7 @@ mod tests {
             ]
         );
 
-        let here = ["at.s numbers", "show.picture switch"];
+        let here = ["at.s numbers", "show.picture switch", "show.shadow switch"];
         let drawn = OPENPBR
             .iter()
             .filter(|one| one.drawn && one.sort != Sort::Direction);
@@ -400,8 +400,8 @@ mod tests {
         ] {
             assert!(Body::SHAPES.contains(&shape));
             let is = list("shape", &format!(r#"{{"shape":"{shape}"}}"#));
-            assert_eq!(is[..2], here);
-            let (sizes, surface) = is[2..].split_at(own.len());
+            assert_eq!(is[..3], here);
+            let (sizes, surface) = is[3..].split_at(own.len());
             let own = own.iter().map(|one| format!("body.params.{one}"));
             assert_eq!(sizes, own.collect::<Vec<_>>());
             let names = surface
@@ -430,7 +430,7 @@ mod tests {
             assert_eq!(is[0], here[1]);
             assert_eq!(is[1..], own.collect::<Vec<_>>());
         };
-        light("sun", &[]);
+        light("sun", &["shadows switch"]);
         light("point", &["size number", "reach number"]);
         let all = ["size number", "reach number", "cone number", "soft number"];
         light("spot", &all);

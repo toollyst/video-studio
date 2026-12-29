@@ -94,6 +94,17 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
             surface
             args={(color) => as(params({ color }))}
           />{" "}
+          {"shadows" in body && (
+            <label>
+              <input
+                type="checkbox"
+                data-do="entity.setBody"
+                checked={body.shadows}
+                onChange={({ target }) => its("shadows")(target.checked)}
+              />{" "}
+              Shadows
+            </label>
+          )}{" "}
           {"reach" in body && (
             <label>
               <input

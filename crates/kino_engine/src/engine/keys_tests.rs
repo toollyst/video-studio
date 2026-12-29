@@ -151,7 +151,7 @@ fn between_two_keys_it_is_as_if_that_were_written_there() {
                 "{field} without keys"
             );
             // Most values can have their keys right where they stand, and then everywhere.
-            let can = !["show.picture", "body.sensor"].contains(&field.as_str());
+            let can = keyed != Keyed::Switch && field != "body.sensor";
             if can {
                 let row = [(0, &a), (2 * SECOND, &b)].map(|(t, v)| {
                     let t = Time::from_flicks(t).write();

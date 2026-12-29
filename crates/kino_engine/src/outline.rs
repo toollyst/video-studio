@@ -195,6 +195,7 @@ fn body(body: &Body) -> Json {
             ("form".into(), text(&body.form)),
             ("color".into(), as_written(body.color.as_ref())),
         ]),
+        Body::Sun(body) => all.push(("shadows".into(), Is::Bool(body.params.shadows).into())),
         _ => {}
     }
     if let Some(tone) = body.tone() {

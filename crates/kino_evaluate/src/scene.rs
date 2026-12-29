@@ -398,6 +398,7 @@ pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
                 maps,
                 paint: PaintKey::default(),
                 seen: stands.seen,
+                shadow: stands.shadow,
             };
             Shows::Thing(thing, shape, files.unwrap_or_default(), stands_for)
         }

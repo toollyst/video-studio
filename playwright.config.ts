@@ -67,6 +67,7 @@ export default defineConfig({
         "lens",
         "exposure",
         "lamps",
+        "shadows",
         "list",
         "make",
         "mesh",

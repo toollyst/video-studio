@@ -11,7 +11,7 @@ use kino_math::{dot, subtract};
 
 use crate::paints::{Draws, shader};
 use crate::scene_pass::{Ready, depth, kept};
-use crate::{Meshes, ScenePass, Skipped};
+use crate::{Meshes, ScenePass};
 
 /// Things that stand beside each other in the row and have the same paint and shape.
 type Run = (PaintKey, MeshKey, Range<u32>);
@@ -400,7 +400,7 @@ impl ScenePass {
     ) -> Coming {
         gpu.picture_of(wgpu::TextureFormat::R32Uint, [width, height], &mut |view| {
             let size = view.texture().size();
-            let ready = self.ready(gpu, size, moment, meshes, &mut Skipped::default());
+            let ready = self.ready(gpu, size, moment, meshes, None);
             self.write_things(gpu, &ready, &|thing, _| [thing.number + 1, 0]);
             self.paints.look();
             let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());

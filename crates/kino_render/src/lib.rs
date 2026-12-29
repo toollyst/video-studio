@@ -11,6 +11,9 @@ mod meshes;
 mod paints;
 mod pictures;
 mod scene_pass;
+#[cfg(test)]
+mod shadow_tests;
+mod shadows;
 mod test_card;
 #[cfg(test)]
 mod tests;

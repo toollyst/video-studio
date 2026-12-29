@@ -160,7 +160,7 @@ fn the_card_calculates_what_the_formulas_say() {
 }
 
 /// Three boxes next to each other in the middle of the picture.
-fn boxes() -> Moment {
+pub(crate) fn boxes() -> Moment {
     let thing = |number| Thing {
         number,
         mesh: MeshKey(1),
@@ -172,6 +172,7 @@ fn boxes() -> Moment {
         maps: None,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     };
     Moment {
         camera: Camera {
@@ -185,6 +186,7 @@ fn boxes() -> Moment {
                 toward: [0.3, 0.4, 0.8],
                 lux: 60_000.0,
                 color: [1.0; 3],
+                shadows: true,
             },
             Light::Around {
                 lux: 30_000.0,
@@ -195,12 +197,17 @@ fn boxes() -> Moment {
     }
 }
 
-struct Scene(Gpu, Meshes, ScenePass, Pictures);
+pub(crate) struct Scene(
+    pub(crate) Gpu,
+    pub(crate) Meshes,
+    pub(crate) ScenePass,
+    pub(crate) Pictures,
+);
 
 const SIZE: u32 = 128;
 
 impl Scene {
-    fn new() -> Option<Self> {
+    pub(crate) fn new() -> Option<Self> {
         let gpu = gpu()?;
         let mut meshes = Meshes::default();
         meshes.put(&gpu, MeshKey(1), &block([0.7; 3]));
@@ -216,9 +223,13 @@ impl Scene {
     }
 
     fn draw(&mut self, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
+        self.draw_at(SIZE, moment)
+    }
+
+    pub(crate) fn draw_at(&mut self, size: u32, moment: &Moment) -> (Vec<[u8; 4]>, Skipped) {
         let Self(gpu, meshes, scene, pictures) = self;
         let mut skipped = Skipped::default();
-        let picture = gpu.picture(SIZE, SIZE, |view| {
+        let picture = gpu.picture(size, size, |view| {
             skipped = scene.draw(gpu, view, moment, meshes, pictures);
         });
         let picture = pollster::block_on(picture).unwrap();
@@ -946,6 +957,7 @@ fn lamps_are_as_bright_as_they_say() {
         toward: [0.0, 0.0, 1.0],
         lux: 10.0,
         color: [1.0; 3],
+        shadows: true,
     };
     let two = Light::Lamp(bulb([0.0, 0.0, -2.0]));
     moment.lights = vec![sun, two, sun, two];

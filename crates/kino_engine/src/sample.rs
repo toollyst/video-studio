@@ -39,6 +39,7 @@ pub fn sample(time: Time) -> Moment {
         maps: None,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     };
     let round = 2.0 * PI * time.phase(ROUND);
     let eye = [7.0 * sin(round), 2.5, 7.0 * cos(round)];
@@ -80,6 +81,7 @@ pub fn daylight(moment: &mut Moment, much: f32) {
             toward: [0.5, 0.8, 0.6],
             lux: 100_000.0 * much,
             color: [1.0, 1.0, 1.0],
+            shadows: true,
         });
     }
     moment.lights.push(Light::Around {

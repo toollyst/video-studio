@@ -15,6 +15,8 @@ pub(crate) struct Lit {
     /// In lux for a sun, and in lumens or candela for a lamp.
     pub power: f64,
     color: [f64; 3],
+    /// Whether things throw a shadow in it.
+    shadows: bool,
     lamp: Option<Bulb>,
 }
 
@@ -67,6 +69,7 @@ pub(crate) fn lit(body: &Body, time: Time) -> Result<What, String> {
     let lit = Lit {
         power: one(power, "brightness")?,
         color: [0, 1, 2].map(|i| color[i] * by[i]),
+        shadows: !matches!(body, Body::Sun(is) if !is.params.shadows),
         lamp: size.map(bulb).transpose()?,
     };
     Ok(What::Light(lit, why))
@@ -94,6 +97,7 @@ impl Lit {
                 toward: facing.map(|x| -x as f32),
                 lux: power as f32,
                 color,
+                shadows: self.shadows,
             };
         };
         let toward = facing.map(|x| x as f32);

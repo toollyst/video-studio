@@ -584,7 +584,7 @@ fn what_was_turned_by_hand_is_not_turned_again() {
         for is in old.values_mut() {
             let text = String::from_utf8(std::mem::take(is)).unwrap();
             assert!(!text.contains("\"way\""));
-            *is = text.replace("\"entity/6\"", "\"entity/1\"").into_bytes();
+            *is = text.replace("\"entity/7\"", "\"entity/1\"").into_bytes();
         }
         let is = shown.draw_files(&old, 256);
         assert_eq!(different_points(&before, &is), 0, "{n}");
@@ -605,7 +605,7 @@ entity.setMaterial {{"entity":"{wall}","maps":{{"emission_color":{same}}}}}
         );
         let saved = run_file(&old, &lines).unwrap().files;
         let text = String::from_utf8_lossy(&saved[&format!("entities/{wall}.json")]).into_owned();
-        assert!(text.contains("entity/6") && text.contains("found.jpg") && !text.contains("way"));
+        assert!(text.contains("entity/7") && text.contains("found.jpg") && !text.contains("way"));
         let is = shown.draw_files(&saved, 256);
         assert_eq!(different_points(&before, &is), 0, "{n}");
     }
@@ -622,8 +622,8 @@ fn a_photo_in_an_older_set_is_not_turned_again() {
     let from = Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#));
     let before = shown.draw_files(&from, 256);
     let set = set_of(&from, "Scene 1").unwrap().text;
-    assert!(set.contains("\"set/19\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
-    let set = set.replace("\"set/19\"", "\"set/3\"").replace('\n', " ");
+    assert!(set.contains("\"set/20\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
+    let set = set.replace("\"set/20\"", "\"set/3\"").replace('\n', " ");
     let lines = format!(
         r#"
 set = scene.create {{"name":"Scene 1"}}

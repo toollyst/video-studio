@@ -11,6 +11,7 @@ use kino_frame::{Lamp, Light};
 use kino_math::{dot, log2, pow, sqrt, subtract, unit};
 
 use crate::scene_pass::{Axes, BRIGHTEST, seen_from};
+use crate::shadows::Plan;
 
 const ACROSS: usize = 16;
 const DOWN: usize = 9;
@@ -27,7 +28,8 @@ const BESIDE: f64 = 1e-3;
 pub(crate) struct Lamps {
     /// What a white surface sends of the light from all around.
     pub(crate) around: [f32; 3],
-    /// Three times four numbers for each.
+    /// Three times four numbers for each, and behind them two such rows for each slice that a sun
+    /// looks at.
     pub(crate) rows: Vec<[f32; 12]>,
     /// What to do with a place to find its cell.
     pub(crate) cells: [f32; 4],
@@ -53,6 +55,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) size: [u32; 2],
     /// The light that is white.
     pub(crate) white: f64,
+    /// What throws shadows in which light.
+    pub(crate) shadows: &'a Plan,
 }
 
 /// Puts them together, and says how many cannot be used.
@@ -61,7 +65,7 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     let (mut suns, mut balls) = (Vec::new(), Vec::new());
     let endless = |light: &&Light| matches!(light, Light::Lamp(lamp) if lamp.reach.is_none());
     let faint = FAINT / lights.iter().filter(endless).count().max(1) as f64;
-    for light in lights {
+    for (at, light) in lights.iter().enumerate() {
         let number = all.rows.len();
         let row = match *light {
             Light::Around { lux, color } if around.is_none() => {
@@ -70,12 +74,15 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
                 continue;
             }
             Light::Around { .. } => None,
-            Light::Sun { toward, lux, color } => {
+            Light::Sun {
+                toward, lux, color, ..
+            } => {
                 let way = unit(toward.map(f64::from)).map(|way| seen_from(seen.axes, way));
                 let row = way.zip(sent(lux, color, seen.white));
                 row.map(|([x, y, z], [r, g, b])| {
                     suns.push(number);
-                    [x, y, z, -1.0, r, g, b, 0.0, 0.0, 0.0, 0.0, 0.0]
+                    let [first, count, wide] = seen.shadows.row_of(at);
+                    [x, y, z, -1.0, r, g, b, 0.0, first, count, wide, first]
                 })
             }
             Light::Lamp(lamp) => row(&lamp, seen, faint).map(|(row, middle, radius)| {
@@ -94,6 +101,13 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     }
     all.around = around.unwrap_or_default();
     all.words = all.rows.len().div_ceil(32);
+    let count = all.rows.len();
+    for number in &suns {
+        // Where its slices are.
+        all.rows[*number][8] = (count as f32) + 2.0 * all.rows[*number][8];
+    }
+    let slices = seen.shadows.slices.iter().flat_map(|slice| slice.rows);
+    all.rows.extend(slices);
     match seen.lens.filter(|_| !balls.is_empty()) {
         Some(lens) => cut(&mut all, &suns, &balls, lens, seen.size),
         // One cell for all of it.
@@ -255,6 +269,7 @@ mod tests {
             lens: Some(lens),
             size,
             white: 100.0,
+            shadows: &Plan::default(),
         };
         let far = |dice: &mut Dice| kino_math::pow(10.0, dice.between(-1.0, 3.0));
         for _ in 0..20 {
@@ -313,6 +328,7 @@ mod tests {
             lens: Some([2.0, 3.5, 0.1]),
             size: [1920, 1080],
             white: 100.0,
+            shadows: &Plan::default(),
         };
         let lights = (0..1024).map(|_| {
             let at = [0; 3].map(|_| dice.between(-20.0, 20.0));

@@ -175,7 +175,7 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let mut opened = states[0].clone();
     opened.insert("project.json".into(), states[1]["project.json"].clone());
     let (path, text) = OLD[0];
-    let text = text.replace("entity/1", "entity/6");
+    let text = text.replace("entity/1", "entity/7");
     opened.insert(path.into(), text.into_bytes());
     let mut dice = Dice(5);
     for point in 0..writes.len() {

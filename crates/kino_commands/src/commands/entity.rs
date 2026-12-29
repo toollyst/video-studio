@@ -35,7 +35,8 @@ define! {
         /// many lux, a `point` that shines all around, or a `spot` with a `cone` of so many
         /// degrees, of which the part `soft` gets darker towards the edge. The `power` of those
         /// two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have
-        /// a `temperature` in kelvins and the `color` of something in front of it.
+        /// a `temperature` in kelvins and the `color` of something in front of it, and without
+        /// `shadows` the light of a sun goes through everything.
         body: Option<Json> => [
             r#"{"shape":"box","origin":"floor","params":{"size":[1,2,3],"round":0.05}}"#,
             r#"{"shape":"ball","params":{"radius":0.5}}"#,
@@ -411,8 +412,16 @@ pub fn set_body(
         // Another sort of light keeps what it has as well.
         let stays = match (from, to) {
             _ if entity.kind != "light" => &[][..],
-            (Some("sun"), _) | (_, Some("sun")) => &["temperature", "color"],
-            _ => &["temperature", "color", "power", "unit", "size", "reach"],
+            (Some("sun"), _) | (_, Some("sun")) => &["temperature", "color", "shadows"],
+            _ => &[
+                "temperature",
+                "color",
+                "power",
+                "unit",
+                "size",
+                "reach",
+                "shadows",
+            ],
         };
         body.retain_mut(|(name, is)| {
             if let (Is::Object(all), "params") = (&mut is.is, &**name) {

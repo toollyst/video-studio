@@ -1,5 +1,5 @@
 {
-  "format": "entity/6",
+  "format": "entity/7",
   "id": "en_01kdvdna12e008000000000012",
   "name": "Sun",
   "order": "a5",
@@ -10,7 +10,8 @@
     "params": {
       "power": 50000,
       "temperature": 5600,
-      "color": {"space":"srgb","v":[1,0.9,0.8]}
+      "color": {"space":"srgb","v":[1,0.9,0.8]},
+      "shadows": false
     }
   }
 }

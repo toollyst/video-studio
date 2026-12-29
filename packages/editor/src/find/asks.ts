@@ -273,7 +273,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "placement.setShow": (here) => {
     const usual = String(!meant(here).placement?.shown);
-    return [pick("picture", "Seen", YES_NO, usual, (said: string) => said === "true")];
+    const as = (said: string) => (said ? said === "true" : undefined);
+    const shadow = [["", "as before"], ...YES_NO] as typeof YES_NO;
+    return [
+      pick("picture", "Seen", YES_NO, usual, as),
+      pick("shadow", "Throws a shadow", shadow, "", as),
+    ];
   },
   "placement.setParent": (here) => {
     const placement = meant(here).placement;
