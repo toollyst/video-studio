@@ -230,7 +230,7 @@ impl ScenePass {
                     all.any(|one| one.holes == holes && !one.pictures().is_empty())
                 });
                 let (bare, with) = match self.paints.now(gpu, painted[0].paint, any, shaded) {
-                    Now::Ready(ready) => (ready.bare, ready.pictured),
+                    Now::Ready(bare, with) => (bare, with),
                     Now::Waiting(plain) => {
                         skipped.waiting += 1;
                         (plain, [None, None])
