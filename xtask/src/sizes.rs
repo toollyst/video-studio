@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// How the files begin that a page only gets when they are needed. All others come first.
-const LATER: [&str; 3] = ["media_bg", "png-", "later-"];
+const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 
 /// What comes first, compressed, in thousands of bytes. The engine comes in one piece, so whatever
 /// can be done anew adds to it: whoever needs more raises this in the same change, by what it
@@ -221,7 +221,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // took 14: 12 of the engine and 2 of the page.
 // What stands in the light of a sun, in four or so pictures of what that sees, took 11, all of the engine.
 // The same for any number of lamps, and what a picture cuts out, took 8, all of the engine.
-const EVERYTHING_KB: usize = 1975;
+// The page that measures how fast it is on somebody's own computer took 18. Nobody else gets it.
+const EVERYTHING_KB: usize = 1993;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
