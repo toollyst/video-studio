@@ -24,6 +24,10 @@ const ASLEEP: &[(&str, &str)] = &[
     ("entities/en_01kdvdna21e008000000000021.json", "body"),
     ("entities/en_01kdvdna22e008000000000022.json", "body"),
     (
+        "entities/en_01kdvdna29e008000000000029.json",
+        "body/params/shadows",
+    ),
+    (
         "entities/en_01kdvdna22e008000000000022/placements.jsonl",
         "all in a group",
     ),
@@ -41,7 +45,7 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     (
         "placements.jsonl",
-        "release was states show/shadow show/mirror show/holdout show/catcher overrides",
+        "release was states show/mirror show/holdout show/catcher overrides",
     ),
     (
         "/motion/",

@@ -78,11 +78,11 @@ record! {
         gust: Value<f64> = Value::Fixed(0.0),
     }
 
-    /// `picture` is whether the camera sees it, and `mirror` whether any other light does that
-    /// is not a shadow: what is mirrored, bent and sent back. `holdout` cuts a hole and
+    /// `picture` is whether the camera sees it, and `shadow` whether it throws one then.
+    /// `mirror` is whether any other light sees it: what is mirrored, bent and sent back. `holdout` cuts a hole and
     /// `catcher` shows only the shadows on it, both only where `picture` is.
     Show {
-        picture: bool = true, shadow: bool = true => asleep, mirror: bool = true => asleep,
+        picture: bool = true, shadow: bool = true, mirror: bool = true => asleep,
         holdout: bool = false => asleep, catcher: bool = false => asleep,
     }
     /// How time goes for one placement alone. `shift` is the moment of the scene at which its own

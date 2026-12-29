@@ -9,6 +9,7 @@ use crate::lamps::{self, lamps};
 use crate::marks::Marks;
 use crate::paints::{Now, Paints};
 use crate::pictures::{Pictures, TAKE_BYTES};
+use crate::shadows::{self, Plan};
 use crate::{Meshes, WrongPaint};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
@@ -56,6 +57,9 @@ pub struct ScenePass {
     things: Option<[wgpu::Buffer; 3]>,
     /// The lights, and which of them are in which part of the picture.
     lamps: [wgpu::Buffer; 2],
+    /// Which parts of the picture are looked at from which sun, and what is seen there.
+    plan: Plan,
+    shadows: shadows::OnCard,
     /// Whether every point only looks at the lights that reach it.
     pub(crate) in_cells: bool,
     /// What the shaders see of that.
@@ -73,6 +77,7 @@ pub(crate) struct Ready {
     pub(crate) number: u32,
     /// Whether it is only there faintly. Then the number is its color.
     ghost: bool,
+    pub(crate) shadow: bool,
     pub(crate) values: [[f32; 3]; 7],
     surface: [f32; 16],
 }
@@ -90,17 +95,27 @@ impl ScenePass {
     /// Gets ready to draw. `format` is that of the pictures.
     #[must_use]
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
-        Self::with(gpu, Paints::new(gpu, format), Marks::default())
+        Self::with(
+            gpu,
+            Paints::new(gpu, format),
+            Marks::default(),
+            shadows::Maps::default(),
+        )
     }
 
     /// One for other pictures of the same format. What does not depend on the picture is there
     /// only once.
     #[must_use]
     pub fn another(&self, gpu: &Gpu) -> Self {
-        Self::with(gpu, self.paints.clone(), self.marks.another())
+        Self::with(
+            gpu,
+            self.paints.clone(),
+            self.marks.another(),
+            self.shadows.maps.clone(),
+        )
     }
 
-    fn with(gpu: &Gpu, paints: Paints, marks: Marks) -> Self {
+    fn with(gpu: &Gpu, paints: Paints, marks: Marks, maps: shadows::Maps) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
             size: size_of::<[[f32; 4]; 4]>() as u64,
@@ -112,6 +127,8 @@ impl ScenePass {
             input,
             things: None,
             lamps: [48, 4].map(|size| storage(gpu, "lamps", size)),
+            plan: Plan::default(),
+            shadows: shadows::OnCard::new(maps),
             in_cells: true,
             bindings: None,
             depth: None,
@@ -142,7 +159,7 @@ impl ScenePass {
     ) -> Skipped {
         let size = view.texture().size();
         let mut skipped = Skipped::default();
-        let mut all = self.ready(gpu, size, moment, meshes, &mut skipped);
+        let mut all = self.ready(gpu, size, moment, meshes, Some(&mut skipped));
         let count = all.len();
         all.extend(self.ghosts(&moment.camera, meshes));
         self.write_things(gpu, &all, &|thing, takes| {
@@ -160,6 +177,7 @@ impl ScenePass {
         });
         self.paints.look();
         let ready = &all[..count];
+        self.draw_shadows(gpu, ready, meshes);
         let marked = self.marks.runs(ready);
         let is_marked = !marked.is_empty() || all.len() > count;
         let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
@@ -265,29 +283,14 @@ impl ScenePass {
         size: wgpu::Extent3d,
         moment: &Moment,
         meshes: &Meshes,
-        skipped: &mut Skipped,
+        skipped: Option<&mut Skipped>,
     ) -> Vec<Ready> {
+        let is_picture = skipped.is_some();
+        let mut unsaid = Skipped::default();
+        let skipped = skipped.unwrap_or(&mut unsaid);
         let aspect = f64::from(size.width) / f64::from(size.height);
         let mut ready = Vec::new();
         if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
-            let white = moment.camera.white();
-            let seen = lamps::Seen {
-                axes: &axes,
-                from: moment.camera.place.at,
-                lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
-                size: [size.width, size.height],
-                white,
-            };
-            let (lit, left_out) = lamps(&moment.lights, &seen);
-            skipped.lights += left_out;
-            let [r, g, b] = lit.around;
-            let around = [r, g, b, lit.words as f32];
-            let lens = [lens[0], lens[1], lens[2], white as f32];
-            let input = [lens, deep, around, lit.cells];
-            let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
-            self.write_lamps(gpu, [bytes(lit.rows.as_flattened()), bits]);
-            gpu.queue
-                .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
             for thing in moment.all() {
                 match prepare(thing, &moment.camera, &axes, meshes) {
                     Ok(values) => ready.push(values),
@@ -301,7 +304,43 @@ impl ScenePass {
                 let groups = (a.paint, a.pictures()).cmp(&(b.paint, b.pictures()));
                 groups.then(order(a).cmp(&order(b)))
             });
+            // In a plan they would only be in the way.
+            self.plan = if is_picture && moment.camera.flat.is_none() {
+                let (camera, size) = (&moment.camera, [size.width, size.height]);
+                let axes = &axes;
+                let seen = shadows::Seen {
+                    axes,
+                    camera,
+                    lens,
+                    size,
+                };
+                shadows::plan(&moment.lights, &seen, &ready, meshes, &self.paints)
+            } else {
+                Plan::default()
+            };
+            skipped.lights += self.plan.left_out;
+            let white = moment.camera.white();
+            let seen = lamps::Seen {
+                axes: &axes,
+                from: moment.camera.place.at,
+                lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
+                size: [size.width, size.height],
+                white,
+                shadows: &self.plan,
+            };
+            let (lit, left_out) = lamps(&moment.lights, &seen);
+            skipped.lights += left_out;
+            let [r, g, b] = lit.around;
+            let around = [r, g, b, lit.words as f32];
+            let lens = [lens[0], lens[1], lens[2], white as f32];
+            let input = [lens, deep, around, lit.cells];
+            let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
+            let rows = bytes(lit.rows.as_flattened());
+            self.write_lamps(gpu, [rows, bits]);
+            gpu.queue
+                .write_buffer(&self.input, 0, &bytes(input.as_flattened()));
         } else {
+            self.plan = Plan::default();
             skipped.camera = true;
         }
         ready
@@ -366,10 +405,32 @@ impl ScenePass {
         for (buffer, bytes) in there.iter().zip(&all) {
             gpu.queue.write_buffer(buffer, 0, bytes);
         }
+        self.bind(gpu);
+    }
+
+    /// Puts together what the shaders see, when something of that is new.
+    fn bind(&mut self, gpu: &Gpu) {
+        if let (Some(there), None) = (&self.things, &self.bindings) {
+            let [lamps, cells] = &self.lamps;
+            let rows = [&there[1], &there[2], lamps, cells];
+            let shadows = self.shadows.texture.as_ref().map(shadows::whole);
+            let bindings = self
+                .paints
+                .bind(gpu, (&self.input, 0), rows, shadows.as_ref());
+            self.bindings = Some(bindings);
+        }
+    }
+
+    /// Looks at the things from the suns, for the picture that comes next.
+    fn draw_shadows(&mut self, gpu: &Gpu, ready: &[Ready], meshes: &Meshes) {
+        let Some(there) = &self.things else { return };
         let [lamps, cells] = &self.lamps;
         let rows = [&there[1], &there[2], lamps, cells];
-        let bind = || self.paints.bind(gpu, &self.input, rows);
-        self.bindings.get_or_insert_with(bind);
+        let (plan, paints) = (&self.plan, &self.paints);
+        if self.shadows.draw(gpu, plan, ready, meshes, paints, rows) {
+            self.bindings = None;
+            self.bind(gpu);
+        }
     }
 }
 
@@ -495,6 +556,7 @@ fn prepare(thing: &Thing, camera: &Camera, axes: &Axes, meshes: &Meshes) -> Resu
         mesh: thing.mesh,
         number: thing.number,
         ghost: false,
+        shadow: thing.shadow,
         values: [at, x, y, z, nx, ny, nz],
         surface,
     })
@@ -511,6 +573,6 @@ fn behind(moment: &Moment) -> wgpu::Color {
     wgpu::Color { r, g, b, a: 1.0 }
 }
 
-fn bytes(values: &[f32]) -> Vec<u8> {
+pub(crate) fn bytes(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|x| x.to_le_bytes()).collect()
 }

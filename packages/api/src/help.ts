@@ -390,7 +390,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new entity.",
       name: "What it is called.",
       kind: "What sort of thing it is.",
-      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it.",
+      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` the light of a sun goes through everything.",
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
@@ -1267,10 +1267,11 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.setShow": {
-    help: "Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen. A light that is not seen is off.",
+    help: "Lets the camera see these, or not, and whether they throw a shadow. They stay where they are, and what goes along with them is still seen. A light that is not seen is off, and nothing throws a shadow that is not seen.",
     args: {
       placements: "What is seen or not.",
-      picture: "Whether the picture has them.",
+      picture: "Whether the picture has them. Without it that stays.",
+      shadow: "Whether they throw a shadow in the picture. Without it that stays.",
     },
   },
   "placement.toGround": {

@@ -61,6 +61,7 @@ export function useOverTime(
 const LABELS: Record<string, string> = {
   "at.s": "Size",
   "show.picture": "Seen",
+  "show.shadow": "Shadow",
   "body.lens": "Lens",
   "body.exposure.aperture": "Aperture",
   "body.exposure.shutter": "Shutter",
@@ -73,6 +74,7 @@ const LABELS: Record<string, string> = {
   "body.params.reach": "Ends after",
   "body.params.cone": "Cone",
   "body.params.soft": "Soft edge",
+  "body.params.shadows": "Shadows",
   "place.x": "Place x",
   "place.y": "Place y",
   "place.z": "Place z",
@@ -139,28 +141,35 @@ export function OverTime(props: Props) {
   const rows = all.filter(({ field, keys }) => keys !== null || !/^(turn|place)\./.test(field));
   const { own = now.t ?? 0, speed = 1 } = useClock(engine, placement, now.t) ?? {};
   if (rows.length === 0) return null;
-  const seen = rows.find(({ field }) => field === "show.picture");
+  const switches = [
+    ["picture", "Visible"],
+    ["shadow", "Throws a shadow"],
+  ] as const;
   const row = (is: Row) => (
     <Value key={is.field} {...{ engine, placement, run, is, own, speed }} now={kept} />
   );
   const others = rows.filter((is) => !isFirst(is));
   return (
     <>
-      {seen && (
-        <label>
-          <input
-            type="checkbox"
-            data-do="value.set"
-            checked={isOn(seen.value)}
-            disabled={seen.keyed}
-            onChange={({ target: { checked: to } }) => {
-              const path = ["show", "picture"];
-              run({ name: "value.set", args: { of: placement, path, to } });
-            }}
-          />
-          Visible {seen.keyed && BELOW}
-        </label>
-      )}
+      {switches.map(([name, label]) => {
+        const is = rows.find(({ field }) => field === `show.${name}`);
+        if (!is) return null;
+        return (
+          <label key={name}>
+            <input
+              type="checkbox"
+              data-do="value.set"
+              checked={isOn(is.value)}
+              disabled={is.keyed}
+              onChange={({ target: { checked: to } }) => {
+                const path = ["show", name];
+                run({ name: "value.set", args: { of: placement, path, to } });
+              }}
+            />
+            {label} {is.keyed && BELOW}{" "}
+          </label>
+        );
+      })}
       <fieldset aria-label="Over time">
         <legend>Over time</legend>
         {now.scene !== scene ? (

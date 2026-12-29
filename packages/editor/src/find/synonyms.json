@@ -7,6 +7,7 @@
   "distribute spacing 간격 균등": ["placement.distribute"],
   "copy clone array 복사 배열 여러개": ["placement.duplicate"],
   "visibility eye 숨김": ["placement.setShow"],
+  "shadow 그림자": ["placement.setShow", "entity.setBody"],
   "outliner filter 아웃라이너 거르기": ["view.onlyInShot"],
   "viewport 뷰포트": ["view.quality", "engine.views"],
   "object 오브젝트 actor": ["entity.create"],

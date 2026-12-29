@@ -177,6 +177,8 @@ pub struct Thing {
     pub paint: PaintKey,
     /// Whether it is in the picture at all.
     pub seen: bool,
+    /// Whether it throws a shadow, which it only does when it is in the picture.
+    pub shadow: bool,
 }
 
 /// Something that lights a scene. `lux` is how much of it falls on a surface that faces it. Where
@@ -191,6 +193,8 @@ pub enum Light {
         lux: f32,
         /// Its colour.
         color: [f32; 3],
+        /// Whether things throw shadows in it.
+        shadows: bool,
     },
     /// The same from all around.
     Around {

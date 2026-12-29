@@ -42,6 +42,7 @@ mod tests {
             maps: None,
             paint: PaintKey::default(),
             seen: true,
+            shadow: true,
         };
         let split = |still: &[u32], things: &[u32]| Moment {
             things: things.iter().copied().map(thing).collect(),

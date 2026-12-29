@@ -77,8 +77,20 @@ fn several_are_hidden_in_one_step_but_nothing_that_is_pinned() {
     // A file says nothing about what is as usual.
     assert_eq!(
         (seen(&world), world.project.to_files()),
-        ([true; 2], before)
+        ([true; 2], before.clone())
     );
+    // Whether they throw a shadow is asked for alone, and at least one of the two has to be.
+    let off = format!(r#"{{"placements":["{b}"],"shadow":false}}"#);
+    world.run("placement.setShow", &off).unwrap();
+    let show = &world.project.placements[&b].1.show;
+    assert!(show.picture && !show.shadow);
+    world
+        .run("placement.setShow", &off.replace("false", "true"))
+        .unwrap();
+    assert_eq!(world.project.to_files(), before);
+    let nothing = format!(r#"{{"placements":["{b}"]}}"#);
+    let refused = world.run("placement.setShow", &nothing).unwrap_err();
+    assert_eq!(refused.code, Code::BadValue);
     let pin = format!(r#"{{"placements":["{b}"]}}"#);
     world.run("placement.pin", &pin).unwrap();
     let refused = world.run("placement.setShow", &args(false)).unwrap_err();

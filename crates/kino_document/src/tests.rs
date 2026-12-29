@@ -993,7 +993,7 @@ fn letters(files: Files) -> Vec<(String, Vec<u8>)> {
 #[test]
 fn every_change_can_be_taken_back() {
     let mut done = [0; 7];
-    for seed in 0..150 {
+    for seed in 0..170 {
         let mut project = some_project(seed, false);
         let mut random = Random {
             state: seed,

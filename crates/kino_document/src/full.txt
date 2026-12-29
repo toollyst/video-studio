@@ -15,7 +15,7 @@
 }
 === entities/en_00000000000000000000000001.json
 {
-  "format": "entity/6",
+  "format": "entity/7",
   "id": "en_00000000000000000000000001",
   "name": "상자 \"A\"",
   "order": "a0",
@@ -43,7 +43,7 @@
 }
 === entities/en_00000000000000000000000002.json
 {
-  "format": "entity/6",
+  "format": "entity/7",
   "id": "en_00000000000000000000000002",
   "name": "Camera",
   "order": "a1",

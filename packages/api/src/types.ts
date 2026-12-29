@@ -804,7 +804,7 @@ export type Args = {
     name: string;
     /** What sort of thing it is. */
     kind: "shape" | "point" | "camera" | "light";
-    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it. */
+    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` the light of a sun goes through everything. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
@@ -1808,12 +1808,14 @@ export type Args = {
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
   };
-  /** Lets the camera see these, or not. They stay where they are, and what goes along with them is still seen. A light that is not seen is off. */
+  /** Lets the camera see these, or not, and whether they throw a shadow. They stay where they are, and what goes along with them is still seen. A light that is not seen is off, and nothing throws a shadow that is not seen. */
   "placement.setShow": {
     /** What is seen or not. */
     placements: string[];
-    /** Whether the picture has them. */
-    picture: boolean;
+    /** Whether the picture has them. Without it that stays. */
+    picture?: boolean | null | undefined;
+    /** Whether they throw a shadow in the picture. Without it that stays. */
+    shadow?: boolean | null | undefined;
   };
   /** Puts each of these on what is right under it, with all that goes along with it. It goes straight down from its middle until the lowest of it stands on the first surface there. What it is sunk into it comes out of. What is all inside of something, as in a room, stands on the floor of that. They never stand on each other, and what goes along with another one of them only goes with that. A path comes along as a whole. What has nothing under it stays where it is. */
   "placement.toGround": {
@@ -3124,6 +3126,8 @@ export type Body = {
   temperature: number | null;
   /** What gets through something in front of it. */
   color: Color | null;
+  /** Whether things throw a shadow in it. */
+  shadows: boolean;
 } | {
   shape: "point";
   /** In what `unit` says. */

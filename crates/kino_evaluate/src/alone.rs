@@ -57,6 +57,7 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
         maps,
         paint: PaintKey::default(),
         seen: true,
+        shadow: true,
     });
     Ok(())
 }

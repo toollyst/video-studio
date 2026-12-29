@@ -11,6 +11,7 @@ use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split
 
 use crate::pictures::{Blank, primaries};
 use crate::scene_pass::{POINT, THING, THING_BYTES};
+use crate::shadows;
 
 /// What draws, for every paint.
 pub(crate) static REST: LazyLock<String> =
@@ -65,6 +66,8 @@ struct Shared {
     bindings: wgpu::BindGroupLayout,
     blank: Blank,
     split: wgpu::TextureView,
+    /// What is looked up where there are no shadows, and how all of them are.
+    unshaded: (wgpu::TextureView, wgpu::Sampler),
     /// For a program without pictures, where the card would find none, and for one with them.
     bare: wgpu::PipelineLayout,
     pictured: wgpu::PipelineLayout,
@@ -80,8 +83,8 @@ struct Shared {
 struct All {
     /// What each is called, and which one of `made` it is.
     names: BTreeMap<PaintKey, (String, usize)>,
-    /// One for every text, however many have the same.
-    made: Vec<(String, State)>,
+    /// One for every text, however many have the same, and whether it pushes what has it.
+    made: Vec<(String, State, bool)>,
 }
 
 /// Everybody who waits for an answer of the card.
@@ -127,6 +130,12 @@ impl Paints {
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
             buffer(wgpu::BufferBindingType::Storage { read_only: true }),
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Depth,
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::NonFiltering),
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -170,6 +179,10 @@ impl Paints {
         };
         let paints = Self(Rc::new(Shared {
             split: split_table(gpu),
+            unshaded: (
+                shadows::whole(&shadows::map(gpu, 1, 1)),
+                gpu.device.create_sampler(&Default::default()),
+            ),
             plain: fixed(PLAIN),
             checks: fixed(CHECKS),
             places: RefCell::default(),
@@ -191,10 +204,11 @@ impl Paints {
         if all.names.contains_key(&key) {
             return false;
         }
-        let there = all.made.iter().position(|(text, _)| *text == paint.text);
+        let there = all.made.iter().position(|(text, ..)| *text == paint.text);
         let at = there.unwrap_or(all.made.len());
         if there.is_none() {
-            all.made.push((paint.text.clone(), self.make(gpu, paint)));
+            let is = (paint.text.clone(), self.make(gpu, paint), paint.pushes());
+            all.made.push(is);
         }
         all.names.insert(key, (paint.name.clone(), at));
         true
@@ -221,7 +235,7 @@ impl Paints {
     /// none, nobody has to wait any more.
     pub(crate) fn look(&self) -> usize {
         let (mut waiting, waker) = (0, Waker::from(self.0.bell.clone()));
-        for (_, state) in &mut self.0.all.borrow_mut().made {
+        for (_, state, _) in &mut self.0.all.borrow_mut().made {
             if let State::Waiting(answer, pipeline) = state {
                 *state = match answer.as_mut().poll(&mut Context::from_waker(&waker)) {
                     Poll::Pending => {
@@ -270,7 +284,7 @@ impl Paints {
             let why = "there is no such paint".into();
             return wrong(&key.0.to_string(), Wrong { line: 1, why });
         };
-        let (text, state) = &mut made[*at];
+        let (text, state, _) = &mut made[*at];
         match state {
             State::Ready(ready) => {
                 if pictured && ready.pictured.is_none() {
@@ -299,10 +313,10 @@ impl Paints {
     pub(crate) fn places(&self, gpu: &Gpu, key: PaintKey, draws: Draws) -> wgpu::RenderPipeline {
         let All { names, made } = &*self.0.all.borrow();
         let paint = names.get(&key).and_then(|(name, at)| {
-            let (text, state) = &made[*at];
+            let (text, state, pushes) = &made[*at];
             let (name, text) = (name.clone(), text.clone());
             let paint = Paint { name, text };
-            let own = matches!(state, State::Ready(_)) && paint.pushes();
+            let own = matches!(state, State::Ready(_)) && *pushes;
             own.then_some((*at, paint))
         });
         let which = (paint.as_ref().map(|(at, _)| *at), draws);
@@ -322,20 +336,35 @@ impl Paints {
         pipeline
     }
 
-    /// What the shaders see of a picture.
+    /// Whether something with this paint is not where its shape says.
+    pub(crate) fn pushes(&self, key: PaintKey) -> bool {
+        let All { names, made } = &*self.0.all.borrow();
+        names.get(&key).is_some_and(|(_, at)| made[*at].2)
+    }
+
+    /// What the shaders see of a picture. Its input begins at the place that is given.
     pub(crate) fn bind(
         &self,
         gpu: &Gpu,
-        input: &wgpu::Buffer,
+        (input, offset): (&wgpu::Buffer, u64),
         [rows, takes, lamps, cells]: [&wgpu::Buffer; 4],
+        shadows: Option<&wgpu::TextureView>,
     ) -> wgpu::BindGroup {
+        let (none, sampler) = &self.0.unshaded;
+        let input = wgpu::BufferBinding {
+            buffer: input,
+            offset,
+            size: wgpu::BufferSize::new(64),
+        };
         let resources = [
-            input.as_entire_binding(),
+            wgpu::BindingResource::Buffer(input),
             rows.as_entire_binding(),
             wgpu::BindingResource::TextureView(&self.0.split),
             takes.as_entire_binding(),
             lamps.as_entire_binding(),
             cells.as_entire_binding(),
+            wgpu::BindingResource::TextureView(shadows.unwrap_or(none)),
+            wgpu::BindingResource::Sampler(sampler),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -360,7 +389,7 @@ impl Paints {
             _ => 1,
         };
         let all = self.0.all.borrow();
-        all.made.iter().map(|(_, state)| both(state)).sum()
+        all.made.iter().map(|(_, state, _)| both(state)).sum()
     }
 
     /// How many are noted because they wait for the card.
@@ -372,7 +401,7 @@ impl Paints {
     /// Puts off what the card says about the paint that was put here last, until `hold` is over.
     #[cfg(test)]
     pub(crate) fn hold(&self, hold: impl Future<Output = ()> + 'static) {
-        if let Some((_, State::Waiting(answer, _))) = self.0.all.borrow_mut().made.last_mut() {
+        if let Some((_, State::Waiting(answer, _), _)) = self.0.all.borrow_mut().made.last_mut() {
             let theirs = std::mem::replace(answer, Box::pin(async { None }));
             *answer = Box::pin(async move {
                 hold.await;

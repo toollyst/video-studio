@@ -126,10 +126,13 @@ jobs:
           tool: nextest@0.9.154
       - name: A graphics card made of software, and a second opinion on our films
         if: runner.os == 'Linux'
-        # The server that has them sometimes sends nothing for minutes. Asking again helps.
+        # The server that has them sometimes sends nothing for minutes. Asking again helps, and
+        # soon.
+        env:
+          QUICK: -o Acquire::http::Timeout=10 -o Acquire::Retries=8
         run: |
           for time in 1 2 3; do
-            sudo timeout -k 5 120 sh -c "apt-get update -qq && apt-get install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg" && exit
+            sudo timeout -k 5 120 sh -c "apt-get $QUICK update -qq && apt-get $QUICK install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg" && exit
           done
           exit 1
       - run: cargo nextest run --workspace --locked
@@ -236,9 +239,11 @@ jobs:
           key: playwright-${{ steps.browser.outputs.version }}
       - name: A second opinion on the films that the page makes
         # Installing the browser has just asked which packages there are.
+        env:
+          QUICK: -o Acquire::http::Timeout=10 -o Acquire::Retries=8
         run: |
           for time in 1 2 3; do
-            sudo timeout -k 5 120 apt-get install -yqq --no-install-recommends ffmpeg && exit
+            sudo timeout -k 5 120 apt-get $QUICK install -yqq --no-install-recommends ffmpeg && exit
           done
           exit 1
       - run: pnpm run browser --shard=${{ matrix.part }}/3

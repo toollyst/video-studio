@@ -111,10 +111,16 @@ test("a browser without an encoder says so and gives the pictures", async ({ pag
   expect(those).toHaveLength(10);
   for (const n of those) {
     const [is, expected] = [colors(join(folder, name(n))), drawn(n)];
-    let far = 0;
-    for (let i = 0; i < expected.length; i += 3)
-      if ([0, 1, 2].some((c) => Math.abs((is[i + c] ?? 0) - (expected[i + c] ?? 0)) > 1)) far++;
-    expect(far, `${n}`).toBeLessThanOrEqual(100);
+    const further = (most: number) => {
+      let count = 0;
+      for (let i = 0; i < expected.length; i += 3)
+        if ([0, 1, 2].some((c) => Math.abs((is[i + c] ?? 0) - (expected[i + c] ?? 0)) > most))
+          count++;
+      return count;
+    };
+    // The soft edge of a shadow is rounded otherwise on another card.
+    expect(further(1), `${n}`).toBeLessThanOrEqual(300);
+    expect(further(8), `${n}`).toBeLessThanOrEqual(60);
   }
 });
 

@@ -92,6 +92,8 @@ pub(crate) struct Stands {
     pub whereabouts: Whereabouts,
     /// Whether the camera sees it.
     pub seen: bool,
+    /// Whether it throws a shadow then.
+    pub shadow: bool,
     /// Whether keys say how large, long or bright it is.
     pub sized: bool,
     pub say: Vec<String>,
@@ -1021,6 +1023,7 @@ impl<'a> Standing<'a> {
                 within,
             },
             seen: keyed.show.picture,
+            shadow: keyed.show.shadow,
             sized,
             say,
         })

@@ -301,6 +301,8 @@ const BODY: Shape = Named(
             temperature: OrNull(&Number),
             /// What gets through something in front of it.
             color: OrNull(&COLOR),
+            /// Whether things throw a shadow in it.
+            shadows: Yes,
         ]),
         Group(group![
             shape: Word(&["point"]),

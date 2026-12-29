@@ -1,5 +1,5 @@
 {
-  "format": "entity/6",
+  "format": "entity/7",
   "id": "en_01kdvdna29e008000000000029",
   "name": "Spotlight",
   "order": "aF",
@@ -15,7 +15,8 @@
       "size": 0.1,
       "reach": 12,
       "cone": 40,
-      "soft": 0.2
+      "soft": 0.2,
+      "shadows": false
     }
   }
 }

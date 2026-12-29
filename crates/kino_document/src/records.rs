@@ -103,10 +103,11 @@ record! {
     /// straight one. It is no part of any file either.
     GoTo { p: [f64; 3], bend: Option<[f64; 3]> = None, }
     /// `power` is in lux. It shines along its own -z, the way a camera looks. `temperature` is in
-    /// kelvins, and `color` is what gets through something in front of it.
+    /// kelvins, and `color` is what gets through something in front of it. Without `shadows` it
+    /// goes through everything.
     SunBody {
         power: Value<f64> = Value::Fixed(100_000.0), temperature: Value<f64> = Value::Fixed(6500.0),
-        color: Value<Tone> = Value::Fixed(Tone::default()),
+        color: Value<Tone> = Value::Fixed(Tone::default()), shadows: bool = true,
     }
     SunLight { shape: String, params: SunBody = SunBody::default(), }
     /// It shines all around. `power` is in what `unit` says, one of [`Body::UNITS`]. `size` is the
@@ -116,7 +117,7 @@ record! {
         power: Value<f64> = Value::Fixed(800.0), unit: String = "lumen".into(),
         temperature: Value<f64> = Value::Fixed(6500.0),
         color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
-        reach: Option<Value<f64>> = None,
+        reach: Option<Value<f64>> = None, shadows: bool = true => asleep,
     }
     BulbLight { shape: String, params: BulbBody = BulbBody::default(), }
     /// The same along its own -z. What it lights is `cone` degrees wide in all, and the part
@@ -126,7 +127,7 @@ record! {
         temperature: Value<f64> = Value::Fixed(6500.0),
         color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.05),
         reach: Option<Value<f64>> = None, cone: Value<f64> = Value::Fixed(45.0),
-        soft: Value<f64> = Value::Fixed(0.3),
+        soft: Value<f64> = Value::Fixed(0.3), shadows: bool = true => asleep,
     }
     SpotLight { shape: String, params: SpotBody = SpotBody::default(), }
 

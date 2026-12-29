@@ -306,7 +306,11 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     types("Its name in this scene", "Red"),
     ["Red"],
   ],
-  "placement.setShow": [box, (page) => row(page, "Box").locator("[data-eye]").click(), ["No"]],
+  "placement.setShow": [
+    box,
+    (page) => row(page, "Box").locator("[data-eye]").click(),
+    ["No", "as before"],
+  ],
   "placement.reorder": [
     (page) => row(page, "Floor").click(),
     (page) => page.keyboard.press("Alt+ArrowDown"),
