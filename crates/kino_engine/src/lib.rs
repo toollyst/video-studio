@@ -8,6 +8,8 @@ mod ask;
 mod clock;
 #[cfg(test)]
 mod clock_tests;
+#[cfg(test)]
+mod covered_tests;
 mod engine;
 mod film;
 mod follow;

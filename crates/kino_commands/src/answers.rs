@@ -478,6 +478,11 @@ pub(crate) const FACING: Shape = named!["Facing":
     ])),
     /// Whether that is not in the scene any more. Then it looks where it was last.
     targetGone: Yes,
+    /// The layer that decides at that moment which way it looks. `null` when it looks as it was
+    /// placed.
+    decides: OrNull(&Text),
+    /// The layer that covers what this one says about it at that moment.
+    coveredBy: OrNull(&Text),
 ];
 
 const FOLLOWS: Shape = named!["Follows":
@@ -530,8 +535,10 @@ pub(crate) const RIG: Shape = named!["Rig":
     placement: Text,
     /// The moment of the scene.
     t: Whole,
-    /// The layer that says so. Without one the camera stands on nothing.
+    /// The layer whose levels these are. Without one the camera stands on nothing.
     layer: OrNull(&Text),
+    /// The layer that counts at this moment. When it is another one, these levels are not seen.
+    decides: OrNull(&Text),
     /// How long the lens is, in millimeters.
     lens: Number,
     /// How many meters from the camera all is sharp, when anybody says that.
@@ -1358,6 +1365,10 @@ pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
         keyed: Yes,
         /// Why this is not what is seen, or not all of it.
         say: OrNull(&Text),
+        /// What the keys of the layer that is meant say by themselves, or `null` without any.
+        its: Any,
+        /// The layer that covers these keys, so that nothing of them is seen.
+        coveredBy: OrNull(&Text),
     ]))),
 ];
 

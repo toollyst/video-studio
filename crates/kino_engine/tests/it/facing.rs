@@ -58,7 +58,7 @@ fn what_only_looks_at_something_turns_in_the_film() {
     let facing = format!(r#"{{"name":"motion.facing","args":{of_own}}}"#);
     assert_eq!(
         engine.ask(&facing).trim_end(),
-        r#"{"kind":"stand","along":null,"at":null,"targetGone":false}"#
+        r#"{"kind":"stand","along":null,"at":null,"targetGone":false,"decides":null,"coveredBy":null}"#
     );
 
     let ids = r#""take":"tk_00000000000000000000000001","layer":"ly_00000000000000000000000001""#;
@@ -68,20 +68,22 @@ fn what_only_looks_at_something_turns_in_the_film() {
     assert!(said.contains(r#""moves":false"#), "{said}");
     let [a, b] = [2, 20].map(|n| seen(&mut engine, n).0);
     assert!(a != b);
-    let is = format!(
-        r#"{{"kind":"at","along":null,"at":{{"target":"{target}","part":null}},"targetGone":"#
-    );
-    assert_eq!(engine.ask(&facing).trim_end(), format!("{is}false}}"));
+    let is = |gone: bool| {
+        let at = format!(r#""at":{{"target":"{target}","part":null}}"#);
+        let layers = r#""decides":null,"coveredBy":null"#;
+        format!(r#"{{"kind":"at","along":null,{at},"targetGone":{gone},{layers}}}"#)
+    };
+    assert_eq!(engine.ask(&facing).trim_end(), is(false));
     assert_eq!(seen(&mut engine, 2).1.at.left_out, []);
 
     run(&mut engine, "motion.setPointAt", &point(&own, 2, "[1,1,1]"));
-    assert_eq!(engine.ask(&facing).trim_end(), format!("{is}false}}"));
+    assert_eq!(engine.ask(&facing).trim_end(), is(false));
 
     let gone = format!(r#""targetGone":["{own}"]"#);
     let delete = format!(r#"{{"placement":"{target}"}}"#);
     let said = run(&mut engine, "placement.delete", &delete);
     assert!(said.contains(&gone), "{said}");
-    assert_eq!(engine.ask(&facing).trim_end(), format!("{is}true}}"));
+    assert_eq!(engine.ask(&facing).trim_end(), is(true));
     assert!(
         seen(&mut engine, 2).1.at.left_out[0]
             .1
