@@ -42,8 +42,8 @@ pub struct Moment {
     pub camera: Camera,
     /// What is behind everything.
     pub background: Behind,
-    /// The exposure value of a camera that sees `background` as it is said. One with another sees
-    /// it brighter or darker.
+    /// The exposure value of a camera that sees the light of `background` as it is said. One with
+    /// another sees it brighter or darker, but not the color of a screen.
     pub ev: f64,
     /// How the light becomes a picture.
     pub finish: Finish,

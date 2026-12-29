@@ -295,8 +295,7 @@ fn numbers(moment: &Moment) -> Vec<f32> {
     all.extend(agx::curve().map(|x| x as f32));
     let color = match moment.background {
         Behind::Screen(color) if color.iter().all(|x| x.is_finite()) => {
-            let more = moment.brighter();
-            color.map(|x| on_screen((f64::from(x) * more).clamp(0.0, 1.0)))
+            color.map(|x| on_screen(f64::from(x).clamp(0.0, 1.0)))
         }
         _ => [0.0; 3],
     };
