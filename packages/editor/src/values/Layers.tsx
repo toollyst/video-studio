@@ -1,5 +1,5 @@
 import { Choice, Texts } from "@kopfkino/ui";
-import { type KeyboardEvent, useState } from "react";
+import { type KeyboardEvent, useRef, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
@@ -76,6 +76,8 @@ export function Layers(props: Props) {
   /** The one that is picked up with keys, and how many are below it by now. */
   const [lifted, setLifted] = useState<{ id: string; to: number }>();
   const [within, setWithin] = useState("0.5s");
+  /** One after the other, so that each knows the names of those before it. */
+  const adding = useRef(Promise.resolve());
 
   const all = layersIn(last);
   const names = new Map(layerNames(all).map(({ id, name }) => [id, name]));
@@ -86,10 +88,16 @@ export function Layers(props: Props) {
     const seen = "T" in args ? { seenShot } : {};
     return run({ name, args: { placement, ...args }, ...seen } as Command);
   };
-  const add = async () => {
-    const id = newId("ly");
-    const name = nextName("Layer", [...names.values()]);
-    if (await tell("layer.add", { layer: id, take: newId("tk"), name })) choose({ placement, id });
+  const add = () => {
+    const next = async () => {
+      // Those that are seen here can be older than what somebody did just before.
+      const now = await engine?.ask("motion.layers", { placement, t: t ?? 0 });
+      const its = layerNames(layersIn(now)).map(({ name }) => name);
+      const [id, name] = [newId("ly"), nextName("Layer", its)];
+      if (await tell("layer.add", { layer: id, take: newId("tk"), name }))
+        choose({ placement, id });
+    };
+    adding.current = adding.current.then(next, next);
   };
   const lengthOf = useLength();
   const fade = (side: "after" | "before") => async () => {

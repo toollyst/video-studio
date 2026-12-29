@@ -64,6 +64,16 @@ test("the arm is that of the chosen layer, and what covers it is said", async ({
 const chosen = async (page: Page) =>
   (await page.locator("[data-into]").getAttribute("data-into")) ?? "";
 
+test("however soon the next layer comes, it has its own name", async ({ page }) => {
+  await open(page, "Camera A");
+  // Before anybody can know what the first one did.
+  await page.getByRole("button", { name: "New layer" }).evaluate((button: HTMLButtonElement) => {
+    for (const _ of [1, 2, 3]) button.click();
+  });
+  const names = page.locator("[data-layer] strong");
+  await expect(names).toHaveText(["Layer 3", "Layer 2", "Layer 1"]);
+});
+
 test("a covered number shows what its layer says", async ({ page }) => {
   await open(page, "Camera A");
   const lens = field(page, "Lens");
