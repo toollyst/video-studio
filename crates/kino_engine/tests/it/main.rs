@@ -17,4 +17,5 @@ mod projects;
 mod same_everywhere;
 mod scenes;
 mod shapes;
+mod sky;
 mod surfaces;

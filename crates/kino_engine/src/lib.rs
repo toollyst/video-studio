@@ -50,6 +50,7 @@ mod sample;
 mod set;
 #[cfg(test)]
 mod shake_tests;
+mod sky;
 #[cfg(test)]
 mod sound_tests;
 mod sounds;

@@ -237,7 +237,7 @@ V-02 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "parent":{"placemen
 V-04 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "t":1411200000,"stay" | "t":5,"stay" | 17
 V-05 | scenes/SCENE/motion/pl_01kdvdna0ae00800000000000a.json | "p":[-10,0.7,0],"t":0 | "p":[-10,0.7,0] | 1
 V-06 | scenes/SCENE/placements.jsonl | "at":{"p":[3,1,-4]} | "at":{"q":[0,0,0,2]} | 4
-V-07 | scenes/SCENE/scene.json | "sun": "pl_01kdvdna13e008000000000013" | "sun": "pl_01kdvdna0be00800000000000b" | 12
+V-07 | scenes/SCENE/scene.json | "sun": "pl_01kdvdna13e008000000000013" | "sun": "pl_01kdvdna0be00800000000000b" | 15
 V-08 | films/FILM/shots.jsonl | "length":1764000000 | "length":0 | 2
 V-11 | films/FILM/shots.jsonl | "number":"001-0020" | "number":"001-0010" | 2
 V-12 | films/FILM/layers.jsonl | "of":"sh_01kdvdna0pe00800000000000p" | "of":"cp_00000000000000000000000001" | 2
@@ -403,7 +403,7 @@ fn what_another_version_wrote_is_said_and_not_written_over() {
     let said = info(&older);
     assert!(
         said.contains(
-            "older formats: entity/1, film/1, motion/1, placements/1, project/1, scene/1, shots/1 (files: 11)"
+            "older formats: entity/1, film/1, location/1, motion/1, placements/1, project/1, scene/1, shots/1 (files: 12)"
         ),
         "{said}"
     );
@@ -683,7 +683,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/21\",")
+            .starts_with(b"{\n  \"format\": \"set/22\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

@@ -1,5 +1,5 @@
 {
-  "format": "scene/4",
+  "format": "scene/5",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -9,6 +9,9 @@
   "sky": {
     "kind": "color",
     "color": {"space":"srgb","v":[1,0,0]},
+    "time": 64800,
+    "date": "2026-12-21",
+    "haze": 2,
     "sun": "pl_01kdvdna13e008000000000013",
     "moon": "pl_01kdvdna0ae00800000000000a",
     "clouds": {"cover":0.4,"height":1500}

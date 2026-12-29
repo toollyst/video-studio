@@ -154,6 +154,8 @@ const goesOn = async (page: Page) => {
   await expect(page.locator("[data-places='1']")).toBeVisible();
   await page.keyboard.press("Enter");
 };
+const atHour = picks("Behind everything", "hour");
+const runsOver = (page: Page) => field(page, "The hour changes over time").click();
 const box = presses("Box (prop)");
 const ball = (page: Page) => row(page, "Ball").click();
 const and = (name: string) => (page: Page) =>
@@ -288,7 +290,10 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "camera.setShake": [aCamera, { size: undefined, roll: undefined, speed: undefined }],
   "scene.create": [null, { name: "A", sky: undefined }, ["A"]],
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
-  "scene.setSky": [null, colors("scene.setSky"), sameColor],
+  "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
+  "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
+  "scene.deleteHour": [both(atHour, runsOver), clicks('button[data-do="scene.deleteHour"]'), ["0"]],
+  "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],
   "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],
   "scene.setDaylight": [null, types("Daylight", "0.5"), ["0.5"]],
   "scene.applySet": [leave, clicks('button[data-do="scene.applySet"]'), [""]],

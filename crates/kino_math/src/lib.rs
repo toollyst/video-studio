@@ -61,6 +61,12 @@ pub fn pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
 }
 
+/// e to the power of `x`, with the same bits on every system.
+#[must_use]
+pub fn exp(x: f64) -> f64 {
+    libm::exp(x)
+}
+
 /// How often 2 has to be multiplied by itself to become `x`, with the same bits on every system.
 #[must_use]
 pub fn log2(x: f64) -> f64 {

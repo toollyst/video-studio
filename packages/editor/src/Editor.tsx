@@ -2020,6 +2020,7 @@ export function Editor() {
     toFrame: goInFilm,
     toSeconds: (seconds: number) => go({ seconds }),
   };
+  const skyOf = byId(outline?.scenes ?? [], shot && film ? (shot.scene ?? "") : sceneId);
   const asked = byHand && picked[0]?.id === byHand.args.placement ? byHand : undefined;
   const single = every.length === 1 && overTime.t !== undefined ? every[0] : undefined;
   const itsTime = { placement: single?.id, t: overTime.t, ...(shot && { shot: shot.id }) };
@@ -2843,7 +2844,6 @@ export function Editor() {
             {outline && has("scene") && (
               <Safe part="The scene" again={tries}>
                 <Scene
-                  engine={engine}
                   outline={outline}
                   scene={shot && film ? (shot.scene ?? "") : sceneId}
                   quiet={quiet}
@@ -2864,6 +2864,14 @@ export function Editor() {
                           busy={playing || dragging}
                           found={(seen) => setFound({ shot: shot.id, seen })}
                         />
+                      </Safe>
+                    )
+                  }
+                  sky={
+                    later &&
+                    skyOf && (
+                      <Safe part="The sky" again={tries}>
+                        <later.Sky {...{ engine, outline }} scene={skyOf} now={overTime} />
                       </Safe>
                     )
                   }

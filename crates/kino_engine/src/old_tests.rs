@@ -101,6 +101,7 @@ fn every_project_opens_and_everything_is_where_it_was() {
             let all = [
                 "entities/",
                 "film.json",
+                "location.json",
                 "/motion/",
                 "placements.jsonl",
                 "project.json",
@@ -109,7 +110,7 @@ fn every_project_opens_and_everything_is_where_it_was() {
             ];
             assert_eq!(
                 (all.map(count), different.len()),
-                ([5, 1, 1, 1, 1, 1, 1], 11)
+                ([5, 1, 1, 1, 1, 1, 1, 1], 12)
             );
             assert!(
                 WAYS.iter()
@@ -155,6 +156,7 @@ fn what_a_newer_version_wrote_is_shown() {
             ("motion", 11),
             ("entity", 8),
             ("film", 2),
+            ("location", 2),
             ("placements", 6),
             ("shots", 2),
         ] {
@@ -177,7 +179,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/8","files":5},{"from":"film/1","to":"film/2","files":1},{"from":"motion/1","to":"motion/11","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/4","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/8","files":5},{"from":"film/1","to":"film/2","files":1},{"from":"location/1","to":"location/2","files":1},{"from":"motion/1","to":"motion/11","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/5","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 

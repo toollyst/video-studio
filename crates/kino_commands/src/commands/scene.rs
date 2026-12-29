@@ -44,10 +44,11 @@ define! {
     SetSky {
         /// The scene.
         scene: SceneId,
-        /// A day, or one color.
+        /// A day, the sky at an hour, or one color. `scene.setHour` says which hour.
         sky: Json => [
             r#"{"kind":"color","color":{"space":"srgb","v":[0,0,0.2]}}"#,
             r#"{"kind":"day"}"#,
+            r#"{"kind":"hour"}"#,
         ],
     }
 }
@@ -116,11 +117,11 @@ fn known_sky(sky: Json) -> Done<Sky> {
         return Err(Refusal::bad("\"sky\" should be a group in { }"));
     };
     let has_color = match sky.get("kind").and_then(|kind| kind.is.text()) {
-        Some("day") => false,
+        Some("day" | "hour") => false,
         Some("color") => true,
         _ => {
             let why = "\"sky\" should say its \"kind\"";
-            return Err(Refusal::bad(why).fix("the kinds are day and color"));
+            return Err(Refusal::bad(why).fix("the kinds are day, hour and color"));
         }
     };
     if all.len() != 1 + usize::from(has_color) {

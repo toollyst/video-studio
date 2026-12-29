@@ -275,6 +275,7 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
             ["takes.layers.weight", "takes.layers.focus.distance"].contains(&names.as_str())
         }
         Place::Row(_, RowId::Sound(_)) => names == "gain",
+        Place::Scene(_) => ["sky.time", "sky.haze", "sky.clouds.cover"].contains(&names.as_str()),
         _ => false,
     };
     counts && is_keys && keyed.is_some()

@@ -74,6 +74,7 @@ export default defineConfig({
         "exposure",
         "lamps",
         "shadows",
+        "sky",
         "list",
         "make",
         "mesh",

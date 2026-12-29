@@ -41,6 +41,8 @@ mod history;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod hour_tests;
+#[cfg(test)]
 mod keys_tests;
 #[cfg(test)]
 mod layer_tests;

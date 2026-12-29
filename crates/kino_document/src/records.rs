@@ -135,10 +135,13 @@ record! {
     }
     SpotLight { shape: String, params: SpotBody = SpotBody::default(), }
 
-    /// `north` is in degrees, and `latlong` is where on earth it is.
+    /// `latlong` is where on earth it is, in degrees to the north and to the east. North is so
+    /// many degrees to the right of the far side as `north` says. The clocks are `zone` hours ahead
+    /// of those in Greenwich, or as many as the sun would have it.
     Location {
         id: LocationId, name: String, order: Order, sky: Sky = Sky::default() => asleep,
-        north: f64 = 0.0 => asleep, latlong: Option<[f64; 2]> = None => asleep,
+        north: f64 = 0.0, latlong: Option<[f64; 2]> = None,
+        zone: Option<f64> = None,
         releases: Vec<Release> = vec![] => asleep,
     }
     /// `exposure` is in EV100. Of the light of the day comes in `daylight`: 1 is all of it and 0

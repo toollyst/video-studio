@@ -12,7 +12,7 @@ use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint};
+use crate::{Meshes, WrongPaint, sky};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -74,6 +74,7 @@ pub struct ScenePass {
     bindings: Option<wgpu::BindGroup>,
     pub(crate) depth: Option<wgpu::Texture>,
     pub(crate) marks: Marks,
+    sky: sky::Drawn,
 }
 
 /// What it took to draw a picture.
@@ -101,6 +102,7 @@ impl ScenePass {
             Marks::default(),
             shadows::Maps::default(),
             Rc::default(),
+            sky::Drawn::default(),
         )
     }
 
@@ -114,6 +116,7 @@ impl ScenePass {
             self.marks.another(),
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
+            self.sky.another(),
         )
     }
 
@@ -123,6 +126,7 @@ impl ScenePass {
         marks: Marks,
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
+        sky: sky::Drawn,
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
@@ -145,6 +149,7 @@ impl ScenePass {
             bindings: None,
             depth: None,
             marks,
+            sky,
         }
     }
 
@@ -193,6 +198,7 @@ impl ScenePass {
         let is_marked = !marked.is_empty() || !self.list.faint().is_empty();
         let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
         let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
+        let sky = self.sky(gpu, view, moment);
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -269,6 +275,11 @@ impl ScenePass {
                 }
             }
         }
+        if let Some((pipeline, group)) = sky {
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         drop(pass);
         let part = self.marks.part(&self.list, meshes, &moment.camera, size);
         let on_card = (meshes, pictures);
@@ -285,6 +296,25 @@ impl ScenePass {
             still,
         };
         skipped
+    }
+
+    /// What draws the sky behind this moment, when there is one that can be seen.
+    fn sky(
+        &mut self,
+        gpu: &Gpu,
+        view: &wgpu::TextureView,
+        moment: &Moment,
+    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
+        let Behind::Sky(is, much) = &moment.background else {
+            return None;
+        };
+        let texture = view.texture();
+        let aspect = f64::from(texture.width()) / f64::from(texture.height());
+        let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
+        let point = 2.0 / (high * texture.height() as f32);
+        let more = (f64::from(*much) / moment.camera.white()) as f32;
+        let how = (&axes, [wide, high], point, more);
+        Some(self.sky.ready(gpu, texture.format(), is, how))
     }
 
     /// What it took to draw the last picture.
@@ -521,10 +551,12 @@ pub(crate) fn seen_from(axes: &Axes, v: [f64; 3]) -> [f32; 3] {
 
 /// The light behind everything, and nothing where that is a colour of the screen.
 fn behind(moment: &Moment) -> wgpu::Color {
-    let (Behind::Light(color) | Behind::Screen(color)) = moment.background;
-    if matches!(moment.background, Behind::Screen(_)) || color.iter().any(|x| !x.is_finite()) {
-        return wgpu::Color::TRANSPARENT;
-    }
+    let color = match moment.background {
+        Behind::Light(color) if color.iter().all(|x| x.is_finite()) => color,
+        // It is drawn over this.
+        Behind::Sky(..) => return wgpu::Color::BLACK,
+        _ => return wgpu::Color::TRANSPARENT,
+    };
     let more = moment.brighter();
     let [r, g, b] = color.map(|x| (f64::from(x) * more).clamp(-MOST, MOST));
     wgpu::Color { r, g, b, a: 1.0 }

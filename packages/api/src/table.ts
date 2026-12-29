@@ -1065,6 +1065,18 @@ export const TABLE = [
     example: "{\"edge\":\"left\",\"size\":300}",
   },
   {
+    name: "location.setEarth", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "장소의 지구 위 자리 바꾸기", en: "Change where on earth a location is" },
+    args: [
+      { name: "location", is: "lo_…", needed: true },
+      { name: "latlong", is: "a list of 2, each a number", needed: false },
+      { name: "north", is: "a number", needed: false },
+      { name: "zone", is: "a number", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"location\":\"lo_…\",\"latlong\":[37.57,126.98],\"north\":90,\"zone\":9}",
+  },
+  {
     name: "material.notDrawn", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "겉에서 아직 안 보이는 것", en: "What is not seen of a surface" },
     args: [
@@ -2164,7 +2176,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/21\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/22\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2179,6 +2191,17 @@ export const TABLE = [
     ],
     when: ["engine"],
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
+  },
+  {
+    name: "scene.deleteHour", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬의 시각 하나 지우기", en: "Take out an hour of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
   },
   {
     name: "scene.end", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -2211,6 +2234,21 @@ export const TABLE = [
     example: "{\"scene\":\"sc_…\",\"ev\":12}",
   },
   {
+    name: "scene.setHour", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬의 시각 바꾸기", en: "Change the hour in a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "time", is: "a number", needed: false },
+      { name: "date", is: "a text", needed: false },
+      { name: "haze", is: "a number", needed: false },
+      { name: "clouds", is: "a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"time\":64800,\"date\":\"2026-12-21\",\"haze\":3,\"clouds\":0.5,\"t\":705600000}",
+  },
+  {
     name: "scene.setNumber", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬 번호 바꾸기", en: "Change the number of a scene" },
     args: [
@@ -2229,6 +2267,16 @@ export const TABLE = [
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"sky\":{\"kind\":\"color\",\"color\":{\"space\":\"srgb\",\"v\":[0,0,0.2]}}}",
+  },
+  {
+    name: "scene.sky", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬의 하늘", en: "The sky of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
   },
   {
     name: "shot.add", kind: "command", permission: "edit", cost: "quick", cancel: false,

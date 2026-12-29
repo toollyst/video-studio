@@ -622,11 +622,11 @@ fn what_is_usual_is_not_written() {
 const REFUSED: &str = r#"
 scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
 scene.json       | "1"              | NaN              | 5 | expected value
-scene.json       | scene/4          | film/1           | 2 | this should be "scene/4", not "film/1"
+scene.json       | scene/5          | film/1           | 2 | this should be "scene/5", not "film/1"
 scene.json       | "format"         | "form"           | 1 | "format" is missing
 scene.json       | "number"         | "name"           | 5 | "name" is there twice
 scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different
-scene.json       | 5                | 2.5              | 8 | "length" should be "auto" or a whole number of flicks
+scene.json       | : 5,             | : 2.5,           | 8 | "length" should be "auto" or a whole number of flicks
 placements.jsonl | [2,2,2]          | [2,2]            | 3 | "s" should be a list of 3, each a number below 1.8e308
 placements.jsonl | [2,2,2]          | [2,1e999,2]      | 3 | "s" should be a list of 3, each a number below 1.8e308
 placements.jsonl | {"from":"rs_1"}  | [0,0,1]          | 3 | "q" should be a list of 4 numbers, or {"e":[x,y,z],"order":"YXZ"} in degrees

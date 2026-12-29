@@ -348,15 +348,26 @@ const BODY: Shape = Named(
     ]),
 );
 
-const LOCATION: Shape = named!["LocationRow": id: Text, order: Text, name: Text];
+const LOCATION: Shape = named!["LocationRow":
+    id: Text,
+    order: Text,
+    name: Text,
+    /// Where on earth it is, in degrees to the north and to the east. `null` when nobody said it.
+    latlong: OrNull(&PAIR),
+    /// How many degrees north is to the right of where a camera looks that is not turned.
+    north: Number,
+    /// How many hours the clocks are ahead of those in Greenwich. `null` when nobody said it.
+    zone: OrNull(&Number),
+];
 
 const SCENE: Shape = named!["SceneRow":
     id: Text,
     order: Text,
     name: Text,
     number: Text,
+    location: Text,
     /// `null` when the scene does not say, or only a newer version knows it.
-    sky: OrNull(&Word(&["day", "color"])),
+    sky: OrNull(&Word(&["day", "hour", "color"])),
     skyColor: OrNull(&COLOR),
     /// With which exposure value its pictures are as bright as they should be.
     exposure: Number,
@@ -1073,6 +1084,26 @@ pub(crate) const EXPOSED: Shape = named!["Exposed":
     scene: Number,
     /// That of the picture, with everything.
     ev: Number,
+];
+
+pub(crate) const SKY_AT: Shape = named!["SkyNow":
+    /// In seconds after midnight, by the clocks of the place.
+    time: Number,
+    date: Text,
+    haze: Number,
+    clouds: Number,
+    /// Where the sun stands: how many degrees around from north to the east, and how high. `null`
+    /// when the sky does not depend on the hour.
+    sun: OrNull(&PAIR),
+    /// Whether that is because a sun stands in the scene, which says itself where it is.
+    own: Yes,
+    /// The moments of the scene for which something is said, and what.
+    keys: List(&Group(group![
+        t: Whole,
+        time: OrNull(&Number),
+        haze: OrNull(&Number),
+        clouds: OrNull(&Number),
+    ])),
 ];
 
 pub(crate) const METER: Shape = named!["Metered":

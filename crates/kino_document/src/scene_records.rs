@@ -57,14 +57,21 @@ record! {
     }
 
     /// What is behind everything: `{"kind":"day"}`, or one color,
-    /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`. Anything else is a day.
+    /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`, or the sky as it is at an
+    /// hour, `{"kind":"hour"}`. Anything else is a day. `time` is in seconds after midnight of the
+    /// `date`, by the clocks of the place. With a `haze` of 1 it is a clear day, and with 0 nothing
+    /// floats in the air.
     Sky {
         kind: Option<String> = None, color: Option<Json> = None,
+        time: Value<f64> = Value::Fixed(43_200.0), date: String = "2026-06-21".into(),
+        haze: Value<f64> = Value::Fixed(1.0),
         sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None => asleep,
-        clouds: Option<Clouds> = None => asleep,
+        clouds: Option<Clouds> = None,
     }
-    /// In meters.
-    Clouds { cover: Value<f64> = Value::Fixed(0.0), height: Value<f64> = Value::Fixed(2000.0), }
+    /// How much of the sky they cover, up to 1, and how many meters up.
+    Clouds {
+        cover: Value<f64> = Value::Fixed(0.0), height: Value<f64> = Value::Fixed(2000.0) => asleep,
+    }
     /// How much gets lost on each meter.
     Fog {
         density: Value<f64> = Value::Fixed(0.0), color: Option<Json> = None,

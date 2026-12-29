@@ -56,6 +56,14 @@ daylight | scene.setDaylight {"scene":"$scene","daylight":-1} | {"of":"$scene","
 loud | audio.addClip {"id":"$new_au","film":"$film","track":"$track","asset":"$asset","at":0,"gain":101} | {"of":"$sound","path":["gain"],"to":101}
 loud | audio.setClip {"clip":"$sound","gain":101} | {"of":"$sound","path":["gain"],"to":101}
 fade | audio.setClip {"clip":"$sound","fadeIn":-1} | {"of":"$sound","path":["fadeIn"],"to":-1}
+sky.time | scene.setHour {"scene":"$scene","time":-1} | {"of":"$scene","path":["sky","time"],"to":-1}
+sky.date | scene.setHour {"scene":"$scene","date":"2026-02-30"} | {"of":"$scene","path":["sky","date"],"to":"2026-02-30"}
+sky.haze | scene.setHour {"scene":"$scene","haze":21} | {"of":"$scene","path":["sky","haze"],"to":21}
+sky.cover | scene.setHour {"scene":"$scene","clouds":1.1} | {"of":"$scene","path":["sky","clouds"],"to":{"cover":1.1}}
+earth.lat | location.setEarth {"location":"$place","latlong":[91,0]} | {"of":"$place","path":["latlong"],"to":[91,0]}
+earth.long | location.setEarth {"location":"$place","latlong":[0,181]} | {"of":"$place","path":["latlong"],"to":[0,181]}
+earth.north | location.setEarth {"location":"$place","north":361} | {"of":"$place","path":["north"],"to":361}
+earth.zone | location.setEarth {"location":"$place","zone":15} | {"of":"$place","path":["zone"],"to":15}
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
@@ -181,6 +189,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setCalc | a newer version can know more formulas
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.deleteHour | what it leaves behind is a value that was there
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"
 - | shot.again | V-08 looks at the camera

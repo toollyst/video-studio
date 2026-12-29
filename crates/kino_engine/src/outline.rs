@@ -20,8 +20,8 @@ use crate::problems::count;
 ///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":"",
 ///               "body":{"shape":"box", "size":[1,1,1]},
 ///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
-///  "locations":[{"id":"", "order":"", "name":""}],
-///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "sky":"color",
+///  "locations":[{"id":"", "order":"", "name":"", "latlong":[37.5,127], "north":0, "zone":9}],
+///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "location":"", "sky":"color",
 ///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "exposure":15,
 ///             "daylight":1,"sunShadows":true}],
 ///  "films":[{"id":"", "order":"", "name":"", "size":[1920,1080], "fps":[24,1],
@@ -41,7 +41,7 @@ use crate::problems::count;
 /// `scene`, `camera` and `label` are `null` when there is none. So are the position `p`, the
 /// direction `q` and the size `s` when they change with time or are calculated. `turn` is the same
 /// direction as angles in degrees, as somebody gave them, and `turns` says whether one of them
-/// has keys. `moves` says whether there is a point with a moment on its path. `sky` is `day`, `color`, or `null` when the scene does not say or
+/// has keys. `moves` says whether there is a point with a moment on its path. `sky` is `day`, `hour`, `color`, or `null` when the scene does not say or
 /// only a newer version knows it.
 ///
 /// `body` has all its measures, also the usual ones that stand in no file. The others are
@@ -229,6 +229,9 @@ fn location(id: LocationId, location: &Location) -> Json {
         ("id", text(id)),
         ("order", text(location.order.as_str())),
         ("name", called(&location.name)),
+        ("latlong", location.latlong.write()),
+        ("north", location.north.write()),
+        ("zone", location.zone.write()),
     ])
 }
 
@@ -236,12 +239,13 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
     let Sky { kind, color, .. } = &scene.sky;
     let sky = kind
         .as_ref()
-        .filter(|kind| ["day", "color"].contains(&kind.as_str()));
+        .filter(|kind| ["day", "hour", "color"].contains(&kind.as_str()));
     object([
         ("id", text(id)),
         ("order", text(scene.order.as_str())),
         ("name", called(&scene.name)),
         ("number", text(&scene.number)),
+        ("location", text(scene.location)),
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
         ("exposure", ev_of(scene).write()),

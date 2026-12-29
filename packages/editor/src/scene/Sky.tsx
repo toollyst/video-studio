@@ -1,0 +1,242 @@
+import { Choice } from "@kopfkino/ui";
+import { use } from "react";
+import type { Engine } from "../bridge/engine.ts";
+import type { Color, Command, Outline } from "../bridge/messages.ts";
+import { ColorField } from "../ColorField.tsx";
+import { Do } from "../Do.tsx";
+import { byId } from "../names.ts";
+import { useWatch } from "../use.ts";
+import { CellsContext } from "../values/cells.ts";
+import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
+import type { Now } from "../values/OverTime.tsx";
+
+type Props = {
+  engine: Engine | undefined;
+  outline: Outline;
+  scene: Outline["scenes"][number];
+  now: Now;
+};
+
+/** What a day looks like behind everything. */
+export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
+export const SKIES: [string, string][] = [
+  ["day", "A plain day"],
+  ["hour", "The sky at an hour"],
+  ["color", "One color"],
+];
+/** What `scene.setSky` takes for one of them. */
+export const skyOf = (kind: string, color: Color | null | undefined) =>
+  kind === "color" ? { kind, color: color ?? DAY } : { kind };
+
+/** `18:30`, and what is after the first midnight. */
+export function clock(time: number): string {
+  const minutes = Math.round(time / 60);
+  const days = Math.floor(minutes / 1440);
+  const two = (x: number) => String(x).padStart(2, "0");
+  const is = `${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`;
+  if (days === 0) return is;
+  return `${is}, ${days} ${days === 1 ? "day" : "days"} later`;
+}
+
+const WINDS = ["north", "north-east", "east", "south-east", "south", "south-west", "west"];
+WINDS.push("north-west");
+
+/** Where the sun is. */
+export function sayWhere([around = 0, high = 0]: number[]): string {
+  const wind = WINDS[Math.round(around / 45) % 8];
+  if (high < -18) return "It is night";
+  return high < 0
+    ? `The sun is ${short(-high, 1)}° below the horizon in the ${wind}`
+    : `The sun is ${short(high, 1)}° high in the ${wind}`;
+}
+
+/** What is behind everything in a scene, and the light of its day. */
+export function Sky({ engine, outline, scene, now }: Props) {
+  const cells = use(CellsContext);
+  return (
+    <div data-sky>
+      <Choice
+        label="Behind everything"
+        does="scene.setSky"
+        // What only a newer version knows looks like a day here.
+        value={scene.sky ?? "day"}
+        options={SKIES}
+        choose={(kind) => {
+          const sky = skyOf(kind, scene.skyColor);
+          void cells?.run({ name: "scene.setSky", args: { scene: scene.id, sky } });
+        }}
+      />{" "}
+      {scene.sky === "color" && (
+        <ColorField
+          key={scene.id}
+          engine={engine}
+          label="Color behind everything"
+          does="scene.setSky"
+          color={scene.skyColor ?? DAY}
+          args={(color) => ({ scene: scene.id, sky: skyOf("color", color) })}
+        />
+      )}
+      {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
+    </div>
+  );
+}
+
+function Hour({ engine, outline, scene, now }: Props) {
+  const cells = use(CellsContext);
+  const timeText = useTimeText();
+  const isHere = now.scene === scene.id && now.moment !== undefined;
+  const t = isHere ? (now.t ?? 0) : 0;
+  const said = useWatch(engine, "scene.sky", { scene: scene.id, t });
+  const place = byId(outline.locations, scene.location);
+  if (!said || "refused" in said) return null;
+
+  const { time, date, haze, clouds, sun, own, keys } = said;
+  const runs = keys.length > 0;
+  const does = "scene.setHour";
+  const when = runs ? (isHere ? now.moment?.when : { t }) : undefined;
+  const seen = isHere && runs ? now.moment?.shot : undefined;
+  const its = (to: object) => ({ scene: scene.id, ...when, ...to });
+  const minutes = Math.floor(time / 60);
+  const toRun = (command: object) => void cells?.run(command as Command);
+  return (
+    <>
+      <p>
+        <Numbers
+          as="number"
+          step={0.05}
+          min={0}
+          max={24}
+          about={now.about}
+          labels={["Hour", "Minute"]}
+          values={[Math.floor(minutes / 60), time / 60 - Math.floor(minutes / 60) * 60]}
+          show={(x) => brief(x, 2)}
+          does={does}
+          seen={seen}
+          args={([hour = 0, minute = 0]) => its({ time: hour * 3600 + minute * 60 })}
+        />{" "}
+        <label>
+          Date{" "}
+          <input
+            // Written by a hand digit by digit, and only sent when that is over.
+            key={date}
+            type="date"
+            data-do={does}
+            defaultValue={date}
+            onBlur={({ target }) => {
+              if (!target.value) target.value = date;
+              if (target.value !== date)
+                toRun({ name: does, args: { scene: scene.id, date: target.value } });
+            }}
+            onKeyDown={({ key, currentTarget }) => key === "Enter" && currentTarget.blur()}
+          />
+        </label>{" "}
+        <Numbers
+          as="number"
+          unit="of the sky"
+          step={0.01}
+          min={0}
+          max={1}
+          about={now.about}
+          labels={["Clouds"]}
+          values={[clouds]}
+          show={(x) => brief(x, 3)}
+          does={does}
+          seen={seen}
+          args={([clouds]) => its({ clouds })}
+        />{" "}
+        <Numbers
+          as="number"
+          step={0.05}
+          min={0}
+          max={10}
+          about={now.about}
+          labels={["Haze"]}
+          values={[haze]}
+          show={(x) => brief(x, 2)}
+          does={does}
+          seen={seen}
+          args={([haze]) => its({ haze })}
+        />{" "}
+        1 is a clear day{" "}
+        <label>
+          <input
+            type="checkbox"
+            data-do={does}
+            checked={runs}
+            onChange={({ target }) => {
+              const args = target.checked
+                ? { time, ...(isHere ? now.moment?.when : { t }) }
+                : { time, haze, clouds };
+              const seenShot = target.checked && isHere ? now.moment?.shot : undefined;
+              toRun({ name: does, args: { scene: scene.id, ...args }, seenShot });
+            }}
+          />
+          The hour changes over time
+        </label>
+      </p>
+      {runs && (
+        <ul aria-label="Hours of the scene">
+          {keys.map((key) => (
+            <li key={key.t}>
+              {timeText(key.t)}:{" "}
+              {[
+                key.time !== null && clock(key.time),
+                key.clouds !== null && `clouds ${brief(key.clouds, 3)}`,
+                key.haze !== null && `haze ${brief(key.haze, 2)}`,
+              ]
+                .filter(Boolean)
+                .join(", ")}{" "}
+              <Do name="scene.deleteHour" given={{ scene: scene.id, t: key.t }}>
+                Take out
+              </Do>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p data-sun>
+        {sun && `${sayWhere(sun)}. `}
+        {own && "A sun stands in the scene, and that one says where it is."}
+      </p>
+      {place && (
+        <p>
+          <Numbers
+            as="number"
+            unit="°"
+            step={0.1}
+            min={-90}
+            max={90}
+            labels={["North of the equator", "East of Greenwich"]}
+            values={place.latlong ?? [37.5, 0]}
+            show={(x) => brief(x, 3)}
+            does="location.setEarth"
+            args={(latlong) => ({ location: place.id, latlong })}
+          />{" "}
+          <Numbers
+            as="number"
+            unit="° to the right"
+            step={0.5}
+            min={-180}
+            max={180}
+            labels={["North is"]}
+            values={[place.north]}
+            show={(x) => brief(x, 2)}
+            does="location.setEarth"
+            args={([north]) => ({ location: place.id, north })}
+          />{" "}
+          <Numbers
+            as="number"
+            unit="h"
+            step={0.05}
+            min={-12}
+            max={14}
+            labels={["Clocks ahead of Greenwich"]}
+            values={[place.zone ?? Math.floor((place.latlong?.[1] ?? 0) / 15 + 0.5)]}
+            show={(x) => brief(x, 2)}
+            does="location.setEarth"
+            args={([zone]) => ({ location: place.id, zone })}
+          />
+        </p>
+      )}
+    </>
+  );
+}

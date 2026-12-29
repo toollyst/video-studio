@@ -25,7 +25,7 @@ const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1570;
+const FIRST_KB: usize = 1592;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -234,7 +234,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Which layer covers a value, a direction or what a camera stands on, and
 // the points of a layer that adds took 3.
 // That a project in a folder is one press away the next time took 1 of the page.
-const EVERYTHING_KB: usize = 2042;
+// A sky at an hour, with the sun, the air and the stars, took 22: 20 of the engine and 2 of the
+// page.
+const EVERYTHING_KB: usize = 2067;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

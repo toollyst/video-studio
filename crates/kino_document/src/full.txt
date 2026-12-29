@@ -80,7 +80,7 @@
 {"id":"xx_1", "of a kind": "nobody knows"}
 === locations/lo_00000000000000000000000001/location.json
 {
-  "format": "location/1",
+  "format": "location/2",
   "id": "lo_00000000000000000000000001",
   "name": "Stage",
   "order": "a0"
@@ -128,7 +128,7 @@
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json
 {
-  "format": "scene/4",
+  "format": "scene/5",
   "id": "sc_00000000000000000000000001",
   "name": "Scene",
   "number": "1",

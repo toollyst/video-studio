@@ -116,6 +116,8 @@ fn everything_and_back(seed: u64) {
         let first: &[&str] = match name {
             // There are hardly ever two on each other.
             "layer.mergeDown" if motions.all(|is| is.layers().len() < 2) => &["layer.add"; 2],
+            // Hours that change with time are gone as soon as one says them without a moment.
+            "scene.deleteHour" => &["scene.setHour"; 3],
             // Nor is there any sound.
             _ if name.ends_with("Clip") && rows.all(|id| !matches!(id, RowId::Sound(_))) => {
                 &["audio.addTrack", "audio.addClip", "audio.addClip"]

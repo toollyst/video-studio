@@ -770,6 +770,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       size: "In points of the screen.",
     },
   },
+  "location.setEarth": {
+    help: "Says where on earth a location is. From that follows where the sun stands in its scenes. Only what is given changes.",
+    args: {
+      location: "The location.",
+      latlong: "In degrees to the north, and to the east. To the south and to the west is below 0.",
+      north: "How many degrees north is to the right of where a camera looks that is not turned.",
+      zone: "How many hours the clocks there are ahead of those in Greenwich. As long as nobody says it the sun is highest at about 12.",
+    },
+  },
   "material.notDrawn": {
     help: "What is written about surfaces and is not seen in pictures.",
     args: {
@@ -1565,6 +1574,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       sky: "What is behind everything.",
     },
   },
+  "scene.deleteHour": {
+    help: "Takes out what `scene.setHour` said for a moment. When nothing else is said about the sky it stays as it was then.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "scene.end": {
     help: "The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself.",
     args: {
@@ -1586,6 +1603,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       ev: "The exposure value. One less is twice as bright. Without it it is that of a sunny day.",
     },
   },
+  "scene.setHour": {
+    help: "Says which hour of which day it is in a scene, and how clear. From that follows where the sun stands, and how much light of which color comes from it and from the sky. Only what is given changes. The scene gets a sky at an hour if it has another one.",
+    args: {
+      scene: "The scene.",
+      time: "In seconds after midnight, by the clocks of the place. After a day comes the next one.",
+      date: "The day, as year, month and day.",
+      haze: "How much floats in the air: 1 is a clear day, 0 is nothing, and with 5 the light is milky.",
+      clouds: "How much of the sky is covered by clouds, up to 1.",
+      t: "The moment of the scene at which `time`, `haze` and `clouds` are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "scene.setNumber": {
     help: "Gives a scene another number. Its shots keep theirs.",
     args: {
@@ -1597,7 +1626,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Changes what is behind everything in a scene. What shines there stays.",
     args: {
       scene: "The scene.",
-      sky: "A day, or one color.",
+      sky: "A day, the sky at an hour, or one color. `scene.setHour` says which hour.",
+    },
+  },
+  "scene.sky": {
+    help: "Which hour a scene has at a moment, where the sun stands then, and what is said about it.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene.",
     },
   },
   "shot.add": {

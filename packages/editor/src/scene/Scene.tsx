@@ -1,8 +1,6 @@
 import { LongList, useSame } from "@kopfkino/ui";
 import { memo, type ReactNode, useMemo, useRef } from "react";
-import type { Engine } from "../bridge/engine.ts";
-import type { Color, Command, Outline } from "../bridge/messages.ts";
-import { ColorField } from "../ColorField.tsx";
+import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
@@ -29,21 +27,19 @@ type InsideProps = {
   inShot: InShot | undefined;
 };
 type Props = InsideProps & {
-  engine: Engine | undefined;
   /** How far the shot was looked through for that. */
   looking: ReactNode;
+  /** What is behind everything. */
+  sky: ReactNode;
   /** What is wrong in the project. */
   problems: ReactNode;
   children: ReactNode;
 };
 
-/** What a day looks like behind everything. */
-export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
-
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
-  const { engine, outline, scene, quiet, all, choose, folded, fold, run } = props;
-  const { problems, children, inShot, looking } = props;
+  const { outline, scene, quiet, all, choose, folded, fold, run } = props;
+  const { problems, children, inShot, looking, sky } = props;
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -63,17 +59,7 @@ export function Scene(props: Props) {
         {looking}
       </div>
       <Inside key={scene} {...{ outline, scene, quiet, all, choose, folded, fold, run, inShot }} />
-      {now && (
-        <ColorField
-          // Not the key of the list beside it, or that one would never be taken away.
-          key={`sky ${now.id}`}
-          engine={engine}
-          label="Color behind everything"
-          does="scene.setSky"
-          color={now.skyColor ?? DAY}
-          args={(color) => ({ scene: now.id, sky: { kind: "color", color } })}
-        />
-      )}
+      {sky}
       {now && (
         <p>
           <Numbers

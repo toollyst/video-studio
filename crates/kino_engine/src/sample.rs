@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use kino_evaluate::Daylight;
+use kino_evaluate::{Daylight, Shines};
 use kino_frame::{Behind, Camera, Light, MeshKey, Moment, PaintKey, Place, Surface, Thing};
 use kino_math::color::Space;
 use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, cos, cross, pow, sin, subtract, unit};
@@ -65,19 +65,37 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment, Daylight::default());
+    daylight(&mut moment, Daylight::default(), None);
     moment
 }
 
 /// The sky and something behind everything, and a sun when there is none, as much as comes in.
-pub fn daylight(moment: &mut Moment, is: Daylight) {
+/// They are those of a sky at an hour when there is one.
+pub fn daylight(moment: &mut Moment, is: Daylight, shines: Option<Shines>) {
     let much = is.much as f32;
     let sun = |light: &Light| matches!(light, Light::Sun { .. });
     if much <= 0.0 {
         moment.background = Behind::Light([0.0; 3]);
         return;
     }
-    if !moment.lights.iter().any(sun) {
+    let has_sun = moment.lights.iter().any(sun);
+    if let Some(Shines { sky, sun, around }) = shines {
+        let (lux, color) = sun;
+        if !has_sun && lux > 0.0 {
+            moment.lights.push(Light::Sun {
+                toward: sky.sun,
+                lux: lux as f32 * much,
+                color,
+                shadows: is.shadows,
+            });
+        }
+        let (lux, color) = around;
+        let lux = lux as f32 * much;
+        moment.lights.push(Light::Around { lux, color });
+        moment.background = Behind::Sky(sky, much);
+        return;
+    }
+    if !has_sun {
         moment.lights.push(Light::Sun {
             toward: [0.5, 0.8, 0.6],
             lux: 100_000.0 * much,

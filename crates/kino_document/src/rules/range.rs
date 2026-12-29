@@ -1,6 +1,6 @@
 //! V-15: no fixed value is one that nothing can have. Commands ask here too, so that whatever one
 //! of them does not take cannot be written in another way either. Of values that change with time
-//! only the keys in layers are looked at, not what comes out between them. What only a newer
+//! only the keys in layers and of a sky are looked at, not what comes out between them. What only a newer
 //! version can know is not looked at either.
 
 use kino_math::color::Space;
@@ -9,6 +9,7 @@ use kino_math::{FrameRate, Time, Timecode};
 use super::{Broken, Rule, field, is_beyond, motion, placed, times, way};
 use crate::change::{Place, Step};
 use crate::data::Piece;
+use crate::date::day_of;
 use crate::entity_records::Map;
 use crate::field::Field;
 use crate::files::Project;
@@ -36,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 52] = [
+pub const LIMITS: [&str; 60] = [
     "power",
     "size.box",
     "size.plane",
@@ -65,6 +66,14 @@ pub const LIMITS: [&str; 52] = [
     "sky.nits",
     "sky.least",
     "sky.most",
+    "sky.time",
+    "sky.date",
+    "sky.haze",
+    "sky.cover",
+    "earth.lat",
+    "earth.long",
+    "earth.north",
+    "earth.zone",
     "value.color",
     "value.nits",
     "value.least",
@@ -312,6 +321,60 @@ pub fn ev(is: f64) -> Vec<Limit> {
 #[must_use]
 pub fn daylight(is: f64) -> Vec<Limit> {
     between("daylight", "", "daylight", &[is], [0.0, STOPS])
+}
+
+/// When it is in a scene, in seconds after midnight. After a day comes the next one.
+#[must_use]
+pub fn hour(is: f64) -> Vec<Limit> {
+    between("sky.time", "", "time", &[is], [0.0, 3_155_760_000.0])
+}
+
+/// How much floats in the air.
+#[must_use]
+pub fn haze(is: f64) -> Vec<Limit> {
+    between("sky.haze", "", "haze", &[is], [0.0, 20.0])
+}
+
+/// How much of the sky the clouds cover.
+#[must_use]
+pub fn cover(is: f64) -> Vec<Limit> {
+    between("sky.cover", "", "cover", &[is], [0.0, 1.0])
+}
+
+/// The day of a scene.
+#[must_use]
+pub fn date(is: &str) -> Vec<Limit> {
+    let bad = Vec::from_iter(day_of(is).is_none().then(|| format!("{is:?}")));
+    let say = "\"date\" is a day such as 2026-06-21";
+    limit(
+        "sky.date",
+        "",
+        0,
+        bad,
+        say,
+        "write the year, the month and the day",
+    )
+}
+
+/// Where on earth something is, in degrees to the north and to the east.
+#[must_use]
+pub fn latlong([lat, long]: [f64; 2]) -> Vec<Limit> {
+    let mut all = between("earth.lat", "", "latlong", &[lat], [-90.0, 90.0]);
+    let more = between("earth.long", "", "latlong", &[long], [-180.0, 180.0]);
+    all.extend(more);
+    all
+}
+
+/// Where north is, in degrees.
+#[must_use]
+pub fn north(is: f64) -> Vec<Limit> {
+    between("earth.north", "", "north", &[is], [-360.0, 360.0])
+}
+
+/// How many hours clocks are ahead.
+#[must_use]
+pub fn zone(is: f64) -> Vec<Limit> {
+    between("earth.zone", "", "zone", &[is], [-14.0, 14.0])
 }
 
 /// How much louder something is made, in dB. As quiet as one likes is all right.
@@ -625,6 +688,33 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             }
             if let Some(Value::Fixed(is)) = scene.daylight {
                 say(&[field("daylight")], daylight(is));
+            }
+            let sky = &scene.sky;
+            let mut each = |to: &[Step], is: &Value<f64>, look: fn(f64) -> Vec<Limit>| match is {
+                Value::Fixed(is) => say(to, look(*is)),
+                Value::Keys(is) => {
+                    for (at, key) in is.keys.iter().enumerate() {
+                        let to = [to, &[field("keys"), Step::At(at), field("v")]].concat();
+                        say(&to, look(key.v));
+                    }
+                }
+                _ => {}
+            };
+            each(&[field("sky"), field("time")], &sky.time, hour);
+            each(&[field("sky"), field("haze")], &sky.haze, haze);
+            if let Some(clouds) = &sky.clouds {
+                let to = [field("sky"), field("clouds"), field("cover")];
+                each(&to, &clouds.cover, cover);
+            }
+            say(&[field("sky"), field("date")], date(&sky.date));
+        }
+        Place::Location(id) if let Some(location) = project.locations.get(&id) => {
+            say(&[field("north")], north(location.north));
+            if let Some(is) = location.latlong {
+                say(&[field("latlong")], latlong(is));
+            }
+            if let Some(is) = location.zone {
+                say(&[field("zone")], zone(is));
             }
         }
         Place::Film(id) if let Some(film) = project.films.get(&id) => {

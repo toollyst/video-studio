@@ -14,6 +14,7 @@ mod clock;
 #[cfg(test)]
 mod clock_tests;
 mod data;
+mod date;
 mod ends;
 mod entity_records;
 #[cfg(test)]
@@ -46,6 +47,7 @@ pub use asleep::{Inner, Missing, idle, own_ids};
 pub use calc::{Calc, WAYS, Way};
 pub use change::{Change, Place, Step};
 pub use data::{Data, Hash, Piece, Swap};
+pub use date::day_of;
 pub use entity_records::{
     Axis, Calculated, CameFrom, Code, CodeText, Dot, Drawing, DrawingBody, DrawnLine, DrawnLook,
     Edit, Exposed, Input, Knob, LONGEST_CODE, LayerMask, Lines, Map, Mark, Material, MaterialLayer,

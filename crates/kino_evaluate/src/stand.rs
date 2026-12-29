@@ -385,6 +385,11 @@ impl Known<'_> {
 }
 
 impl<'a> Standing<'a> {
+    /// Which moment of the scene it is.
+    pub fn time(&self) -> Time {
+        self.time
+    }
+
     /// All of a scene. Only what moves is calculated.
     pub fn with(
         kept: &mut Kept,

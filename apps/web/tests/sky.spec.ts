@@ -1,0 +1,119 @@
+import { expect, type Page, test } from "@playwright/test";
+import { hash, listen } from "./film.ts";
+
+listen();
+test.use({ viewport: { width: 1600, height: 1300 } });
+
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true }).first();
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const behind = (page: Page) =>
+  page.getByRole("combobox", { name: "Behind everything", exact: true });
+const hours = (page: Page) =>
+  page.getByRole("list", { name: "Hours of the scene" }).getByRole("listitem");
+const looks = async (page: Page) =>
+  hash(
+    await page.locator("[data-panel=view] canvas").screenshot({
+      style: "[data-panel=small], [data-arrow], [data-spin] { visibility: hidden }",
+    }),
+  );
+/** Waits until the picture is another one than before, and stays as it is. */
+async function another(page: Page, ...before: string[]) {
+  let last = "";
+  await expect
+    .poll(async () => {
+      const [old, now] = [last, await looks(page)];
+      last = now;
+      return now === old && !before.includes(now);
+    })
+    .toBe(true);
+  return last;
+}
+async function types(page: Page, name: string, text: string) {
+  await field(page, name).fill(text);
+  await field(page, name).press("Enter");
+}
+async function open(page: Page) {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await expect(page.locator('[data-now-shot^="sh_01kdvdna"]')).toBeVisible();
+}
+
+test("whoever goes back to the day sees the same as in a new project", async ({ page }) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await press(page, "New: 3D");
+  await expect(behind(page)).toHaveValue("day");
+  // A day is not one color, so nothing offers one.
+  await expect(field(page, "Color behind everything")).toHaveCount(0);
+  const first = await another(page, "");
+  await behind(page).selectOption("color");
+  await expect(field(page, "Color behind everything")).toHaveValue("#89aacb");
+  const color = await another(page, first);
+  await behind(page).selectOption("hour");
+  const hour = await another(page, first, color);
+  await behind(page).selectOption("day");
+  await expect.poll(() => looks(page)).toBe(first);
+  // What was said about the hour and the color is still there.
+  await behind(page).selectOption("hour");
+  await expect.poll(() => looks(page)).toBe(hour);
+});
+
+test("the sun goes where the hour says, and on with the time", async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await behind(page).selectOption("hour");
+  const sun = page.locator("p[data-sun]");
+  await expect(sun).toHaveText("The sun is 75.9° high in the south.");
+  const noon = await another(page, "");
+  await types(page, "Hour", "18");
+  await expect(sun).toContainText("in the west");
+  await types(page, "Minute", "30");
+  await expect(field(page, "Hour")).toHaveValue("18");
+  const evening = await another(page, noon);
+  await page.screenshot({ path: info.outputPath("evening.png") });
+
+  // On the other half of the earth it is winter then.
+  await types(page, "North of the equator", "-37.5");
+  await expect(sun).toHaveText("It is night.");
+  await another(page, noon, evening);
+  await page.keyboard.press("Escape");
+  await press(page, "Undo");
+  await expect(sun).toContainText("high in the north-west");
+  await field(page, "Date").fill("2026-12-21");
+  await field(page, "Date").press("Enter");
+  await expect(sun).toHaveText("It is night.");
+  await press(page, "Undo");
+  await expect.poll(() => looks(page)).toBe(evening);
+
+  // It begins as it is now, and goes on to what is said later.
+  await field(page, "The hour changes over time").click();
+  await expect(hours(page)).toHaveCount(1);
+  await types(page, "Frame", "20");
+  await types(page, "Hour", "22");
+  await expect(hours(page)).toHaveCount(2);
+  await expect(hours(page).nth(1)).toContainText("22:30");
+  await types(page, "Frame", "10");
+  await expect(field(page, "Hour")).toHaveValue("20");
+  await expect(field(page, "Minute")).toHaveValue("30");
+  await page.screenshot({ path: info.outputPath("dusk.png") });
+  await hours(page).nth(1).getByRole("button", { name: "Take out" }).click();
+  await expect(field(page, "Hour")).toHaveValue("18");
+  await field(page, "The hour changes over time").click();
+  await expect(hours(page)).toHaveCount(0);
+  await types(page, "Frame", "0");
+  await expect.poll(() => looks(page)).toBe(evening);
+});
+
+test("a sun that stands in the scene says where it is", async ({ page }) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await press(page, "New: 3D");
+  await behind(page).selectOption("hour");
+  const sun = page.locator("p[data-sun]");
+  await expect(sun).toContainText("A sun stands in the scene, and that one says where it is.");
+  const said = await sun.innerText();
+  await types(page, "Hour", "20");
+  await expect(field(page, "Hour")).toHaveValue("20");
+  await expect(sun).toHaveText(said);
+});

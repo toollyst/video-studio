@@ -5,8 +5,8 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, ExposureOf, FacingOf, FieldsOf, FilmAt,
     FilmWhere, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf,
-    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SceneEnd, SnapOf,
-    SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
+    MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf,
+    SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
     WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
@@ -38,6 +38,7 @@ use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
 use crate::rows;
+use crate::sky::answer_sky;
 use crate::sounds::answer_sounds;
 
 /// What is not in a picture because it could not be calculated, and why.
@@ -144,6 +145,10 @@ pub struct Around<'a> {
 /// {"name":"camera.exposure", "args":{"camera":"pl_…", "t":0}}
 /// {"aperture":2.8, "shutter":180, "iso":800, "filter":9.444, "brighter":0, "keep":true,
 ///  "ev100":5.556, "scene":15, "ev":15}
+///
+/// {"name":"scene.sky", "args":{"scene":"sc_…", "t":0}}
+/// {"time":64800, "date":"2026-06-21", "haze":1, "clouds":0, "sun":[277.4,17.1], "own":false,
+///  "keys":[{"t":0, "time":64800, "haze":null, "clouds":null}]}
 ///
 /// {"name":"view.meter", "args":{"film":"fi_…", "n":0, "size":[480,270]}}
 /// {"average":0.171, "stops":-0.074, "over":0, "lit":0.62}
@@ -266,6 +271,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "camera.lens" => answer_lens(project, LensOf::read(args)?),
+        "scene.sky" => answer_sky(project, &SkyOf::read(args)?),
         "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {
@@ -353,7 +359,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok((around.views)(project))
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

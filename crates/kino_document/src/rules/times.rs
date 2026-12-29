@@ -57,6 +57,18 @@ fn span(
 }
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
+    if let Place::Scene(id) = at
+        && let Some(scene) = project.scenes.get(&id)
+    {
+        let sky = &scene.sky;
+        let to = |name| vec![field("sky"), field(name)];
+        own(&sky.time, project, at, to("time"), out);
+        own(&sky.haze, project, at, to("haze"), out);
+        if let Some(clouds) = &sky.clouds {
+            let to = [&to("clouds")[..], &[field("cover")]].concat();
+            own(&clouds.cover, project, at, to, out);
+        }
+    }
     for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {
         for (level, n, part) in rigged(layer) {
             let to = way(&way(&to, "rig", &[]), level, &[]);

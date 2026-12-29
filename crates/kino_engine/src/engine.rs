@@ -6,7 +6,7 @@ use kino_document::{
     EntityId, Files, FilmId, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId, View,
 };
 use kino_evaluate::{
-    DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Through, above, chosen_finish,
+    DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Skies, Through, above, chosen_finish,
     evaluate_entity, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
@@ -98,6 +98,7 @@ pub struct Engine {
     album: RefCell<Album>,
     /// What does not have to be calculated again for every picture and every answer.
     kept: RefCell<Kept>,
+    skies: Skies,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
     /// What has a line around it on screen, in its order, and the layer whose paths are seen.
@@ -225,6 +226,7 @@ impl Engine {
             meshes: Meshes::default(),
             album: RefCell::default(),
             kept: RefCell::default(),
+            skies: Skies::default(),
             away: None,
             marks: Default::default(),
             all_paths: false,
@@ -738,7 +740,9 @@ impl Engine {
             self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
         if is_scene {
-            daylight(&mut all.moment, all.daylight.unwrap_or_default());
+            let shines = all.hour.as_ref().map(|hour| self.skies.at(hour));
+            let is = all.daylight.unwrap_or_default();
+            daylight(&mut all.moment, is, shines);
             // The light stays, so that what is put in front of a color is not black.
             if let Some(sky) = all.sky {
                 all.moment.background = Behind::Screen(sky);

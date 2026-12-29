@@ -116,11 +116,13 @@ export function meant({
 }: Pick<Here, "outline" | "chosen" | "scene" | "film"> & Partial<Pick<Here, "layer">>) {
   const { entity, placements } = chosenIn(outline, chosen);
   const shot = byId(outline?.shots ?? [], chosen);
+  const here = byId(outline?.scenes ?? [], scene);
   return {
     entity,
     placement: placements[0],
     shot,
-    scene: byId(outline?.scenes ?? [], scene),
+    scene: here,
+    location: byId(outline?.locations ?? [], here?.location),
     film,
     layer: layer === undefined ? undefined : { id: layer },
   };

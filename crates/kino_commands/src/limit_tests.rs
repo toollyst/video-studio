@@ -24,6 +24,8 @@ camera.createFromView: sensor lens
 camera.setExposure: exposure shutter filter brighter
 scene.setExposure: ev
 scene.setDaylight: daylight
+scene.setHour: sky.time sky.date sky.haze sky.cover
+location.setEarth: earth.lat earth.long earth.north earth.zone
 audio.addClip audio.setClip: loud
 audio.setClip: fade
 scene.create scene.setSky: sky.color sky.nits sky.least sky.most

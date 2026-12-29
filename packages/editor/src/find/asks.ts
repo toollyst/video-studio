@@ -6,8 +6,8 @@ import { countOf, timeText } from "../bridge/time.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { CATEGORIES, categories, KINDS, type Kind, madeOf } from "../library/kinds.ts";
 import { camerasIn, nextName, numbered, placementName } from "../names.ts";
-import { DAY } from "../scene/Scene.tsx";
 import { SETS } from "../scene/SetPicker.tsx";
+import { SKIES, skyOf } from "../scene/Sky.tsx";
 import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
@@ -216,10 +216,23 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "scene.create": ({ outline }) => called("Scene", outline?.scenes),
   "placement.drop": ({ outline }) => [pick("entity", "What", listed(outline?.entities, byName))],
   "scene.setSky": (here) => {
-    const as = (color: unknown) => ({ kind: "color", color });
-    const usual = meant(here).scene?.skyColor ?? DAY;
-    return [{ arg: "sky", label: "Color", type: "color", usual, as }];
+    const { sky, skyColor } = meant(here).scene ?? {};
+    const as = (kind: string) => skyOf(kind, skyColor);
+    return [pick("sky", "Behind everything", SKIES, sky, as)];
   },
+  "scene.setHour": () => {
+    const as = (hour: number) => hour * 3600;
+    const label = "Hour of the day: 18.5 is half past six";
+    return [{ arg: "time", label, type: "number", as }];
+  },
+  "scene.deleteHour": () => [inTime("t", "At which moment of the scene")],
+  "location.setEarth": () => [
+    {
+      arg: "latlong",
+      label: "Degrees to the north and to the east, like 37.6 127",
+      type: "numbers",
+    },
+  ],
   "scene.applySet": () => {
     const as = (name: string) => SETS.find((set) => set.name === name);
     return [pick("set", "Set", words(SETS.map(({ name = "" }) => name)), undefined, as)];

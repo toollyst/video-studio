@@ -11,7 +11,7 @@ use kino_frame::{
     Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
     Thing,
 };
-use kino_math::{Quat, Time, subtract};
+use kino_math::{Quat, Time, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
 use crate::exposed::{Daylight, exposed, scene_ev};
@@ -20,6 +20,7 @@ use crate::kept::Kept;
 use crate::keys::value_at;
 use crate::lit::{Lit, lit};
 use crate::shape::Shape;
+use crate::sky::{Hour, hour_of};
 use crate::stand::{Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
@@ -33,6 +34,8 @@ pub struct SceneMoment {
     /// The one color behind everything, as a screen shows it, when the scene has that instead of
     /// a sky.
     pub sky: Option<[f32; 3]>,
+    /// The sky it has at this moment, when that depends on the hour.
+    pub hour: Option<Hour>,
     /// The light of the day that comes in, when it is not the usual one.
     pub daylight: Option<Daylight>,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
@@ -113,6 +116,7 @@ impl fmt::Debug for SceneMoment {
         let Self {
             moment,
             sky,
+            hour,
             daylight,
             numbers,
             shapes: _,
@@ -128,6 +132,7 @@ impl fmt::Debug for SceneMoment {
         f.debug_struct("SceneMoment")
             .field("moment", moment)
             .field("sky", sky)
+            .field("hour", hour)
             .field("daylight", daylight)
             .field("numbers", numbers)
             .field("shapes", &kino_math::map(self.all_shapes()))
@@ -144,6 +149,7 @@ impl PartialEq for SceneMoment {
         let Self {
             moment,
             sky,
+            hour,
             daylight,
             numbers,
             shapes: _,
@@ -157,6 +163,7 @@ impl PartialEq for SceneMoment {
         let pictures = |of: &Self| kino_math::set(of.all_pictures().map(Picture::key));
         *moment == other.moment
             && *sky == other.sky
+            && *hour == other.hour
             && *daylight == other.daylight
             && *numbers == other.numbers
             && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
@@ -444,6 +451,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     let sky = sky.filter(|sky| sky.kind.as_deref() == Some("color"));
     let mut all = SceneMoment {
         sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
+        hour: of.and_then(|scene| hour_of(project, scene, standing.time())),
         daylight: of.map(Daylight::of).filter(|is| *is != Daylight::default()),
         numbers: Arc::clone(&stills.numbers),
         still: Arc::clone(&stills.needs),
@@ -481,6 +489,14 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     kino_math::sort_by(&mut lights, |(a, _), (b, _)| a.cmp(b));
     let lights = lights.into_iter().map(|(_, light)| light);
     all.moment.lights.extend(lights);
+    // A sun that stands there says itself where it is.
+    let sun = all.moment.lights.iter().find_map(|light| match light {
+        Light::Sun { toward, .. } => unit(toward.map(f64::from)),
+        _ => None,
+    });
+    if let (Some(hour), Some(sun)) = (&mut all.hour, sun) {
+        hour.heaven.sun = sun;
+    }
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {

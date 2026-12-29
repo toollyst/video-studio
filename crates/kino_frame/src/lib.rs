@@ -14,6 +14,7 @@ mod exposure;
 mod fingerprint;
 mod finish;
 mod picture;
+mod sky;
 mod sound;
 mod surface;
 
@@ -22,6 +23,7 @@ pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
 use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
+pub use sky::Sky;
 pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
@@ -131,14 +133,16 @@ impl PartialEq for Moment {
     }
 }
 
-/// One colour behind everything.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// What is behind everything.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Behind {
     /// Light like that of everything else, where 1 is white.
     Light([f32; 3]),
     /// The colour that the picture has there, whatever is done to the light: how much light a
     /// screen makes, from 0 to 1, in the primaries of sRGB.
     Screen([f32; 3]),
+    /// A sky, and how much of its light there is.
+    Sky(Arc<Sky>, f32),
 }
 
 impl Default for Behind {

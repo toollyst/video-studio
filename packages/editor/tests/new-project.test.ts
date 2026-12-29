@@ -119,6 +119,7 @@ function newProject(sky: "day" | "color"): Outline {
         order: "a0",
         name: "",
         number: "001",
+        location: "lo_1",
         sky,
         skyColor: null,
         exposure: 15,

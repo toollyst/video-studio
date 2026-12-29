@@ -63,13 +63,14 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 21,
+        "set" => 22,
         "motion" => 11,
         "entity" => 8,
         "placements" => 6,
-        "project" | "scene" => 4,
+        "scene" => 5,
+        "project" => 4,
         "audio" => 3,
-        "film" | "shots" => 2,
+        "film" | "location" | "shots" => 2,
         _ => 1,
     }
 }
@@ -488,8 +489,21 @@ impl Project {
                     .insert(key, made(one(bytes, found, "location", id)?, notes)?);
             }
             ["scenes", id, "scene.json"] if let Some(key) = SceneId::parse(id) => {
-                self.scenes
-                    .insert(key, made(one(bytes, found, "scene", id)?, notes)?);
+                let noted = notes.len();
+                let scene: Scene = made(one(bytes, found, "scene", id)?, notes)?;
+                let sky = &scene.sky;
+                let cover = sky.clouds.as_ref().map(|clouds| &clouds.cover);
+                let all = [
+                    (Some(&sky.time), "time"),
+                    (Some(&sky.haze), "haze"),
+                    (cover, "cover"),
+                ];
+                for (is, name) in all {
+                    if matches!(is, Some(Value::Keys(_))) {
+                        calculated(notes, noted, name);
+                    }
+                }
+                self.scenes.insert(key, scene);
             }
             ["films", id, "film.json"] if let Some(key) = FilmId::parse(id) => {
                 let json = one(bytes, found, "film", id)?;

@@ -13,8 +13,8 @@ use crate::answers::{
     FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
     LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
     PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
-    SHOT_SEEN, SIGHT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS,
-    WHERE,
+    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER,
+    VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -581,6 +581,16 @@ define! {
         t: Time,
         /// The shot that films it. Its film says how long a frame is. Without it the first film.
         shot: Option<ShotId>,
+    }
+
+    /// Which hour a scene has at a moment, where the sun stands then, and what is said about it.
+    Question "scene.sky" -> Either(&[SKY_AT, REFUSED]), See, Quick,
+        ["씬의 하늘", "The sky of a scene"],
+    SkyOf {
+        /// The scene.
+        scene: SceneId,
+        /// The moment of the scene.
+        t: Time,
     }
 
     /// What was done, the oldest step first.

@@ -7,9 +7,9 @@ import { stepsOf, wayOf } from "../src/find/asks.ts";
 const row = (id: string, more: object) => [{ id, name: id, ...more }] as never[];
 const scene = {
   outline: {
-    ...{ name: "One", films: row("fi", { size: [16, 9], fps: [24, 1] }), locations: [] },
+    ...{ name: "One", films: row("fi", { size: [16, 9], fps: [24, 1] }), locations: row("lo", {}) },
     entities: row("en", { kind: "shape", body: {} }),
-    scenes: row("sc", {}),
+    scenes: row("sc", { location: "lo" }),
     shots: row("sh", { film: "fi", scene: "sc", camera: "pl" }),
     placements: row("pl", { entity: "en", scene: "sc" }),
   } as unknown as Outline,

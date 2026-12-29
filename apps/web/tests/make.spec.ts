@@ -293,6 +293,9 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   await expect(page.getByRole("status")).toHaveText("Untitled 1");
   // Also with one color behind everything, which a project for pictures and texts has.
   const picture = await shot(page);
+  await page
+    .getByRole("combobox", { name: "Behind everything", exact: true })
+    .selectOption("color");
   await field(page, "Color behind everything").fill("#102030");
   await shows(page, picture, false);
   const camera = page.getByRole("treeitem", { name: "Camera A (camera)" });
@@ -426,10 +429,13 @@ test("what cannot be drawn is named with the reason", async ({ page }, info) => 
   await expect(page.getByText("Not as it should be yet")).toContainText(
     "Box: it has no size in two directions",
   );
-  // The color behind everything is one step.
+  // One color instead of the day is a step, and which one is another.
   const picture = await shot(page);
+  await page
+    .getByRole("combobox", { name: "Behind everything", exact: true })
+    .selectOption("color");
   await field(page, "Color behind everything").fill("#102030");
   await shows(page, picture, false);
   await expect(field(page, "Color behind everything")).toHaveValue("#102030");
-  await expect(history(page)).toHaveCount(2);
+  await expect(history(page)).toHaveCount(3);
 });

@@ -44,6 +44,7 @@ export type CommandName =
   | "layer.mergeDown"
   | "layer.reorder"
   | "layer.set"
+  | "location.setEarth"
   | "motion.clear"
   | "motion.clearPointTime"
   | "motion.deleteKeys"
@@ -94,8 +95,10 @@ export type CommandName =
   | "project.setShotNumbers"
   | "scene.applySet"
   | "scene.create"
+  | "scene.deleteHour"
   | "scene.setDaylight"
   | "scene.setExposure"
+  | "scene.setHour"
   | "scene.setNumber"
   | "scene.setSky"
   | "shot.add"
@@ -162,6 +165,7 @@ export type QuestionName =
   | "project.sleeping"
   | "project.tryCalc"
   | "scene.end"
+  | "scene.sky"
   | "shot.seen"
   | "time.read"
   | "timeline.rows"
@@ -1213,6 +1217,17 @@ export type Args = {
     /** In points of the screen. */
     size: number;
   };
+  /** Says where on earth a location is. From that follows where the sun stands in its scenes. Only what is given changes. */
+  "location.setEarth": {
+    /** The location. */
+    location: string;
+    /** In degrees to the north, and to the east. To the south and to the west is below 0. */
+    latlong?: [number, number] | null | undefined;
+    /** How many degrees north is to the right of where a camera looks that is not turned. */
+    north?: number | null | undefined;
+    /** How many hours the clocks there are ahead of those in Greenwich. As long as nobody says it the sun is highest at about 12. */
+    zone?: number | null | undefined;
+  };
   /** What is written about surfaces and is not seen in pictures. */
   "material.notDrawn": {
     /** Only this entity, and otherwise all of them. */
@@ -2083,6 +2098,15 @@ export type Args = {
     /** What is behind everything. */
     sky?: unknown;
   };
+  /** Takes out what `scene.setHour` said for a moment. When nothing else is said about the sky it stays as it was then. */
+  "scene.deleteHour": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself. */
   "scene.end": {
     /** The scene. */
@@ -2104,6 +2128,23 @@ export type Args = {
     /** The exposure value. One less is twice as bright. Without it it is that of a sunny day. */
     ev?: number | null | undefined;
   };
+  /** Says which hour of which day it is in a scene, and how clear. From that follows where the sun stands, and how much light of which color comes from it and from the sky. Only what is given changes. The scene gets a sky at an hour if it has another one. */
+  "scene.setHour": {
+    /** The scene. */
+    scene: string;
+    /** In seconds after midnight, by the clocks of the place. After a day comes the next one. */
+    time?: number | null | undefined;
+    /** The day, as year, month and day. */
+    date?: string | null | undefined;
+    /** How much floats in the air: 1 is a clear day, 0 is nothing, and with 5 the light is milky. */
+    haze?: number | null | undefined;
+    /** How much of the sky is covered by clouds, up to 1. */
+    clouds?: number | null | undefined;
+    /** The moment of the scene at which `time`, `haze` and `clouds` are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Gives a scene another number. Its shots keep theirs. */
   "scene.setNumber": {
     /** The scene. */
@@ -2115,8 +2156,15 @@ export type Args = {
   "scene.setSky": {
     /** The scene. */
     scene: string;
-    /** A day, or one color. */
+    /** A day, the sky at an hour, or one color. `scene.setHour` says which hour. */
     sky: unknown;
+  };
+  /** Which hour a scene has at a moment, where the sun stands then, and what is said about it. */
+  "scene.sky": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. */
+    t: number;
   };
   /** Puts a shot into a film: at its end, or right after another one. */
   "shot.add": {
@@ -2880,6 +2928,7 @@ export type Answers = {
   "layer.reorder": Done | Refused;
   "layer.set": Done | Refused;
   "layout.resize": Record<string, never> | Refused;
+  "location.setEarth": Done | Refused;
   "material.notDrawn": NotDrawn | Refused;
   "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
@@ -2989,11 +3038,14 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.deleteHour": Done | Refused;
   "scene.end": SceneEnds | Refused;
   "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
+  "scene.setHour": Done | Refused;
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
+  "scene.sky": SkyNow | Refused;
   "shot.add": Done | Refused;
   "shot.again": Done | Refused;
   "shot.cutTo": Done | Refused;
@@ -3714,6 +3766,12 @@ export type LocationRow = {
   id: string;
   order: string;
   name: string;
+  /** Where on earth it is, in degrees to the north and to the east. `null` when nobody said it. */
+  latlong: [number, number] | null;
+  /** How many degrees north is to the right of where a camera looks that is not turned. */
+  north: number;
+  /** How many hours the clocks are ahead of those in Greenwich. `null` when nobody said it. */
+  zone: number | null;
 };
 
 export type MeshCounts = {
@@ -4115,8 +4173,9 @@ export type SceneRow = {
   order: string;
   name: string;
   number: string;
+  location: string;
   /** `null` when the scene does not say, or only a newer version knows it. */
-  sky: "day" | "color" | null;
+  sky: "day" | "hour" | "color" | null;
   skyColor: Color | null;
   /** With which exposure value its pictures are as bright as they should be. */
   exposure: number;
@@ -4164,6 +4223,25 @@ export type Sight = {
   up: Point;
   /** Against the direction in which it looks. */
   back: Point;
+};
+
+export type SkyNow = {
+  /** In seconds after midnight, by the clocks of the place. */
+  time: number;
+  date: string;
+  haze: number;
+  clouds: number;
+  /** Where the sun stands: how many degrees around from north to the east, and how high. `null` when the sky does not depend on the hour. */
+  sun: [number, number] | null;
+  /** Whether that is because a sun stands in the scene, which says itself where it is. */
+  own: boolean;
+  /** The moments of the scene for which something is said, and what. */
+  keys: {
+    t: number;
+    time: number | null;
+    haze: number | null;
+    clouds: number | null;
+  }[];
 };
 
 export type Sleeping = {

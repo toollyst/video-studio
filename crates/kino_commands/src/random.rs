@@ -3,7 +3,7 @@
 
 use kino_document::{
     ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId,
-    Project, RowId, TrackId,
+    Project, RowId, TrackId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -57,8 +57,10 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     }
     match some_args(one, project, dice, depth) {
         Some(args) => Some((one.name, args)),
-        // There are no sounds in most projects.
-        None if one.name.starts_with("audio.") => inside(project, dice, depth),
+        // There are no sounds in most projects, and most skies stay as they are.
+        None if one.name.starts_with("audio.") || one.name == "scene.deleteHour" => {
+            inside(project, dice, depth)
+        }
         None => None,
     }
 }
@@ -76,6 +78,18 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
                 r#"{{"placement":"{placement}","layer":"{layer}"}}"#
             ));
         }
+    }
+    if of.name == "scene.deleteHour" && dice.below(4) > 0 {
+        // Only what is there can be taken out.
+        let scenes = project.scenes.values().flat_map(|scene| {
+            let keys = match &scene.sky.time {
+                Value::Keys(is) => &is.keys[..],
+                _ => &[],
+            };
+            keys.iter().map(move |key| (scene.id, key.t))
+        });
+        let (scene, t) = dice.pick(&scenes.collect::<Vec<_>>())?;
+        return Some(format!(r#"{{"scene":"{scene}","t":{}}}"#, t.flicks()));
     }
     let mut all = Vec::new();
     let key = some_key(of.name, project, dice);

@@ -615,8 +615,15 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
     all("the turn of the camera", place.turn.0.as_flattened())?;
     all("the lens", &[focal, w, h, near])?;
     all("the focus", focus_m.as_slice())?;
-    let (Behind::Light(color) | Behind::Screen(color)) = &is.background;
-    all("the background", color)?;
+    match &is.background {
+        Behind::Light(color) | Behind::Screen(color) => all("the background", color)?,
+        Behind::Sky(sky, much) => {
+            all("the sky", sky.table.as_flattened())?;
+            all("the sun of the sky", &sky.sun)?;
+            all("the disc of the sun", &sky.disc)?;
+            all("how much of the sky there is", &[*much])?;
+        }
+    }
     let finish = &is.finish;
     let grade = [
         finish.bright,

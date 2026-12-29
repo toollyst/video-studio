@@ -28,8 +28,19 @@ pub fn moves_until(project: &Project, scene: SceneId) -> Option<Time> {
         });
         each.max().into_iter()
     };
+    let sky = project.scenes.get(&scene).map(|scene| &scene.sky);
+    let of_sky = sky.filter(|sky| sky.kind.as_deref() == Some("hour"));
+    let of_sky = of_sky.into_iter().flat_map(|sky| {
+        let cover = sky.clouds.as_ref().map(|clouds| &clouds.cover);
+        let all = [Some(&sky.time), Some(&sky.haze), cover];
+        all.into_iter().filter_map(|is| match is {
+            Some(Value::Keys(is)) => is.keys.last().map(|key| key.t),
+            _ => None,
+        })
+    });
     moments(project, scene)
         .chain(moments_of(project, scene, last))
+        .chain(of_sky)
         .max()
 }
 
