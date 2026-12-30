@@ -45,6 +45,8 @@ const LITTLE = 100_000_000;
 const STOPS = 2000;
 /** What an engine said before it stopped is here after this time. */
 const HEARD = 50;
+/** So long until something that could not be saved is tried once more. */
+const AGAIN = 5000;
 
 type InBrowser = { disk: BrowserDisk; turn: Turn };
 
@@ -112,6 +114,8 @@ let saving: Saving = {
 };
 /** How much of what the engine told the page knows to be heard. */
 let known = 0;
+/** When something is tried once more that could not be saved. */
+let soon: ReturnType<typeof setTimeout> | undefined;
 /** Whether the last write failed because there was no room, and whether little is left. */
 let [refused, little] = [false, false];
 
@@ -201,8 +205,21 @@ async function work(place: Place): Promise<void> {
     refused = noRoom(error);
     say({ state: "failed", why: whyNot(error) });
     measure();
+    // Somebody else has to say which files are right first.
+    if (!place.outside) trySoon();
   }
   busy = undefined;
+}
+
+/**
+ * Whoever made room, or let go of the file, has done what was needed, and maybe changes nothing
+ * any more. As long as it fails, the page goes on saying so.
+ */
+function trySoon(): void {
+  clearTimeout(soon);
+  soon = setTimeout(() => {
+    if (place && !safe && !busy && saving.editing === "here") busy = work(place);
+  }, AGAIN);
 }
 
 /** Comes back when everything is written, or says that this is not possible. */

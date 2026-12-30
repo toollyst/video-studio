@@ -307,10 +307,14 @@ test("without any room it says so, and nothing is broken", async ({ page: first 
   await again(page, () => worker(page, "worker").evaluate(() => self.close()));
   expect(await n()).toBe(last + 1);
 
+  // With room again it is saved, and nobody has to do anything.
   await only();
+  await expect(saved(page)).toHaveText("Saved", { timeout: 15_000 });
+  await expect(notice(page, "full")).toHaveCount(0);
+  page = await comeBack(page);
+  expect(await n()).toBe(last + 1);
   await fillWith(long(last + 2));
   await expect(saved(page)).toHaveText("Saved");
-  await expect(notice(page, "full")).toHaveCount(0);
   page = await comeBack(page);
   expect(await n()).toBe(last + 2);
 

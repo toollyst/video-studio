@@ -88,6 +88,7 @@ test("what is done in a folder is saved, or it says why not", async ({ page }) =
   await rename("Full");
   await expect(saved).toHaveText("Could not save: the disk is full");
   await make({ full: false });
+  await expect(saved).toHaveText("Saved", { timeout: 15_000 });
   await rename("Last");
   await expect(saved).toHaveText("Saved");
 
