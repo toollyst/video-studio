@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **Your own film can be begun right away.** Whoever pressed "New: 3D" in the moment in which the example began to play got a page that waited forever for its right side. *Try:* open the demo in a private window and press "New: 3D" as soon as it is there.
+  **처음 열자마자 내 영화를 시작할 수 있습니다.** 예제가 막 움직이기 시작할 때 "New: 3D"를 누르면 오른쪽이 영영 비어 있던 고장을 고쳤습니다. *해 보기:* 새 비공개 창에서 데모를 열고 보이자마자 "New: 3D"를 누릅니다.
 - **The sky is made of whatever you put into it.** As many suns and moons as you want, each with its own light, color, size and way; days of any length; a sun that is not as strong each time; the air, the dust in it, or none at all. Earth, Mars, a sun as far as Jupiter has it, a place without air, two suns and a day of 40 hours are there to begin with, made of the same numbers. *Try:* the example has a new moon and a larger sun. Then "Behind everything": "The sky at an hour", open "Made of:", press "Two suns" or "Mars", or "One more sun". Any number under "It changes over time" can be another one at each moment.
   **하늘을 마음대로 만듭니다.** 해와 달을 몇 개든, 저마다 다른 밝기·색·크기·길로. 하루의 길이도, 뜰 때마다 달라지는 세기도, 공기와 먼지도 정하고 공기를 없앨 수도 있습니다. 지구, 화성, 목성만큼 먼 해, 공기 없는 곳, 해 둘, 40시간 하루는 같은 숫자들로 만든 본보기입니다. *해 보기:* 예제에 큰 달과 더 큰 해가 떴습니다. "Behind everything"을 "The sky at an hour"로 두고 "Made of:"를 열어 "Two suns"나 "Mars", "One more sun"을 누릅니다.
 - **An evening gets darker all the way.** The exposure that follows the sky now looks at the sky itself, all around, so a picture does not get brighter again after the sun went down. Older films keep the exposure they had; take "Earth" anew there for the new one.

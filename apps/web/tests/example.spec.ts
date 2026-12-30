@@ -54,9 +54,24 @@ test("the example plays for whoever is here first, in a folder of a site too", a
   await plays(page);
   const canvas = page.locator("[data-panel=view] canvas");
   const before = await canvas.screenshot();
-  await expect.poll(async () => (await canvas.screenshot()).equals(before)).toBe(false);
+  // Without a graphics card and with little else a picture of it can take seconds.
+  const same = async () => (await canvas.screenshot()).equals(before);
+  await expect.poll(same, { timeout: 45_000 }).toBe(false);
   await server.close();
 });
+
+// The example begins to play about now: before, while and after another project is asked for.
+for (const wait of [0, 100, 300]) {
+  test(`whoever begins a film of their own after ${wait} ms can work`, async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("status").first()).toHaveText("First light");
+    await page.waitForTimeout(wait);
+    await button(page, "New: 3D").click();
+    await expect(page.getByRole("status").first()).toHaveText(/^Untitled/);
+    await expect(page.getByText("Getting this part…")).toHaveCount(0);
+    await expect(button(page, "Play")).toBeEnabled();
+  });
+}
 
 test("whoever comes back finds what was open last, and it stands", async ({ page }) => {
   await page.goto("/");

@@ -404,6 +404,8 @@ async function turns({ editing: now, files, uses: of }: Turned): Promise<void> {
     if (now === "here") tellSaver({ do: "comesNot", why: whatOf(error) });
     return;
   }
+  // It goes on below, so nobody has to hear that it stopped.
+  plays(undefined);
   leaves(engine, now);
   const writes = writesOf(engine);
   if (now === "here") goesTo({ place: "turn", writes });
@@ -428,6 +430,11 @@ function goOn(engine: Engine, { film, at }: PlayState): void {
       return;
     }
   }
+  tellStopped(engine, film, at);
+}
+
+/** What played before the project was opened does not play any more. */
+function tellStopped(engine: Engine, film: string | null, at: number): void {
   const { from, to, again }: PlayState = JSON.parse(engine.ask('{"name":"play.state"}'));
   tell({ film, at, playing: false, missed: 0, rate: 0, from, to, again, look: null });
 }
@@ -825,6 +832,8 @@ function leaves(engine: Engine, now: Editing = "here"): void {
   isCopy = now !== "here";
   changes++;
   held = [];
+  // Also when it began to play after the page asked for another project.
+  if (playing?.playing) tellStopped(engine, playing.film, playing.at);
   plays(undefined);
   dragging = false;
   if (small) jobs.drop(small.id);
