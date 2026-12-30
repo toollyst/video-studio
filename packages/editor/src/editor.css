@@ -22,6 +22,10 @@ main > * {
 main aside > * {
   flex: 1;
 }
+main aside > p {
+  flex: none;
+  margin: 4px;
+}
 main .middle > * {
   flex: none;
   min-width: 0;
