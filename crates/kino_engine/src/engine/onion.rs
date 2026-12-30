@@ -2,13 +2,14 @@
 
 use std::sync::Arc;
 
-use kino_document::{PlacementId, Project, SceneId, ShotId};
+use kino_document::{Ghosts, PlacementId, Project, SceneId, ShotId};
 use kino_evaluate::SceneMoment;
 use kino_frame::{MeshKey, Place, Thing};
 use kino_math::{FrameRate, Time};
 use kino_render::Ghost;
 
 use super::Engine;
+use super::paths::colored;
 
 /// Which moments are seen with the one that is on screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,26 +20,21 @@ pub struct Onion {
     pub every: u32,
 }
 
-/// What comes before, and what comes after.
-const BEFORE: [u8; 3] = [235, 70, 110];
-const AFTER: [u8; 3] = [30, 200, 180];
-/// How much the nearest ones cover, and the last ones.
-const NEAREST: f64 = 120.0;
-const LAST: f64 = 45.0;
 /// Nobody is inside of more things than that, unless they are inside of each other.
 const DEEP: usize = 1000;
 
 impl Onion {
     /// Each with its color, the nearest ones first, and how many frames before or after it is.
-    fn all(self) -> impl Iterator<Item = ([u8; 4], i64)> {
+    fn all(self, look: &Ghosts) -> impl Iterator<Item = ([u8; 4], i64)> + use<> {
         let count = self.count;
-        let ways = [(BEFORE, -1), (AFTER, 1)];
+        let [nearest, last] = [look.nearest, look.last];
+        let ways = [(look.before, -1), (look.after, 1)];
         (0..count).flat_map(move |n| {
             let part = f64::from(n) / f64::from((count - 1).max(1));
-            let covers = (NEAREST + (LAST - NEAREST) * part) as u8;
-            ways.map(|([r, g, b], way)| {
+            let covers = nearest + (last - nearest) * part;
+            ways.map(|(color, way)| {
                 let far = i64::from(n + 1) * i64::from(self.every);
-                ([r, g, b, covers], way * far)
+                (colored(color, covers), way * far)
             })
         })
     }
@@ -86,25 +82,27 @@ impl Engine {
             if seen.is_empty() {
                 return Vec::new();
             }
-            let all = onion.all().map(|(color, frames)| {
-                let far = rate.start_of(frames.abs()).flicks() * frames.signum();
-                let time = Time::from_flicks(time.flicks().saturating_add(far));
-                let mut then = kept.evaluate_scene(project, scene, None, time);
-                let is_new = |thing: &Thing| {
-                    let is = (thing.mesh, thing.place);
-                    let at = seen.binary_search_by_key(&thing.number, |(number, _)| *number);
-                    at.is_ok_and(|at| {
-                        let all = &mut seen[at].1;
-                        !all.contains(&is) && {
-                            all.push(is);
-                            true
-                        }
-                    })
-                };
-                let mut things = std::mem::take(&mut then.moment.things);
-                things.retain(is_new);
-                (then, Ghost { things, color })
-            });
+            let all = onion
+                .all(&project.usual.marks().ghosts)
+                .map(|(color, frames)| {
+                    let far = rate.start_of(frames.abs()).flicks() * frames.signum();
+                    let time = Time::from_flicks(time.flicks().saturating_add(far));
+                    let mut then = kept.evaluate_scene(project, scene, None, time);
+                    let is_new = |thing: &Thing| {
+                        let is = (thing.mesh, thing.place);
+                        let at = seen.binary_search_by_key(&thing.number, |(number, _)| *number);
+                        at.is_ok_and(|at| {
+                            let all = &mut seen[at].1;
+                            !all.contains(&is) && {
+                                all.push(is);
+                                true
+                            }
+                        })
+                    };
+                    let mut things = std::mem::take(&mut then.moment.things);
+                    things.retain(is_new);
+                    (then, Ghost { things, color })
+                });
             all.collect()
         });
         let ghosts = all.into_iter().map(|(then, ghost)| {

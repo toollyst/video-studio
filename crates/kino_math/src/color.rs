@@ -87,7 +87,9 @@ pub fn white_of(kelvin: f64, tint: f64) -> [f64; 3] {
     let ([u, v], [a, b]) = (glow(kelvin), glow(kelvin + 1.0));
     // Colder is to the left, so this points up.
     let (across, up) = (b - v, u - a);
-    let by = tint / 3000.0 / crate::sqrt(across * across + up * up);
+    // The hottest are all at the same place.
+    let far = crate::sqrt(across * across + up * up);
+    let by = if far > 0.0 { tint / 3000.0 / far } else { 0.0 };
     let (u, v) = (u + across * by, v + up * by);
     let all = 2.0 * u - 8.0 * v + 4.0;
     white([3.0 * u / all, 2.0 * v / all])
@@ -104,7 +106,8 @@ fn glow(t: f64) -> [f64; 2] {
 }
 
 /// How much of red, green and blue a light has that glows at this temperature, in ACEScg and with
-/// a brightness of 1. At 6500 it is white, as for whoever sets what is to look white.
+/// a brightness of 1. At 6500 it is white, as for whoever sets what is to look white. It is exact
+/// from 1000 to 20000, and a little off for what is colder or hotter.
 #[must_use]
 pub fn warm(kelvin: f64) -> [f64; 3] {
     let (own, own_to_xyz) = ([1.0; 3], to_xyz(AP1));
@@ -251,6 +254,14 @@ mod tests {
             assert!(is.iter().all(|x| *x >= 0.0), "{is:?}");
         }
         near(warm(6500.0), [1.0; 3], 1e-9);
+        // What nobody has ever seen is a light too.
+        for kelvin in [1.0, 300.0, 999.0, 1e5, 1e9, 1e30] {
+            let is = warm(kelvin);
+            assert!(
+                is.iter().all(|x| (0.0..100.0).contains(x)),
+                "{kelvin}: {is:?}"
+            );
+        }
         // Warm is red and cold is blue.
         let [warm, cold] = [warm(2700.0), warm(12_000.0)];
         assert!(warm[0] > 1.4 && warm[2] < 0.4, "{warm:?}");

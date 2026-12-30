@@ -33,6 +33,7 @@ export function wrong({ args }: About, given: unknown): Refused | undefined {
 
 /** Whether a value is what the table says. Only the few shapes that the page itself needs. */
 function fits(is: string, value: unknown): boolean {
+  if (is === "as in the example") return true;
   if (is.startsWith('"')) return is.split(" or ").includes(JSON.stringify(value));
   const long = is.match(/^a list of (\d), each a number$/)?.[1];
   if (long) {

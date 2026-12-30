@@ -171,10 +171,6 @@ fn both(angle: f64) -> [f64; 2] {
     [sin(angle), cos(angle)]
 }
 
-/// How fast the hand moves, as how many random numbers there are in a second, and how much of it
-/// is that fast. What is seen is slower than these numbers.
-const HAND: [(f64, f64); 4] = [(0.4, 1.0), (1.1, 0.6), (2.6, 0.25), (6.0, 0.08)];
-
 /// The last step of SplitMix64: numbers next to each other become nothing alike.
 fn stir(x: u64) -> u64 {
     let x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -183,18 +179,20 @@ fn stir(x: u64) -> u64 {
 }
 
 /// Where a hand is around one axis at a moment. On average it is 0, and as far from that as 1. It
-/// follows from the time alone: random numbers with a curve between them (a uniform cubic
+/// is made of `waves`, as in a [`RigPart`], and follows from the time alone: random numbers with a curve between them (a uniform cubic
 /// B-spline), whose speed and what changes that go on without a jump.
-fn hand(seed: i64, axis: u64, speed: f64, time: Time) -> f64 {
+fn hand((seed, axis): (i64, u64), waves: &[[f64; 2]], speed: f64, time: Time) -> f64 {
     let (mut sum, mut much) = (0.0, 0.0);
-    for (n, (rate, part)) in HAND.iter().enumerate() {
+    for (n, [rate, part]) in waves.iter().enumerate() {
         let step = (FLICKS_PER_SECOND as f64 / (rate * speed)).round();
         let step = (step as i64).max(1);
         let (at, rest) = (
             time.flicks().div_euclid(step),
             time.flicks().rem_euclid(step),
         );
-        let which = stir(stir(seed as u64).wrapping_add(axis * 8 + n as u64 + 1));
+        let (n, more) = (n as u64 % 8, n as u64 / 8);
+        let which = stir(stir(seed as u64).wrapping_add(axis * 8 + n + 1));
+        let which = if more > 0 { stir(which ^ more) } else { which };
         let random = |by: i64| {
             let is = stir(which.wrapping_add(at.wrapping_add(by) as u64)) >> 11;
             is as f64 / (1_u64 << 52) as f64 - 1.0
@@ -369,7 +367,7 @@ impl<'a> Stand<'a> {
         if let Some(lens) = lens {
             let each = hands.iter().map(|(_, part, much)| {
                 let [size, roll, speed] = read("hand", part);
-                let at = |axis| hand(part.seed, axis, speed, time);
+                let at = |axis| hand((part.seed, axis), part.hand(), speed, time);
                 // From one end of what is seen most of the time to the other it is 4 times as far.
                 (much / 4.0, [size * at(0), size * at(1), roll * at(2)])
             });
@@ -430,6 +428,9 @@ fn wrong(level: &str, part: &RigPart) -> Option<String> {
         "stay" if part.p.is_none() => "it does not say where",
         "look" if part.at.is_none() => "it does not say where to look",
         "shake" if read(level, part)[2] <= 0.0 => "its \"speed\" has to be more than 0",
+        "shake" if part.waves.iter().flatten().any(|x| *x <= 0.0) => {
+            "its \"waves\" have to be more than 0"
+        }
         _ => return None,
     };
     Some(why.into())

@@ -66,7 +66,7 @@ define! {
         bright: Option<f64> => ["1"],
         /// How far bright and dark are from each other, from 0 to 10. 1 is as it is.
         contrast: Option<f64> => ["1.2"],
-        /// In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is.
+        /// In kelvin, from 1000 to 1000000. More is warmer, and 6500 is as it is.
         temperature: Option<f64> => ["5000"],
         /// Above 0 more magenta, below 0 more green, from -150 to 150.
         tint: Option<f64> => ["10"],

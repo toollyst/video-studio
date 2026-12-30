@@ -296,6 +296,7 @@ macro_rules! record {
         $($field:ident $(as $name:literal)?: $type:ty $(= $usual:expr)? $(=> $asleep:ident)?,)*
     })*) => {
         /// Every name a field has in a file.
+        #[allow(dead_code)]
         pub const NAMES: &[&str] = &[$($(record!(@name $field $($name)?),)*)*];
         $(
         $(#[$about])*

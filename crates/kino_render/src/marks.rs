@@ -26,6 +26,21 @@ pub struct Marked {
     pub strokes: Vec<Stroke>,
     /// Other things that are only seen faintly.
     pub ghosts: Vec<Ghost>,
+    /// How they look.
+    pub look: MarkLook,
+}
+
+/// How all of that looks.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MarkLook {
+    /// Of the lines around things: red, green and blue as the screen takes them.
+    pub color: [f32; 3],
+    /// So many points of the picture wide they are. Every point looks so far around, both ways.
+    pub wide: f32,
+    /// How much is seen of a line where something else is in front, from 0 to 1.
+    pub behind: f32,
+    /// How many times as much a ghost covers where it ends.
+    pub edge: f32,
 }
 
 /// What stands somewhere at another moment, in one color. Of two at the same point the nearer one
@@ -78,9 +93,6 @@ pub(crate) struct Marks {
 
 /// From the left, from the top, and how wide and high, in points of the picture.
 type Part = [u32; 4];
-
-/// The lines go so far beyond what they are around, and one point is for what is cut off.
-const BESIDE: f64 = 3.0;
 
 /// How many bytes a stroke takes.
 const STROKE: u64 = 32;
@@ -153,9 +165,11 @@ impl Marks {
                 most = [0, 1].map(|i| most[i].max(spot[i]));
             }
         }
-        let [left, top] = least.map(|x| (x - BESIDE).max(0.0));
+        // One point is for what is cut off.
+        let beside = f64::from(self.marked.look.wide.ceil()) + 1.0;
+        let [left, top] = least.map(|x| (x - beside).max(0.0));
         let [right, low] = [(most[0], wide), (most[1], high)].map(|(x, end)| {
-            let x = x + BESIDE;
+            let x = x + beside;
             x.min(end)
         });
         // Beside the picture there is nothing of it.
@@ -264,16 +278,38 @@ impl ScenePass {
     /// Draws the lines of what is marked in the last picture, and the ghosts, over all else that
     /// is on `view`. Where something is in front of them, lines are faint and ghosts are not there.
     pub fn draw_marks(&self, gpu: &Gpu, view: &wgpu::TextureView) {
-        let Marks { strokes, part, .. } = &self.marks;
+        let Marks {
+            strokes,
+            part,
+            marked,
+            ..
+        } = &self.marks;
         let there = part.is_some() || strokes.is_some() || self.marks.has_ghosts;
         let Some(scene) = self.depth.as_ref().filter(|_| there) else {
             return;
         };
+        let marks = marked.look;
+        let look_bytes: Vec<u8> = marks
+            .color
+            .into_iter()
+            .chain([marks.wide, marks.behind, marks.edge, 0.0, 0.0])
+            .flat_map(f32::to_le_bytes)
+            .collect();
+        let as_marks = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("look of marks"),
+            size: look_bytes.len() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        gpu.queue.write_buffer(&as_marks, 0, &look_bytes);
         let look = |depth: &wgpu::Texture| depth.create_view(&Default::default());
         let (scene, format) = (look(scene), view.texture().format());
         let begun = |over, others: &[(u32, wgpu::BindingResource<'_>)]| {
             let pipeline = self.line(gpu, (format, over));
-            let all = [(0, wgpu::BindingResource::TextureView(&scene))];
+            let all = [
+                (0, wgpu::BindingResource::TextureView(&scene)),
+                (4, as_marks.as_entire_binding()),
+            ];
             let all = all.iter().chain(others);
             let entries = all.map(|(binding, resource)| wgpu::BindGroupEntry {
                 binding: *binding,

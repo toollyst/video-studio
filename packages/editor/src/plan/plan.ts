@@ -1,5 +1,6 @@
 import { turnOf } from "../angles.ts";
 import type { Eye, Point, Sight, Size } from "../bridge/messages.ts";
+import { defaults } from "../defaults/defaults.ts";
 import { levelIn, meets, type Spot } from "../move/plane.ts";
 
 /**
@@ -12,8 +13,6 @@ export type Plan = { middle: Point; across: number; tilt: number; turn: number }
 export const [LEAST, MOST] = [0.01, 100_000];
 /** Any lower, and there is no floor to be seen. */
 export const LOWEST = 89;
-/** How far one point of the screen turns it, in degrees. */
-const PIXEL = 0.3;
 
 const between = (least: number, x: number, most: number) => Math.min(Math.max(x, least), most);
 const added = ([a, b, c]: Point, [x, y, z]: Point, times = 1): Point => [
@@ -78,8 +77,8 @@ export const nearer = (plan: Plan, shape: Size, wheel: number, spot: Spot): Plan
 /** After the hand went so many points of the screen to the right and down. */
 export const turned = (plan: Plan, right: number, down: number): Plan => ({
   ...plan,
-  tilt: between(0, plan.tilt - down * PIXEL, LOWEST),
-  turn: plan.turn - right * PIXEL,
+  tilt: between(0, plan.tilt - down * defaults.value.editor.hand.turn, LOWEST),
+  turn: plan.turn - right * defaults.value.editor.hand.turn,
 });
 
 /** So many meters to the right and farther up in it. */

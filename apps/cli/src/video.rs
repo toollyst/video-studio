@@ -4,12 +4,13 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::BufWriter;
 
-use kino_engine::{Depth, FilmSound, Folder, Packing, Parts, Quality, SoundFile, tape_of};
+use kino_engine::{Depth, FilmSound, Folder, Packing, Parts, SoundFile, tape_of};
 use kino_media::{
     Av1, Codec, Color, Encoder, Mp4Writer, Piece, SoundTrack, Source, Tape, Track, look_again,
 };
 
 use crate::args::Args;
+use crate::defaults::{self, FileSize};
 use crate::new_file::NewFile;
 use crate::picture::{Film, Progress, Studio, has_place, not_written};
 use crate::sound::{give_files, say_what_is_wrong};
@@ -33,17 +34,15 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     if let Some((what, why, fix)) = size.and_then(does_not_fit) {
         return Err(Stop::unable(what, why, fix));
     }
-    let why = "a film becomes small to send it, large to go on working with it, or normal";
-    let quality = args.word("--quality", Quality::named, why, "small")?;
-    let quality = quality.unwrap_or_default();
+    let FileSize { noise, coarse } = defaults::size(args.text("--quality").as_deref())?;
     let why = "the sound is aac, which every program knows, or flac, of which nothing is lost";
     let packing = |name: &str| match name {
-        "aac" => Some(Packing::Aac(quality)),
+        "aac" => Some(Packing::Aac(noise)),
         "flac" => Some(Packing::Flac),
         _ => None,
     };
     let packing = args.word("--sound", packing, why, "flac")?;
-    let packing = packing.unwrap_or(Packing::Aac(quality));
+    let packing = packing.unwrap_or(Packing::Aac(noise));
     let to = args.file(".mp4")?;
 
     let film = Film::open(&args.project)?;
@@ -87,11 +86,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     let mut mp4 = mp4.map_err(not_written)?;
 
     let mut studio = Studio::new(&film, (Some(size), args.quality()?), None)?;
-    let mut encoder = Av1::new(match quality {
-        Quality::Small => 120,
-        Quality::Normal => 60,
-        Quality::Large => 25,
-    });
+    let mut encoder = Av1::new(coarse);
     encoder
         .start(width, height, track.rate)
         .map_err(not_encoded)?;

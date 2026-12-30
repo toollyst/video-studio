@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use kino_document::{Body, Color, Tone, Value, range};
+use kino_document::{Body, Color, Tone, Value};
 use kino_frame::{Cone, Lamp, Light};
 use kino_math::Time;
 use kino_math::color::warm;
@@ -61,10 +61,9 @@ pub(crate) fn lit(body: &Body, time: Time) -> Result<What, String> {
         })
     };
     let temperature = one(temperature, "temperature")?;
-    let [least, most] = range::LIGHT_KELVINS;
     let by = match temperature {
         6500.0 => [1.0; 3],
-        _ => warm(temperature.clamp(least, most)),
+        _ => warm(temperature.max(1.0)),
     };
     let lit = Lit {
         power: one(power, "brightness")?,

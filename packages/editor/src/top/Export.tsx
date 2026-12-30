@@ -14,16 +14,18 @@ import {
   whyNot,
 } from "../bridge/codec.ts";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
+import type { Args, Draws, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
+import { type Defaults, defaults } from "../defaults/defaults.ts";
 import { layerNames, layersIn } from "../move/layer.ts";
-import { byId } from "../names.ts";
-import { useWatch, useWatchEach } from "../use.ts";
+import { byId, titled } from "../names.ts";
+import { useDefaults, useWatch, useWatchEach } from "../use.ts";
 import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { Levels } from "../view/Levels.tsx";
-import { FOR_FILES, wrongIn } from "../view/quality.ts";
+import { wrongIn } from "../view/levels.ts";
+import { OWN } from "../view/quality.ts";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -60,12 +62,44 @@ const pick = (all: Choice[], short: Short) =>
 
 const points = (one: Choice | undefined) => one?.size.join(" × ");
 
-/** What was asked for, and the rest as it was chosen. */
-const howIs = ({ quality, codec, sound }: Args["export.how"], old: How): How => ({
-  quality: quality ?? old.quality,
-  codec: codec ?? old.codec,
-  sound: sound ?? old.sound ?? "AAC",
-});
+/** What was chosen, and what the numbers in it are called. */
+type Chosen = How & { quality: string };
+
+/** What was asked for, and the rest as it was chosen, or why there is nothing like that. */
+function howIs(asked: Args["export.how"], old: Chosen): Chosen | Refused {
+  const { quality, bits, noise, codec, sound } = asked;
+  const { sizes } = defaults.value.files;
+  const all = [...Object.keys(sizes), OWN];
+  if (quality != null && !all.includes(quality)) {
+    return refused("badValue", `"${quality}" is no size of a file, only ${all.join(", ")}`);
+  }
+  const size = quality != null && quality !== OWN ? sizes[quality] : undefined;
+  const isOwn = bits != null || noise != null || quality === OWN;
+  const is = { bits: bits ?? size?.bits ?? old.bits, noise: noise ?? size?.noise ?? old.noise };
+  const wrong = Object.entries(is).find(([, n]) => !(n > 0 && n <= 1000));
+  if (wrong) return refused("outOfRange", `"${wrong[0]}" goes from above 0 to 1000`);
+  return {
+    quality: isOwn ? OWN : (quality ?? old.quality),
+    ...is,
+    codec: codec ?? old.codec,
+    sound: sound ?? old.sound ?? "AAC",
+  };
+}
+
+/** What is chosen until somebody chooses something else. */
+function usualHow({ sizes, size, codec, sound }: Defaults["files"]): Chosen {
+  const { bits = 1, noise = 1 } = sizes[size] ?? {};
+  return { quality: size, bits, noise, codec: codec as Wanted, sound: sound as Heard };
+}
+
+/** How many points the shorter side can have, and those that somebody asked for. */
+const sidesWith = (files: Defaults["files"], ...asked: string[]) => {
+  const all = new Set([...files.shorter, ...asked.map(Number).filter((is) => is > 1)]);
+  return { shorter: [...all].sort((a, b) => a - b), nearest: files.nearest };
+};
+const isSize = (short: string) => short === "film" || short === "near" || /^[1-9]\d*$/.test(short);
+const noSize = (short: string) =>
+  refused("badValue", `"${short}" is not a size`, 'take "film", or how many points a side has');
 
 /** Why a file cannot have this size, and which one it can have. */
 function cannot(as: File["as"], all: Choice[], one: Choice) {
@@ -87,11 +121,17 @@ export function Export(props: Props) {
   }
   const side = useWatch(engine, "engine.card")?.side;
   const [, heard] = useReducer((times: number) => times + 1, 0);
-  const [how, setHow] = useState<How>({ quality: "normal", codec: "any" });
-  const [draws, setDraws] = useState(FOR_FILES);
+  const usual = useDefaults();
+  const [said, setHow] = useState<Chosen>();
+  const [drawn, setDraws] = useState<Draws>();
+  const [how, draws] = [said ?? usualHow(usual.files), drawn ?? usual.quality.files];
+  const sides = sidesWith(usual.files, short.video, short.pictures);
+  const { bits, noise, codec } = how;
+  const [allSides, coded] = [JSON.stringify(sides), JSON.stringify({ bits, noise, codec })];
   useEffect(() => {
-    if (open && film && side) askEncoder(film.size, film.fps, side, how).then(heard);
-  }, [open, film, side, how]);
+    if (!open || !film || !side) return;
+    askEncoder(film.size, film.fps, side, JSON.parse(allSides), JSON.parse(coded)).then(heard);
+  }, [open, film, side, allSides, coded]);
 
   const [, draw] = useReducer((times: number) => times + 1, 0);
   /** Whoever types a moment and presses at once gets what was typed. */
@@ -152,33 +192,37 @@ export function Export(props: Props) {
   }
 
   const most = side ?? Number.POSITIVE_INFINITY;
-  const video = film ? videoSizes(film.size, film.fps, most, how) : [];
+  const video = film ? videoSizes(film.size, film.fps, most, sides, how) : [];
   // Which codecs there are for a video of this size takes a moment to find out.
   const size = pick(video, short.video)?.size.join();
-  const [rate, quality] = [film?.fps.join(), how.quality];
+  const rate = film?.fps.join();
   useEffect(() => {
     if (!open || !size || !rate) return;
     const [wide = 0, high = 0, a = 0, b = 0] = `${size},${rate}`.split(",").map(Number);
-    askCodecs([wide, high], [a, b], quality).then(heard);
-  }, [open, size, rate, quality]);
-  const pictures = film ? sizesFor(film.size, most) : [];
+    askCodecs([wide, high], [a, b], JSON.parse(coded)).then(heard);
+  }, [open, size, rate, coded]);
+  const pictures = film ? sizesFor(film.size, most, sides) : [];
   // A card makes pictures that no encoder takes.
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
   async function make(as: File["as"], asked: Args["export.video"]) {
     const { short: wanted, quality, codec, sound, ...some } = asked;
     const its = howIs({ quality, codec, sound }, how);
+    if ("refused" in its) return its;
+    if (wanted != null && !isSize(wanted)) return noSize(wanted);
     const none = refused("badValue", "there is no film to export yet");
     const part = partOf(some);
     if ("refused" in part) return part;
     if (disabled || !engine || !film) return none;
     const most = side ?? (await engine.ask("engine.card")).side;
+    const sidesNow = sidesWith(usual.files, short.video, short.pictures, wanted ?? "");
     // The page can still be drawn as it was before the last command.
     const now = engine.watch("project.outline").value?.films.find(({ id }) => id === film.id);
     if (!now) return none;
-    if (as === "video") await askEncoder(now.size, now.fps, most, its);
+    if (as === "video") await askEncoder(now.size, now.fps, most, sidesNow, its);
     const { size, fps } = now;
-    const all = as === "video" ? videoSizes(size, fps, most, its) : sizesFor(size, most);
+    const all =
+      as === "video" ? videoSizes(size, fps, most, sidesNow, its) : sizesFor(size, most, sidesNow);
     const one = wanted
       ? all.find(({ short }) => short === wanted)
       : pick(all, differ ? short[as] : short.video);
@@ -189,6 +233,7 @@ export function Export(props: Props) {
     return engine.export({ ...part, width, height, as, draws, ...how_ });
   }
   function choose(short: Short) {
+    if (!isSize(short)) return noSize(short);
     const [own] = pictures;
     // Where only the video cannot be like this, that takes what is nearest.
     if (short === "film" && own?.why) return cannot("pictures", pictures, own);
@@ -207,8 +252,12 @@ export function Export(props: Props) {
     "export.how": ({ samples, ways, ...asked }) => {
       const wrong = wrongIn({ samples, ways });
       if (wrong) return refused("outOfRange", wrong);
-      setDraws((old) => ({ samples: samples ?? old.samples, ways: ways ?? old.ways }));
-      setHow((old) => howIs(asked, old));
+      const its = howIs(asked, how);
+      if ("refused" in its) return its;
+      if (samples != null || ways != null) {
+        setDraws({ samples: samples ?? draws.samples, ways: ways ?? draws.ways });
+      }
+      if (Object.values(asked).some((one) => one != null)) setHow(its);
     },
     "export.video": (asked) => make("video", asked),
     "export.pictures": (asked) => make("pictures", asked),
@@ -284,12 +333,34 @@ export function Export(props: Props) {
             does="export.how"
             value={how.quality}
             options={[
-              ["small", "Small, to send it"],
-              ["normal", "Normal"],
-              ["large", "Large, to work with it"],
+              ...Object.keys(usual.files.sizes).map((name): [string, string] => [
+                name,
+                titled(name),
+              ]),
+              [OWN, "My own"],
             ]}
-            choose={(to) => setHow({ ...how, quality: to as How["quality"] })}
+            choose={(quality) => does["export.how"]({ quality })}
           />{" "}
+          {(how.quality === OWN
+            ? ([
+                ["bits", "Bits for each point"],
+                ["noise", "Noise in its sound"],
+              ] as const)
+            : []
+          ).map(([name, label]) => (
+            <label key={name}>
+              {label}{" "}
+              <input
+                type="number"
+                data-do="export.how"
+                {...{ min: 0.01, max: 1000, step: 0.01, value: how[name] }}
+                onChange={({ target }) => {
+                  if (target.valueAsNumber > 0)
+                    does["export.how"]({ [name]: target.valueAsNumber });
+                }}
+              />{" "}
+            </label>
+          ))}
           <label>
             Codec{" "}
             <select
@@ -300,7 +371,7 @@ export function Export(props: Props) {
               <option value="any">The first that works</option>
               {NAMES.map((codec) => {
                 const one = film && pick(video, short.video);
-                const why = one ? whyNot(one.size, film.fps, { quality, codec }) : "";
+                const why = one ? whyNot(one.size, film.fps, { ...how, codec }) : "";
                 return (
                   <option key={codec} value={codec} disabled={why !== ""}>
                     {why ? `${codec}: ${why}` : codec}
@@ -319,11 +390,7 @@ export function Export(props: Props) {
             ]}
             choose={(to) => setHow({ ...how, sound: to as Heard })}
           />{" "}
-          <Levels
-            does="export.how"
-            level={draws}
-            change={(to) => setDraws((old) => ({ ...old, ...to }))}
-          />
+          <Levels does="export.how" level={draws} change={(to) => setDraws({ ...draws, ...to })} />
           <Do name="export.video">Make the video</Do>
           {differ && (
             <Sizes

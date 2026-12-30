@@ -1,0 +1,89 @@
+import { beforeEach, expect, test, vi } from "vitest";
+
+const kept = new Map<string, string>();
+vi.stubGlobal("localStorage", {
+  getItem: (name: string) => kept.get(name) ?? null,
+  setItem: (name: string, is: string) => void kept.set(name, is),
+  removeItem: (name: string) => void kept.delete(name),
+});
+
+/** As somebody has it who opens the page. */
+async function opened() {
+  vi.resetModules();
+  return import("../src/defaults/defaults.ts");
+}
+type Json = import("../src/defaults/defaults.ts").Json;
+
+beforeEach(() => kept.clear());
+
+test("what the app brings is right by its own rules", async () => {
+  const { APP, wrongDefaults } = await opened();
+  expect(wrongDefaults(APP)).toBeUndefined();
+});
+
+test("every value of every file is looked at", async () => {
+  const { APP, at, canMiss, isAny, isGroup, isOpen, withDefault, wrongDefaults } = await opened();
+  let looked = 0;
+  const walk = (path: string, is: Json | undefined) => {
+    if (isGroup(is) && !isAny(path)) {
+      for (const [name, one] of Object.entries(is)) walk(path ? `${path}/${name}` : name, one);
+      return;
+    }
+    looked++;
+    expect(at(APP as unknown as Json, path), path).toEqual(is);
+    // Nothing of another kind can stand there. Gone can only be what others miss too, and names.
+    const other = typeof is === "string" ? 5 : "five";
+    expect(wrongDefaults(withDefault(path, other)), path).toBeTypeOf("string");
+    if (!canMiss(path) && !isOpen(path.slice(0, path.lastIndexOf("/")))) {
+      expect(wrongDefaults(withDefault(path, undefined)), path).toBeTypeOf("string");
+    }
+  };
+  walk("", APP as unknown as Json);
+  expect(looked).toBeGreaterThan(150);
+});
+
+test("only what is different is kept, and what the app has anew comes to that", async () => {
+  const first = await opened();
+  const { APP, defaults, keepDefaults, withDefault } = first;
+  keepDefaults(withDefault("new/fog/density", 0.5));
+  keepDefaults(
+    withDefault("quality/sets/draft", { points: 0.25, samples: 1, ways: 0, pictures: 1 }),
+  );
+  keepDefaults(withDefault("library/categories/title", undefined));
+  expect(JSON.parse(kept.get("kopfkino.defaults") ?? "")).toEqual({
+    new: { fog: { density: 0.5 } },
+    quality: { sets: { draft: { points: 0.25, samples: 1, ways: 0, pictures: 1 } } },
+    library: { categories: { title: null } },
+  });
+  const again = await opened();
+  expect(again.defaults.value).toEqual(defaults.value);
+  expect(again.defaults.value).not.toEqual(APP);
+  again.keepDefaults(again.APP);
+  expect(kept.size).toBe(0);
+});
+
+test("what was kept and cannot be used any more does not stop the page", async () => {
+  for (const text of ["", "[]", "{", '{"new":5}', '{"nobody":{"a":1}}', '{"new":{"fog":null}}']) {
+    kept.set("kopfkino.defaults", text);
+    const { APP, defaults } = await opened();
+    expect(defaults.value, text).toBe(APP);
+  }
+});
+
+test("a name that something needs cannot go", async () => {
+  const { wrongDefaults, withDefault, APP } = await opened();
+  const { screen } = APP.quality;
+  expect(wrongDefaults(withDefault(`quality/sets/${screen}`, undefined))).toContain(screen);
+  expect(wrongDefaults(withDefault("files/size", "nobody"))).toContain("nobody");
+  expect(wrongDefaults(withDefault("editor/lenses", [0]))).toContain("more than 0");
+  expect(wrongDefaults(withDefault("editor/lenses", []))).toBeUndefined();
+  expect(wrongDefaults(withDefault("editor/ratios", ["wide"]))).toContain("16:9");
+});
+
+test("what the page cannot do is refused", async () => {
+  const { wrongDefaults, withDefault } = await opened();
+  const wrong = { "ghosts/count": 11, "ghosts/every": 0, "snap/grid": -1, "aside/tilt": 90 };
+  for (const [name, is] of Object.entries(wrong)) {
+    expect(wrongDefaults(withDefault(`editor/${name}`, is))).toContain(`"editor/${name}"`);
+  }
+});

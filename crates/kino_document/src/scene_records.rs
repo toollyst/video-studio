@@ -177,12 +177,15 @@ record! {
         hand: Vec<RigPart> = vec![], fix: Vec<RigPart> = vec![], off: Vec<String> = vec![],
     }
     /// What one of these does for a while, or always. The later ones lie on the earlier ones, and
-    /// `blend` is how long it takes to change over. `values` are the numbers of its `kind`.
+    /// `blend` is how long it takes to change over. `values` are the numbers of its `kind`. How a
+    /// `shake` goes is in `waves`: how fast each of them is, as how many random numbers there are
+    /// in a second, and how much of it that is beside the others. Without any it is
+    /// [`RigPart::HAND`].
     RigPart {
         range: Option<During> = None, kind: String, blend: Time = Time::default(),
         p: Option<[f64; 3]> = None, at: Option<LookAt> = None,
         values: BTreeMap<String, f64> = BTreeMap::new(), seed: i64 = 0,
-        set: Json = empty() => asleep,
+        waves: Vec<[f64; 2]> = vec![], set: Json = empty() => asleep,
     }
     /// How far away it is sharp, from the sensor on.
     Focus {
@@ -306,6 +309,20 @@ impl Fog {
             .into_iter()
             .chain(falloff);
         Self::VALUES.into_iter().zip(all)
+    }
+}
+
+impl RigPart {
+    /// How a camera shakes that somebody holds in a hand.
+    pub const HAND: [[f64; 2]; 4] = [[0.4, 1.0], [1.1, 0.6], [2.6, 0.25], [6.0, 0.08]];
+
+    /// How it shakes, see [`RigPart`].
+    #[must_use]
+    pub fn hand(&self) -> &[[f64; 2]] {
+        match self.waves.is_empty() {
+            true => &Self::HAND,
+            false => &self.waves,
+        }
     }
 }
 

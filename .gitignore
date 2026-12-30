@@ -8,5 +8,6 @@ dist/
 *.tsbuildinfo
 /packages/editor/wasm/
 /packages/editor/wasm-checks/
+/.vitest/
 /test-results/
 /playwright-report/

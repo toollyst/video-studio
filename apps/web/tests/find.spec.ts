@@ -294,12 +294,15 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     (page) => page.locator("[data-level=arm] [data-do='camera.deleteSpan']").click(),
     ["arm", "0"],
   ],
-  "camera.setShake": [aCamera, { size: undefined, roll: undefined, speed: undefined }],
+  "camera.setShake": [
+    aCamera,
+    { size: undefined, roll: undefined, speed: undefined, waves: undefined },
+  ],
   "scene.create": [null, { name: "A", sky: undefined }, ["A"]],
   "scene.setNumber": [null, types("Scene number", "7"), ["7"]],
   "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
   "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
-  "scene.applyLook": [null, presses("Night of a film"), ["night"]],
+  "scene.applyLook": [null, presses("Night of a film")],
   "scene.setCorners": [null, types("Dark corners", "2"), ["2"]],
   "scene.resetCorners": [types("Dark corners", "2"), presses("As at first"), []],
   "scene.setFog": [ticksFog, types("One sees", "100"), ["100"]],
@@ -460,7 +463,11 @@ test.describe(() => {
         await doesWith(hand)(page);
       };
       const inFinder = async () => {
-        const own = { "film.setFormat": "프레임률", "entity.create": "Make a box" }[name];
+        const own = {
+          "film.setFormat": "프레임률",
+          "entity.create": "Make a box",
+          "scene.applyLook": "Night of a film",
+        }[name];
         const title = own ?? TABLE.find((one) => one.name === name)?.title.en ?? "";
         await through(page, title, ...(Array.isArray(find) ? find : []));
         if (typeof find === "function") await find(page);

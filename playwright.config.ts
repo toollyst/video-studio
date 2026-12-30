@@ -52,6 +52,7 @@ export default defineConfig({
         "color",
         "copies",
         "cut",
+        "defaults",
         "drop",
         "engine",
         "entity",

@@ -4,13 +4,12 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks, lengthText, nearestFrame, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
+import { defaults } from "../defaults/defaults.ts";
 import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
 import { CellsContext } from "../values/cells.ts";
 import { Blocks, type Edge, type Joint } from "./Blocks.tsx";
 import type { Time } from "./Timeline.tsx";
-
-const NEW_LENGTH = 2 * FLICKS_PER_SECOND;
 
 export type StripProps = {
   engine: Engine | undefined;
@@ -196,5 +195,6 @@ export function whatIsSeen({ outline, film, seen, look, time, chosen }: Seeing) 
   const t = shot ? (shot.scene && "t" in look ? look.t : 0) : flicks(time.seconds);
   const beside = shot ?? byId(outline.shots, chosen);
   const after = beside?.film === film.id ? beside.id : undefined;
-  return { scene, camera, t, length: NEW_LENGTH, after };
+  const length = Math.round(defaults.value.editor.shots.next * FLICKS_PER_SECOND);
+  return { scene, camera, t, length, after };
 }

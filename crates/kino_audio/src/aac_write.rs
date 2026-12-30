@@ -44,40 +44,6 @@ const NEAR: f64 = 1.5;
 const HIGHER: f64 = 0.031_622_776_6;
 const LOWER: f64 = 0.001;
 
-/// How much of a sound or a film stays in a file. The more that is, the larger is the file.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Quality {
-    /// To send it, or to show it while it is made.
-    Small,
-    /// Nobody hears or sees what is lost.
-    #[default]
-    Normal,
-    /// For whoever goes on working with the file, so that something else can be lost after that.
-    Large,
-}
-
-impl Quality {
-    /// The one with this name: `small`, `normal` or `large`.
-    #[must_use]
-    pub fn named(name: &str) -> Option<Self> {
-        match name {
-            "small" => Some(Self::Small),
-            "normal" => Some(Self::Normal),
-            "large" => Some(Self::Large),
-            _ => None,
-        }
-    }
-
-    /// So many times as much noise as nobody hears.
-    fn noise(self) -> f64 {
-        match self {
-            Self::Small => 4.0,
-            Self::Normal => 1.0,
-            Self::Large => 0.25,
-        }
-    }
-}
-
 type Two<T> = [T; 2];
 
 /// A code: its bits, and how many these are.
@@ -86,7 +52,8 @@ type Code = (u32, u8);
 /// Writes the packets of a sound, one after another.
 pub struct AacWriter {
     rate: usize,
-    quality: Quality,
+    /// So many times as much noise as nobody hears.
+    noise: f64,
     waves: Waves,
     louder: Vec<Code>,
     books: Vec<Vec<Code>>,
@@ -255,13 +222,17 @@ impl Begins {
 }
 
 impl AacWriter {
-    /// Begins a sound with so many samples in a second, or `None` when there is none like that.
+    /// Begins a sound with so many samples in a second, or `None` when there is none like that. It
+    /// has so many times as much noise as nobody hears, which is any number more than 0.
     #[must_use]
-    pub fn new(rate: u32, quality: Quality) -> Option<Self> {
+    pub fn new(rate: u32, noise: f64) -> Option<Self> {
         let place = RATES.iter().position(|is| *is == rate)?;
+        if !(noise > 0.0 && noise.is_finite()) {
+            return None;
+        }
         Some(Self {
             rate: place,
-            quality,
+            noise,
             waves: Waves::new(),
             louder: codes_of(&LOUDER),
             books: SPECTRUM.iter().map(codes_of).collect(),
@@ -427,7 +398,7 @@ impl AacWriter {
         for ((is, before), ear) in allowed.iter_mut().zip(before).zip(ears) {
             *is = is.min(before * 2.0).max(ear.quiet);
         }
-        let noise = self.quality.noise();
+        let noise = self.noise;
         allowed.iter_mut().for_each(|is| *is *= noise);
         Line {
             spectrum,

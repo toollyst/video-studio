@@ -106,10 +106,7 @@ pub fn answer_step(project: &Project, kept: &RefCell<Kept>, args: StepOf) -> Res
     if !(meters.is_finite() && p.iter().all(|x| x.is_finite())) {
         return Err(Refusal::bad("that is too far away"));
     }
-    let speed = project
-        .entities
-        .get(&entity)
-        .map_or(1.0, |entity| entity.speed());
+    let speed = project.usual.speed(project.entities.get(&entity));
     let time = Time::from_flicks((meters / speed * FLICKS_PER_SECOND as f64) as i64);
     Ok(object([
         ("p", p.write()),

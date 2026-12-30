@@ -1,5 +1,6 @@
 import type { Mark, Path, Point, Sight, Size } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
+import { cssOf, defaults } from "../defaults/defaults.ts";
 import type { Handle, HandleName } from "../move/handles.ts";
 import { metersOf, pieceOf, type Spot, spotOf } from "../move/plane.ts";
 import type { Spin } from "../move/rings.ts";
@@ -51,11 +52,11 @@ const LINE = (side: number, dash?: string) => ({
 });
 
 /** Half as large as a point is shown, however far away it is, beside the height of the picture. */
-const HALF = 1 / 60;
+const half = () => defaults.value.marks.hand.point;
 
 /** The lines of a point: its three axes, or where its front is. */
 function markOf(sight: Sight, { form, p, axes, front }: Omit<Mark, "placement">): [Spot, Spot][] {
-  const far = metersOf(sight, p, HALF);
+  const far = metersOf(sight, p, half());
   const to = (ways: [Point, number][]) =>
     [0, 1, 2].map((i) =>
       ways.reduce((sum, [way, times]) => sum + (way[i] ?? 0) * times * far, p[i] ?? 0),
@@ -117,7 +118,10 @@ export function Overlay(props: Props) {
                 const [cx, cy] = spot ? at(spot) : [];
                 return (
                   <g key={name} data-handle={name}>
-                    <path d={`M${at(piece[0])}L${at(piece[1])}`} stroke="#fa0" />
+                    <path
+                      d={`M${at(piece[0])}L${at(piece[1])}`}
+                      stroke={cssOf(defaults.value.marks.around.color)}
+                    />
                     {spot && <circle cx={cx} cy={cy} r={side / 3} stroke="#000" />}
                   </g>
                 );
@@ -174,14 +178,21 @@ export function Overlay(props: Props) {
         const lines = markOf(sight, mark).map(([a, b]) => `M${at(a)}L${at(b)}`);
         return (
           <g key={placement} data-mark={placement} fill={color} stroke={color}>
-            {mark.form === "ball" && <circle cx={x} cy={y} r={height * HALF} fillOpacity={0.5} />}
+            {mark.form === "ball" && <circle cx={x} cy={y} r={height * half()} fillOpacity={0.5} />}
             {/* One that points at the camera has no length there. */}
-            {mark.form === "arrow" && <circle cx={x} cy={y} r={(height * HALF) / 4} />}
+            {mark.form === "arrow" && <circle cx={x} cy={y} r={(height * half()) / 4} />}
             <path d={lines.join("")} fill="none" strokeWidth={height / 270} />
             {all.includes(placement) && (
-              <circle data-chosen cx={x} cy={y} r={height * HALF * 1.3} fill="none" stroke="#fa0" />
+              <circle
+                data-chosen
+                cx={x}
+                cy={y}
+                r={height * half() * 1.3}
+                fill="none"
+                stroke={cssOf(defaults.value.marks.around.color)}
+              />
             )}
-            <text x={x + height * HALF} y={y - height * HALF} {...OUTLINED(letters)}>
+            <text x={x + height * half()} y={y - height * half()} {...OUTLINED(letters)}>
               {name}
             </text>
           </g>

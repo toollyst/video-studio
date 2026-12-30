@@ -222,8 +222,16 @@ main [data-panel="view"] footer {
   padding: 4px;
 }
 
-main > [data-panel="all"] {
+/* In one row, so that the picture keeps the height. */
+main > .last {
+  display: flex;
+  flex-wrap: wrap;
   max-height: 40vh;
+  overflow: auto;
+}
+main > .last > * {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 main [data-panel="all"] textarea {
   display: block;

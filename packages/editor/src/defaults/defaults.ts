@@ -1,0 +1,292 @@
+import editor from "../../../../defaults/editor.json";
+import files from "../../../../defaults/files.json";
+import library from "../../../../defaults/library.json";
+import marks from "../../../../defaults/marks.json";
+import fresh from "../../../../defaults/new.json";
+import nights from "../../../../defaults/nights.json";
+import quality from "../../../../defaults/quality.json";
+import type { Draws, Level } from "../bridge/messages.ts";
+import { Value } from "../bridge/watch.ts";
+import { wrongIn } from "../view/levels.ts";
+import { ratioOf } from "../view/ratio.ts";
+
+const texts = import.meta.glob<string>("../../../../defaults/projects/*.txt", {
+  eager: true,
+  query: "?raw",
+  import: "default",
+});
+const projects = Object.fromEntries(
+  Object.entries(texts).map(([path, text]) => [path.replace(/^.*\/|\.txt$/g, ""), text]),
+);
+
+/** How large a file becomes. */
+export type FileSize = { bits: number; noise: number; coarse: number };
+export type Made = { ko: string; kind: string; body?: object };
+export type Category = {
+  one: string;
+  /** What the group in the library is called. */
+  many: string;
+  ko: string;
+  /** What stands for one of them until there is something better, and how large that is. */
+  as?: string;
+  body?: object;
+};
+export type Night = {
+  label: string;
+  says: string;
+  name: string;
+  up: number;
+  aside: number;
+  power: number;
+  color: [number, number, number];
+  moon: boolean;
+  hour: number;
+  haze: number;
+  exposure?: number;
+};
+
+/**
+ * What is done where nobody says anything, and which numbers stand behind a name. The engine knows
+ * none of it: it takes numbers. All of this comes from the files in the folder `defaults`, and
+ * whoever uses the app can have others.
+ */
+export type Defaults = {
+  quality: {
+    sets: Record<string, Level>;
+    screen: string;
+    screenWithoutCard: string;
+    files: Draws;
+  };
+  files: {
+    sizes: Record<string, FileSize>;
+    size: string;
+    codec: string;
+    sound: string;
+    /** How many points the shorter side can have. */
+    shorter: number[];
+    /** The same for the size nearest to one that cannot be made, the best first. */
+    nearest: number[];
+  };
+  new: typeof fresh;
+  marks: typeof marks;
+  editor: typeof editor;
+  nights: Record<string, Night>;
+  library: { kinds: Record<string, Made>; categories: Record<string, Category> };
+  /** The commands that make a new project, as text. */
+  projects: Record<string, string>;
+};
+
+export type Json = string | number | boolean | null | Json[] | { [name: string]: Json };
+type Group = { [name: string]: Json };
+
+/** As the app comes. */
+export const APP = {
+  quality,
+  files,
+  new: fresh,
+  marks,
+  editor,
+  nights,
+  library,
+  projects,
+} as unknown as Defaults;
+
+/** Groups in which everybody can have more, each made like the others. */
+const OPEN = new Set([
+  "quality/sets",
+  "files/sizes",
+  "new/speeds",
+  "marks/plan/colors",
+  "editor/sensors",
+  "nights",
+  "library/kinds",
+  "library/categories",
+  "projects",
+]);
+/** Lists that can have any length. */
+const LISTS = new Set([
+  "files/shorter",
+  "files/nearest",
+  "marks/paths/every",
+  "editor/lenses",
+  "editor/ratios",
+  "editor/guides/ratios",
+  "editor/guides/safe",
+  "editor/sizes",
+]);
+/** What only the engine can say something about. */
+const ANY = /^library\/[^/]+\/[^/]+\/body$/;
+
+export const isGroup = (is: unknown): is is Group =>
+  typeof is === "object" && is !== null && !Array.isArray(is);
+export const isOpen = (path: string) => OPEN.has(path);
+export const isAny = (path: string) => ANY.test(path);
+const partOf = (path: string, name: string) => (path ? `${path}/${name}` : name);
+const same = (a: Json | undefined, b: Json | undefined) => JSON.stringify(a) === JSON.stringify(b);
+
+/** What stands there, or nothing. */
+export function at(all: Json, path: string): Json | undefined {
+  let is: Json | undefined = all;
+  for (const name of path ? path.split("/") : []) {
+    is = isGroup(is) && Object.hasOwn(is, name) ? is[name] : undefined;
+  }
+  return is;
+}
+
+/** One with everything that any of those in an open group has. */
+export function likeOthers(path: string): Json | undefined {
+  const up = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  if (!isOpen(up)) {
+    const above = up && likeOthers(up);
+    return above ? at(above, path.slice(up.length + 1)) : at(APP as unknown as Json, path);
+  }
+  const all = Object.values(at(APP as unknown as Json, up) as Group);
+  return all.every(isGroup) ? Object.assign({}, ...all) : all[0];
+}
+
+/** Whether something there can be left out, because one of the others has none. */
+export function canMiss(path: string): boolean {
+  const [name = "", one] = path.split("/").toReversed();
+  const up = path.split("/").slice(0, -2).join("/");
+  if (one === undefined || !isOpen(up)) return false;
+  const all = Object.values(at(APP as unknown as Json, up) as Group);
+  return all.some((is) => isGroup(is) && !Object.hasOwn(is, name));
+}
+
+/** Why this cannot stand there, when it cannot. */
+function wrongAt(path: string, is: Json | undefined, like: Json | undefined): string | undefined {
+  if (is === undefined) return canMiss(path) ? undefined : `"${path}" is missing`;
+  if (like === undefined) return `nothing is called "${path}"`;
+  if (isAny(path)) return isGroup(is) ? undefined : `"${path}" is a group`;
+  if (Array.isArray(like)) {
+    const long = Array.isArray(is) && (LISTS.has(path) || is.length === like.length);
+    if (long && is.every((one) => typeof one === typeof like[0])) return;
+    return `"${path}" is a list like ${JSON.stringify(like)}`;
+  }
+  if (!isGroup(like)) {
+    if (typeof is === typeof like) return;
+    return `"${path}" is a ${typeof like}, such as ${JSON.stringify(like)}`;
+  }
+  if (!isGroup(is)) return `"${path}" is a group`;
+  if (isOpen(path) && Object.keys(is).length === 0) return `there is nothing left in "${path}"`;
+  for (const name of new Set([...Object.keys(is), ...(isOpen(path) ? [] : Object.keys(like))])) {
+    const one = partOf(path, name);
+    const wrong = wrongAt(one, is[name], isOpen(path) ? likeOthers(one) : like[name]);
+    if (wrong) return wrong;
+  }
+}
+
+/** Why these cannot be what is usual, when they cannot. */
+export function wrongDefaults(all: Defaults): string | undefined {
+  const wrong = wrongAt("", all as unknown as Json, APP as unknown as Json);
+  if (wrong) return wrong;
+  const { quality, files, library } = all;
+  for (const [name, level] of Object.entries({ ...quality.sets, files: quality.files })) {
+    const why = wrongIn(level);
+    if (why) return `${name}: ${why}`;
+  }
+  for (const [name, { bits, noise, coarse }] of Object.entries(files.sizes)) {
+    if (!(bits > 0 && noise > 0)) return `${name}: "bits" and "noise" are more than 0`;
+    if (!(coarse >= 0 && coarse <= 255)) return `${name}: "coarse" goes from 0 to 255`;
+  }
+  if ([...files.shorter, ...files.nearest].some((is) => !(Number.isInteger(is) && is > 1))) {
+    return '"files/shorter" and "files/nearest" have whole numbers of points, from 2 on';
+  }
+  const { shots, start, lampEnds, lenses, ratios, sensors, sizes } = all.editor;
+  const lengths = [shots.first, shots.next, start.far, start.lens, lampEnds, ...lenses];
+  if (
+    ![...lengths, ...start.sensor, ...[...Object.values(sensors), ...sizes].flat()].every(
+      (is) => is > 0,
+    )
+  ) {
+    return 'lengths, sizes, lenses and sensors in "editor" are more than 0';
+  }
+  const { ghosts, snap, aside } = all.editor;
+  const isWhole = (is: number, most: number) => Number.isInteger(is) && is >= 1 && is <= most;
+  if (!isWhole(ghosts.count, 10)) return '"editor/ghosts/count" goes from 1 to 10';
+  if (!isWhole(ghosts.every, 240)) return '"editor/ghosts/every" goes from 1 to 240';
+  if (!(snap.grid >= 0 && snap.grid <= 100)) return '"editor/snap/grid" goes from 0 to 100';
+  if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';
+  if (!ratios.every((is) => ratioOf(is))) return '"editor/ratios" has some like "16:9" or "2.39"';
+  const kinds = Object.values(library.categories).map(({ as }) => as);
+  const names: [string | undefined, object, string][] = [
+    [quality.screen, quality.sets, "quality/sets"],
+    [quality.screenWithoutCard, quality.sets, "quality/sets"],
+    [files.size, files.sizes, "files/sizes"],
+    ...kinds.map((as): [string | undefined, object, string] => [
+      as,
+      library.kinds,
+      "library/kinds",
+    ]),
+  ];
+  const lost = names.find(([name, all]) => name !== undefined && !Object.hasOwn(all, name));
+  if (lost) return `"${lost[0]}" is not in "${lost[2]}", and something needs it`;
+}
+
+/** What is different, by name. What is gone is nothing. RFC 7386 calls that a merge patch. */
+export function difference(from: Group, to: Group): Group {
+  const all: Group = {};
+  for (const name of new Set([...Object.keys(from), ...Object.keys(to)])) {
+    const [was, is] = [from[name], to[name]];
+    if (is === undefined) all[name] = null;
+    else if (isGroup(was) && isGroup(is)) {
+      const less = difference(was, is);
+      if (Object.keys(less).length > 0) all[name] = less;
+    } else if (!same(was, is)) all[name] = is;
+  }
+  return all;
+}
+
+/** The same with these differences. */
+export function changed(from: Group, by: Group): Group {
+  const all = { ...from };
+  for (const [name, is] of Object.entries(by)) {
+    const was = all[name];
+    if (is === null) delete all[name];
+    else all[name] = isGroup(is) ? changed(isGroup(was) ? was : {}, is) : is;
+  }
+  return all;
+}
+
+const KEY = "kopfkino.defaults";
+
+/** Those that were kept on this device. What they do not say is as the app has it today. */
+function kept(): Defaults {
+  try {
+    const own: Json = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    const all = isGroup(own) && changed(APP as unknown as Group, own);
+    if (all && !wrongDefaults(all as unknown as Defaults)) return all as unknown as Defaults;
+  } catch {
+    // Then it is as the app comes.
+  }
+  return APP;
+}
+
+export const defaults = new Value(kept());
+
+/** A color as a page takes it: red, green and blue from 0 to 1. */
+export const cssOf = (color: number[]) => `rgb(${color.map((x) => Math.round(x * 255)).join(" ")})`;
+
+/** All with something else there, or without it when that is nothing. */
+export function withDefault(path: string, is: Json | undefined): Defaults {
+  const put = (all: Json | undefined, [name = "", ...rest]: string[]): Json => {
+    const group: Group = isGroup(all) ? { ...all } : {};
+    const next = rest.length > 0 ? put(group[name], rest) : is;
+    if (next === undefined) delete group[name];
+    else group[name] = next;
+    return group;
+  };
+  return put(defaults.value as unknown as Json, path.split("/")) as unknown as Defaults;
+}
+
+/** From now on it is so, also the next time. */
+export function keepDefaults(all: Defaults): void {
+  const own = difference(APP as unknown as Group, all as unknown as Group);
+  try {
+    if (Object.keys(own).length > 0) localStorage.setItem(KEY, JSON.stringify(own));
+    else localStorage.removeItem(KEY);
+  } catch {
+    // Some browsers do not let a page keep anything. Then it is only so until it is closed.
+  }
+  defaults.value = all;
+}

@@ -1,0 +1,118 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+import { call } from "./kept.ts";
+import { plainly } from "./looks.ts";
+
+test.use({ viewport: { width: 1601, height: 1200 } });
+test.beforeEach(({ context }) => plainly(context));
+
+async function opened(page: Page) {
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+}
+const group = (page: Page, path: string) =>
+  page.locator(`[data-default="${path}"] > summary`).click();
+const enter = async (page: Page, path: string, text: string) => {
+  const field = page.getByLabel(path, { exact: true });
+  await field.fill(text);
+  await field.press("Enter");
+  await expect(field).not.toHaveAttribute("data-unsent");
+};
+const status = (page: Page) => page.getByRole("status").first();
+
+/** How many seconds the first shot has that somebody gets with a camera. */
+async function firstShot(page: Page): Promise<number> {
+  await page.getByRole("button", { name: "New: Photos and text" }).click();
+  await expect(status(page)).toHaveText("Untitled 1");
+  const outline = async () => JSON.parse(await call(page, "project.outline"));
+  for (const { id } of (await outline()).shots) await call(page, "shot.delete", { shot: id });
+  await page.locator("[data-room=shoot]").click();
+  await page.getByRole("button", { name: "Place a camera here" }).click();
+  await expect(async () => expect((await outline()).shots).toHaveLength(1)).toPass();
+  return (await outline()).shots[0].length / 705_600_000;
+}
+
+test("what somebody says is so from then on, also the next time", async ({ page }) => {
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "editor");
+  await group(page, "editor/shots");
+  await enter(page, "editor/shots/first", "3");
+  // What cannot be is refused, and what was there stays.
+  await enter(page, "editor/shots/first", "-3");
+  await expect(page.locator("[data-panel=defaults] [role=alert]")).toContainText("more than 0");
+  await expect(page.getByLabel("editor/shots/first", { exact: true })).toHaveValue("3");
+  await page.reload();
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "editor");
+  await group(page, "editor/shots");
+  await expect(page.getByLabel("editor/shots/first", { exact: true })).toHaveValue("3");
+  await page.getByRole("button", { name: "editor/shots/first as at first" }).click();
+  await expect(page.getByLabel("editor/shots/first", { exact: true })).toHaveValue("10");
+  await enter(page, "editor/shots/first", "4");
+  expect(await firstShot(page)).toBe(4);
+});
+
+test("a quality with a name of one's own can be chosen, and be gone again", async ({ page }) => {
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "quality");
+  await group(page, "quality/sets");
+  await page.getByLabel("Name of one more in quality/sets").fill("draft");
+  await page.getByRole("button", { name: "Add it like best" }).click();
+  await group(page, "quality/sets/draft");
+  await enter(page, "quality/sets/draft/points", "0.25");
+  const quality = page.getByRole("combobox", { name: "Quality" });
+  await quality.selectOption("draft");
+  // One's own begins as the last one was.
+  await quality.selectOption("own");
+  await expect(page.locator('input[data-do="view.quality"]').first()).toHaveValue("0.25");
+  await quality.selectOption("draft");
+  await page.getByRole("button", { name: "Delete draft" }).click();
+  await expect(quality.locator("option", { hasText: "Draft" })).toHaveCount(0);
+  // Whoever had chosen it gets what is usual, and the page goes on.
+  await expect(quality).not.toHaveValue("draft");
+});
+
+test("a command takes what it does not say from there", async ({ page }) => {
+  await opened(page);
+  await page.getByRole("button", { name: "New: 3D", exact: true }).click();
+  await expect(status(page)).toHaveText("Untitled 1");
+  await call(page, "defaults.set", { path: "new/fog/density", value: 0.125 });
+  const { scenes } = JSON.parse(await call(page, "project.outline"));
+  await call(page, "scene.setFog", { scene: scenes[0].id });
+  const now = await call(page, "scene.fog", { scene: scenes[0].id, t: 0 });
+  expect(now).toContain("0.125");
+});
+
+test("all of them can be downloaded, changed and opened", async ({ page }, info) => {
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  const coming = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download", exact: true }).last().click();
+  const zip = info.outputPath("defaults.zip");
+  await (await coming).saveAs(zip);
+  execFileSync("unzip", ["-q", zip, "-d", info.outputPath("all")]);
+  for (const name of ["new", "marks", "editor", "quality", "files", "nights", "library"]) {
+    const [theirs, ours] = [info.outputPath(`all/defaults/${name}.json`), `defaults/${name}.json`];
+    const [a, b] = [theirs, ours].map((path) => JSON.parse(readFileSync(path, "utf8")));
+    expect(a).toEqual(b);
+  }
+  const file = info.outputPath("all/defaults/editor.json");
+  const all = JSON.parse(readFileSync(file, "utf8"));
+  writeFileSync(file, JSON.stringify({ ...all, lenses: [21, 40] }));
+  const open = async (path: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Open files" }).click();
+    await (await chooser).setFiles(path);
+  };
+  await open(file);
+  await group(page, "editor");
+  await expect(page.getByLabel("editor/lenses", { exact: true })).toHaveValue("[21,40]");
+  const other = info.outputPath("other.json");
+  writeFileSync(other, "{}");
+  await open(other);
+  await expect(page.locator("[data-panel=defaults] [role=alert]")).toContainText("other.json");
+});

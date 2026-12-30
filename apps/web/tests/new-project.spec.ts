@@ -200,8 +200,8 @@ test("photos and text begin with one color and no word of a camera", async ({ pa
   const errors = await start(page);
   const canvas = page.locator("[data-panel=view] canvas");
   const sample = await canvas.screenshot();
-  await page.getByLabel("Color behind photos and text").fill("#336699");
-  await page.getByRole("button", { name: "New: photos and text" }).click();
+  await page.getByLabel("New: Photos and text, color").fill("#336699");
+  await page.getByRole("button", { name: "New: Photos and text" }).click();
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010");
   await other(page, sample);
   /** The least and the most of red, green and blue on the canvas. */

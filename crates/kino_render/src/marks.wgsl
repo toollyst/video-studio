@@ -13,11 +13,15 @@ struct Input {
 // Which color a ghost has, as a number, and 0 where none is.
 @group(0) @binding(3) var ghosts: texture_2d<u32>;
 
-// So many points wide it is.
-const WIDE: i32 = 2;
-const COLOR = vec3f(1.0, 2.0 / 3.0, 0.0);
-// How much is seen of it where something else is in front.
-const FAINT: f32 = 0.35;
+// As in MarkLook in marks.rs.
+struct Look {
+    color: vec3f,
+    wide: f32,
+    behind: f32,
+    edge: f32,
+}
+@group(0) @binding(4) var<uniform> look: Look;
+
 // The same surface is not calculated to the last digit alike in both.
 const NEARER: f32 = 1.0005;
 
@@ -35,23 +39,22 @@ fn point(@builtin(position) position: vec4f) -> @location(0) vec4f {
     }
     let last = vec2i(textureDimensions(marked)) - 1;
     var most = 0.0;
-    for (var y = -WIDE; y <= WIDE; y++) {
-        for (var x = -WIDE; x <= WIDE; x++) {
+    let wide = i32(ceil(look.wide));
+    for (var y = -wide; y <= wide; y++) {
+        for (var x = -wide; x <= wide; x++) {
             let there = clamp(at + vec2i(x, y), vec2i(), last);
             let far = textureLoad(marked, there, 0);
             if far > 0.0 {
-                let covers = saturate(f32(WIDE) + 0.5 - length(vec2f(vec2i(x, y))));
+                let covers = saturate(look.wide + 0.5 - length(vec2f(vec2i(x, y))));
                 let is_seen = far * NEARER >= textureLoad(scene, there, 0);
-                most = max(most, covers * select(FAINT, 1.0, is_seen));
+                most = max(most, covers * select(look.behind, 1.0, is_seen));
             }
         }
     }
-    return vec4f(COLOR, most);
+    return vec4f(look.color, most);
 }
 
-// Where a ghost ends or another one begins, it is so much stronger.
-const EDGE: f32 = 2.2;
-
+// Where a ghost ends or another one begins, it is stronger.
 @fragment
 fn ghost(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let at = vec2i(position.xy);
@@ -66,7 +69,7 @@ fn ghost(@builtin(position) position: vec4f) -> @location(0) vec4f {
         ends = ends || textureLoad(ghosts, clamp(there, vec2i(), last), 0).x != is;
     }
     let color = unpack4x8unorm(is);
-    return vec4f(color.rgb, min(color.a * select(1.0, EDGE, ends), 1.0));
+    return vec4f(color.rgb, min(color.a * select(1.0, look.edge, ends), 1.0));
 }
 
 struct End {
@@ -122,6 +125,6 @@ fn end(
 fn stroke(end: End) -> @location(0) vec4f {
     let is_seen = end.position.z * NEARER >= textureLoad(scene, vec2i(end.position.xy), 0);
     let covers = saturate(end.wide / 2.0 + 0.5 - abs(end.away));
-    let seen = select(FAINT, 1.0, is_seen);
+    let seen = select(look.behind, 1.0, is_seen);
     return vec4f(end.color.rgb, end.color.a * covers.x * covers.y * seen);
 }

@@ -9,12 +9,12 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DIFFERS, EXPLAINED, EXPOSED, FACING,
-    FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL,
-    HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING,
-    OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS,
-    REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE,
-    TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED, EXPOSED,
+    FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT,
+    GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN,
+    NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
+    PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS,
+    SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -229,7 +229,8 @@ define! {
         paths: Option<Vec<PlacementId>>,
         /// The point of these paths whose handles are seen.
         open: Option<PointId>,
-        /// How far from the hand that can be, in heights of the picture. Without it 0.012.
+        /// How far from the hand that can be, in heights of the picture. Without it what is
+        /// usual (`hand/reach`).
         reach: Option<f64>,
         /// The layer that is meant. When it is not there, the uppermost that was made by hand.
         into: Option<LayerId>,
@@ -751,13 +752,13 @@ define! {
     Question "engine.passes" -> PASSES, See, Quick, ["그림의 단계", "The parts of a picture"],
     EnginePasses {}
 
-    /// Begins a new project with a camera and a shot, or one that is a single color.
+    /// Begins a new project, made by the commands that have this name among the defaults.
     App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"] when ["engine"],
     NewProject {
-        /// With a scene in three dimensions, or flat.
-        kind: String where ["3d", "flat"],
-        /// The color of a flat one: red, green and blue from 0 to 1.
-        color: Option<[f64; 3]>,
+        /// What those commands are called.
+        kind: String => ["\"3d\""],
+        /// What they ask for, by name. What is not there is as they say.
+        with: Option<Json> => ["{}"],
     }
 
     /// Opens the film that comes with this program, as new as the first time.
@@ -1119,9 +1120,9 @@ define! {
     SetOnion {
         /// Without it the other way round, or on when one of the numbers is given.
         on: Option<bool>,
-        /// How many before and as many after, from 1 to 10. At first 3.
+        /// How many before and as many after, from 1 to 10.
         count: Option<i64> => ["3"],
-        /// How many frames from one to the next, from 1 to 240. At first 6.
+        /// How many frames from one to the next, from 1 to 240.
         every: Option<i64> => ["6"],
     }
 
@@ -1217,6 +1218,47 @@ define! {
     /// Shows this list of everything that can be done, or hides it.
     App "all.show" -> NOTHING, See, Quick, ["모든 일 보기", "Show or hide all commands"],
     ShowAll {}
+
+    /// Shows what is done where nobody says anything, and which numbers stand behind a name, or
+    /// hides it.
+    App "defaults.show" -> NOTHING, See, Quick, ["기본값 보기", "Show or hide the defaults"],
+    ShowDefaults {}
+
+    /// Says all of that.
+    App "defaults.list" -> DEFAULTS, See, Quick, ["기본값 목록", "List the defaults"],
+    ListDefaults {}
+
+    /// Puts another value there, or something more into a group like `quality/sets`. What was
+    /// made before stays as it is.
+    App "defaults.set" -> NOTHING, See, Quick, ["기본값 바꾸기", "Change a default"],
+    SetDefault {
+        /// Where: the names from the outside to the inside.
+        path: String => ["\"new/fog/density\""],
+        /// What is there from now on.
+        value: Json => ["0.02"],
+    }
+
+    /// Takes a default away, such as one more set. What is needed stays.
+    App "defaults.delete" -> NOTHING, See, Quick, ["기본값 지우기", "Delete a default"],
+    DeleteDefault {
+        /// Where: the names from the outside to the inside.
+        path: String => ["\"quality/sets/fast\""],
+    }
+
+    /// Makes a default, or all of them, as the app has it.
+    App "defaults.reset" -> NOTHING, See, Quick, ["기본값 처음대로", "Reset the defaults"],
+    ResetDefaults {
+        /// Where. Without it, all of them.
+        path: Option<String> => ["\"new/fog\""],
+    }
+
+    /// Gives the defaults away as the files that `kino --defaults` takes.
+    App "defaults.download" -> NOTHING, Export, Quick, ["기본값 내려받기", "Download the defaults"],
+    DownloadDefaults {}
+
+    /// Lets somebody choose such files, one or more, and takes them.
+    App "defaults.open" -> NOTHING, Person, Long, ["기본값 파일 열기", "Open files with defaults"],
+    OpenDefaults {}
 
     /// Chooses something from the list of everything that can be done.
     App "all.choose" -> NOTHING, See, Quick, ["모든 일에서 고르기", "Choose from all commands"],
@@ -1343,7 +1385,7 @@ define! {
     App "export.size" -> NOTHING, See, Quick, ["내보낼 크기", "Choose the size to export"],
     ExportSize {
         /// As big as the film, or how many points the shorter side has.
-        short: String where ["film", "720", "1080"],
+        short: String => ["\"film\""],
     }
 
     /// Chooses what of the film goes into a file.
@@ -1361,9 +1403,12 @@ define! {
     /// every picture. What is left out stays as it is.
     App "export.how" -> NOTHING, See, Quick, ["비디오 파일 종류", "Choose the kind of video file"],
     ExportHow {
-        /// Small to send it, normal so that nobody sees what is lost, or large to go on working
-        /// with it.
-        quality: Option<String> where ["small", "normal", "large"],
+        /// How large the file becomes, by a name that the defaults have for that, such as `small`.
+        quality: Option<String> => ["\"normal\""],
+        /// How many bits each point of a picture gets, more than 0. Then it is called `own`.
+        bits: Option<f64> => ["0.2"],
+        /// So many times as much noise is in an AAC as nobody hears, more than 0.
+        noise: Option<f64> => ["1"],
         /// The codec, or `any` for the first one that works here: H.264 opens in most places.
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
         /// What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.
@@ -1378,9 +1423,9 @@ define! {
     App "export.video" -> NOTHING, Export, Stoppable, ["비디오로 내보내기", "Export a video"] when ["engine", "film"],
     ExportVideo {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
-        short: Option<String> where ["film", "720", "1080"],
+        short: Option<String> => ["\"film\""],
         /// How large the file becomes. Without it, as chosen.
-        quality: Option<String> where ["small", "normal", "large"],
+        quality: Option<String> => ["\"normal\""],
         /// Its codec, or `any`. Without it, as chosen.
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
         /// What its sound is. Without it, as chosen.
@@ -1399,7 +1444,7 @@ define! {
         ["그림으로 내보내기", "Export the pictures"] when ["engine", "film"],
     ExportPictures {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
-        short: Option<String> where ["film", "720", "1080"],
+        short: Option<String> => ["\"film\""],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.

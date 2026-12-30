@@ -31,7 +31,7 @@ mod vorbis;
 mod wav;
 mod waves;
 
-pub use aac_write::{AacWriter, PACKET, Quality, aac_description};
+pub use aac_write::{AacWriter, PACKET, aac_description};
 pub use flac_write::FlacWriter;
 pub use mix::{Mixer, Opened};
 pub use packets::{Format, Reading, Sound, is_sound};

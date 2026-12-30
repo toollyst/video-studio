@@ -270,7 +270,7 @@ film.setGrade {"film":"fi_00000000000000000000000000"} | unknownId | there is no
 film.setGrade {"film":"$film","bright":1,"transform":"film"} | badValue | "transform" cannot be "film"
 film.setGrade {"film":"$film","transform":"agx","bright":20.1} | outOfRange | "bright" goes from -20 to 20
 film.setGrade {"film":"$film","contrast":-0.1} | outOfRange | "contrast" goes from 0 to 10
-film.setGrade {"film":"$film","temperature":999} | outOfRange | "temperature" goes from 1000 to 15000
+film.setGrade {"film":"$film","temperature":999} | outOfRange | "temperature" goes from 1000 to 1000000
 film.setGrade {"film":"$film","tint":151} | outOfRange | "tint" goes from -150 to 150
 film.setFormat {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
 entity.create {"name":"a","kind":"smoke"} | badValue | "kind" cannot be "smoke"

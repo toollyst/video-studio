@@ -1,7 +1,6 @@
 // The pictures on surfaces. The engine says which ones it needs. A worker of its own reads each
 // of them, so nobody waits for that, and all the memory it took is given back in the end. Sounds
 // are read and mixed in such a worker too.
-import type { Quality } from "./codec.ts";
 import type { Says, Work } from "./jobs.ts";
 import PictureWorker from "./picture-worker.ts?worker&inline";
 
@@ -18,7 +17,8 @@ type First =
   | { file: Blob; wanted: string; sum?: string | undefined }
   | { list: Uint8Array<ArrayBuffer>; into: Into };
 /** What the sounds of a film become. */
-export type Into = ".wav" | ".flac" | Quality | "flac";
+/** The last one is packets, which are FLAC or AAC with so much noise. */
+export type Into = ".wav" | ".flac" | "flac" | `${number}`;
 /** The files of sounds that it said it needs, each with its hash. */
 type Give = { give: [hash: string, file: Blob | undefined][] };
 export type ReaderAsk = First | Give | "next";

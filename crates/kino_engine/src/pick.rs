@@ -106,7 +106,7 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
     let hand = Hand {
         point,
         aspect,
-        reach: args.reach.unwrap_or(REACH),
+        reach: args.reach.unwrap_or(project.usual.marks().hand.reach),
     };
     // One that cannot be calculated is not seen either.
     let ways = paths.into_iter().filter_map(|id| {
@@ -126,7 +126,7 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         ])
     };
     // They are drawn over the picture, so nothing is in front of them.
-    let points = points_at(&at, point, aspect).into_iter();
+    let points = points_at(&at, point, aspect, project.usual.marks().hand.point).into_iter();
     let points = points.filter(|(id, ..)| counts(id));
     let mut all: Vec<_> = points
         .map(|(id, at, normal, far)| row(id, at, normal, far, None))
@@ -173,9 +173,6 @@ pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Res
     let camera = camera.ok_or_else(|| Refusal::bad("\"q\" is no direction"))?;
     Ok(sight(&view, &camera, aspect))
 }
-
-/// How far from a hand what it takes can be, in heights of the picture.
-const REACH: f64 = 0.012;
 
 /// What a hand takes of these paths: a handle of the point that is open, a point, or the line.
 fn on_path(
@@ -236,14 +233,12 @@ fn on_path(
     ]))
 }
 
-/// Half as large as a point of a scene is shown, in heights of the picture.
-const POINT: f64 = 1.0 / 60.0;
-
 type PointAt = (PlacementId, [f64; 3], [f64; 3], f64);
 
 /// The points of a scene that are shown at a point of the picture, the nearest first: where each
-/// is, the way from there to the camera, and how far that is.
-fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<PointAt> {
+/// is, the way from there to the camera, and how far that is. Each is `half` as large, in heights
+/// of the picture.
+fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64, half: f64) -> Vec<PointAt> {
     let camera = &is.moment.camera;
     let mut all: Vec<PointAt> = Vec::new();
     for (id, overlay) in &is.overlays {
@@ -256,7 +251,7 @@ fn points_at(is: &SceneMoment, point: [f64; 2], aspect: f64) -> Vec<PointAt> {
         let from = camera.ray(seen, aspect);
         let from = from.map_or(camera.place.at, |(from, _)| from);
         let way = subtract(from, at);
-        if let Some(normal) = unit(way).filter(|_| x * x + y * y <= POINT * POINT) {
+        if let Some(normal) = unit(way).filter(|_| x * x + y * y <= half * half) {
             all.push((*id, at, normal, length(way)));
         }
     }
@@ -637,6 +632,7 @@ mod tests {
                     assert_eq!(held.get("points").unwrap().is, Is::List(ids));
                     seen[0] += 1;
                 }
+                let reach = project.usual.marks().hand.reach;
                 // All over the picture, whatever is taken is in front of the camera and near.
                 for spot in 0..10_000 {
                     let hand = [spot % 100, spot / 100].map(|x| f64::from(x) / 100.0);
@@ -644,7 +640,7 @@ mod tests {
                         continue;
                     };
                     let at: [f64; 3] = held.get("at").unwrap().clone().to().unwrap();
-                    assert!(off(at, hand) <= REACH * 1.05, "{at:?} {hand:?}");
+                    assert!(off(at, hand) <= reach * 1.05, "{at:?} {hand:?}");
                     if word(&held, "is").unwrap() == "line" {
                         let after = word(&held, "after").unwrap();
                         let after = points.iter().position(|one| one.id.to_string() == after);

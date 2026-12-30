@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import { sayFilter } from "../src/values/Exposure.tsx";
 import { nextLens } from "../src/values/Lens.tsx";
-import { frameIn, ratioOf } from "../src/view/Guides.tsx";
+import { frameIn } from "../src/view/Guides.tsx";
+import { ratioOf } from "../src/view/ratio.ts";
 
 test("the next lens is a longer or a shorter one, and at the end there is none", () => {
   const all = [];

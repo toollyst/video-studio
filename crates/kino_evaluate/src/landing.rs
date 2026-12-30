@@ -43,14 +43,6 @@ const UP: [f64; 3] = [0.0, 1.0, 0.0];
 const AXES: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], UP, [0.0, 0.0, 1.0]];
 /// No turn.
 const STILL: Quat = Quat([0.0, 0.0, 0.0, 1.0]);
-/// What looks more than half of a right angle to the side is a wall.
-const STEEP: f64 = std::f64::consts::FRAC_1_SQRT_2;
-/// Farther away than this many metres nobody means the ground.
-const FAR: f64 = 100.0;
-/// As far as one looks when there is nothing at all.
-const AHEAD: f64 = 10.0;
-/// A camera is as high above a floor as the eyes of somebody who stands there.
-const EYES: f64 = 1.6;
 
 /// Two numbers from -1 to 1 that look like chance.
 fn chance(seed: i64) -> [f64; 2] {
@@ -103,12 +95,12 @@ fn middle([a, b]: [f64; 2]) -> f64 {
     (a + b) / 2.0
 }
 
-/// Where a ray meets the height 0, when somebody can mean that.
-fn ground(camera: &Camera, (from, way): Ray) -> Option<[f64; 3]> {
+/// Where a ray meets the height 0, when somebody can mean that: not farther away than `most`.
+fn ground(camera: &Camera, (from, way): Ray, most: f64) -> Option<[f64; 3]> {
     let far = -from[1] / way[1];
     let is_near = match camera.flat {
         Some(_) => way[1].abs() > 0.1 && far.is_finite(),
-        None => far > 0.0 && far <= FAR,
+        None => far > 0.0 && far <= most,
     };
     is_near.then(|| [from[0] + way[0] * far, 0.0, from[2] + way[2] * far])
 }
@@ -152,13 +144,15 @@ impl Kept {
             }
             ("camera", _) => STILL,
             ("light", _) => {
-                let aside = Quat::about(UP, 40_f64.to_radians());
-                let down = Quat::about([1.0, 0.0, 0.0], (-45_f64).to_radians());
+                let light = &project.usual.light;
+                let aside = Quat::about(UP, light.aside.to_radians());
+                let down = Quat::about([1.0, 0.0, 0.0], (-light.down).to_radians());
                 aside.zip(down).map_or(STILL, |(a, b)| a * b)
             }
             _ => turned(UP),
         };
 
+        let hand = &project.usual.marks().hand;
         let mut first = |ray: Ray| {
             let hits = self.hits(is, ray, camera.begins(ray.1)).into_iter();
             let mut hits = hits.filter(|hit| Some(hit.placement) != how.without);
@@ -167,7 +161,7 @@ impl Kept {
         let hit = (!how.air).then(|| first(ray_here)).flatten();
         let surface = hit.map(|hit| (hit.at, hit.normal, Some(hit.placement)));
         let surface = surface.or_else(|| {
-            let at = ground(camera, ray_here).filter(|_| !how.air)?;
+            let at = ground(camera, ray_here, hand.far).filter(|_| !how.air)?;
             Some((at, UP, None))
         });
         let land = |at: [f64; 3], q: Quat, off: [f64; 3], (on, side)| Landing {
@@ -179,10 +173,10 @@ impl Kept {
         };
         let Some((at, normal, on)) = surface else {
             let off = reach(points, own(upright, AXES), f64::INFINITY).map(middle);
-            let at = self.in_the_air(is, how, ray_here);
+            let at = self.in_the_air(is, (how, project.usual.ahead, hand.far), ray_here);
             return Ok(land(at, upright, off, (None, "air")));
         };
-        if normal[1].abs() < STEEP {
+        if normal[1].abs() < hand.steep() {
             let high = subtract(UP, normal.map(|x| x * normal[1]));
             let high = unit(high).unwrap_or(UP);
             let axes = [cross(high, normal), high, normal];
@@ -205,13 +199,19 @@ impl Kept {
         // It stands on the middle of the lowest of it, as when it is put onto the ground.
         let most = all.map(|[a, b]| b - a).into_iter().fold(0.0, f64::max);
         let [wide, _, deep] = reach(points, ways, high[0] + most * 1e-5).map(middle);
-        let eyes = if has_eyes { EYES } else { 0.0 };
+        let eyes = if has_eyes { project.usual.eyes } else { 0.0 };
         let off = [wide, high[0] - eyes, deep];
         Ok(land(at, upright, off, (on, "floor")))
     }
 
-    /// The place in this direction that is as far ahead as what somebody looks at.
-    fn in_the_air(&mut self, is: &SceneMoment, how: &LetGo, (from, way): Ray) -> [f64; 3] {
+    /// The place in this direction that is as far ahead as what somebody looks at, or as is
+    /// usual.
+    fn in_the_air(
+        &mut self,
+        is: &SceneMoment,
+        (how, usual, most): (&LetGo, f64, f64),
+        (from, way): Ray,
+    ) -> [f64; 3] {
         let camera = &is.moment.camera;
         let Some([.., back]) = camera.axes() else {
             return from;
@@ -226,9 +226,9 @@ impl Kept {
         let there = camera.ray([0.5, 0.5], how.aspect).and_then(|ray| {
             let hits = self.hits(is, ray, camera.begins(ray.1)).into_iter();
             let mut hits = hits.filter(|hit| Some(hit.placement) != how.without);
-            hits.next().map(|hit| hit.at).or(ground(camera, ray))
+            hits.next().map(|hit| hit.at).or(ground(camera, ray, most))
         });
-        let far = there.map_or(AHEAD, ahead) / -dot(way, back);
+        let far = there.map_or(usual, ahead) / -dot(way, back);
         add(from, way.map(|x| x * far))
     }
 }

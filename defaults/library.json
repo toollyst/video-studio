@@ -1,0 +1,46 @@
+{
+  "kinds": {
+    "Box": { "ko": "상자", "kind": "shape", "body": { "shape": "box" } },
+    "Ball": { "ko": "공", "kind": "shape", "body": { "shape": "ball" } },
+    "Cylinder": { "ko": "원기둥", "kind": "shape", "body": { "shape": "cylinder" } },
+    "Cone": { "ko": "원뿔", "kind": "shape", "body": { "shape": "cone" } },
+    "Plane": { "ko": "판", "kind": "shape", "body": { "shape": "plane" } },
+    "Capsule": { "ko": "캡슐", "kind": "shape", "body": { "shape": "capsule" } },
+    "Stairs": { "ko": "계단", "kind": "shape", "body": { "shape": "stairs" } },
+    "Ramp": { "ko": "경사로", "kind": "shape", "body": { "shape": "ramp" } },
+    "Point": { "ko": "표시점", "kind": "point" },
+    "Lamp": { "ko": "전등", "kind": "light", "body": { "shape": "point" } },
+    "Spotlight": { "ko": "스포트라이트", "kind": "light", "body": { "shape": "spot" } },
+    "Sun": { "ko": "해", "kind": "light" },
+    "Camera": { "ko": "카메라", "kind": "camera" }
+  },
+  "categories": {
+    "person": {
+      "one": "Person",
+      "many": "People",
+      "ko": "사람",
+      "as": "Capsule",
+      "body": { "shape": "capsule", "params": { "radius": 0.25, "length": 1.2 } }
+    },
+    "vehicle": {
+      "one": "Vehicle",
+      "many": "Vehicles",
+      "ko": "탈것",
+      "as": "Box",
+      "body": { "shape": "box", "origin": "floor", "params": { "size": [1.8, 1.5, 4.2] } }
+    },
+    "background": {
+      "one": "Background",
+      "many": "Background",
+      "ko": "배경",
+      "as": "Plane",
+      "body": { "shape": "plane", "params": { "size": [20, 20] } }
+    },
+    "prop": { "one": "Prop", "many": "Props", "ko": "소품", "as": "Box" },
+    "light": { "one": "Light", "many": "Lights", "ko": "빛" },
+    "camera": { "one": "Camera", "many": "Cameras", "ko": "카메라" },
+    "sound": { "one": "Sound", "many": "Sounds", "ko": "소리" },
+    "title": { "one": "Title", "many": "Titles", "ko": "타이틀" },
+    "point": { "one": "Point", "many": "Points", "ko": "표시점" }
+  }
+}

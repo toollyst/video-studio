@@ -5,6 +5,7 @@ mod formats;
 mod guard;
 mod layers;
 mod licenses;
+mod numbers;
 mod room;
 mod run;
 mod sizes;
@@ -29,6 +30,7 @@ cargo xtask <command>
   sizes           what a visitor downloads, and whether it is within the budget
   times <file>    how long each test took, from what the tests wrote about themselves
   layers          is every crate using only what it may
+  numbers         has every number in the engine a reason to be there
   licenses        may we use everything we use, and is any of it known to be unsafe
   guard [range]   is anything private about to be committed, or in these commits
   formats [range] is everything still there that old projects are read with
@@ -54,6 +56,7 @@ fn main() -> ExitCode {
         ["times", file] => times::tell(file),
         ["layers"] => layers::check(),
         ["licenses"] => licenses::check(),
+        ["numbers"] => numbers::check(),
         ["guard"] => guard::staged(),
         ["guard", range] => guard::commits(range),
         ["formats"] => formats::check(None),
@@ -113,6 +116,7 @@ fn check() -> Outcome {
     room::make()?;
     run("cargo", &["fmt", "--all", "--check"])?;
     layers::check()?;
+    numbers::check()?;
     formats::check(None)?;
     api::check()?;
     run(

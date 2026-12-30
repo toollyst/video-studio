@@ -2,11 +2,12 @@
 
 use kino_engine::{
     Behind, Engine, Files, FilmFrames, FilmId, Finish, Light, MeshKey, Moment, PaintKey, Picture,
-    Place, Project, Thing, Transform, ball, new_project, run_file,
+    Place, Project, Thing, Transform, ball, run_file,
 };
 use kino_math::color::{REC709, Space, through, to_xyz};
 use kino_math::{atan2, cos, dot, pow, sin, unit};
 
+use crate::new_projects::{FLAT, SPACE, new};
 use crate::pictures::engine;
 use crate::projects::two_shots;
 use crate::scenes::draw_frame;
@@ -244,20 +245,15 @@ fn a_transform_nobody_knows_is_kept_and_does_nothing() {
     assert!(frame(&mut engine, &files, 48) == frame(&mut engine, &two_shots(), 48));
 
     let film = |kind: &str| {
-        let seed = "sd_01kdvdna01e008000000000001";
-        let files = new_project(&format!(
-            r#"{{"name":"a","kind":"{kind}","seed":"{seed}"}}"#
-        ));
-        let film = files
-            .unwrap()
+        let film = new(kind, "")
             .into_iter()
             .find(|(path, _)| path.ends_with("film.json"));
         String::from_utf8(film.unwrap().1)
             .unwrap()
             .replace([' ', '\n'], "")
     };
-    assert!(film("3d").contains(r#""output":{"transform":"aces2","version":1}"#));
-    assert!(!film("flat").contains("output"));
+    assert!(film(SPACE).contains(r#""output":{"transform":"aces2","version":1}"#));
+    assert!(!film(FLAT).contains("output"));
 }
 
 #[test]

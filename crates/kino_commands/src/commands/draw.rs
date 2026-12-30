@@ -201,8 +201,7 @@ fn draw(work: &mut Work, args: DrawPath) -> Done {
     }
     let speed = {
         let entity = work.placement(id)?.1.entity;
-        let entity = work.project.entities.get(&entity);
-        entity.map_or(1.0, |entity| entity.speed())
+        work.project.usual.speed(work.project.entities.get(&entity))
     };
 
     let steps = Steps {

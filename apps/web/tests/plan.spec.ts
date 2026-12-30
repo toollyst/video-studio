@@ -276,8 +276,10 @@ test("a camera is moved in the plan, where all have their names", async ({ page 
   await expect(over.getByText("Ball")).toBeVisible();
   await expect(over.locator("[data-ruler]")).toHaveText("10 m");
   const films = over.locator(`[data-sees="${CAMERA}"]`);
-  await expect(films).toHaveAttribute("fill", "#fa0");
-  await expect(over.locator("[data-sees]").and(page.locator('[fill="#fa0"]'))).toHaveCount(1);
+  await expect(films).toHaveAttribute("fill", "rgb(255 170 0)");
+  await expect(
+    over.locator("[data-sees]").and(page.locator('[fill="rgb(255 170 0)"]')),
+  ).toHaveCount(1);
   const filmed = await picture(page, big);
   const steps = await howMany(history(page));
   const placed = async (): Promise<Point> =>
@@ -319,7 +321,7 @@ test("a camera is moved in the plan, where all have their names", async ({ page 
   await expect(page.locator("[data-panel=view] [data-sees]")).toHaveCount(2);
 
   // The next shot has another camera, also while it plays.
-  const orange = page.locator('[data-sees][fill="#fa0"]');
+  const orange = page.locator('[data-sees][fill="rgb(255 170 0)"]');
   await expect(orange).toHaveAttribute("data-sees", CAMERA);
   await page.getByRole("button", { name: "Play" }).click();
   await expect(orange).not.toHaveAttribute("data-sees", CAMERA);

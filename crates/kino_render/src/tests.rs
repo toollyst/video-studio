@@ -16,7 +16,7 @@ use kino_mesh::{Mesh, block};
 use kino_shade::{LIGHT, Paint};
 
 use crate::by_hand::{Dice, Is, Known, UP, is_white, white, wrong_paints};
-use crate::{Ghost, Marked, Meshes, Pictures, ScenePass, Skipped, Stroke, WrongPaint};
+use crate::{Ghost, MarkLook, Marked, Meshes, Pictures, ScenePass, Skipped, Stroke, WrongPaint};
 
 /// `None` when there is no card here and none is needed.
 fn gpu() -> Option<Gpu> {
@@ -717,10 +717,24 @@ fn line(places: &[[f64; 3]]) -> Vec<Stroke> {
     pieces.collect()
 }
 
+/// Nothing, but as lines would look.
+fn looking() -> Marked {
+    let look = MarkLook {
+        color: [1.0, 2.0 / 3.0, 0.0],
+        wide: 2.0,
+        behind: 0.35,
+        edge: 2.2,
+    };
+    Marked {
+        look,
+        ..Marked::default()
+    }
+}
+
 fn around(number: u32) -> Marked {
     Marked {
         numbers: vec![number],
-        ..Marked::default()
+        ..looking()
     }
 }
 
@@ -849,7 +863,7 @@ fn a_way_is_faint_where_something_is_in_front_of_it() {
             &moment,
             Marked {
                 strokes: line(&way),
-                ..Marked::default()
+                ..looking()
             },
         );
         let mut faint = 0;
@@ -883,7 +897,7 @@ fn a_way_past_the_camera_is_cut_off() {
             &moment,
             Marked {
                 strokes,
-                ..Marked::default()
+                ..looking()
             },
         );
         let changed = (0..bare.len()).filter(|at| marked[*at] != bare[*at]);
@@ -950,7 +964,7 @@ fn a_ghost_lies_over_the_picture_once() {
     let mut look = |moment: &Moment, ghosts: Vec<Ghost>| {
         let marked = Marked {
             ghosts,
-            ..Marked::default()
+            ..looking()
         };
         scene.marked(moment, marked)
     };

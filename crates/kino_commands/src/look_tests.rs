@@ -1,7 +1,7 @@
 //! A scene is as bright as its sky says until somebody says it, and a night of a film is made of
 //! what anybody can change.
 
-use kino_document::{Body, SceneId, Value};
+use kino_document::{Body, Is, Json, SceneId, Value};
 use kino_evaluate::{ev_at, evaluate_scene};
 use kino_math::Time;
 
@@ -57,6 +57,19 @@ fn whoever_says_how_bright_it_is_is_right() {
     assert!(ev(&world).to_bits() == evening.to_bits());
 }
 
+/// The one with this name in the file that the app comes with, as the arguments of the command.
+pub fn look(name: &str) -> String {
+    let all = Json::read(include_str!("../../../defaults/nights.json"), 1).unwrap();
+    let Is::Object(all) = all.is else { panic!() };
+    let mut line = String::new();
+    let (_, is) = all.into_iter().find(|(one, _)| one == name).unwrap();
+    let Is::Object(mut is) = is.is else { panic!() };
+    // How the app calls it is nothing that the command knows.
+    is.retain(|(name, _)| !["label", "says"].contains(&name.as_str()));
+    Json::from(Is::Object(is)).write_line(&mut line);
+    line.trim().trim_matches(['{', '}']).into()
+}
+
 #[test]
 fn a_night_of_a_film_can_be_taken_apart() {
     let mut world = World::new();
@@ -90,7 +103,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
         run(
             world,
             "scene.applyLook",
-            &format!(r#","look":"{look}",{new}"#),
+            &format!(",{},{new}", self::look(look)),
         );
     };
     for look in ["night", "dayForNight"] {
@@ -130,7 +143,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
         run(
             &mut world,
             "scene.applyLook",
-            &format!(r#","look":"{look}",{new}"#),
+            &format!(",{},{new}", self::look(look)),
         );
         assert_eq!(suns(&world).0.len(), 1);
         let called = |name| {

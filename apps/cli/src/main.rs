@@ -2,6 +2,7 @@
 
 mod args;
 mod check;
+mod defaults;
 mod help;
 mod mesh;
 mod new_file;
@@ -89,13 +90,13 @@ kino <command>
         and what it took to draw the last one.
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
-        [--size <width>x<height>] [--quality small|normal|large] [--sound aac|flac]
+        [--size <width>x<height>] [--quality <name>] [--sound aac|flac]
         [--samples 1|4] [--ways <number>] [--progress] -o <file.mp4>
         the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
         and AAC when something is heard. It also says what the project is called, and which
         timecode its frames have, unless the first one is 00:00:00:00.
-        Small is to send it, large to go on working with it, and with normal, or without
-        --quality, nobody sees or hears what is lost. Its sound is AAC, which every program
+        <name> is how large the file becomes: small is to send it, large to go on working with it,
+        and with normal, or without --quality, nobody sees or hears what is lost. Its sound is AAC, which every program
         knows, or FLAC, of which nothing at all is lost.
 
         --progress says after every frame how many are done and how long the rest takes.
@@ -106,6 +107,11 @@ kino <command>
         all sounds of the film, or of these shots or frames of it, as one WAV or FLAC with a
         left and a right side. A FLAC has the very same samples and is smaller. Without --rate it has 48000 samples in a second, and without --bits 24 bits
         in each. With 32 nothing is ever too loud for it. What could not be heard is said.
+
+  --defaults <folder> <any of these>
+        does it with other numbers where nobody says any, and with other names for them: those in
+        the files new.json, quality.json and files.json in this folder, which look like those of
+        the app in its folder \"defaults\". Without one of them, that of the app counts.
 
   set <project folder> <scene> -o <file>
         writes everything that stands in a scene into one file, which can be put into any scene
@@ -143,7 +149,11 @@ fn three_lines(what: &str, why: &str, fix: &str) -> String {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() > 1 && args[0] == "--defaults" {
+        let folder = args.drain(..2).next_back().unwrap_or_default();
+        _ = defaults::FOLDER.set(folder.into());
+    }
     let done = match args.first().map(|arg| arg.to_string_lossy()).as_deref() {
         None | Some("--help") => {
             print!("{HELP}");
@@ -243,11 +253,14 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
     let mut trial = found(project)?;
     may_change(project, &trial)?;
     say(&trial);
+    let usual = defaults::usual()?;
+    trial.project.usual = usual.clone();
     let (files, history) = (&trial.files, &mut trial.history);
     run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
 
     let (mut store, mut found) = Store::open(Folder::new(project), &Project::default())
         .map_err(|trouble| stop(project, trouble))?;
+    found.project.usual = usual;
     if found.kind == Kind::NewBesideOthers {
         eprintln!("a new project, but other files are in this folder too");
     }

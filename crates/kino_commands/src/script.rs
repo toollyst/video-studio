@@ -11,13 +11,16 @@
 //! new records may be left out. They come from the seed and from how many there were before, so
 //! the same text always makes the same project.
 //!
+//! A line `with color [0,0,0]` lets whoever runs the text say what `$color` is, and says what it is
+//! when they do not.
+//!
 //! After a line `scope all`, a camera also changes when several shots are taken with it.
 //! `camera.forkForShot` gives one of them a camera of its own.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use kino_document::{EntityId, Files, Is, Json, Project, Remark};
+use kino_document::{EntityId, Files, Is, Json, Project, Remark, SeedId};
 
 use crate::commands::find;
 use crate::envelope::{Envelope, Refusal, Scope};
@@ -109,20 +112,20 @@ pub fn run_text(
     text: &str,
     mut after: impl FnMut(u32, &Project, &mut History) -> Result<(), String>,
 ) -> Result<usize, Wrong> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let mut script = Script::new(files, text);
-    for (text, line) in text.lines().zip(1..) {
-        let before = script.commands;
-        let done = script.line(project, history, text);
-        done.map_err(|refusal| Wrong::Command { line, refusal })?;
-        if script.commands > before {
-            after(line, project, history).map_err(Wrong::Stopped)?;
-        }
-    }
-    Ok(script.commands)
+    Script::new(files, text).run(project, history, text, &mut after)
 }
 
-struct Script {
+/// Who is told about every command that ran.
+type After<'a> = dyn FnMut(u32, &Project, &mut History) -> Result<(), String> + 'a;
+
+/// A text while it runs.
+pub(crate) struct Script {
+    /// Where the ids come from instead, for something that is new in the whole world.
+    own: Option<SeedId>,
+    /// What somebody says that the text asks for. What is left in the end is nothing it knows.
+    with: BTreeMap<String, Json>,
+    /// What it asked for.
+    values: BTreeMap<String, Json>,
     seed: u64,
     seeded: bool,
     /// How many new ids there were.
@@ -137,7 +140,39 @@ struct Script {
 }
 
 impl Script {
+    /// One that takes its ids from this one, and with what somebody says.
+    pub fn seeded_by(own: SeedId, with: BTreeMap<String, Json>) -> Self {
+        Self {
+            own: Some(own),
+            with,
+            ..Self::new(&Files::default(), "")
+        }
+    }
+
+    pub fn run(
+        &mut self,
+        project: &mut Project,
+        history: &mut History,
+        text: &str,
+        after: &mut After<'_>,
+    ) -> Result<usize, Wrong> {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        for (text, line) in text.lines().zip(1..) {
+            let before = self.commands;
+            let done = self.line(project, history, text);
+            done.map_err(|refusal| Wrong::Command { line, refusal })?;
+            if self.commands > before {
+                after(line, project, history).map_err(Wrong::Stopped)?;
+            }
+        }
+        match self.with.keys().next() {
+            Some(name) => Err(Wrong::Stopped(format!("nothing here takes a \"{name}\""))),
+            None => Ok(self.commands),
+        }
+    }
+
     fn new(files: &Files, text: &str) -> Self {
+        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
         // FNV-1a, not over the ends of the lines, because those differ between systems.
         let bytes = text.lines().flat_map(|line| line.bytes().chain(*b"\n"));
         let hash = bytes.fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
@@ -149,6 +184,9 @@ impl Script {
             ids_in(bytes, &mut taken);
         }
         Self {
+            own: None,
+            with: BTreeMap::new(),
+            values: BTreeMap::new(),
             seed: hash & 0xffff_ffff_ffff,
             seeded: false,
             count: 0,
@@ -163,6 +201,9 @@ impl Script {
         let line = without_note(line).trim();
         if line.is_empty() {
             return Ok(());
+        }
+        if let Some(asks) = line.strip_prefix("with ") {
+            return self.ask(asks.trim());
         }
         let (head, args) = line.split_at(line.find('{').unwrap_or(line.len()));
         let (label, command) = match head.split_once('=') {
@@ -205,6 +246,29 @@ impl Script {
         Ok(())
     }
 
+    /// Takes what somebody says for this name, or what the text does.
+    fn ask(&mut self, asks: &str) -> Done {
+        let (name, usual) = asks.split_once(char::is_whitespace).unwrap_or((asks, ""));
+        self.is_new(name)?;
+        let usual = Json::read(usual.trim(), 1)?;
+        let is = self.with.remove(name).unwrap_or(usual);
+        self.values.insert(name.into(), is);
+        Ok(())
+    }
+
+    /// Whether something can be called so.
+    fn is_new(&self, name: &str) -> Done {
+        if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            let why = format!("\"{name}\" is not a name");
+            return Err(Refusal::bad(why).fix("names are made of letters, digits and _"));
+        }
+        if self.names.contains_key(name) || self.values.contains_key(name) {
+            let why = format!("\"{name}\" is already the name of something");
+            return Err(Refusal::bad(why));
+        }
+        Ok(())
+    }
+
     fn seed(&mut self, seed: &str) -> Done {
         if self.seeded || self.commands > 0 {
             let why = "the seed has to come once, before the first command";
@@ -219,15 +283,7 @@ impl Script {
 
     /// The name at the beginning of a line, and the id it stands for.
     fn label(&self, label: &str, command: &str, args: &Json) -> Done<(String, String)> {
-        if label.is_empty() || !label.chars().all(|c| c.is_alphanumeric() || c == '_') {
-            let why = format!("\"{label}\" is not a name");
-            return Err(Refusal::bad(why).fix("names are made of letters, digits and _"));
-        }
-        if self.names.contains_key(label) {
-            return Err(Refusal::bad(format!(
-                "\"{label}\" is already the name of something"
-            )));
-        }
+        self.is_new(label)?;
         let makes_one = |new: &[Option<(&str, _)>]| new.iter().flatten().any(|new| new.0 == "id");
         if command.starts_with("history.") || !makes_one(find(command)?.new) {
             let why = format!("{command} makes nothing that could have a name");
@@ -247,6 +303,10 @@ impl Script {
         match &mut json.is {
             Is::Text(text) => {
                 if let Some(name) = text.strip_prefix('$') {
+                    if let Some(value) = self.values.get(name) {
+                        json.is = value.is.clone();
+                        return Ok(());
+                    }
                     *text = match self.names.get(name) {
                         _ if name.starts_with('$') => name.into(),
                         Some(id) => id.clone(),
@@ -274,7 +334,7 @@ impl Script {
         for (field, kind) in new.iter().flatten() {
             let instead = *field == "newLocation" && has(all, "location");
             if !instead && !has(all, field) {
-                let id = Is::Text(format!("{kind}_{}", self.new_id()));
+                let id = Is::Text(self.new_id(kind));
                 all.push(((*field).into(), id.into()));
             }
         }
@@ -306,15 +366,18 @@ impl Script {
         }
     }
 
-    fn new_id(&mut self) -> String {
+    fn new_id(&mut self, kind: &str) -> String {
         loop {
             self.count += 1;
+            if let Some(own) = self.own {
+                return own.nth(self.count, kind);
+            }
             let mut random = [0; 10];
             random[2..].copy_from_slice(&self.count.to_be_bytes());
             let id = EntityId::new(self.seed + self.count, random).to_string();
             let letters = id[3..].to_string();
             if self.taken.insert(letters.clone()) {
-                return letters;
+                return format!("{kind}_{letters}");
             }
         }
     }

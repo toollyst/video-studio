@@ -31,23 +31,17 @@ pub struct Step {
     pub from: [f64; 3],
 }
 
-/// What looks more than half of a right angle to the side is a wall.
-const STEEP: f64 = std::f64::consts::FRAC_1_SQRT_2;
-/// A camera is as high above a floor as the eyes of somebody who stands there.
-const EYES: f64 = 1.6;
-/// Farther away than this many metres nobody means the height, unless it is as far already.
-const FAR: f64 = 100.0;
-
 /// Where a ray comes to this height. When it never does, or only at the horizon, it is as far away
-/// in that direction as `last` is now.
-fn at_height(camera: &Camera, (from, way): Ray, last: [f64; 3]) -> [f64; 3] {
+/// in that direction as `last` is now. Farther away than `most` nobody means the height, unless it
+/// is as far already.
+fn at_height(camera: &Camera, (from, way): Ray, last: [f64; 3], most: f64) -> [f64; 3] {
     let level = |v: [f64; 3]| [v[0], 0.0, v[2]];
     let away = length(level(subtract(last, camera.place.at)));
     let far = (last[1] - from[1]) / way[1];
     let there = add(from, way.map(|x| x * far));
     let is_near = match camera.flat {
         Some(_) => far.is_finite(),
-        None => far > 0.0 && length(level(subtract(there, from))) <= FAR.max(away * 4.0),
+        None => far > 0.0 && length(level(subtract(there, from))) <= most.max(away * 4.0),
     };
     let is = match unit(level(way)) {
         _ if is_near => there,
@@ -89,6 +83,8 @@ impl Kept {
             return Ok(round(add(ray.0, ray.1.map(|x| x * far)), None));
         }
 
+        let hand = &project.usual.marks().hand;
+        let steep = hand.steep();
         let its = moved_with(project, scene, &[id]);
         let has_eyes = |id: &PlacementId| {
             let placement = project.placements.get(id);
@@ -98,25 +94,29 @@ impl Kept {
         let goes = |on: &PlacementId| *on != id && !has_eyes(on) && !its.contains(on);
         let mut hits = self.hits(is, ray, camera.begins(ray.1));
         // Nobody stands on what looks down.
-        hits.retain(|hit| goes(&hit.placement) && hit.normal[1] > -STEEP);
+        hits.retain(|hit| goes(&hit.placement) && hit.normal[1] > -steep);
         let (mut ground, feet) = Ground::new(self, project, (scene, is), &[id]);
         let foot = feet.first().and_then(|(_, foot)| *foot);
         let foot = foot.unwrap_or_else(|| {
             let foot = Foot::of_point(now);
             let high = ground.under(&foot).filter(|_| has_eyes(&id));
-            let usual = if has_eyes(&id) { EYES } else { 0.0 };
+            let usual = if has_eyes(&id) {
+                project.usual.eyes
+            } else {
+                0.0
+            };
             let high = high.map_or(usual, |high| now[1] - high);
             Foot::of_point([now[0], now[1] - high, now[2]])
         });
         let off = subtract(now, foot.at);
         let Some(hit) = hits.get(how.nth.checked_rem(hits.len()).unwrap_or(0)) else {
             let last = subtract(from, off);
-            let mut is = round(add(at_height(camera, ray, last), off), None);
+            let mut is = round(add(at_height(camera, ray, last, hand.far), off), None);
             is.p[1] = from[1];
             return Ok(is);
         };
         let mut at = hit.at;
-        if hit.normal[1] < STEEP {
+        if hit.normal[1] < steep {
             // Not into the wall.
             let aside = [0, 2].map(|i| hit.normal[i].abs() * foot.half[i / 2]);
             let way = unit([hit.normal[0], 0.0, hit.normal[2]]).unwrap_or_default();

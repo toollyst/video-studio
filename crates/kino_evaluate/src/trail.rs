@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use kino_document::{PlacementId, Project, SceneId};
+use kino_document::{PlacementId, Project, SceneId, Usual};
 use kino_math::{FrameRate, Time, length, subtract};
 
 use crate::differs::moments;
@@ -19,8 +19,6 @@ const MOST: i64 = 2000;
 const TOGETHER: i64 = 400_000;
 /// What never goes farther than this, in metres, goes nowhere.
 const STILL: f64 = 1e-3;
-/// Where nobody says how long a scene is, so much of it is looked at.
-const USUAL: Time = Time::from_flicks(10 * kino_math::FLICKS_PER_SECOND);
 
 /// At which moments of a scene it is looked at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,7 +50,10 @@ impl Frames {
             take(scene_time(shot, shot.length));
         }
         moments(project, scene).for_each(&mut take);
-        let [from, to] = ends.unwrap_or([Time::default(), USUAL]);
+        let [from, to] = ends.unwrap_or_else(|| {
+            let long = project.usual.marks().paths.long;
+            [Time::default(), Usual::time(long)]
+        });
         let zero = apart(now, rate.start_of(rate.frame_at(now)));
         let frame = |t| rate.frame_at(apart(t, zero));
         let (first, last) = (frame(from), frame(to));

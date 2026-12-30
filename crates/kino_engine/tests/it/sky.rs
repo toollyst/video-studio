@@ -169,10 +169,10 @@ fn a_scene_says_which_exposure_it_has() {
     for (look, hours) in [
         (None, [12.0, 19.75, 23.0]),
         // By day the sun, by night the lamp that stands for the moon.
-        (Some("night"), [12.0, 19.75, 23.0]),
+        (Some(NIGHT), [12.0, 19.75, 23.0]),
     ] {
         if let Some(look) = look {
-            let line = format!("scene.applyLook {{\"scene\":\"{scene}\",\"look\":\"{look}\"}}\n");
+            let line = format!("scene.applyLook {{\"scene\":\"{scene}\",{look}}}\n");
             stage.files = run_file(&stage.files, &line).unwrap().files;
         }
         for hour in hours {
@@ -244,3 +244,6 @@ fn a_fog_looks_as_it_did() {
         "{said}"
     );
 }
+
+/// The night of a film as the app has it.
+const NIGHT: &str = r#""name":"Moonlight","up":40,"aside":-70,"power":1,"color":[0.62,0.8,1],"moon":true,"hour":23,"haze":1"#;

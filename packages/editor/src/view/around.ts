@@ -1,11 +1,10 @@
 import { anglesOf, forwardOf, turnOf } from "../angles.ts";
 import type { Eye, Point } from "../bridge/messages.ts";
+import { type Defaults, defaults } from "../defaults/defaults.ts";
 
 /** A look from anywhere, around a point that stays where it is. */
 export type Around = { eye: Eye; middle: Point; far: number };
 
-/** How far one point of the screen turns it, in degrees. */
-const PIXEL = 0.3;
 const NEAREST = 0.05;
 /** What is further away than this is not what somebody looks at. */
 const FURTHEST = 100;
@@ -31,13 +30,10 @@ export function floorIn({ p, q }: Eye): { place: Point; far: number } | undefine
 /** Only what makes a view, and nothing that follows from it. */
 export const eyeOf = ({ p, q, lens, sensor }: Eye) => ({ p, q, lens, sensor });
 
-/** So high over what is there a new camera stands that was put into the plan, in meters. */
-const EYES = 1.6;
-
 /** The same look from a place on the ground: level, and as high as somebody's eyes. */
 export const standing = (eye: Eye, [x, y, z]: Point): Eye => {
   const q = turnOf([0, anglesOf(eye.q)[1], 0]);
-  return { ...eye, p: [tidy(x), tidy(y + EYES), tidy(z)], q };
+  return { ...eye, p: [tidy(x), tidy(y + defaults.value.new.eyes), tidy(z)], q };
 };
 
 /** From here on it goes around what is in the middle now. */
@@ -52,8 +48,9 @@ export function around(eye: Eye): Around {
 /** After the hand went so many points of the screen to the right and down. */
 export function turned({ eye, middle, far }: Around, right: number, down: number): Around {
   const [x, y] = anglesOf(eye.q);
-  const steep = Math.min(Math.max(x - down * PIXEL, -89), 89);
-  return at(middle, far, [steep, y - right * PIXEL], eye);
+  const pixel = defaults.value.editor.hand.turn;
+  const steep = Math.min(Math.max(x - down * pixel, -89), 89);
+  return at(middle, far, [steep, y - right * pixel], eye);
 }
 
 /** After the wheel went so far. */
@@ -64,10 +61,15 @@ export function nearer({ eye, middle, far }: Around, wheel: number): Around {
   return { eye: { ...eye, p }, middle, far: next };
 }
 
-/** Where a scene without a camera is seen from. */
-export const START = at([0, 0, 0], 8, [-20, 35], {
-  p: [0, 0, 0],
-  q: [0, 0, 0, 1],
-  lens: 35,
-  sensor: [36, 20.25],
-}).eye;
+let begun: { of: Defaults["editor"]["start"]; eye: Eye } | undefined;
+
+/** Where a scene without a camera is seen from. It is the same object until that changes. */
+export function beginning(): Eye {
+  const of = defaults.value.editor.start;
+  if (begun?.of !== of) {
+    const { middle, far, turn, lens, sensor } = of;
+    const old: Eye = { p: [0, 0, 0], q: [0, 0, 0, 1], lens, sensor: sensor as [number, number] };
+    begun = { of, eye: at(middle as Point, far, turn, old).eye };
+  }
+  return begun.eye;
+}

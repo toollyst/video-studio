@@ -6,7 +6,7 @@ import type { Assets, Body, Eye, Outline, Packed, Point, Turn } from "../src/bri
 import { pack, zip } from "../src/bridge/zip.ts";
 import { cameraNames, nextName } from "../src/names.ts";
 import { placeOf } from "../src/place.ts";
-import { around, nearer, START, turned } from "../src/view/around.ts";
+import { around, beginning, nearer, turned } from "../src/view/around.ts";
 
 /** Numbers that jump around and are the same every time. */
 function dice(seed: number) {
@@ -37,7 +37,7 @@ test("three angles make a turn and come back out of it", () => {
 
 test("going around keeps what is in the middle and how far it is", () => {
   const next = dice(2);
-  let at = around(START);
+  let at = around(beginning());
   expect(at.far).toBeCloseTo(8, 5);
   const { middle, far } = at;
   for (let n = 0; n < 1000; n++) {
@@ -55,7 +55,7 @@ test("going around keeps what is in the middle and how far it is", () => {
   expect(nearer(at, 100).far).toBeCloseTo(far * 1.001 ** 100);
   expect(nearer(at, -100_000).far).toBe(0.05);
   // Nothing is in the middle of the sky, so it goes around a point in front of it.
-  const up = around({ ...START, p: [1, 2, 3], q: [0, 0, 0, 1] });
+  const up = around({ ...beginning(), p: [1, 2, 3], q: [0, 0, 0, 1] });
   expect(up).toMatchObject({ middle: [1, 2, -2], far: 5 });
 });
 
@@ -68,7 +68,7 @@ test("a new thing goes where one looks, and stands on the floor", () => {
   const cube: Shape = { shape: "box", size: [1, 3, 1], round: 0, roundSteps: 4 };
   const box = entity("shape", { ...cube, origin: "middle" } as Body);
   const from = (y: number, x: number): Eye => ({
-    ...START,
+    ...beginning(),
     p: [1.234, y, 0],
     q: turnOf([x, 0, 0]),
   });

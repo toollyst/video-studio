@@ -5,9 +5,9 @@ import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
 import { byId, chosenIn, numberedAlike } from "../names.ts";
 import { Panel } from "../Panel.tsx";
-import { useOnScreen } from "../use.ts";
+import { useDefaults, useOnScreen } from "../use.ts";
 import { SmallPicture } from "../view/SmallPicture.tsx";
-import { CATEGORIES } from "./kinds.ts";
+import { allCategories } from "./kinds.ts";
 import { Make } from "./Make.tsx";
 import { Mesh } from "./Mesh.tsx";
 
@@ -139,13 +139,15 @@ export function Library({ engine, outline, quiet, chosen, disabled, carry, child
     return { id, name, category, kind, shown: names[at] ?? name };
   });
   const groups = Map.groupBy(all, ({ category }) => category);
-  const known = CATEGORIES.map(({ is }) => is as string);
+  useDefaults();
+  const categories = allCategories();
+  const known = categories.map(({ is }) => is);
   // A newer version may know more of them.
   const order = [...known, ...[...groups.keys()].filter((is) => !known.includes(is))];
   const rows = useSame(
     order.flatMap((is, at) => {
       const its = groups.get(is) ?? [];
-      const head = `${CATEGORIES[at]?.many ?? is} ${its.length}`;
+      const head = `${categories[at]?.many ?? is} ${its.length}`;
       return its.map((row, n): Row => ({ ...row, head: n ? undefined : head }));
     }),
   );

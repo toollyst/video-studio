@@ -1,5 +1,5 @@
 import type { Level } from "../bridge/messages.ts";
-import { RANGES } from "./quality.ts";
+import { RANGES } from "./levels.ts";
 
 const LEVELS: [keyof Level, string][] = [
   ["points", "Points"],

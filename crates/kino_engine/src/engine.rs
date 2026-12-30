@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
 use kino_document::{
-    EntityId, Files, FilmId, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId, View,
+    EntityId, Files, FilmId, Given, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId,
+    View,
 };
 use kino_evaluate::{
     DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Skies, Through, above, chosen_finish,
@@ -252,9 +253,10 @@ impl Engine {
     /// # Errors
     /// When the files are not a project this version can read.
     pub fn open(&mut self, files: &Files) -> Result<(), Remark> {
-        let (project, mut remarks) = Project::open(files)?;
+        let (mut project, mut remarks) = Project::open(files)?;
         remarks.extend(project.missing(files));
         self.lines = Lines::of(&project, files);
+        project.usual = self.project.usual.clone();
         (self.project, self.remarks) = (Arc::new(project), remarks);
         self.history = History::default();
         self.drag = Drag::default();
@@ -262,6 +264,32 @@ impl Engine {
         (self.store, self.changed) = (None, false);
         self.forget_pictures();
         Ok(())
+    }
+
+    /// What is taken from now on where nobody says anything, as in `defaults/new.json`, and how
+    /// what is drawn over a picture looks, as in `defaults/marks.json`. What was made before stays
+    /// as it is.
+    ///
+    /// # Errors
+    /// What is wrong with it. Then all of it stays as it was.
+    pub fn set_usual(&mut self, new: &str, marks: &str) -> Result<(), String> {
+        Arc::make_mut(&mut self.project).usual = Given::of(new, marks)?;
+        self.still = None;
+        Ok(())
+    }
+
+    /// The files of a new project, see [`crate::new_project`]. The open one stays as it is.
+    ///
+    /// # Errors
+    /// When something in the commands is wrong.
+    pub fn new_project(
+        &self,
+        name: &str,
+        seed: &str,
+        commands: &str,
+        with: &str,
+    ) -> Result<Files, Refusal> {
+        crate::new_project(name, seed, commands, with, self.project.usual.clone())
     }
 
     /// Whether something was done to the open project that can be taken back.
@@ -308,13 +336,14 @@ impl Engine {
         let moves = take && (self.history.last() > 0 || !empty);
         let new = if moves { &self.project } else { &new };
         let how = if over { Store::take_over } else { Store::open };
-        let (mut store, found) = how(Memory::new(files), new)?;
+        let (mut store, mut found) = how(Memory::new(files), new)?;
         if found.kind != Kind::Project && moves {
             store.begin(Arc::make_mut(&mut self.project), &mut self.history)?;
         } else if take && self.touched() && !lose {
             return Ok(false);
         } else {
             self.lines = Lines::of(&found.project, &found.files);
+            found.project.usual = self.project.usual.clone();
             (self.project, self.remarks) = (Arc::new(found.project), found.remarks);
             self.history = found.history;
         }

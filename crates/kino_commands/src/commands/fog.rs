@@ -74,9 +74,10 @@ fn density_for(sight: Option<f64>) -> Done<f64> {
 fn set_fog(work: &mut Work, args: SetFog) -> Done {
     let id = args.scene;
     let is_there = work.scene(id)?.fog.clone();
+    let usual = &work.project.usual.fog;
     let mut fog = is_there.unwrap_or_else(|| Fog {
-        density: Value::Fixed(0.01),
-        falloff: Some(Value::Fixed(20.0)),
+        density: Value::Fixed(usual.density),
+        falloff: Some(Value::Fixed(usual.falloff)),
         ..Fog::default()
     });
     let falloff = args.falloff.as_ref().and_then(|is| is.0);

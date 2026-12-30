@@ -1,4 +1,4 @@
-import init, { Engine, Files, newProject, Pace } from "../../wasm/kino.js";
+import init, { Engine, Files, Pace } from "../../wasm/kino.js";
 import initMedia, { Video } from "../../wasm/media.js";
 import { sumOfAll } from "./browser.ts";
 import { type Codec, tooLarge } from "./codec.ts";
@@ -34,6 +34,7 @@ import type {
   Tell,
   Told,
   Turned,
+  Usual,
   Views,
 } from "./messages.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
@@ -125,11 +126,23 @@ async function begin(): Promise<Engine> {
   }
 }
 
+function setUsual(engine: Engine, { usual, marks }: Usual): string {
+  try {
+    engine.setUsual(usual, marks);
+    return "";
+  } catch (error) {
+    if (isBroken(error)) throw error;
+    return whatOf(error);
+  }
+}
+
 async function handle(ask: Ask): Promise<Handled> {
   if (ask.do === "start") {
     const held = await listen(ask.saver, ask.lock);
     await init();
     engine = await begin();
+    // One that was kept here can be older than what the engine wants to know. Then it takes its own.
+    setUsual(engine, ask.usual);
     engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
     return { value: held ? "held" : "" };
   }
@@ -143,7 +156,11 @@ async function handle(ask: Ask): Promise<Handled> {
     engine.dropView(ask.id);
     return { value: "" };
   }
-  if (ask.do === "create") return { value: newProject(ask.project) };
+  if (ask.do === "create") {
+    const { name, seed, commands, given } = ask;
+    return { value: engine.newProject(name, seed, commands, given) };
+  }
+  if (ask.do === "setUsual") return { value: setUsual(engine, ask.usual) };
   if (ask.do === "openLast") return { value: JSON.stringify(await openLast(engine)) };
   if (ask.do === "openEarlier") {
     const { project, lose } = ask;
@@ -614,7 +631,7 @@ const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue"
 function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
   if (!("width" in ask)) return addSounds(engine, ask);
   const { id, title, film, width, height, as, shots, from, to } = ask;
-  const { how = { quality: "normal", codec: "any" } } = ask;
+  const { how = { bits: 0, noise: 1, codec: "any" } } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
     const what = as === "video" ? "a video" : "the pictures";
@@ -663,7 +680,7 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
   const all = soundsOf(engine, ask, 24);
   const sounds = all.files.size > 0 ? all : undefined;
-  const into = how.sound === "FLAC" ? "flac" : how.quality;
+  const into = how.sound === "FLAC" ? "flac" : (`${how.noise}` as const);
   const open = async ({ name, level }: Codec) => {
     await initMedia({ module_or_path: await needMedia() });
     const list = sounds?.list;

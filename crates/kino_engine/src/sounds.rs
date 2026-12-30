@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use kino_audio::{
-    AacWriter, Depth, FlacWriter, Format, Mixer, PACKET, Quality, Rate, Sound, aac_description,
-    wav_head, write_samples,
+    AacWriter, Depth, FlacWriter, Format, Mixer, PACKET, Rate, Sound, aac_description, wav_head,
+    write_samples,
 };
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
@@ -507,21 +507,22 @@ fn in_all(parts: &[Range<i64>]) -> u64 {
 }
 
 /// What the sounds of a film with pictures become.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Packing {
-    /// Which every player knows.
-    Aac(Quality),
+    /// Which every player knows, with so many times as much noise as nobody hears. The less of
+    /// it, the larger is the file.
+    Aac(f64),
     /// Without any loss, but larger, and not every program knows it.
     Flac,
 }
 
 impl Packing {
-    /// `flac`, or how good AAC is.
+    /// `flac`, or how much noise is in an AAC.
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         match name {
             "flac" => Some(Self::Flac),
-            name => Quality::named(name).map(Self::Aac),
+            noise => noise.parse().ok().map(Self::Aac),
         }
     }
 }
@@ -554,8 +555,8 @@ impl FilmSound {
     pub fn new(file: SoundFile, packing: Packing) -> Option<Self> {
         let rate = file.heard.rate;
         let (to, packet, before, description) = match packing {
-            Packing::Aac(quality) => {
-                let to = Packer::Aac(Some(Box::new(AacWriter::new(rate, quality)?)));
+            Packing::Aac(noise) => {
+                let to = Packer::Aac(Some(Box::new(AacWriter::new(rate, noise)?)));
                 // The first packet is only there for the second one.
                 let packet = PACKET as u32;
                 (to, packet, packet, aac_description(rate)?.to_vec())

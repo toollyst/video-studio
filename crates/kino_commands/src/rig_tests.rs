@@ -1,6 +1,6 @@
 //! What a camera stands on, and what every other command makes of that.
 
-use kino_document::{During, Field, PlacementId, Project, Rig, Value};
+use kino_document::{During, Field, PlacementId, Project, Rig, RigPart, Value};
 use kino_evaluate::Kept;
 use kino_math::{FLICKS_PER_SECOND, Time, add, length, subtract};
 
@@ -215,6 +215,8 @@ addSpan "level":"arm" | BadValue | t
 deleteSpan "level":"arm","span":3 | UnknownId | part 3
 setShake "speed":0 | OutOfRange | speed
 setShake "size":-0.1 | OutOfRange | size
+setShake "waves":[[1,0]] | OutOfRange | waves
+setShake "waves":[[-1,1]] | OutOfRange | waves
 setShake "span":2 | UnknownId | part 2
 addSpan "level":"arm","t":705600000 | |
 setRig "level":"arm","values":{"length":1} | BadValue | 2 parts
@@ -317,6 +319,26 @@ fn a_shake_begins_with_what_is_usual_and_every_camera_has_its_own() {
     assert_eq!(seeds.len(), 2);
     world.film("camera.setShake", r#""roll":0"#);
     assert_eq!(world.rig().hand[0].values["speed"], 2.0);
+}
+
+/// A hand is written as nothing, so that files say only what is not usual.
+#[test]
+fn how_a_shake_goes_can_be_said() {
+    let mut world = World::new();
+    world.film("camera.setShake", r#""size":0.01"#);
+    assert!(world.rig().hand[0].waves.is_empty());
+    assert_eq!(world.rig().hand[0].hand(), RigPart::HAND);
+    let road = [[6.0, 1.0], [15.0, 0.5]];
+    world.film("camera.setShake", r#""waves":[[6,1],[15,0.5]]"#);
+    assert_eq!(world.rig().hand[0].waves, road);
+    // Only what is said changes.
+    world.film("camera.setShake", r#""size":0.02"#);
+    assert_eq!(world.rig().hand[0].hand(), road);
+    for again in ["[]", "[[0.4,1],[1.1,0.6],[2.6,0.25],[6,0.08]]"] {
+        world.film("camera.setShake", r#""waves":[[6,1]]"#);
+        world.film("camera.setShake", &format!(r#""waves":{again}"#));
+        assert!(world.rig().hand[0].waves.is_empty());
+    }
 }
 
 impl World {

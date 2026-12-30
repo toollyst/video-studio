@@ -20,6 +20,7 @@ use crate::openpbr::Property;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
 use crate::rules::{Breaks, Held};
 use crate::scene_records::{Fog, Home, Kind, Row, RowId};
+use crate::usual::Given;
 use crate::value::Value;
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
@@ -63,8 +64,8 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 23,
-        "motion" => 11,
+        "set" => 24,
+        "motion" => 12,
         "entity" => 8,
         "placements" => 6,
         "scene" => 9,
@@ -162,6 +163,8 @@ pub struct Project {
     pub formats: Formats,
     /// Whether it is only what one shot sees, see [`Project::for_shot`].
     pub(crate) is_for_shot: bool,
+    /// What is taken where nobody says anything. Nothing of it is in a file.
+    pub usual: Given,
 }
 
 /// What this version does not know in a file with a record on every line.

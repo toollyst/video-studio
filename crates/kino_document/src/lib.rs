@@ -41,6 +41,7 @@ mod scene_records;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod usual;
 mod value;
 
 pub use asleep::{Inner, Missing, idle, own_ids};
@@ -77,4 +78,5 @@ pub use scene_records::{
     PositionSpan, Raw, Release, Rig, RigPart, Row, RowId, Show, Sky, SkyPhoto, Stepped, StoryAt,
     StoryScene, Surface, Target, Weather, Wind, Words,
 };
+pub use usual::{Ghosts, Given, Hand, Lamps, Shadow, Showing, Usual};
 pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Tone, Value};

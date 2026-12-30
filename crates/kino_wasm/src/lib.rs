@@ -203,6 +203,33 @@ impl Engine {
         set.map_err(|why| JsError::new(&why))
     }
 
+    /// See `kino_engine::Engine::new_project` and `kino_engine::files_as_text`.
+    ///
+    /// # Errors
+    /// When something in the commands is wrong.
+    #[wasm_bindgen(js_name = newProject)]
+    pub fn new_project(
+        &self,
+        name: &str,
+        seed: &str,
+        commands: &str,
+        with: &str,
+    ) -> Result<String, JsError> {
+        let files = self.engine.new_project(name, seed, commands, with);
+        Ok(kino_engine::files_as_text(&files.map_err(said)?))
+    }
+
+    /// See `kino_engine::Engine::set_usual`.
+    ///
+    /// # Errors
+    /// What is wrong with it.
+    #[wasm_bindgen(js_name = setUsual)]
+    pub fn set_usual(&mut self, new: &str, marks: &str) -> Result<(), JsError> {
+        self.engine
+            .set_usual(new, marks)
+            .map_err(|why| JsError::new(&why))
+    }
+
     /// See `kino_engine::Engine::show_better`.
     #[wasm_bindgen(js_name = showBetter)]
     pub fn show_better(&mut self) {
@@ -418,16 +445,6 @@ impl Files {
     pub fn add(&mut self, path: String, bytes: Vec<u8>) {
         self.0.insert(path, bytes);
     }
-}
-
-/// The files of a new project, see `kino_engine::new_project` and `kino_engine::files_as_text`.
-///
-/// # Errors
-/// When something in `project` is wrong.
-#[wasm_bindgen(js_name = newProject)]
-pub fn new_project(project: &str) -> Result<String, JsError> {
-    let files = kino_engine::new_project(project).map_err(said)?;
-    Ok(kino_engine::files_as_text(&files))
 }
 
 /// See `kino_engine::same_everywhere`. Only tests ask, so visitors do not download it.

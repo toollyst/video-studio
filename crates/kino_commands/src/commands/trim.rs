@@ -1,9 +1,9 @@
 //! Where a shot begins and ends. The scene stays where it is: every picture that is seen before
 //! and after shows the same moment of it, and what is heard with it goes along.
 
-use kino_document::{FilmId, Is, Json, Place, Shot, ShotId, Step};
+use kino_document::{FilmId, Is, Json, Place, Shot, ShotId, Step, Usual};
 use kino_evaluate::{longer, moves_until, scene_time, spans};
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
+use kino_math::{FrameRate, Time};
 
 use crate::about::define;
 use crate::commands::cut::{add, neighbours, subtract};
@@ -11,8 +11,6 @@ use crate::commands::shot::row;
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
-/// How long the last shot of a film goes on after the last thing that moves.
-const REST: i64 = 3 * FLICKS_PER_SECOND;
 /// Two moments that are no further apart are the same one, reckoned in two ways.
 const ROUNDED: i64 = 1000;
 
@@ -195,6 +193,7 @@ pub fn last_shots(work: &mut Work) -> Done {
     let films = work.project.films.values();
     let films = films.filter(|film| film.last_shot_auto && film.lock.is_none());
     let films: Vec<FilmId> = films.map(|film| film.id).collect();
+    let rest = Usual::time(work.project.usual.last_shot.after);
     for film in films {
         let row = row(work, film);
         let on = |(_, id): &&(_, ShotId)| !work.project.shots[id].1.off;
@@ -208,7 +207,7 @@ pub fn last_shots(work: &mut Work) -> Done {
         }
         let scene = shot.scene.filter(|_| shot.kind == "live");
         let until = scene.and_then(|scene| moves_until(work.project, scene));
-        let until = until.map(|last| add(last, Time::from_flicks(REST)));
+        let until = until.map(|last| add(last, rest));
         if let (Some(until), Ok(rate)) = (until, rate_of(work, film))
             && let Some(by) = longer(&shot, rate, until)
         {

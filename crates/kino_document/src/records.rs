@@ -727,18 +727,6 @@ impl Body {
 }
 
 impl Entity {
-    /// How many meters it usually goes in a second: `cruise`, or else as its category does. That
-    /// is somebody who walks, a car in a town, and slowly for all others.
-    #[must_use]
-    pub fn speed(&self) -> f64 {
-        let usual = match &*self.category {
-            "person" => 1.4,
-            "vehicle" => 13.9,
-            _ => 1.0,
-        };
-        self.cruise.filter(|is| *is > 0.0).unwrap_or(usual)
-    }
-
     /// Reads the body, which is possible only when the kind is known.
     pub(crate) fn read_body(&mut self, notes: &mut Notes) -> Result<(), Problem> {
         let mut own = Notes::new();

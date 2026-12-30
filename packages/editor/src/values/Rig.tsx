@@ -270,7 +270,7 @@ const Row = memo(function Row({ one, seen, targets, tell, about, back, ...where 
           args={([to], how) => about({ ...its, values: { [name]: to } }, how)}
         />
       ))}
-      {kind === "shake" && <Shake {...{ span, values, about }} />}
+      {kind === "shake" && <Shake {...{ span, values, about, tell }} />}
       {span && (
         <Numbers
           about={String(at)}
@@ -332,28 +332,73 @@ const Row = memo(function Row({ one, seen, targets, tell, about, back, ...where 
   );
 });
 
-type ShakeProps = { span: RigSpan | undefined; values: Record<string, number>; about: About };
+type ShakeProps = {
+  span: RigSpan | undefined;
+  values: Record<string, number>;
+  about: About;
+  tell: Tell;
+};
 
 /** How a hand holds it. */
-function Shake({ span, values, about }: ShakeProps) {
+function Shake({ span, values, about, tell }: ShakeProps) {
   const fields = [
     ["size", "Hand size % of the picture", (values.size ?? 0) * 100, 100],
     ["roll", "Hand roll °", values.roll ?? 0, 1],
     ["speed", "Hand speed", values.speed ?? 1, 1],
     ["seed", "Hand seed", span?.seed ?? 0, 1],
   ] as const;
-  return fields.map(([name, label, is, by]) => (
-    <Numbers
-      key={name}
-      about={String(span?.span ?? 0)}
-      as={name === "roll" ? "angle" : "number"}
-      labels={[label]}
-      values={[span ? is : Number.NaN]}
-      show={round}
-      unit=""
-      {...(name === "seed" && { step: 1 })}
-      does="camera.setShake"
-      args={([to = 0], how) => about({ ...(span && { span: span.span }), [name]: to / by }, how)}
-    />
-  ));
+  const waves = span?.waves ?? [];
+  const goes = (all: [number, number][]) => ({ ...(span && { span: span.span }), waves: all });
+  const does = "camera.setShake";
+  const change = (all: [number, number][]) => () => tell(does, goes(all));
+  return (
+    <>
+      {fields.map(([name, label, is, by]) => (
+        <Numbers
+          key={name}
+          about={String(span?.span ?? 0)}
+          as={name === "roll" ? "angle" : "number"}
+          labels={[label]}
+          values={[span ? is : Number.NaN]}
+          show={round}
+          unit=""
+          {...(name === "seed" && { step: 1 })}
+          does="camera.setShake"
+          args={([to = 0], how) =>
+            about({ ...(span && { span: span.span }), [name]: to / by }, how)
+          }
+        />
+      ))}
+      {waves.map((wave, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: they have nothing but their place
+        <div key={at}>
+          <Numbers
+            about={`${span?.span ?? 0} ${at}`}
+            as="number"
+            labels={[`Hand wave ${at + 1}, how fast`, `Hand wave ${at + 1}, how much`]}
+            values={[...wave]}
+            show={round}
+            unit=""
+            min={0.001}
+            does={does}
+            args={([fast = 1, much = 1], how) => about(goes(waves.with(at, [fast, much])), how)}
+          />{" "}
+          {waves.length > 1 && (
+            <Do
+              name={does}
+              onClick={change(waves.toSpliced(at, 1))}
+              aria-label={`No hand wave ${at + 1}`}
+            >
+              ×
+            </Do>
+          )}
+        </div>
+      ))}
+      {span && (
+        <Do name={does} onClick={change([...waves, [2 * (waves.at(-1)?.[0] ?? 1), 0.1]])}>
+          + Hand wave
+        </Do>
+      )}
+    </>
+  );
 }

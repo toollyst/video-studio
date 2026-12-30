@@ -72,6 +72,7 @@ impl Project {
             entities: self.entities.clone(),
             broken: self.broken.clone(),
             is_for_shot: true,
+            usual: self.usual.clone(),
             ..Self::default()
         };
         if let Some(is) = self.scenes.get(&scene) {

@@ -287,15 +287,17 @@ test("an engine starts where locks are refused, and says why when it cannot", as
     ["held", 1],
   ]) {
     said = { ok: true, value };
-    (await Engine.start(store)).onlost = lost;
+    (await Engine.start(store, { new: {}, marks: {} })).onlost = lost;
     await new Promise((done) => setTimeout(done));
     expect(request).toHaveBeenCalledTimes(Number(asked));
   }
   expect(lost).not.toHaveBeenCalled();
   said = { ok: false, why: "there is no card" };
-  await expect(Engine.start(store)).rejects.not.toBeInstanceOf(NoCard);
+  await expect(Engine.start(store, { new: {}, marks: {} })).rejects.not.toBeInstanceOf(NoCard);
   said = { ok: false, why: "there is no card", card: true };
-  await expect(Engine.start(store)).rejects.toThrow(new NoCard("there is no card"));
-  await expect(Engine.start(store)).rejects.toBeInstanceOf(NoCard);
+  await expect(Engine.start(store, { new: {}, marks: {} })).rejects.toThrow(
+    new NoCard("there is no card"),
+  );
+  await expect(Engine.start(store, { new: {}, marks: {} })).rejects.toBeInstanceOf(NoCard);
   vi.unstubAllGlobals();
 });

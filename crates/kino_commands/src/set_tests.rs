@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use kino_document::{
-    Body, Field, Files, FilmId, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
-    version_of,
+    Body, Field, Files, FilmId, Given, Is, Json, Place, PlacementId, Project, SceneId, SeedId,
+    Value, version_of,
 };
 use kino_evaluate::by_hand;
 use kino_math::Time;
@@ -581,7 +581,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/23"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/24"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();
@@ -595,22 +595,31 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!(said, format!("{id} needs {entity}, which is not there"));
 }
 
-fn new(what: &str) -> Result<Files, Refusal> {
-    new_project(&format!(r#"{{"name":"\"새\" 1","seed":"{SEED}",{what}}}"#))
+const SPACE: &str = include_str!("../../../defaults/projects/3d.txt");
+const FLAT: &str = include_str!("../../../defaults/projects/flat.txt");
+
+fn new(commands: &str, with: &str) -> Result<Files, Refusal> {
+    new_project(
+        "\"새\" 1",
+        SEED,
+        commands,
+        &format!("{{{with}}}"),
+        Given::default(),
+    )
 }
 
 #[test]
 fn a_new_project_can_be_filmed_at_once() {
     let color = |v: &str| format!(r#"{{"kind":"color","color":{{"space":"srgb","v":[{v}]}}}}"#);
-    let blue = r#""kind":"flat","color":[0.2,0.4,1]"#;
+    let blue = r#""color":[0.2,0.4,1]"#;
     let day = r#"{"kind":"day"}"#.to_string();
     for (what, kinds, sky) in [
-        (r#""kind":"3d""#, "shape light camera", day),
-        (blue, "camera", color("0.2,0.4,1")),
-        (r#""kind":"flat""#, "camera", color("0,0,0")),
+        ((SPACE, ""), "shape light camera", day),
+        ((FLAT, blue), "camera", color("0.2,0.4,1")),
+        ((FLAT, ""), "camera", color("0,0,0")),
     ] {
-        let files = new(what).unwrap();
-        assert!(new(what).unwrap() == files);
+        let files = new(what.0, what.1).unwrap();
+        assert!(new(what.0, what.1).unwrap() == files);
         let (project, notices) = Project::open(&files).unwrap();
         assert!(notices.is_empty() && project.loose(&project.pointing()).is_empty());
         assert_eq!(project.settings.name, "\"새\" 1");
@@ -634,18 +643,17 @@ fn a_new_project_can_be_filmed_at_once() {
         assert_eq!(project.entities[&camera.entity].name, "Camera A");
         assert_eq!((project.shots.len(), shot.scene), (1, Some(scene.id)));
     }
-    for (what, code) in [
-        (r#""kind":"4d""#, Code::BadValue),
-        (r#""kind":"3d","color":[0,0,0]"#, Code::BadValue),
-        (r#""kind":"flat","color":[0,0]"#, Code::BadValue),
-        (r#""kind":"flat","color":[0,0,1.5]"#, Code::OutOfRange),
-        (r#""kind":"flat","colour":[0,0,1]"#, Code::BadValue),
+    for (commands, more, code) in [
+        ("film.creat {}", "", Code::BadValue),
+        (SPACE, r#""color":[0,0,0]"#, Code::BadValue),
+        (FLAT, r#""color":[0,0]"#, Code::BadValue),
+        (FLAT, r#""color":[0,0,1.5]"#, Code::OutOfRange),
+        (FLAT, r#""colour":[0,0,1]"#, Code::BadValue),
     ] {
-        assert_eq!(new(what).unwrap_err().code, code, "{what}");
+        assert_eq!(new(commands, more).unwrap_err().code, code, "{more}");
     }
-    assert!(
-        new_project(r#"{"name":"","seed":"sd_00000000000000000000000000","kind":"3d"}"#).is_ok()
-    );
+    let said = new("with a 1\nwith a 2", "").unwrap_err().say;
+    assert_eq!(said, "line 2: \"a\" is already the name of something");
     assert_eq!(SeedId::parse(SEED).unwrap().nth(0, "sd"), SEED);
 }
 

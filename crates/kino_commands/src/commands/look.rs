@@ -7,19 +7,34 @@ use crate::about::define;
 use crate::work::{Done, Work};
 
 define! {
-    /// Makes a night of a scene, as films have it. A real one is nearly black, so there are two
-    /// ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in
-    /// from the side, and the exposure follows the light. With `dayForNight` it is a clear day in
-    /// blue light, and too dark for a day. Suns that stand in the scene are not shown any more.
+    /// Gives a scene the sky of an hour and one light from far away, such as for a night as films
+    /// have it: a real one is nearly black. Suns that stand in the scene are not shown any more.
     /// All of it is made of what can also be changed by itself: the hour, the exposure and a light.
     /// When that light is there already, no other one is made.
     Command "scene.applyLook" => apply_look, Edit, Quick,
-        ["영화의 밤으로 바꾸기", "Make a night of a scene"],
+        ["하늘과 빛 한 번에 바꾸기", "Give a scene another light"],
     ApplyLook {
         /// The scene.
         scene: SceneId,
-        /// Which of them.
-        look: String where ["night", "dayForNight"],
+        /// What the light is called.
+        name: String => ["\"Moonlight\""],
+        /// How many degrees above the ground it comes from.
+        up: f64 => ["40"],
+        /// How many degrees it comes from the right of whoever looks along -z, or from the left when
+        /// that is less than 0.
+        aside: f64 => ["-70"],
+        /// How bright it makes what it falls on straight, in lux.
+        power: f64 => ["1"],
+        /// Its color: red, green and blue in sRGB.
+        color: [f64; 3] => ["[0.62,0.8,1]"],
+        /// Whether it is the moon of that sky.
+        moon: Option<bool>,
+        /// Which hour it is, from 0 to 24.
+        hour: f64 => ["23"],
+        /// How hazy the air is.
+        haze: f64 => ["1"],
+        /// The exposure of the scene. Without it that follows the light.
+        exposure: Option<f64>,
         /// The new light, when there is none.
         entity: EntityId = new,
         /// The new light in the scene.
@@ -27,29 +42,28 @@ define! {
     }
 }
 
-/// From the left of what a camera sees that is not turned, and a little from where the camera is.
-const TURNED: f64 = -70.0;
-
 fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
     let ApplyLook {
         scene: id,
-        look,
+        name,
+        up,
+        aside,
+        power,
+        color: [r, g, b],
+        moon,
+        hour,
+        haze,
+        exposure,
         entity,
         placement,
     } = args;
-    let is_night = look == "night";
+    let moon = moon == Some(true);
     let mut sky = work.scene(id)?.sky.clone();
     let suns = work.project.placements.values().filter(|(stands_in, is)| {
         let body = work.project.entities.get(&is.entity).map(|is| &is.body);
         *stands_in == id && is.show.picture && matches!(body, Some(Body::Sun(_)))
     });
     let suns: Vec<PlacementId> = suns.map(|(_, is)| is.id).collect();
-    // A moon gives a quarter of a lux at most, and nobody could see what it is in color.
-    let (name, high, power, color) = match is_night {
-        true => ("Moonlight", 40.0, 1.0, [0.62, 0.8, 1.0]),
-        false => ("Day for night", 35.0, 40_000.0, [0.5, 0.72, 1.0]),
-    };
-    let [r, g, b] = color;
     let color = format!(r#"{{"space":"srgb","v":[{r},{g},{b}]}}"#);
     let body = format!(r#"{{"shape":"sun","params":{{"power":{power},"color":{color}}}}}"#);
     let (light, body) = (
@@ -59,7 +73,7 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
     // The moon of the sky stays the moon, whatever somebody made of it. Another light has to be
     // as it was made here, or nobody knows what it is for.
     let there = work.project.placements.values().filter(|(stands_in, is)| {
-        let is_moon = is_night && sky.moon == Some(is.id);
+        let is_moon = moon && sky.moon == Some(is.id);
         let its = work.project.entities.get(&is.entity).map(|is| &is.body);
         *stands_in == id && (its == Some(&body) || is_moon && matches!(its, Some(Body::Sun(_))))
     });
@@ -72,29 +86,27 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
         work.set(Place::Placement(id, light), &show, &is)?;
     }
     if there.is_none() {
-        add(work, entity, name.into(), light(), light(), body)?;
-        put(work, placement, id, entity, lying(high))?;
+        add(work, entity, name, light(), light(), body)?;
+        put(work, placement, id, entity, lying(up, aside))?;
     }
 
-    let (hour, haze) = if is_night { (23.0, 1.0) } else { (15.0, 0.3) };
     sky.kind = Some("hour".into());
     sky.time = Value::Fixed(hour * 3600.0);
     sky.haze = Value::Fixed(haze);
     sky.clouds = None;
-    sky.moon = is_night.then_some(there.unwrap_or(placement));
+    sky.moon = moon.then_some(there.unwrap_or(placement));
     let at = Place::Scene(id);
     work.set(at, &[Step::Field("sky")], &sky)?;
-    work.set(at, &[Step::Field("exposureAuto")], &is_night)?;
-    if is_night {
-        return Ok(());
+    work.set(at, &[Step::Field("exposureAuto")], &exposure.is_none())?;
+    match exposure {
+        Some(_) => work.set(at, &[Step::Field("exposure")], &exposure),
+        None => Ok(()),
     }
-    // For this light 13.6 would be right.
-    work.set(at, &[Step::Field("exposure")], &Some(15.5))
 }
 
-/// How a light lies that comes from the side, so many degrees above the ground.
-fn lying(high: f64) -> At {
-    let [turned, down] = [TURNED, -high].map(|x: f64| (x / 2.0).to_radians());
+/// How a light lies that comes from so many degrees above the ground and from the side.
+fn lying(up: f64, aside: f64) -> At {
+    let [turned, down] = [aside, -up].map(|x: f64| (x / 2.0).to_radians());
     At {
         p: Value::Fixed([0.0, 10.0, 0.0]),
         q: Value::Fixed(Turn::Quat([

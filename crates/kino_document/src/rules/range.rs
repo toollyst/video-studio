@@ -115,7 +115,7 @@ pub const LIMITS: [&str; 70] = [
 pub const RANGES: [(&str, f64, f64); 4] = [
     ("bright", -20.0, 20.0),
     ("contrast", 0.0, 10.0),
-    ("temperature", 1000.0, 15000.0),
+    ("temperature", 1000.0, 1_000_000.0),
     ("tint", -150.0, 150.0),
 ];
 /// What a sensor, a lens, an aperture and a speed can be. Nobody makes a picture with more.
@@ -124,8 +124,6 @@ const RANGE_OF_CAMERA: [f64; 2] = [0.001, 1_000_000.0];
 pub const STOPS: f64 = 60.0;
 /// The loudest that anything can be made, in dB.
 pub const LOUDEST: f64 = 100.0;
-/// The temperatures that a light can have.
-pub const LIGHT_KELVINS: [f64; 2] = [1000.0, 20_000.0];
 const GRADES: [&str; 4] = [
     "grade.bright",
     "grade.contrast",
@@ -268,9 +266,10 @@ fn of_light(name: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
     let (name, least, most, say, fix) = match name {
         "params.temperature" => (
             "temperature",
-            LIGHT_KELVINS[0],
-            LIGHT_KELVINS[1],
-            "\"temperature\" goes from 1000 to 20000 kelvins",
+            // The coldest that is still something.
+            f64::MIN_POSITIVE,
+            f64::MAX,
+            "\"temperature\" is more than 0 kelvins",
             "write 2700 for a warm bulb, or 6500 for white",
         ),
         "params.cone" => (

@@ -3,6 +3,7 @@ import type { Engine } from "./bridge/engine.ts";
 import type { Answers } from "./bridge/messages.ts";
 import { UNFETCHED } from "./bridge/parts.ts";
 import type { Watched } from "./bridge/watch.ts";
+import { type Defaults, defaults } from "./defaults/defaults.ts";
 
 const NOTHING: Watched<undefined> = { value: undefined, subscribe: () => () => {} };
 
@@ -11,6 +12,10 @@ export function useValue<T>(watched: Watched<T> | undefined): T | undefined {
   const { subscribe } = watched ?? NOTHING;
   return useSyncExternalStore<T | undefined>(subscribe, () => watched?.value);
 }
+
+/** What is done where nobody says anything, as it is now. */
+export const useDefaults = (): Defaults =>
+  useSyncExternalStore(defaults.subscribe, () => defaults.value);
 
 /** Why something failed, but nothing when that was a part of the engine that came since. */
 export function useStillWhy(engine: Engine | undefined, why: string): string {

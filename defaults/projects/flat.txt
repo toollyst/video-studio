@@ -1,0 +1,12 @@
+# Photos and text: nothing but one color
+#
+# How a new project of this name is made: commands, as `kino run` takes them. What is asked for
+# before that is `with` its name, and what it is when nobody says.
+with color [0,0,0]
+film = film.create {"name":"Film"}
+scene = scene.create {"name":"Scene 1","locationName":"Location 1","sky":{"kind":"color","color":{"space":"srgb","v":"$color"}}}
+film.setLastShotAuto {"film":"$film","on":true}
+film.setGrade {"film":"$film","transform":"plain"}
+camera = entity.create {"name":"Camera A","kind":"camera"}
+stands = placement.drop {"scene":"$scene","entity":"$camera","p":[0,0,10]}
+shot.add {"film":"$film","scene":"$scene","camera":"$stands","length":7056000000}

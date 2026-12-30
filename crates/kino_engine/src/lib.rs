@@ -66,15 +66,15 @@ pub use engine::{
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, tape_of, timecode_of, view};
 pub use info::{info, seconds};
 pub use kino_assets::{Found as FoundPicture, Levels, prepare};
-pub use kino_audio::{Depth, Quality, is_sound};
+pub use kino_audio::{Depth, is_sound};
 #[cfg(target_arch = "wasm32")]
 pub use kino_commands::COMPOSE;
 pub use kino_commands::{
     About, Cost, History, Ran, Refusal, Set, Wrong, about, new_project, run_file, run_text,
 };
 pub use kino_document::{
-    EntityId, Field, Files, FilmId, Is, Json, LayerId, OPENPBR, PlacementId, Project, Property,
-    Remark, SceneId, ShotId, View,
+    EntityId, Field, Files, FilmId, Given, Is, Json, LayerId, OPENPBR, PlacementId, Project,
+    Property, Remark, SceneId, ShotId, Usual, View,
 };
 pub use kino_evaluate::{FilmFrames, FilmMoment, Parts, Through, first_film};
 pub use kino_frame::{

@@ -742,6 +742,7 @@ impl Engine {
         // Those who see what is filmed see only that.
         let around = |view: &View| matches!(view.from, From::Eye(_));
         let lights = at.lights.clone();
+        let (look, lamps) = (self.marks_look(), self.project.usual.marks().lamps.clone());
         for (shows, ..) in &mut shown {
             if let Shows::Alone(alone) = shows {
                 self.ready_too(alone, true);
@@ -774,12 +775,13 @@ impl Engine {
             let all = self.all_paths || matches!(shows, Shows::Plan(_));
             let mut strokes = paths.over(&moment.camera, one.on.size(), all);
             if all || around(&one.view) {
-                strokes.extend(super::lamps::over(&lights, &moment.camera));
+                strokes.extend(super::lamps::over(&lights, &moment.camera, &lamps));
             }
             let marked = Marked {
                 numbers: numbers.clone(),
                 strokes,
                 ghosts: ghosts.clone(),
+                look,
             };
             let is_main = one.view.what == What::Filmed;
             let how = (one.view.level, better);

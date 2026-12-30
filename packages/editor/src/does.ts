@@ -33,7 +33,7 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "shot.split": [],
 };
 /** These are about a panel that is not on the page from the start. */
-const PANELS = /^(all|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;
+const PANELS = /^(all|defaults|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;
 
 /** Whether each of these is so right now. */
 export type Facts = Record<When, boolean>;

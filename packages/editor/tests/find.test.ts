@@ -1,7 +1,7 @@
 import { TABLE, type When } from "@kopfkino/api/table";
 import { afterEach, expect, test, vi } from "vitest";
 import { type Facts, WHY, why } from "../src/does.ts";
-import { find, ROWS, rowsOf } from "../src/find/find.ts";
+import { find, rowsNow, rowsOf } from "../src/find/find.ts";
 import { did, recent } from "../src/find/recent.ts";
 import synonyms from "../src/find/synonyms.json";
 import { hangulAt } from "../src/hangul.ts";
@@ -11,7 +11,7 @@ const without = (...words: When[]) =>
   Object.fromEntries(Object.keys(WHY).map((is) => [is, !words.includes(is as When)])) as Facts;
 /** The first lines that are found. */
 const first = (query: string, count: number) =>
-  find(ROWS, query, without(), [])
+  find(rowsNow(), query, without(), [])
     .slice(0, count)
     .map(({ row }) => row);
 const names = (query: string) => first(query, 3).map(({ way }) => way.name);
@@ -21,7 +21,7 @@ test("everything is found by its titles and its name", () => {
   for (const { name, title } of TABLE) {
     for (const text of [title.en, title.ko, name]) expect(names(text), text).toContain(name);
   }
-  for (const { title, way } of ROWS.filter(({ way }) => way.title)) {
+  for (const { title, way } of rowsNow().filter(({ way }) => way.title)) {
     for (const text of [title.en, title.ko]) expect(first(text, 1)[0]?.way, text).toBe(way);
   }
 });
@@ -96,7 +96,7 @@ test("a consonant stands for every syllable that begins with it", () => {
 test("the best comes first, then what can be done, what was done last, and what is short", () => {
   const facts = without("later");
   const order = (query: string, recent: string[] = []) =>
-    find(ROWS, query, facts, recent).map(({ row }) => row.id);
+    find(rowsNow(), query, facts, recent).map(({ row }) => row.id);
   expect(order("", ["history.undo", "entity.create Make a box", "gone"]).slice(0, 2)).toEqual([
     "history.undo",
     "entity.create Make a box",
@@ -109,7 +109,7 @@ test("the best comes first, then what can be done, what was done last, and what 
   // The first in the table is another one, but "Delete data" is the shortest.
   expect(order("delete")[0]).toBe("data.delete");
   // With its whole name even what cannot be done is the first, together with why.
-  const [one] = find(ROWS, "Save the picture", facts, []);
+  const [one] = find(rowsNow(), "Save the picture", facts, []);
   expect(one).toMatchObject({ row: { id: "picture.save" }, no: "Not here yet" });
 });
 

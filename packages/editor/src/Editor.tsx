@@ -60,6 +60,8 @@ import {
 import { Value } from "./bridge/watch.ts";
 import { pack, zip } from "./bridge/zip.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
+import { defaults } from "./defaults/defaults.ts";
+import type { Mine as Settled } from "./defaults/Panel.tsx";
 import {
   type Facts,
   fill,
@@ -130,17 +132,23 @@ import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import type { Exporter } from "./top/Export.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top, type Trouble } from "./top/Top.tsx";
-import { useValue, useWatch, useWatchEach } from "./use.ts";
+import { useDefaults, useValue, useWatch, useWatchEach } from "./use.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
-import { type Around, around, eyeOf, nearer, START, standing, turned } from "./view/around.ts";
+import { type Around, around, beginning, eyeOf, nearer, standing, turned } from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
-import { changedQuality, chooseQuality, chosenQuality, usualQuality } from "./view/quality.ts";
+import {
+  asNow,
+  changedQuality,
+  chooseQuality,
+  chosenQuality,
+  usualQuality,
+} from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
 import { View } from "./view/View.tsx";
@@ -164,9 +172,6 @@ type Free = {
   /** The moment of the scene then. */
   t: number;
 };
-
-/** How long the first shot is, which comes with the first camera. */
-const FIRST_SHOT = 10 * FLICKS_PER_SECOND;
 
 /** Not every browser can write to a folder. */
 type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
@@ -275,7 +280,7 @@ export function Editor() {
   const [folded, setFolded] = useState(false);
   const [ownQuality, setOwnQuality] = useState(chosenQuality);
   const [allPaths, setAllPaths] = useState(false);
-  const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
+  const [onion, setOnion] = useState(() => ({ on: false, ...defaults.value.editor.ghosts }));
   const [guides, setGuides] = useState(GUIDES);
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
@@ -293,7 +298,7 @@ export function Editor() {
     args: Args["placement.turnBy"];
     shot: string | undefined;
   }>();
-  const [snapping, setSnapping] = useState({ on: false, grid: 0, things: true, onto: false });
+  const [snapping, setSnapping] = useState(() => ({ on: false, ...defaults.value.editor.snap }));
   /** Whether only what the shot shows is listed, and what was found of that. */
   const [onlyInShot, setOnlyInShot] = useState(false);
   const [found, setFound] = useState<{ shot: string; seen: ReadonlySet<string> }>();
@@ -343,6 +348,7 @@ export function Editor() {
   const [kept, setKept] = useState(false);
   const [used, setUsed] = useState<Used>();
   const exporter = useRef<Exporter>(null);
+  const panelOfDefaults = useRef<Pick<App, Settled>>(null);
   /** How many steps of the history are shown. */
   const [steps, setSteps] = useState(200);
   const files = useRef<HTMLInputElement>(null);
@@ -417,7 +423,9 @@ export function Editor() {
   const outline = useWatch(engine, "project.outline");
   // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
-  const quality = ownQuality ?? usualQuality(!isSlow);
+  useDefaults();
+  const hasOwn = asNow(ownQuality);
+  const quality = hasOwn ?? usualQuality(!isSlow);
   const setQuality = (to: Args["view.quality"]) => {
     const is = changedQuality(quality, to);
     if (typeof is === "string") return refused("outOfRange", is);
@@ -503,7 +511,7 @@ export function Editor() {
       return true;
     };
     (async () => {
-      const started = await Engine.start(store, list, parts);
+      const started = await Engine.start(store, defaults.value, list, parts);
       if (store.isGone && (await renews())) return;
       if (gone) return started.close();
       running.current = started;
@@ -600,7 +608,7 @@ export function Editor() {
   const until = ends && "t" in ends ? ends.t : 0;
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // A scene without a camera is seen all the same.
-  const eye = isFree ? free.at.eye : sceneId && !cameraId ? START : undefined;
+  const eye = isFree ? free.at.eye : sceneId && !cameraId ? beginning() : undefined;
   /** One room has a small picture, and two others have the plan, which can both be the big one. */
   const hasPlan = (ROOMS[room].panels as readonly Is[]).includes("plan");
   const hasTwo = room === "shoot" || hasPlan;
@@ -823,7 +831,7 @@ export function Editor() {
     if (!isFree) enterScene(inView, "");
     setFree((old) => {
       const from = old?.scene === inView ? old : undefined;
-      const at = from?.at ?? around(look.camera ?? START);
+      const at = from?.at ?? around(look.camera ?? beginning());
       const seenShot = "shot" in look ? look.shot : undefined;
       const before = from?.before ?? { show, time: inScene(time) };
       const t = from ? from.t : flicks(inScene(time).seconds);
@@ -870,13 +878,13 @@ export function Editor() {
     }
   }
 
-  async function startNew(kind: "3d" | "flat", color?: number[]) {
+  async function startNew(commands: string, given: unknown) {
     const make = async (engine: Engine) => {
       // Those in the browser count too. When nobody can read them, or it takes long, they do not.
       const read = engine.keeps ? store.list().catch(() => []) : [];
       const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
       const kept = (await Promise.race([read, soon])).map(({ name }) => name);
-      return engine.create(kind, untitled([...names.current, ...kept]), color);
+      return engine.create(commands, untitled([...names.current, ...kept]), given);
     };
     return open(async (engine, lose) => engine.open(await make(engine), lose));
   }
@@ -1098,12 +1106,13 @@ export function Editor() {
   /** Puts a camera to where one looks from. The first one of a project also gets a shot. */
   async function placeCamera(
     { id, newEntity }: Pick<Args["camera.createFromView"], "id" | "newEntity">,
-    from: Eye = eye ?? look.camera ?? START,
+    from: Eye = eye ?? look.camera ?? beginning(),
   ) {
     if (!outline) return;
     const scene = inView ?? newId("sc");
     const names = outline.entities.map(({ name }) => name);
     const view = eyeOf(from);
+    const length = Math.round(defaults.value.editor.shots.first * FLICKS_PER_SECOND);
     // Who looked around in the film sees the same moment of it by the new camera.
     const isSame = isFree && free.shot !== undefined && flicks(time.seconds) === free.t;
     const args = { id, newEntity, scene, name: nextName("Camera", names), view };
@@ -1112,7 +1121,7 @@ export function Editor() {
       const film = settings?.id ?? newId("fi");
       const create: Call = { name: "film.create", args: { id: film, name: "Film" } };
       if (outline.films.length === 0) commands.push(create);
-      const shot = { id: newId("sh"), film, scene, camera: id, length: FIRST_SHOT };
+      const shot = { id: newId("sh"), film, scene, camera: id, length };
       commands.push({ name: "shot.add", args: shot });
     }
     return put(intoScene("Place a camera", scene, commands), () => {
@@ -1134,7 +1143,7 @@ export function Editor() {
       const at = hit?.at ?? meets(sight, { through: [0, 0, 0], normal: [0, 1, 0] }, point);
       if (!at) return;
       const ids = { id: newId("pl"), newEntity: newId("en") };
-      placeCamera(ids, standing(eye ?? look.camera ?? START, at));
+      placeCamera(ids, standing(eye ?? look.camera ?? beginning(), at));
     });
 
   /** Turns a camera with a hand that holds what it sees in the plan. */
@@ -2082,7 +2091,12 @@ export function Editor() {
   };
   /** What the page does itself. The buttons call the same functions. */
   const app = {
-    "project.new": ({ kind, color }) => opened(startNew(kind, color ?? undefined)),
+    "project.new": ({ kind, with: given }) => {
+      const { projects } = defaults.value;
+      const commands = Object.hasOwn(projects, kind) ? projects[kind] : undefined;
+      if (commands !== undefined) return opened(startNew(commands, given));
+      return refused("badValue", `there is no "${kind}", only ${Object.keys(projects).join(", ")}`);
+    },
     "project.openExample": () => opened(openExample()),
     "project.open": () => files.current?.click(),
     "project.openFolder": () =>
@@ -2371,6 +2385,13 @@ export function Editor() {
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
     "export.stop": (args) => exporter.current?.["export.stop"](args),
+    "defaults.show": (args) => panelOfDefaults.current?.["defaults.show"](args),
+    "defaults.list": (args) => panelOfDefaults.current?.["defaults.list"](args),
+    "defaults.set": (args) => panelOfDefaults.current?.["defaults.set"](args),
+    "defaults.delete": (args) => panelOfDefaults.current?.["defaults.delete"](args),
+    "defaults.reset": (args) => panelOfDefaults.current?.["defaults.reset"](args),
+    "defaults.download": (args) => panelOfDefaults.current?.["defaults.download"](args),
+    "defaults.open": (args) => panelOfDefaults.current?.["defaults.open"](args),
     "job.pause": (args) => running.current?.job("job.pause", args),
     "job.resume": (args) => running.current?.job("job.resume", args),
     "job.cancel": (args) => running.current?.job("job.cancel", args),
@@ -2956,7 +2977,7 @@ export function Editor() {
               )
             }
             aims={aims !== undefined}
-            isLess={!ownQuality && isSlow === true}
+            isLess={!hasOwn && isSlow === true}
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             guides={guides}
@@ -3149,34 +3170,45 @@ export function Editor() {
           )}
         </p>
       )}
-      {later ? (
-        <Safe part="The list of all commands" again={tries}>
-          <later.All
-            ref={commands}
-            open={listed}
-            setOpen={setListed}
-            engine={engine}
-            tell={tell}
-            onScreen={onScreen}
-            settled={idle}
-            app={app}
-            here={{
-              en: chosenIn(outline, chosen).entity?.id,
-              pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
-              pt: on?.points[0],
-              ly: goesInto,
-              sc: inView,
-              fi: settings?.id,
-              sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,
-            }}
-            ready={ready}
-          />
-        </Safe>
-      ) : (
-        <Panel is="all" label="All commands">
-          <Do name="all.show">All commands</Do>
-        </Panel>
-      )}
+      <div className="last">
+        {later ? (
+          <Safe part="The defaults" again={tries}>
+            <later.Defaults ref={panelOfDefaults} engine={engine} />
+          </Safe>
+        ) : (
+          <Panel is="defaults" label="Defaults">
+            <Do name="defaults.show">Defaults</Do>
+          </Panel>
+        )}
+        {later ? (
+          <Safe part="The list of all commands" again={tries}>
+            <later.All
+              ref={commands}
+              open={listed}
+              setOpen={setListed}
+              engine={engine}
+              tell={tell}
+              onScreen={onScreen}
+              settled={idle}
+              app={app}
+              here={{
+                en: chosenIn(outline, chosen).entity?.id,
+                pl: on?.placement ?? chosenIn(outline, chosen).placements[0]?.id,
+                pt: on?.points[0],
+                ly: goesInto,
+                sc: inView,
+                fi: settings?.id,
+                sh: (byId(outline?.shots ?? [], chosen) ?? shot)?.id,
+              }}
+              ready={ready}
+            />
+          </Safe>
+        ) : (
+          <Panel is="all" label="All commands">
+            <Do name="all.show">All commands</Do>
+          </Panel>
+        )}
+      </div>
       {explained && later && (
         <Safe part="The help" again={tries}>
           <later.Help name={explained} facts={facts} close={() => setExplained(undefined)} />

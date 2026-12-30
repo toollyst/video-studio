@@ -4,12 +4,9 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use kino_engine::{FLICKS_PER_SECOND, Json, Time};
+use kino_engine::{FLICKS_PER_SECOND, Time};
 
-use crate::Stop;
-
-/// What this program and the app do as long as nobody says anything else.
-const QUALITY: &str = include_str!("../../../defaults/quality.json");
+use crate::{Stop, defaults};
 
 pub struct Args {
     pub project: PathBuf,
@@ -140,15 +137,14 @@ impl Args {
 
     /// How much is done for every picture, as the engine wants to hear it.
     pub fn quality(&self) -> Result<String, Stop> {
-        let usual = Json::read(QUALITY, 1).ok();
-        let usual = |name| usual.as_ref()?.get("files")?.get(name)?.clone().to().ok();
+        let usual = defaults::draws()?;
         let why = "every graphics card looks at the edges in a point once or 4 times";
         let samples = self.one_of("--samples", &[(1, 1), (4, 4)], why)?;
         let read = |text: &str| text.parse().ok().filter(|n| *n <= 16);
         let why = "it goes from 0, for no dark corners, to 16";
         let ways = self.value("--ways", read, why, "2")?;
-        let samples = samples.or(usual("samples")).unwrap_or(1);
-        let ways: i64 = ways.or(usual("ways")).unwrap_or(0);
+        let samples = samples.unwrap_or(usual[0] as i64);
+        let ways = ways.unwrap_or(usual[1] as i64);
         Ok(format!(
             r#"{{"files":{{"samples":{samples},"ways":{ways}}}}}"#
         ))

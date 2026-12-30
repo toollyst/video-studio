@@ -3,14 +3,8 @@ import { use, useState } from "react";
 import type { Outline } from "../bridge/messages.ts";
 import { Do, DoingContext } from "../Do.tsx";
 import { nextName } from "../names.ts";
-import { CATEGORIES, KINDS, type Kind, madeOf } from "./kinds.ts";
-
-const LIGHTS = ["Lamp", "Spotlight", "Sun"] as const;
-/** These are made of a shape, and the last ones are what they are. */
-const FIRST = [...CATEGORIES.filter(({ as }) => as), ...LIGHTS, "Camera"] as const;
-const SHAPES = (Object.keys(KINDS) as Kind[]).filter(
-  (kind) => !(FIRST as readonly unknown[]).includes(kind),
-);
+import { useDefaults } from "../use.ts";
+import { allCategories, kinds, madeOf, type Of } from "./kinds.ts";
 
 const focus = (input: HTMLInputElement | null) => input?.focus();
 
@@ -18,7 +12,13 @@ const focus = (input: HTMLInputElement | null) => input?.focus();
 export function Make({ outline }: { outline: Outline }) {
   const doing = use(DoingContext);
   const [open, setOpen] = useState(false);
-  const [is, setIs] = useState<{ kind: Kind; of?: (typeof CATEGORIES)[number] }>();
+  const [is, setIs] = useState<{ kind: string; of?: Of }>();
+  useDefaults();
+  const all = Object.entries(kinds());
+  // What stands for something is a shape. A light and a camera are what they are.
+  const shapes = all.filter(([, { kind }]) => kind === "shape" || kind === "point");
+  const others = all.filter((one) => !shapes.includes(one)).map(([name]) => name);
+  const first = [...allCategories().filter(({ as }) => as), ...others];
   const [typed, setTyped] = useState("");
   const usual =
     is &&
@@ -52,18 +52,18 @@ export function Make({ outline }: { outline: Outline }) {
       </Do>
       {open && (
         <div>
-          {FIRST.map((one) =>
+          {first.map((one) =>
             typeof one === "string"
               ? pick(one, is?.kind === one, { kind: one })
-              : pick(one.one, is?.of === one, { kind: one.as ?? "Box", of: one }),
+              : pick(one.one, is?.of?.is === one.is, { kind: one.as ?? "Box", of: one }),
           )}
         </div>
       )}
       {open && (
         <div>
-          {SHAPES.map((kind) => {
+          {shapes.map(([kind, one]) => {
             // A point is nobody, whatever was chosen before.
-            const of = kind === "Point" ? undefined : is?.of;
+            const of = one.kind === "point" ? undefined : is?.of;
             return pick(kind, is?.kind === kind, { kind, ...(of && { of }) });
           })}
         </div>

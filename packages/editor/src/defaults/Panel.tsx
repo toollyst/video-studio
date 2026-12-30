@@ -1,0 +1,332 @@
+import { entered } from "@kopfkino/ui";
+import { type Ref, useImperativeHandle, useState } from "react";
+import { type App, refused } from "../all/app.ts";
+import type { Engine } from "../bridge/engine.ts";
+import type { Refused } from "../bridge/messages.ts";
+import { zip } from "../bridge/zip.ts";
+import { fromHex, toHex } from "../colors.ts";
+import { Do } from "../Do.tsx";
+import { Panel } from "../Panel.tsx";
+import { saveAs } from "../save-as.ts";
+import { useDefaults } from "../use.ts";
+import {
+  type Defaults as All,
+  APP,
+  at,
+  canMiss,
+  defaults,
+  isAny,
+  isGroup,
+  isOpen,
+  type Json,
+  keepDefaults,
+  likeOthers,
+  withDefault,
+  wrongDefaults,
+} from "./defaults.ts";
+import { titleOf } from "./projects.ts";
+
+export type Mine = Extract<keyof App, `defaults.${string}`>;
+type Props = {
+  ref: Ref<Pick<App, Mine>>;
+  engine: Engine | undefined;
+};
+
+const app = APP as unknown as Json;
+const now = () => defaults.value as unknown as Json;
+const written = (is: Json) => JSON.stringify(is, undefined, 2);
+const same = (path: string) => JSON.stringify(at(now(), path)) === JSON.stringify(at(app, path));
+
+/** What was asked for before this. */
+let before: Promise<unknown> = Promise.resolve();
+
+/**
+ * From now on it is so, or it is said why not. One after another, because each is about what the
+ * one before it left.
+ */
+function take(
+  change: () => All | Refused,
+  engine: Engine | undefined,
+): Promise<Refused | undefined> {
+  const mine = before.then(() => taken(change(), engine));
+  before = mine.catch(() => {});
+  return mine;
+}
+
+async function taken(next: All | Refused, engine: Engine | undefined) {
+  if ("refused" in next) return next;
+  const wrong = wrongDefaults(next) ?? (await engine?.setUsual(next));
+  if (wrong) return refused("badValue", wrong);
+  keepDefaults(next);
+}
+
+/** Lets somebody choose files. Nothing when they do not. */
+function choose(): Promise<File[]> {
+  const input = document.createElement("input");
+  Object.assign(input, { type: "file", accept: ".json,.txt", multiple: true });
+  return new Promise((chosen) => {
+    input.onchange = () => chosen([...(input.files ?? [])]);
+    input.oncancel = () => chosen([]);
+    input.click();
+  });
+}
+
+/** All with what is in these files instead. */
+async function withFiles(files: File[]): Promise<All | Refused> {
+  const all = { ...defaults.value, projects: { ...defaults.value.projects } };
+  for (const file of files) {
+    const [, name = "", ends] = file.name.match(/^(.*)\.(json|txt)$/) ?? [];
+    const text = await file.text();
+    if (ends === "txt") all.projects[name] = text;
+    else if (ends !== "json" || name === "projects" || !Object.hasOwn(APP, name)) {
+      const known = Object.keys(APP).filter((one) => one !== "projects");
+      const fix = `${known.join(".json, ")}.json, or a .txt with commands for new projects`;
+      return refused("badValue", `nobody knows here what "${file.name}" is`, fix);
+    } else {
+      try {
+        Object.assign(all, { [name]: JSON.parse(text) });
+      } catch (error) {
+        return refused("badValue", `${file.name}: ${(error as Error).message}`);
+      }
+    }
+  }
+  return all;
+}
+
+async function download(): Promise<void> {
+  const { projects, ...groups } = defaults.value;
+  const bytes = (text: string) => new TextEncoder().encode(text);
+  const files = [
+    ...Object.entries(groups).map(([name, is]) => {
+      return { path: `defaults/${name}.json`, bytes: bytes(`${written(is as Json)}\n`) };
+    }),
+    ...Object.entries(projects).map(([name, text]) => {
+      return { path: `defaults/projects/${name}.txt`, bytes: bytes(text) };
+    }),
+  ];
+  const { parts } = await zip(files);
+  saveAs(new Blob(parts, { type: "application/zip" }), "defaults.zip");
+}
+
+/**
+ * What is done where nobody says anything, and which numbers stand behind a name: every one of
+ * them can be another one, and there can be more names.
+ */
+export function Defaults({ ref, engine }: Props) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState("");
+  const all = useDefaults();
+  const tell = async (coming: Promise<Refused | undefined>) => {
+    const no = await coming;
+    setWhy(no?.refused.say ?? "");
+    return no;
+  };
+  const mine: Pick<App, Mine> = {
+    "defaults.show": () => setOpen(!open),
+    "defaults.list": () => ({ all: defaults.value }),
+    "defaults.set": ({ path, value }) =>
+      tell(take(() => withDefault(path, (value ?? undefined) as Json | undefined), engine)),
+    "defaults.delete": ({ path }) => {
+      const without = () =>
+        at(now(), path) === undefined
+          ? refused("badValue", `there is no "${path}"`)
+          : withDefault(path, undefined);
+      return tell(take(without, engine));
+    },
+    "defaults.reset": ({ path }) =>
+      tell(take(() => (path ? withDefault(path, at(app, path)) : APP), engine)),
+    "defaults.download": download,
+    "defaults.open": async () => {
+      const files = await choose();
+      if (files.length === 0) return;
+      const next = await withFiles(files);
+      return tell(take(() => next, engine));
+    },
+  };
+  useImperativeHandle(ref, () => mine);
+  return (
+    <Panel is="defaults" label="Defaults">
+      <Do name="defaults.show" aria-expanded={open}>
+        Defaults
+      </Do>
+      {open && (
+        <>
+          <p>
+            What is done where nobody says anything, and which numbers stand behind a name. What was
+            made before stays as it is.{" "}
+            <Do name="defaults.reset" disabled={all === APP}>
+              All as at first
+            </Do>{" "}
+            <Do name="defaults.download">Download</Do> <Do name="defaults.open">Open files</Do>{" "}
+            <Do name="defaults.list" onClick={() => navigator.clipboard?.writeText(written(now()))}>
+              Copy
+            </Do>
+          </p>
+          {why && <p role="alert">{why}</p>}
+          {Object.keys(APP).map((name) => (
+            <Group key={name} path={name} set={mine["defaults.set"]} />
+          ))}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+type Part = { path: string; set: App["defaults.set"] };
+
+const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+function Group({ path, set }: Part) {
+  const [called, setCalled] = useState("");
+  const is = at(now(), path);
+  const like = likeOthers(path);
+  if (!isGroup(is)) return null;
+  const names = isOpen(path) ? Object.keys(is) : Object.keys(like as object);
+  const [first = ""] = names;
+  const name = called.trim();
+  const isNew = name !== "" && !name.includes("/") && !names.includes(name);
+  const add = (from: string) => {
+    if (!isNew) return;
+    setCalled("");
+    void set({ path: `${path}/${name}`, value: is[from] });
+  };
+  return (
+    <details data-default={path}>
+      <summary data-do="view.hide">{lastOf(path)}</summary>
+      <Reset path={path} />
+      {names.map((name) => {
+        const one = `${path}/${name}`;
+        const isMore = isOpen(path) && names.length > 1;
+        return (
+          <div key={name}>
+            {isGroup(likeOthers(one)) && !isAny(one) ? (
+              <Group path={one} set={set} />
+            ) : (
+              <Field key={JSON.stringify(is[name])} path={one} set={set} />
+            )}
+            {isMore && (
+              <Do name="defaults.delete" given={{ path: one }} aria-label={`Delete ${name}`}>
+                Delete
+              </Do>
+            )}
+          </div>
+        );
+      })}
+      {isOpen(path) && (
+        <p>
+          <input
+            aria-label={`Name of one more in ${path}`}
+            data-do="defaults.set"
+            placeholder="One more, called"
+            value={called}
+            onChange={({ target }) => setCalled(target.value)}
+            onKeyDown={({ nativeEvent }) => entered(nativeEvent) && add(first)}
+          />{" "}
+          <Do name="defaults.set" disabled={!isNew} onClick={() => add(first)}>
+            Add it like {path === "projects" ? titleOf(first)[0] : first}
+          </Do>
+        </p>
+      )}
+    </details>
+  );
+}
+
+/** Only where there is something to go back to. */
+function Reset({ path }: { path: string }) {
+  if (at(app, path) === undefined || same(path)) return null;
+  return (
+    <Do name="defaults.reset" given={{ path }} aria-label={`${path} as at first`}>
+      As at first
+    </Do>
+  );
+}
+
+/** Which of them are colors. */
+const HUES =
+  /(^|\/)color$|\/colors\/[^/]+$|^marks\/(paths\/(chosen|others)|ghosts\/(before|after))$/;
+const isHue = (path: string, is: Json | undefined): is is [number, number, number] =>
+  HUES.test(path) && Array.isArray(is) && is.length === 3;
+
+/** One value. Until somebody leaves its field it is only typed. */
+function Field({ path, set }: Part) {
+  const is = at(now(), path);
+  const like = likeOthers(path);
+  const [typed, setTyped] = useState<string>();
+  const put = (value: Json | undefined) => void set({ path, value });
+  if (typeof like === "boolean") {
+    return (
+      <label>
+        {lastOf(path)}{" "}
+        <input
+          type="checkbox"
+          data-do="defaults.set"
+          aria-label={path}
+          checked={is === true}
+          onChange={({ target }) => put(target.checked)}
+        />{" "}
+        <Reset path={path} />
+      </label>
+    );
+  }
+  if (isHue(path, is)) {
+    return (
+      <label>
+        {lastOf(path)}{" "}
+        <input
+          type="color"
+          data-do="defaults.set"
+          aria-label={path}
+          value={toHex(is)}
+          onChange={({ target }) => put(fromHex(target.value))}
+        />{" "}
+        <Reset path={path} />
+      </label>
+    );
+  }
+  const isText = typeof like === "string";
+  const shown = is === undefined ? "" : isText ? String(is) : JSON.stringify(is);
+  const leave = () => {
+    if (typed === undefined || typed === shown) return setTyped(undefined);
+    setTyped(undefined);
+    if (typed.trim() === "" && canMiss(path)) return put(undefined);
+    if (isText) return put(typed);
+    try {
+      put(JSON.parse(typed));
+    } catch {
+      // Whoever checks it says what should be there.
+      put(typed);
+    }
+  };
+  const field = {
+    "aria-label": path,
+    "data-unsent": typed === undefined ? undefined : true,
+    value: typed ?? shown,
+    onBlur: leave,
+  };
+  const type = ({ target }: { target: { value: string } }) => setTyped(target.value);
+  if (path.startsWith("projects/")) {
+    return (
+      <label>
+        {lastOf(path)}{" "}
+        <textarea data-do="defaults.set" rows={14} cols={100} {...field} onChange={type} />{" "}
+        <Reset path={path} />
+      </label>
+    );
+  }
+  return (
+    <label>
+      {lastOf(path)}{" "}
+      <input
+        data-do="defaults.set"
+        {...field}
+        size={Math.min(60, Math.max(8, shown.length))}
+        onChange={type}
+        onKeyDown={({ nativeEvent }) => {
+          if (entered(nativeEvent)) leave();
+          else if (nativeEvent.key === "Escape") setTyped(undefined);
+        }}
+      />{" "}
+      <Reset path={path} />
+    </label>
+  );
+}

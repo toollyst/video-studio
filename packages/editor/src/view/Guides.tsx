@@ -1,17 +1,7 @@
 import { Choice } from "@kopfkino/ui";
+import { useDefaults } from "../use.ts";
 import type { Guiding } from "./guiding.ts";
-
-const RATIOS = ["1.43", "16:9", "1.85", "2.39", "4:3", "1:1", "9:16"];
-const COLORS = ["#fd4", "#4df"];
-/** What every screen shows of a picture, and where letters are safe (EBU R 95). */
-const SAFE = [0.93, 0.9];
-
-/** The ratio that `16:9`, `2.39` or `1920/800` means, or nothing. */
-export function ratioOf(text: string): number | undefined {
-  const [, wide, high = "1"] = /^\s*(\d*\.?\d+)\s*(?:[:/x×]\s*(\d*\.?\d+)\s*)?$/.exec(text) ?? [];
-  const ratio = Number(wide) / Number(high);
-  return ratio >= 0.05 && ratio <= 20 ? ratio : undefined;
-}
+import { ratioOf } from "./ratio.ts";
 
 /** The largest frame of this ratio in the middle of a picture: x, y, width and height. */
 export function frameIn([wide, high]: [number, number], ratio: number) {
@@ -23,6 +13,7 @@ type LinesProps = { guides: Guiding; size: [number, number] };
 
 /** The lines themselves. */
 export function Guides({ guides, size: [wide, high] }: LinesProps) {
+  const look = useDefaults().editor.guides;
   const one = Math.max(wide, high) / 1000;
   const line = (x1: number, y1: number, x2: number, y2: number) => (
     <line key={`${x1} ${y1} ${x2} ${y2}`} {...{ x1, y1, x2, y2 }} />
@@ -30,7 +21,7 @@ export function Guides({ guides, size: [wide, high] }: LinesProps) {
   const part = (much: number) => frameIn([wide * much, high * much], wide / high);
   return (
     <svg className="guides" viewBox={`0 0 ${wide} ${high}`} data-guides aria-hidden="true">
-      <g stroke="#fff" strokeOpacity={0.6} strokeWidth={one} fill="none">
+      <g stroke={look.lines} strokeOpacity={0.6} strokeWidth={one} fill="none">
         {guides.thirds &&
           [1 / 3, 2 / 3].flatMap((at) => [
             line(wide * at, 0, wide * at, high),
@@ -43,7 +34,7 @@ export function Guides({ guides, size: [wide, high] }: LinesProps) {
           </g>
         )}
         {guides.safe &&
-          SAFE.map((much) => {
+          look.safe.map((much) => {
             const { width, height } = part(much);
             const [x, y] = [(wide - width) / 2, (high - height) / 2];
             return <rect key={much} data-guide="safe" {...{ x, y, width, height }} />;
@@ -53,7 +44,7 @@ export function Guides({ guides, size: [wide, high] }: LinesProps) {
         const ratio = ratioOf(text);
         if (!ratio) return null;
         const is = frameIn([wide, high], ratio);
-        const color = COLORS[at % 2];
+        const color = look.ratios[at % look.ratios.length];
         return (
           <g key={text} data-guide={text}>
             <rect {...is} stroke={color} strokeWidth={2 * one} fill="none" />
@@ -82,9 +73,10 @@ export function GuideChoices({ thirds, middle, safe, frames, change }: ChoicesPr
       {label}{" "}
     </label>
   );
+  const { ratios } = useDefaults().editor;
   const frame = (label: string, at: 0 | 1) => {
     const now = frames[at] ?? "";
-    const all = now === "" || RATIOS.includes(now) ? RATIOS : [...RATIOS, now];
+    const all = now === "" || ratios.includes(now) ? ratios : [...ratios, now];
     return (
       <Choice
         label={label}

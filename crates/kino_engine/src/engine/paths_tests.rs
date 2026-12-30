@@ -88,6 +88,7 @@ fn a_way_is_seen_as_it_is() {
         let frames = paths.trails.frames.unwrap();
         let [from, to] = paths.shot.unwrap();
         let trail = paths.trails.all[0].1.clone().unwrap();
+        let paint = &paths.usual.marks().paths;
         // This is where the renderer draws it.
         for place in trail.iter().step_by(37) {
             let at = look.at(*place);
@@ -99,14 +100,20 @@ fn a_way_is_seen_as_it_is() {
                 "{at:?} {is:?}"
             );
         }
-        let color = if is_chosen { CHOSEN } else { OTHERS };
-        let own = strokes.iter().filter(|one| one.color[..3] == color);
+        let color = if is_chosen {
+            paint.chosen
+        } else {
+            paint.others
+        };
+        let color = &colored(color, 1.0)[..3];
+        let own = strokes.iter().filter(|one| one.color[..3] == *color);
         let (dots, lines): (Vec<&Stroke>, Vec<&Stroke>) =
             own.partition(|one| one.ends[0] == one.ends[1]);
         let mut spots = BTreeMap::new();
         for (number, place) in trail.iter().enumerate() {
             let is_now = from <= frames.time(number) && frames.time(number) < to;
-            let covers = if is_now { NOW } else { ELSEWHERE };
+            let covers = if is_now { paint.now } else { paint.elsewhere };
+            let covers = colored(paint.chosen, covers)[3];
             for one in dots.iter().filter(|one| one.ends[0] == *place) {
                 assert_eq!(one.color[3], covers, "{number}");
                 spots.insert(number, look.at(*place).unwrap());
@@ -128,12 +135,12 @@ fn a_way_is_seen_as_it_is() {
         assert!(spots.len() > 8, "{round}: {}", spots.len());
         let numbers: Vec<_> = spots.keys().copied().collect();
         let every = numbers.windows(2).map(|two| two[1] - two[0]).min().unwrap();
-        assert!(EVERY.contains(&(every as i64)), "{every}");
+        assert!(paint.every.contains(&(every as i64)), "{every}");
         assert!(numbers.iter().all(|number| number % every == 0));
         let all: Vec<_> = spots.values().collect();
         let long: f64 = all.windows(2).map(|two| far(*two[0], *two[1])).sum();
         assert!(
-            long / all.len() as f64 > APART * 0.6,
+            long / all.len() as f64 > paint.apart * 0.6,
             "{long} {}",
             all.len()
         );

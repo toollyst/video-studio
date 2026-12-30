@@ -155,3 +155,6 @@ export function shotAt(outline: Outline, film: Lists["films"][number], n: number
   }
   return is;
 }
+
+/** A name that somebody gave to numbers, as it begins a line. */
+export const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);

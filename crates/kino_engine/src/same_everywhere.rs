@@ -1,5 +1,5 @@
 use kino_assets::prepare;
-use kino_audio::{Depth, Quality, Rate, Reading, Sound, wav_head, write_samples};
+use kino_audio::{Depth, Rate, Reading, Sound, wav_head, write_samples};
 use kino_commands::{Wrong, run_file};
 use kino_document::{Body, Files, Project};
 use kino_evaluate::evaluate_scene;
@@ -151,7 +151,7 @@ impl Sum {
             }
             self.add(&bytes);
             // And as it goes into a film.
-            for packing in [Packing::Aac(Quality::Normal), Packing::Flac] {
+            for packing in [Packing::Aac(1.0), Packing::Flac] {
                 let all = SoundFile::new(project, film, None, 48_000, depth).ok();
                 let Some(mut all) = all.and_then(|all| FilmSound::new(all, packing)) else {
                     continue;

@@ -81,7 +81,7 @@ test("a room only changes which panels are there", async ({ page }) => {
     const there = await page
       .locator("[data-panel]")
       .evaluateAll((all) => all.map((panel) => panel.getAttribute("data-panel")));
-    expect(there.sort()).toEqual(["all", "top", "view", ...panels].sort());
+    expect(there.sort()).toEqual(["all", "defaults", "top", "view", ...panels].sort());
     await expect(page.locator("[data-panel=view] canvas[data-first]")).toBeVisible();
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toHaveCount(1);
     const has = (panel: string) => (panels as readonly string[]).includes(panel);
@@ -203,7 +203,7 @@ async function fits(page: Page, scale: number) {
     });
     return { boxes, width: innerWidth, height: innerHeight };
   });
-  expect(boxes).toHaveLength(8);
+  expect(boxes).toHaveLength(9);
   for (const [at, a] of boxes.entries()) {
     expect(Math.min(a.left, a.top)).toBeGreaterThanOrEqual(0);
     expect(a.right).toBeLessThanOrEqual(width);

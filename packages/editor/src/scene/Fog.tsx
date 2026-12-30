@@ -3,6 +3,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
+import { defaults } from "../defaults/defaults.ts";
 import { useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, useTimeText } from "../values/Numbers.tsx";
@@ -14,7 +15,6 @@ type Props = {
   now: Now;
 };
 
-const WHITE: Color = { space: "srgb", v: [0.8, 0.85, 0.9] };
 /** What is lost on each meter for so far as one sees, as the engine counts it. */
 const SIGHT = 3.912;
 const far = (sight: number) => `${brief(sight, sight < 10 ? 2 : 0)}`;
@@ -104,7 +104,9 @@ export function Fog({ engine, scene, now }: Props) {
           </p>
           <p>
             {check("A color of its own", color !== null, (to) =>
-              run(does, { color: to ? WHITE : null }),
+              run(does, {
+                color: to ? { space: "srgb", v: defaults.value.editor.colors.fog } : null,
+              }),
             )}{" "}
             {color !== null ? (
               <ColorField

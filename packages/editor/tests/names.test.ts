@@ -87,7 +87,9 @@ test("what the page does itself is refused like a command when the arguments are
   expect(why("room.enter", { room: "kitchen" })).toMatch(/^"room" is not "make" or "place"/);
   expect(why("room.enter", { room: "make", at: 1 })).toBe('"at" is not known here');
   expect(why("view.frame", { n: 0.5 })).toBe('"n" is not a whole number');
-  expect(why("project.new", { kind: "flat", color: [1, 0] })).toMatch(/^"color" is not a list/);
+  expect(why("project.new", { kind: "flat", color: [1, 0] })).toBe('"color" is not known here');
+  // What can be anything is looked at where it is taken.
+  expect(why("defaults.set", { path: "new/eyes", value: [1, "a"] })).toBe("Done");
   expect(why("jobs.show", [])).toMatch(/^the arguments are not a group/);
   for (const room of Object.keys(ROOMS)) expect(why("room.enter", { room })).toBe("Done");
 });

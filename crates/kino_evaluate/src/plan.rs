@@ -167,19 +167,6 @@ fn all_of_these(places: &[[f64; 3]], q: [f64; 4], aspect: f64, least: f64) -> Vi
     }
 }
 
-/// What a thing of this category looks like, in sRGB.
-fn color_of(category: &str) -> [f64; 3] {
-    match category {
-        "person" => [0.33, 0.56, 0.86],
-        "vehicle" => [0.84, 0.41, 0.33],
-        "background" => [0.42, 0.47, 0.45],
-        "light" => [0.92, 0.83, 0.42],
-        "camera" => [0.6, 0.48, 0.82],
-        "title" => [0.86, 0.5, 0.7],
-        _ => [0.76, 0.77, 0.79],
-    }
-}
-
 /// From sRGB to the light that everything is calculated in.
 fn as_light(color: [f64; 3]) -> [f32; 3] {
     let color = Space::Linear.to_acescg(color.map(light));
@@ -190,6 +177,11 @@ impl SceneMoment {
     /// The same, in which every kind of thing has one color, and light from where it is seen.
     #[must_use]
     pub fn plain(&self, project: &Project, camera: Camera) -> Moment {
+        let colors = &project.usual.marks().plan.colors;
+        let color_of = |category: &str| {
+            let color = colors.get(category).or_else(|| colors.get("others"));
+            color.copied().unwrap_or_default()
+        };
         let plain = |thing: &Thing| {
             let one = project.placements.get(&self.numbers[thing.number as usize]);
             let entity = one.and_then(|(_, one)| project.entities.get(&one.entity));
@@ -340,9 +332,6 @@ pub struct Marks {
 const NAMES: usize = 200;
 const PARTS: [usize; 2] = [32, 18];
 
-/// Smaller than this part of the width of a plan, and something needs a dot.
-const TINY: f64 = 0.01;
-
 /// Whose name is there first, when there is no room for all of them.
 fn rank_of(project: &Project, id: PlacementId) -> u8 {
     let entity = project.placements.get(&id).map(|(_, one)| one.entity);
@@ -370,6 +359,7 @@ impl SceneMoment {
         let Some(flat) = camera.flat else {
             return Marks::default();
         };
+        let tiny = project.usual.marks().plan.dot * flat.across;
         let mut parts = vec![None; PARTS[0] * PARTS[1]];
         let mut put = |is: Named, is_chosen: bool| {
             let Some(at) = camera.point(is.p, aspect) else {
@@ -423,7 +413,7 @@ impl SceneMoment {
             let one = Named {
                 placement: self.numbers[thing.number as usize],
                 p: [0, 1, 2].map(|i| ends[0][i] + far[i] / 2.0),
-                dot: dot(far, far) < (TINY * flat.across) * (TINY * flat.across),
+                dot: dot(far, far) < tiny * tiny,
             };
             put(one, chosen.binary_search(&thing.number).is_ok());
         }

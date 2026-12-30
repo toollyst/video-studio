@@ -4,8 +4,9 @@ import { chooseFile, type Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
+import { defaults, type Night } from "../defaults/defaults.ts";
 import { byId } from "../names.ts";
-import { useWatch } from "../use.ts";
+import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
@@ -19,9 +20,12 @@ type Props = {
   now: Now;
 };
 
+/** What the command takes of it. How it is called is nothing that the engine knows. */
+export const lookOf = ({ label, says, ...numbers }: Night) => numbers;
+
 const BLACK: Color = { space: "srgb", v: [0, 0, 0] };
 /** What a day looks like behind everything. */
-export const DAY: Color = { space: "srgb", v: [137 / 255, 170 / 255, 203 / 255] };
+const day = () => ({ space: "srgb", v: defaults.value.editor.colors.day }) as Color;
 export const SKIES: [string, string][] = [
   ["day", "A plain day"],
   ["hour", "The sky at an hour"],
@@ -30,7 +34,7 @@ export const SKIES: [string, string][] = [
 ];
 /** What `scene.setSky` takes for one of them. */
 export const skyOf = (kind: string, color: Color | null | undefined) =>
-  kind === "color" ? { kind, color: color ?? DAY } : { kind };
+  kind === "color" ? { kind, color: color ?? day() } : { kind };
 
 /** `18:30`, and what is after the first midnight. */
 export function clock(time: number): string {
@@ -58,6 +62,7 @@ export function sayWhere([around = 0, high = 0]: number[]): string {
 export function Sky({ engine, outline, scene, now }: Props) {
   const cells = use(CellsContext);
   const [why, setWhy] = useState("");
+  const { nights } = useDefaults();
   // A photo of a sky is only there once somebody chose its file.
   const choosePhoto = async () => {
     const file = await chooseFile("picture");
@@ -92,7 +97,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
           engine={engine}
           label="Color behind everything"
           does="scene.setSky"
-          color={scene.skyColor ?? DAY}
+          color={scene.skyColor ?? day()}
           args={(color) => ({ scene: scene.id, sky: skyOf("color", color) })}
         />
       )}
@@ -102,12 +107,11 @@ export function Sky({ engine, outline, scene, now }: Props) {
       {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
       <p>
-        <Do name="scene.applyLook" given={{ scene: scene.id, look: "night" }}>
-          Night of a film
-        </Do>{" "}
-        <Do name="scene.applyLook" given={{ scene: scene.id, look: "dayForNight" }}>
-          Day for night
-        </Do>
+        {Object.entries(nights).map(([name, night]) => (
+          <Do key={name} name="scene.applyLook" given={{ scene: scene.id, ...lookOf(night) }}>
+            {night.label}
+          </Do>
+        ))}
       </p>
       <Exposed key={`exposed ${scene.id}`} {...{ engine, scene, now }} />
       <Fog key={`fog ${scene.id}`} {...{ engine, scene, now }} />

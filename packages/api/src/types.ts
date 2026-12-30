@@ -199,6 +199,13 @@ export type AppName =
   | "all.type"
   | "calc.run"
   | "camera.decide"
+  | "defaults.delete"
+  | "defaults.download"
+  | "defaults.list"
+  | "defaults.open"
+  | "defaults.reset"
+  | "defaults.set"
+  | "defaults.show"
   | "engine.restart"
   | "export.how"
   | "export.open"
@@ -449,7 +456,7 @@ export type Args = {
     T?: number | null | undefined;
     /** How long it goes on. Without it there is no end, or no beginning where its own time runs back, and only a later one covers it. */
     len?: number | null | undefined;
-    /** How long it takes to change over. Without it as long as the one before still goes on, or half a second when that has no end. */
+    /** How long it takes to change over. Without it as long as the one before still goes on, or as long as is usual (`rig/blend`) when that has no end. */
     blend?: number | null | undefined;
     /** As for `camera.setRig`. */
     values?: unknown;
@@ -690,12 +697,14 @@ export type Args = {
   "camera.setShake": {
     /** The camera. */
     placement: string;
-    /** How far the picture goes from side to side, as a part of its width. At first 0.01. */
+    /** How far the picture goes from side to side, as a part of its width. At first what is usual (`shake/size`). */
     size?: number | null | undefined;
-    /** How far it leans from side to side, in degrees. At first 0.3. */
+    /** How far it leans from side to side, in degrees. At first what is usual (`shake/roll`). */
     roll?: number | null | undefined;
     /** How many times as fast. */
     speed?: number | null | undefined;
+    /** How it goes: how fast each of the movements in it is, as how many random numbers there are in a second, and how much of it that is beside the others. A truck on a bad road has more of the fast ones. `[]` is a hand again. */
+    waves?: [number, number][] | null | undefined;
     /** Another number is another hand. */
     seed?: number | null | undefined;
     /** Which part of the level `hand`, from 0. Without it the first that shakes. */
@@ -793,6 +802,31 @@ export type Args = {
       to?: Piece | undefined;
     }[];
   };
+  /** Takes a default away, such as one more set. What is needed stays. */
+  "defaults.delete": {
+    /** Where: the names from the outside to the inside. */
+    path: string;
+  };
+  /** Gives the defaults away as the files that `kino --defaults` takes. */
+  "defaults.download": Record<string, never>;
+  /** Says all of that. */
+  "defaults.list": Record<string, never>;
+  /** Lets somebody choose such files, one or more, and takes them. */
+  "defaults.open": Record<string, never>;
+  /** Makes a default, or all of them, as the app has it. */
+  "defaults.reset": {
+    /** Where. Without it, all of them. */
+    path?: string | null | undefined;
+  };
+  /** Puts another value there, or something more into a group like `quality/sets`. What was made before stays as it is. */
+  "defaults.set": {
+    /** Where: the names from the outside to the inside. */
+    path: string;
+    /** What is there from now on. */
+    value: unknown;
+  };
+  /** Shows what is done where nobody says anything, and which numbers stand behind a name, or hides it. */
+  "defaults.show": Record<string, never>;
   /** Begins to drag. Until it ends, the project only looks changed. */
   "drag.begin": {
     /** The command it will be in the end. */
@@ -914,8 +948,12 @@ export type Args = {
   };
   /** Chooses how large the file of a video becomes, which codec it has, and how much is done for every picture. What is left out stays as it is. */
   "export.how": {
-    /** Small to send it, normal so that nobody sees what is lost, or large to go on working with it. */
-    quality?: "small" | "normal" | "large" | null | undefined;
+    /** How large the file becomes, by a name that the defaults have for that, such as `small`. */
+    quality?: string | null | undefined;
+    /** How many bits each point of a picture gets, more than 0. Then it is called `own`. */
+    bits?: number | null | undefined;
+    /** So many times as much noise is in an AAC as nobody hears, more than 0. */
+    noise?: number | null | undefined;
     /** The codec, or `any` for the first one that works here: H.264 opens in most places. */
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
     /** What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost. */
@@ -939,7 +977,7 @@ export type Args = {
   /** Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film. */
   "export.pictures": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
-    short?: "film" | "720" | "1080" | null | undefined;
+    short?: string | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */
@@ -950,7 +988,7 @@ export type Args = {
   /** Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can. */
   "export.size": {
     /** As big as the film, or how many points the shorter side has. */
-    short: "film" | "720" | "1080";
+    short: string;
   };
   /** Begins to make a WAV file out of all sounds of the film, or of a part of it, with 24 bits and 48000 samples in a second. */
   "export.sound": {
@@ -968,9 +1006,9 @@ export type Args = {
   /** Begins to make the film, or a part of it, into a video. */
   "export.video": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
-    short?: "film" | "720" | "1080" | null | undefined;
+    short?: string | null | undefined;
     /** How large the file becomes. Without it, as chosen. */
-    quality?: "small" | "normal" | "large" | null | undefined;
+    quality?: string | null | undefined;
     /** Its codec, or `any`. Without it, as chosen. */
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
     /** What its sound is. Without it, as chosen. */
@@ -1040,7 +1078,7 @@ export type Args = {
     bright?: number | null | undefined;
     /** How far bright and dark are from each other, from 0 to 10. 1 is as it is. */
     contrast?: number | null | undefined;
-    /** In kelvin, from 1000 to 15000. More is warmer, and 6500 is as it is. */
+    /** In kelvin, from 1000 to 1000000. More is warmer, and 6500 is as it is. */
     temperature?: number | null | undefined;
     /** Above 0 more magenta, below 0 more green, from -150 to 150. */
     tint?: number | null | undefined;
@@ -2030,12 +2068,12 @@ export type Args = {
   "project.keepInBrowser": Record<string, never>;
   /** Shows the projects that are kept in this browser, the newest first. Doing it again reads the list again. */
   "project.list": Record<string, never>;
-  /** Begins a new project with a camera and a shot, or one that is a single color. */
+  /** Begins a new project, made by the commands that have this name among the defaults. */
   "project.new": {
-    /** With a scene in three dimensions, or flat. */
-    kind: "3d" | "flat";
-    /** The color of a flat one: red, green and blue from 0 to 1. */
-    color?: [number, number, number] | null | undefined;
+    /** What those commands are called. */
+    kind: string;
+    /** What they ask for, by name. What is not there is as they say. */
+    with?: unknown;
   };
   /** Lets somebody choose a project, and opens it. Nothing is saved in it. */
   "project.open": Record<string, never>;
@@ -2087,12 +2125,28 @@ export type Args = {
     /** The room. */
     room: "make" | "place" | "move" | "shoot" | "join" | "sound" | "color";
   };
-  /** Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. When that light is there already, no other one is made. */
+  /** Gives a scene the sky of an hour and one light from far away, such as for a night as films have it: a real one is nearly black. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. When that light is there already, no other one is made. */
   "scene.applyLook": {
     /** The scene. */
     scene: string;
-    /** Which of them. */
-    look: "night" | "dayForNight";
+    /** What the light is called. */
+    name: string;
+    /** How many degrees above the ground it comes from. */
+    up: number;
+    /** How many degrees it comes from the right of whoever looks along -z, or from the left when that is less than 0. */
+    aside: number;
+    /** How bright it makes what it falls on straight, in lux. */
+    power: number;
+    /** Its color: red, green and blue in sRGB. */
+    color: [number, number, number];
+    /** Whether it is the moon of that sky. */
+    moon?: boolean | null | undefined;
+    /** Which hour it is, from 0 to 24. */
+    hour: number;
+    /** How hazy the air is. */
+    haze: number;
+    /** The exposure of the scene. Without it that follows the light. */
+    exposure?: number | null | undefined;
     /** The new light, when there is none. */
     entity: string;
     /** The new light in the scene. */
@@ -2728,7 +2782,7 @@ export type Args = {
     paths?: string[] | null | undefined;
     /** The point of these paths whose handles are seen. */
     open?: string | null | undefined;
-    /** How far from the hand that can be, in heights of the picture. Without it 0.012. */
+    /** How far from the hand that can be, in heights of the picture. Without it what is usual (`hand/reach`). */
     reach?: number | null | undefined;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
@@ -2790,9 +2844,9 @@ export type Args = {
   "view.setOnion": {
     /** Without it the other way round, or on when one of the numbers is given. */
     on?: boolean | null | undefined;
-    /** How many before and as many after, from 1 to 10. At first 3. */
+    /** How many before and as many after, from 1 to 10. */
     count?: number | null | undefined;
-    /** How many frames from one to the next, from 1 to 240. At first 6. */
+    /** How many frames from one to the next, from 1 to 240. */
     every?: number | null | undefined;
   };
   /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off. */
@@ -2977,6 +3031,13 @@ export type Answers = {
   "data.create": Done | Refused;
   "data.delete": Done | Refused;
   "data.swap": Done | Refused;
+  "defaults.delete": Record<string, never> | Refused;
+  "defaults.download": Record<string, never> | Refused;
+  "defaults.list": Defaults;
+  "defaults.open": Record<string, never> | Refused;
+  "defaults.reset": Record<string, never> | Refused;
+  "defaults.set": Record<string, never> | Refused;
+  "defaults.show": Record<string, never> | Refused;
   "drag.begin": Done | Refused;
   "drag.cancel": Done | Refused;
   "drag.commit": Done | Refused;
@@ -3454,6 +3515,11 @@ export type CornersNow = {
     reach: number | null;
     amount: number | null;
   }[];
+};
+
+export type Defaults = {
+  /** As in the files of the folder `defaults`: a group for each of them. */
+  all: unknown;
 };
 
 export type Differs = {
@@ -4312,6 +4378,8 @@ export type RigSpan = {
   /** What it says of its numbers. */
   values: unknown;
   seed: number;
+  /** How a `shake` goes: how fast each movement in it is, and how much of it that is. */
+  waves: [number, number][];
 };
 
 export type Rows = {

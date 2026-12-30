@@ -1,0 +1,12 @@
+{
+  "sizes": {
+    "small": { "bits": 0.07, "noise": 4, "coarse": 120 },
+    "normal": { "bits": 0.2, "noise": 1, "coarse": 60 },
+    "large": { "bits": 0.5, "noise": 0.25, "coarse": 25 }
+  },
+  "size": "normal",
+  "codec": "any",
+  "sound": "AAC",
+  "shorter": [720, 1080],
+  "nearest": [2160, 1440, 1080, 720]
+}

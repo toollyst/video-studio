@@ -1,0 +1,14 @@
+# 3D: a floor, a sun and a sky
+#
+# How a new project of this name is made: commands, as `kino run` takes them.
+film = film.create {"name":"Film"}
+scene = scene.create {"name":"Scene 1","locationName":"Location 1","sky":{"kind":"day"}}
+film.setLastShotAuto {"film":"$film","on":true}
+floor = entity.create {"name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[200,200]}}}
+placement.drop {"scene":"$scene","entity":"$floor","p":[0,0,0]}
+# It comes from the direction [0.5,0.8,0.6].
+sun = entity.create {"name":"Sun","kind":"light"}
+placement.drop {"scene":"$scene","entity":"$sun","p":[0,10,0],"q":[-0.36503253181549006,0.3137245502290162,0.1321600044828753,0.8665228736248463]}
+camera = entity.create {"name":"Camera A","kind":"camera"}
+stands = placement.drop {"scene":"$scene","entity":"$camera","p":[0,1.6,8]}
+shot.add {"film":"$film","scene":"$scene","camera":"$stands","length":7056000000}

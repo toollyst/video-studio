@@ -3,10 +3,10 @@
 
 use kino_document::{
     Change, During, Field, Is, Json, Layer, LayerId, Place, PlacementId, Rig, RigPart, SceneId,
-    Step, TakeId,
+    Step, TakeId, Usual,
 };
 use kino_evaluate::{RIG_KINDS, RigKind, dolly_at, rig_shown};
-use kino_math::{FLICKS_PER_SECOND, Time};
+use kino_math::Time;
 
 use super::facing::says_nothing_but;
 use super::motion::{New, Spot, When, add_layer};
@@ -90,7 +90,7 @@ define! {
         /// back, and only a later one covers it.
         len: Option<Time>,
         /// How long it takes to change over. Without it as long as the one before still goes on,
-        /// or half a second when that has no end.
+        /// or as long as is usual (`rig/blend`) when that has no end.
         blend: Option<Time> => ["352800000"],
         /// As for `camera.setRig`.
         values: Option<Json> => ["{\"length\":2,\"raise\":30}", "{\"pan\":10}"],
@@ -129,12 +129,18 @@ define! {
     SetShake {
         /// The camera.
         placement: PlacementId,
-        /// How far the picture goes from side to side, as a part of its width. At first 0.01.
+        /// How far the picture goes from side to side, as a part of its width. At
+        /// first what is usual (`shake/size`).
         size: Option<f64> => ["0.01"],
-        /// How far it leans from side to side, in degrees. At first 0.3.
+        /// How far it leans from side to side, in degrees. At first what is usual
+        /// (`shake/roll`).
         roll: Option<f64> => ["0.3"],
         /// How many times as fast.
         speed: Option<f64> => ["1.5"],
+        /// How it goes: how fast each of the movements in it is, as how many random numbers there
+        /// are in a second, and how much of it that is beside the others. A truck on a bad road has
+        /// more of the fast ones. `[]` is a hand again.
+        waves: Option<Vec<[f64; 2]>> => ["[[0.4,1],[6,0.3]]"],
         /// Another number is another hand.
         seed: Option<i64>,
         /// Which part of the level `hand`, from 0. Without it the first that shakes.
@@ -279,15 +285,29 @@ impl On {
 
 /// Writes the fields of a part that are different.
 fn differs(work: &mut Work, at: Place, to: &[Step], was: &RigPart, now: &RigPart) -> Done {
-    let fields = |part: &RigPart| -> [(&'static str, Json); 7] {
+    let fields = |part: &RigPart| -> [(&'static str, Json); 8] {
+        // Each is named, so that a new one cannot be forgotten here.
+        let RigPart {
+            range,
+            kind,
+            blend,
+            p,
+            at,
+            values,
+            seed,
+            waves,
+            set: _,
+            unknown: _,
+        } = part;
         [
-            ("range", part.range.write()),
-            ("kind", part.kind.write()),
-            ("blend", part.blend.write()),
-            ("p", part.p.write()),
-            ("at", part.at.write()),
-            ("values", part.values.write()),
-            ("seed", part.seed.write()),
+            ("range", range.write()),
+            ("kind", kind.write()),
+            ("blend", blend.write()),
+            ("p", p.write()),
+            ("at", at.write()),
+            ("values", values.write()),
+            ("seed", seed.write()),
+            ("waves", waves.write()),
         ]
     };
     for ((name, was), (_, now)) in fields(was).into_iter().zip(fields(now)) {
@@ -299,9 +319,6 @@ fn differs(work: &mut Work, at: Place, to: &[Step], was: &RigPart, now: &RigPart
     }
     Ok(())
 }
-
-/// How long it takes to change over when nobody says it and the one before has no end.
-const HALF: i64 = FLICKS_PER_SECOND / 2;
 
 /// What a command says about a part.
 #[derive(Default)]
@@ -319,6 +336,7 @@ struct Says {
     now: Option<Time>,
     target: Option<PlacementId>,
     seed: Option<i64>,
+    waves: Option<Vec<[f64; 2]>>,
 }
 
 impl Says {
@@ -447,6 +465,15 @@ impl Says {
         {
             return Err(unread(kind, if *name == "at" { "target" } else { name }));
         }
+        if let Some(waves) = self.waves {
+            if let Some(is) = (waves.iter().flatten()).find(|x| !(x.is_finite() && **x > 0.0)) {
+                return Err(Refusal::range(format!("\"waves\" cannot have {is}"))
+                    .fix("write pairs of numbers above 0, such as [[0.4,1],[6,0.3]]"));
+            }
+            // A hand is what it is where nothing is said.
+            let is_hand = waves == RigPart::HAND;
+            part.waves = if is_hand { Vec::new() } else { waves };
+        }
         // It stays where it is by then, and not where it stood some other time.
         let here = || {
             let from = self.t.or(part.range.map(begin));
@@ -545,6 +572,7 @@ fn set_rig(work: &mut Work, args: SetRig) -> Done {
         None
     };
     let says = Says {
+        waves: None,
         kind: args.kind,
         t,
         back,
@@ -604,6 +632,7 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
     )?;
     let (t, back) = begins(work, on.id, [args.t, args.film_t, None])?;
     let says = Says {
+        waves: None,
         kind: args.kind,
         t,
         back,
@@ -629,13 +658,14 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
         Some(last) => is.end.is_none_or(|end| end >= last),
         None => is.from <= t,
     };
+    let usual = Usual::time(work.project.usual.rig.blend);
     let below = |part: &RigPart| part.range.as_ref().is_none_or(begins);
     let index = on.parts().iter().rposition(below).map_or(0, |at| at + 1);
     let before = on.parts_mut()[..index].iter_mut().rev();
     let mut before = before.filter_map(|part| part.range.as_mut());
     if let Some(last) = last {
         if args.blend.is_none() && before.any(|is| is.from < last && begins(is)) {
-            part.blend = Time::from_flicks(HALF);
+            part.blend = usual;
         }
     } else if let Some(before) = before.find(|is| is.end.is_none_or(|end| end >= t)) {
         let until = part.range.and_then(|range| range.end);
@@ -649,7 +679,7 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
                 let end = until.map_or(*end, |until| until.min(*end));
                 part.blend = Time::from_flicks(end.flicks() - t.flicks());
             }
-            (None, None) => part.blend = Time::from_flicks(HALF),
+            (None, None) => part.blend = usual,
         }
     }
     on.parts_mut().insert(index, part);
@@ -672,10 +702,14 @@ fn set_shake(work: &mut Work, args: SetShake) -> Done {
     )?;
     let span = args.span.map(|span| on.at(span)).transpose()?;
     let found = span.or_else(|| on.parts().iter().position(|part| part.kind == "shake"));
+    let (size, roll, waves) = {
+        let usual = &work.project.usual.shake;
+        (usual.size, usual.roll, usual.waves.clone())
+    };
     let usual = |is: Option<f64>, usual| is.or(found.is_none().then_some(usual));
     let values = [
-        ("size", usual(args.size, 0.01)),
-        ("roll", usual(args.roll, 0.3)),
+        ("size", usual(args.size, size)),
+        ("roll", usual(args.roll, roll)),
         ("speed", args.speed),
     ];
     // Two cameras do not shake alike. Whoever wants that says the same number for both.
@@ -694,6 +728,7 @@ fn set_shake(work: &mut Work, args: SetShake) -> Done {
             .map(|(n, is)| (n.into(), is))
             .collect(),
         seed: args.seed.or_else(|| found.is_none().then(own)),
+        waves: (args.waves).or_else(|| found.is_none().then(|| waves.clone())),
         ..Says::default()
     };
     let span = found.unwrap_or(on.parts().len());

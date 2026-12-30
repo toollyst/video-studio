@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline, Point, Sight, Size } from "../bridge/messages.ts";
+import { cssOf } from "../defaults/defaults.ts";
 import { type Spot, spotOf } from "../move/plane.ts";
 import { placementName } from "../names.ts";
-import { useValue } from "../use.ts";
+import { useDefaults, useValue } from "../use.ts";
 import { gridOf, labelsOf, longOf } from "./marks.ts";
 import type { Planned } from "./usePlan.ts";
 
@@ -30,7 +31,6 @@ const LETTERS = 11;
 const FONT = `${LETTERS}px system-ui, sans-serif`;
 const HIGH = LETTERS * 1.3;
 const DOT = 4;
-const CHOSEN = "#fa0";
 /** How far what a camera sees is drawn, beside the width of the picture. */
 const SEES = 1 / 8;
 /** With more cameras than this only what the chosen ones see can be taken hold of. */
@@ -78,6 +78,7 @@ function useWide() {
 export function Marks({ id, engine, outline, size, all, filming, quiet, ...props }: Props) {
   const { plan, sight } = props.plan;
   const [ref, wide] = useWide();
+  const chosenColor = cssOf(useDefaults().marks.around.color);
   const views = useValue(engine?.views);
   const over = views?.views.find((view) => view.id === id)?.plan;
   const spoken = <T extends { placement: string }>(all: T[] = []) =>
@@ -109,7 +110,7 @@ export function Marks({ id, engine, outline, size, all, filming, quiet, ...props
   });
   const isCamera = new Set(cameras.map(({ id }) => id));
   const dots = names.filter(({ id, dot }) => dot && !isCamera.has(id));
-  const colorOf = (id: string) => (all.includes(id) ? CHOSEN : "#fff");
+  const colorOf = (id: string) => (all.includes(id) ? chosenColor : "#fff");
   const ruler = grid && (grid.step / plan.across) * wide;
   return (
     <svg
@@ -126,7 +127,7 @@ export function Marks({ id, engine, outline, size, all, filming, quiet, ...props
           key={id}
           data-sees={id}
           d={`M${at}${sees.map((end) => (end ? `L${end}` : "")).join("")}Z`}
-          fill={id === filming ? CHOSEN : "#fff"}
+          fill={id === filming ? chosenColor : "#fff"}
           fillOpacity={0.35}
         />
       ))}
@@ -144,7 +145,7 @@ export function Marks({ id, engine, outline, size, all, filming, quiet, ...props
                   cx={end[0]}
                   cy={end[1]}
                   r={DOT}
-                  fill={all.includes(id) ? CHOSEN : "#ccc"}
+                  fill={all.includes(id) ? chosenColor : "#ccc"}
                   style={{ pointerEvents: "all", cursor: "grab" }}
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;

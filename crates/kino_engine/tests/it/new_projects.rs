@@ -1,7 +1,7 @@
 //! New projects, skies and sets, drawn.
 
 use kino_engine::{
-    Engine, FLICKS_PER_SECOND, Files, Finish, Picture, Project, SceneId, Time, Transform,
+    Engine, FLICKS_PER_SECOND, Files, Finish, Given, Picture, Project, SceneId, Time, Transform,
     new_project, run_file, set_of,
 };
 
@@ -13,8 +13,18 @@ use crate::scenes::draw_frame;
 
 const SEED: &str = "sd_01kdvdna01e008000000000001";
 
-fn new(what: &str) -> Files {
-    new_project(&format!(r#"{{"name":"New","seed":"{SEED}",{what}}}"#)).unwrap()
+pub const SPACE: &str = include_str!("../../../../defaults/projects/3d.txt");
+pub const FLAT: &str = include_str!("../../../../defaults/projects/flat.txt");
+
+pub fn new(commands: &str, with: &str) -> Files {
+    new_project(
+        "New",
+        SEED,
+        commands,
+        &format!("{{{with}}}"),
+        Given::default(),
+    )
+    .unwrap()
 }
 
 /// Frame `n` of the only film. Nothing may be left out of it.
@@ -40,7 +50,7 @@ fn is_only(picture: &Picture, color: [u8; 3]) -> bool {
 #[test]
 fn a_new_project_shows_its_floor_below_the_sky() {
     let Some(mut engine) = engine() else { return };
-    let files = new(r#""kind":"3d""#);
+    let files = new(SPACE, "");
     let picture = frame(&mut engine, &files, 0);
     let row = |y: usize| {
         let row = &picture.rgba.as_chunks::<4>().0[y * 960..][..960];
@@ -118,8 +128,8 @@ fn a_new_project_shows_its_floor_below_the_sky() {
 #[test]
 fn a_flat_project_is_one_color() {
     let Some(mut engine) = engine() else { return };
-    for (color, wanted) in [(r#","color":[0.2,0.4,0.6]"#, [51, 102, 153]), ("", [0; 3])] {
-        let files = new(&format!(r#""kind":"flat"{color}"#));
+    for (color, wanted) in [(r#""color":[0.2,0.4,0.6]"#, [51, 102, 153]), ("", [0; 3])] {
+        let files = new(FLAT, color);
         for n in [0, 239] {
             assert!(is_only(&frame(&mut engine, &files, n), wanted), "{color}");
         }

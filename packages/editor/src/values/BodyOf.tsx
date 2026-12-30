@@ -2,6 +2,7 @@ import { Choice } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
 import type { Color, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
+import { defaults } from "../defaults/defaults.ts";
 import { short } from "./Numbers.tsx";
 import type { Does } from "./Values.tsx";
 
@@ -34,8 +35,6 @@ const UNITS: [id: string, name: string][] = [
   ["candela", "candela, in its middle"],
 ];
 const WHITE: Color = { space: "srgb", v: [1, 1, 1] };
-/** How far a light goes at first when somebody wants it to end. In metres. */
-const ENDS = 10;
 const ORANGE: Color = { space: "srgb", v: [1, 0.6, 0] };
 const DOES = "entity.setBody";
 
@@ -111,7 +110,9 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
                 type="checkbox"
                 data-do="entity.setBody"
                 checked={body.reach !== null}
-                onChange={({ target }) => its("reach")(target.checked ? ENDS : null)}
+                onChange={({ target }) =>
+                  its("reach")(target.checked ? defaults.value.editor.lampEnds : null)
+                }
               />{" "}
               Lights only so far
             </label>

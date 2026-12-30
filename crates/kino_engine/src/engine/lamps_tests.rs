@@ -154,7 +154,7 @@ fn a_lamp_is_what_it_says_and_off_when_it_is_hidden() {
 
     // What no light can be is refused.
     for (wrong, why) in [
-        (r#"{"params":{"temperature":500}}"#, "from 1000 to 20000"),
+        (r#"{"params":{"temperature":0}}"#, "more than 0 kelvins"),
         (r#"{"params":{"power":-1}}"#, "cannot be below 0"),
         (
             r#"{"shape":"spot","params":{"cone":181}}"#,

@@ -1,5 +1,5 @@
 {
-  "format": "motion/11",
+  "format": "motion/12",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -286,6 +286,9 @@
                 },
                 "values": {"length":2},
                 "seed": 4,
+                "waves": [
+                  [1,0.5]
+                ],
                 "set": {"rail":2}
               }
             ],
@@ -311,6 +314,9 @@
                 },
                 "values": {"length":2},
                 "seed": 4,
+                "waves": [
+                  [1,0.5]
+                ],
                 "set": {"rail":2}
               }
             ],
@@ -336,6 +342,9 @@
                 },
                 "values": {"length":2},
                 "seed": 4,
+                "waves": [
+                  [1,0.5]
+                ],
                 "set": {"rail":2}
               }
             ],
@@ -361,6 +370,9 @@
                 },
                 "values": {"length":2},
                 "seed": 4,
+                "waves": [
+                  [1,0.5]
+                ],
                 "set": {"rail":2}
               }
             ],
@@ -386,6 +398,9 @@
                 },
                 "values": {"length":2},
                 "seed": 4,
+                "waves": [
+                  [1,0.5]
+                ],
                 "set": {"rail":2}
               }
             ],

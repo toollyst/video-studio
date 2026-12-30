@@ -595,6 +595,8 @@ pub(crate) const RIG: Shape = named!["Rig":
             /// What it says of its numbers.
             values: Any,
             seed: Whole,
+            /// How a `shake` goes: how fast each movement in it is, and how much of it that is.
+            waves: List(&Row(2, &Number)),
         ]))),
     ]))),
 ];
@@ -1218,6 +1220,11 @@ pub(crate) const CONVERTED: Shape = Group(group![
     /// Red, green and blue as sRGB has them, from 0 to 1.
     srgb: POINT,
 ]);
+
+pub(crate) const DEFAULTS: Shape = named!["Defaults":
+    /// As in the files of the folder `defaults`: a group for each of them.
+    all: Any,
+];
 
 pub(crate) const PASSES: Shape = List(&named!["Pass":
     /// `"shadows"`, `"depth"`, `"corners"`, `"things"`, `"fog"`, `"finish"` or `"marks"`.

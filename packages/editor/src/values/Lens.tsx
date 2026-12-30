@@ -3,26 +3,19 @@ import { use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
-import { useWatch } from "../use.ts";
+import { defaults } from "../defaults/defaults.ts";
+import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "./cells.ts";
 import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
-/** By their size, because they are what cameras of many makers have. In millimeters. */
-const SENSORS: [name: string, wide: number, high: number][] = [
-  ["Full frame", 36, 24],
-  ["Full frame, 16:9", 36, 20.25],
-  ["Super 35", 27.99, 19.22],
-  ["Large", 36.7, 25.54],
-];
-/** The lenses that somebody has with them who has a few, in millimeters. */
-export const LENSES = [18, 25, 35, 50, 75, 100];
 const SIDES = ["across", "up", "corner"] as const;
 type Side = (typeof SIDES)[number];
 
 /** The next one of them that is longer, or shorter. At the end it stays. */
 export function nextLens(lens: number, way: 1 | -1): number | undefined {
-  const all = way > 0 ? LENSES : LENSES.toReversed();
+  const lenses = defaults.value.editor.lenses.toSorted((a, b) => a - b);
+  const all = way > 0 ? lenses : lenses.toReversed();
   return all.find((one) => (one - lens) * way > 1e-6);
 }
 
@@ -48,6 +41,8 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
   const sensor = body?.sensor ?? [36, 24];
   const of = { sensor, aspect: wide / high };
   const said = useWatch(engine, "camera.lens", { ...of, lens: lens ?? 35 });
+  const { lenses, ...usual } = useDefaults().editor;
+  const sensors = Object.entries(usual.sensors);
   if (!entity || !body || lens === null || lens === undefined) return null;
 
   const isHere = placement.scene === now.scene && now.moment;
@@ -62,7 +57,7 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
     run({ name: does, args, seenShot: seen } as Command);
   };
   const setSensor = (sensor: number[]) => ({ entity: entity.id, body: { sensor } });
-  const named = SENSORS.find(([, w, h]) => w === sensor[0] && h === sensor[1]);
+  const named = sensors.find(([, [w, h]]) => w === sensor[0] && h === sensor[1]);
   const angles = said && "angles" in said ? said.angles : undefined;
   const parts = said && "used" in said ? said.used.map((is, at) => is / (sensor[at] ?? 1)) : [];
   const percent = (part = 1) => `${short(Math.min(100 * part, 100), 0)}%`;
@@ -75,12 +70,14 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
           value={named?.[0] ?? ""}
           options={[
             ...(named ? [] : [["", "Another one"] as [string, string]]),
-            ...SENSORS.map(([name, w, h]): [string, string] => [name, `${name} · ${w} × ${h} mm`]),
+            ...sensors.map(([name, [w, h]]): [string, string] => [
+              name,
+              `${name} · ${w} × ${h} mm`,
+            ]),
           ]}
           choose={(name) => {
-            const [, ...sensor] = SENSORS.find(([is]) => is === name) ?? [];
-            if (sensor.length === 2)
-              run({ name: "entity.setBody", args: setSensor(sensor) } as Command);
+            const sensor = sensors.find(([is]) => is === name)?.[1];
+            if (sensor) run({ name: "entity.setBody", args: setSensor(sensor) } as Command);
           }}
         />{" "}
         <Numbers
@@ -108,10 +105,10 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
         <Choice
           label="A usual one"
           does={does}
-          value={LENSES.includes(lens) ? String(lens) : ""}
+          value={lenses.includes(lens) ? String(lens) : ""}
           options={[
-            ...(LENSES.includes(lens) ? [] : [["", "None"] as [string, string]]),
-            ...LENSES.map((is): [string, string] => [String(is), `${is} mm`]),
+            ...(lenses.includes(lens) ? [] : [["", "None"] as [string, string]]),
+            ...lenses.map((is): [string, string] => [String(is), `${is} mm`]),
           ]}
           choose={(is) => is && take(Number(is))}
         />

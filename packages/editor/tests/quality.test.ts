@@ -1,11 +1,12 @@
 import { expect, test } from "vitest";
+import { APP } from "../src/defaults/defaults.ts";
+import { wrongIn } from "../src/view/levels.ts";
 import {
+  asNow,
   changedQuality,
-  FOR_FILES,
-  NAMES,
+  namesOfSets,
   type Quality,
   usualQuality,
-  wrongIn,
 } from "../src/view/quality.ts";
 
 const best = usualQuality(true);
@@ -24,8 +25,20 @@ test("a quality is a set of numbers, and each of them can be another one", () =>
 });
 
 test("numbers that no card can do are refused", () => {
-  for (const name of NAMES) expect(wrongIn(qualityOf(name).level)).toBeUndefined();
-  expect(wrongIn(FOR_FILES)).toBeUndefined();
+  for (const name of namesOfSets()) expect(wrongIn(qualityOf(name).level)).toBeUndefined();
+  expect(wrongIn(APP.quality.files)).toBeUndefined();
   const wrong = [{ points: 0 }, { samples: 2 }, { samples: 1.5 }, { ways: -1 }, { pictures: 0.5 }];
   for (const one of wrong) expect(wrongIn(one)).toBeTypeOf("string");
+});
+
+test("one with a name is what it stands for now", () => {
+  const { sets } = APP.quality;
+  expect(asNow({ name: "best", level: qualityOf("fast").level })).toEqual({
+    name: "best",
+    level: sets.best,
+  });
+  const own = { name: "own", level: best.level };
+  expect(asNow(own)).toBe(own);
+  expect(asNow({ name: "gone", level: best.level })).toBeUndefined();
+  expect(asNow(undefined)).toBeUndefined();
 });

@@ -62,6 +62,10 @@ pub fn explain_rig(
 fn level(now: &LevelNow, parts: &[RigPart]) -> Json {
     let spans = parts.iter().zip(&now.weights).enumerate();
     let spans = spans.map(|(n, (part, weight))| {
+        let waves = match part.kind.as_str() {
+            "shake" => part.hand().to_vec(),
+            _ => Vec::new(),
+        };
         let target = part.at.as_ref().and_then(|at| at.target.placement);
         object([
             ("span", (n as i64).write()),
@@ -73,6 +77,7 @@ fn level(now: &LevelNow, parts: &[RigPart]) -> Json {
             ("p", part.p.write()),
             ("values", part.values.write()),
             ("seed", part.seed.write()),
+            ("waves", waves.write()),
         ])
     });
     let [pan, tilt, roll] = now.turn;

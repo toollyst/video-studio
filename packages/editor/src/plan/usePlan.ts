@@ -1,15 +1,13 @@
 import { useMemo, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Refused, Size } from "../bridge/messages.ts";
+import { defaults } from "../defaults/defaults.ts";
 import type { Spot } from "../move/plane.ts";
 import { useWatch } from "../use.ts";
 import { drawn, eyeOf, nearer, type Plan, sightOf, turned } from "./plan.ts";
 
 /** What somebody made of the plan of a scene, and what it was before it was seen from the side. */
 type Own = { scene: string; plan: Plan; before?: Plan | undefined };
-
-/** Seen from the side when nobody says how much, and from which one. */
-const ASIDE = { tilt: 50, turn: 30 };
 
 /** What the engine says, as a plan. */
 const planOf = (is: Answers["view.plan"] | undefined): Plan | undefined =>
@@ -71,7 +69,7 @@ export function usePlan(engine: Engine | undefined, scene: string | undefined, s
         if (plan.tilt > 0 && !isAsked) {
           return { scene, plan: from?.before ?? { ...plan, tilt: 0, turn: 0 } };
         }
-        const to = isAsked ? { tilt, turn } : ASIDE;
+        const to = isAsked ? { tilt, turn } : defaults.value.editor.aside;
         const next = { ...plan, tilt: to.tilt ?? plan.tilt, turn: to.turn ?? plan.turn };
         return { scene, plan: next, before: plan.tilt > 0 ? from?.before : plan };
       }),

@@ -1,7 +1,8 @@
 import { type About, TABLE } from "@kopfkino/api/table";
+import { type Defaults, defaults } from "../defaults/defaults.ts";
 import { type Facts, why } from "../does.ts";
 import { hangulAt } from "../hangul.ts";
-import { WAYS, type Way } from "./asks.ts";
+import { type Way, waysNow } from "./asks.ts";
 import synonyms from "./synonyms.json";
 
 /** One line that can be found, with its texts the way they are compared. */
@@ -41,7 +42,13 @@ export function rowsOf(table: readonly About[], ways: Way[]): Row[] {
     });
   });
 }
-export const ROWS = rowsOf(TABLE, WAYS);
+let last: { of: Defaults; rows: Row[] } | undefined;
+/** All that there are now. What somebody has a name for is among them. */
+export function rowsNow(): Row[] {
+  const of = defaults.value;
+  if (last?.of !== of) last = { of, rows: rowsOf(TABLE, waysNow()) };
+  return last.rows;
+}
 
 /** The words of other programs, and what to look for instead. */
 const OTHERS = Object.entries(synonyms).flatMap(([words, ours]) => {

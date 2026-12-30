@@ -45,7 +45,7 @@ const all: [string, Here, unknown][] = [
 ];
 
 test("nothing waits for the panels that nobody has to be asked about", () => {
-  const PANELS = /^(all|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;
+  const PANELS = /^(all|defaults|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;
   const waits: string[] = [];
   let alone = 0;
   for (const { name, args } of TABLE.filter(({ name }) => !PANELS.test(name))) {

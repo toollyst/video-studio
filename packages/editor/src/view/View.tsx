@@ -4,14 +4,14 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Args, Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Snapping } from "../move/snap.ts";
-import { numbered, placementName, quietCamera } from "../names.ts";
+import { numbered, placementName, quietCamera, titled } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
 import { Levels } from "./Levels.tsx";
-import { NAMES, OWN, type Quality } from "./quality.ts";
+import { namesOfSets, OWN, type Quality } from "./quality.ts";
 
 type Props = {
   /** The picture itself. */
@@ -69,7 +69,7 @@ export function View(props: Props) {
           does="view.quality"
           value={quality.name}
           options={[
-            ...NAMES.map((name): [string, string] => [name, titled(name)]),
+            ...namesOfSets().map((name): [string, string] => [name, titled(name)]),
             [OWN, "My own"],
           ]}
           choose={(quality) => setQuality({ quality })}
@@ -212,8 +212,6 @@ function Onions({ count, every, change }: OnionsProps) {
     </>
   );
 }
-
-const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
 
 /** What the mouse is over, which side of it, and how far that is. */
 function Below({

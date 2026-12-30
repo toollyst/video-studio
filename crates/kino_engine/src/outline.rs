@@ -52,7 +52,7 @@ use crate::problems::count;
 /// really done, also when the film does not say.
 pub fn outline(project: &Project, remarks: &[Remark]) -> Json {
     let entities = project.entities.iter();
-    let entities = entities.map(|(id, it)| (&it.order, entity(*id, it)));
+    let entities = entities.map(|(id, it)| (&it.order, entity(project, *id, it)));
     let locations = project.locations.iter();
     let locations = locations.map(|(id, it)| (&it.order, location(*id, it)));
     let scenes = project.scenes.iter();
@@ -121,7 +121,7 @@ pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option
             ("project", String::new(), Some(settings))
         }
         Place::Entity(id) => {
-            let row = project.entities.get(&id).map(|it| entity(id, it));
+            let row = project.entities.get(&id).map(|it| entity(project, id, it));
             ("entities", id.to_string(), row)
         }
         Place::Location(id) => {
@@ -149,7 +149,7 @@ pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option
     })
 }
 
-fn entity(id: EntityId, entity: &Entity) -> Json {
+fn entity(project: &Project, id: EntityId, entity: &Entity) -> Json {
     object([
         ("id", text(id)),
         ("order", text(entity.order.as_str())),
@@ -157,7 +157,7 @@ fn entity(id: EntityId, entity: &Entity) -> Json {
         ("kind", text(&entity.kind)),
         ("category", text(&entity.category)),
         ("cruise", entity.cruise.write()),
-        ("speed", entity.speed().write()),
+        ("speed", project.usual.speed(Some(entity)).write()),
         ("body", body(&entity.body)),
         (
             "color",

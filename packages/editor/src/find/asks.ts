@@ -3,12 +3,14 @@ import { TABLE } from "@kopfkino/api/table";
 import { about } from "../all/app.ts";
 import type { Color, Job, Name } from "../bridge/messages.ts";
 import { countOf, timeText } from "../bridge/time.ts";
+import { defaults } from "../defaults/defaults.ts";
+import { projectChoices } from "../defaults/projects.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
-import { CATEGORIES, categories, KINDS, type Kind, madeOf } from "../library/kinds.ts";
+import { allCategories, categories, kinds, madeOf } from "../library/kinds.ts";
 import { camerasIn, nextName, numbered, placementName } from "../names.ts";
 import { SETS } from "../scene/SetPicker.tsx";
-import { SKIES, skyOf } from "../scene/Sky.tsx";
-import { ASPECTS, aspectOf, RATES, rate, SIZES } from "../timeline/FilmSettings.tsx";
+import { lookOf, SKIES, skyOf } from "../scene/Sky.tsx";
+import { ASPECTS, aspectOf, sizes as filmSizes, RATES, rate } from "../timeline/FilmSettings.tsx";
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { fraction } from "../values/Numbers.tsx";
@@ -141,29 +143,19 @@ const heard =
   };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
-const KOREAN: Record<Kind, string> = {
-  Box: "상자",
-  Ball: "공",
-  Cylinder: "원기둥",
-  Cone: "원뿔",
-  Plane: "판",
-  Capsule: "캡슐",
-  Stairs: "계단",
-  Ramp: "경사로",
-  Point: "표시점",
-  Sun: "해",
-  Lamp: "전등",
-  Spotlight: "스포트라이트",
-  Camera: "카메라",
-};
 const makeOne = (ko: string, one: string, given: object): Way => {
   const title = { ko: `${ko} 만들기`, en: `Make a ${one.toLowerCase()}` };
   const ask = ({ outline }: Here) => called(one, outline?.entities);
   return { name: "entity.create", title, given: { ...given }, ask };
 };
-const makes = [
-  ...(Object.keys(KINDS) as Kind[]).map((kind) => makeOne(KOREAN[kind], kind, KINDS[kind])),
-  ...CATEGORIES.flatMap((of) => (of.as ? [makeOne(of.ko, of.one, madeOf(of.as, of))] : [])),
+/** What somebody has a name for. */
+const named = (): Way[] => [
+  ...Object.entries(kinds()).map(([name, { ko }]) => makeOne(ko, name, madeOf(name))),
+  ...allCategories().flatMap((of) => (of.as ? [makeOne(of.ko, of.one, madeOf(of.as, of))] : [])),
+  ...Object.values(defaults.value.nights).map((night): Way => {
+    const title = { ko: night.label, en: night.says };
+    return { name: "scene.applyLook", title, given: lookOf(night), ask: () => [] };
+  }),
 ];
 
 const format = (ko: string, en: string, step: (film: Here["film"]) => Step): Way => ({
@@ -174,7 +166,7 @@ const format = (ko: string, en: string, step: (film: Here["film"]) => Step): Way
 const pair = (text: string) => text.split("/").map(Number);
 const pairs = (all: [number, number][], say: (one: [number, number]) => string): Options =>
   all.map((one) => [one.join("/"), say(one)]);
-const sizes = pairs(SIZES, (size) => size.join("×"));
+const sizes = () => pairs(filmSizes(), (size) => size.join("×"));
 const aspects = ASPECTS.map(([name, one]): [string, string] => [one.join("/"), name]);
 
 const aLevel = () => pick("level", "Which level", words(["base", "arm", "head", "hand", "fix"]));
@@ -220,12 +212,6 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (kind: string) => skyOf(kind, skyColor);
     return [pick("sky", "Behind everything", SKIES, sky, as)];
   },
-  "scene.applyLook": () => [
-    pick("look", "Which night", [
-      ["night", "A night of a film, in the light of a moon"],
-      ["dayForNight", "A day that is filmed as a night"],
-    ]),
-  ],
   "scene.setHour": () => {
     const as = (hour: number) => hour * 3600;
     const label = "Hour of the day: 18.5 is half past six";
@@ -395,6 +381,7 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (id: string) => id || null;
     return [pick("after", "Where", [["", "At the beginning"], ...after], undefined, as)];
   },
+  "project.new": () => [pick("kind", "What it begins with", projectChoices())],
   "project.openEarlier": ({ projects }) => {
     const can = projects.filter(({ open, why }) => !open && !why);
     return [pick("project", "Project", listed(can, aboutProject))];
@@ -436,13 +423,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
 };
 
-export const WAYS: Way[] = [
-  ...makes,
+const WAYS: Way[] = [
   format("프레임률", "frame rate", (film) =>
     pick("fps", "Frames per second", pairs(RATES, rate), film?.fps.join("/"), pair),
   ),
   format("영화 크기", "size of the film", (film) =>
-    pick("size", "Size", sizes, film?.size.join("/"), pair),
+    pick("size", "Size", sizes(), film?.size.join("/"), pair),
   ),
   format("화면비", "aspect ratio", (film) => {
     const usual = aspects.find(([, name]) => film && name === aspectOf(film.size))?.[0];
@@ -453,6 +439,7 @@ export const WAYS: Way[] = [
   }),
   ...Object.entries(asks).map(([name, ask]) => ({ name: name as Name, ask })),
 ];
+export const waysNow = (): Way[] => [...named(), ...WAYS];
 const YES_NO: Options = Object.entries({ true: "Yes", false: "No" });
 
 /** How to ask for an argument of which nothing more is known than what the table says. */
@@ -501,5 +488,5 @@ export function stepsOf(way: Way, here: Here, given: Given, which?: string): Ste
 export function wayOf(name: Name, given: Given): Way {
   const same = ({ given: its = {} }: Way) =>
     Object.keys(its).every((key) => JSON.stringify(its[key]) === JSON.stringify(given[key]));
-  return WAYS.find((way) => way.name === name && same(way)) ?? { name };
+  return waysNow().find((way) => way.name === name && same(way)) ?? { name };
 }

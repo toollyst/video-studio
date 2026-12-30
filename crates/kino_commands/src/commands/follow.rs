@@ -2,7 +2,7 @@
 
 use kino_document::{
     Change, During, Field, Follow, Layer, LayerId, Place, PlacementId, Position, PositionSpan,
-    SceneId, Step, TakeId, Target,
+    SceneId, Step, TakeId, Target, Usual,
 };
 use kino_evaluate::{Now, SIDES, WHENS, follows, heard, offset_for, said_at};
 use kino_math::Time;
@@ -14,13 +14,6 @@ use crate::args::{missing, within};
 use crate::envelope::Refusal;
 use crate::shape::OrNull;
 use crate::work::{Done, Work, there, tidy};
-
-/// Over how many seconds something comes late when nobody says it. With a car, somebody who walks
-/// and somebody who runs to and fro, a camera behind them shook the least with this, of all that
-/// kept them within a tenth of the picture from where they should be.
-const SOFT: f64 = 0.5;
-/// How long it takes to change over to something at another place, in flicks.
-const BLEND: i64 = kino_math::FLICKS_PER_SECOND / 2;
 
 define! {
     /// Lets something go where something else goes, or stay in the world from a moment on. Only
@@ -163,8 +156,10 @@ fn follow(work: &mut Work, args: FollowIt) -> Done {
         return Err(Refusal::bad(why).fix("say \"fromHere\", or \"off\" to follow nothing at all"));
     }
 
+    let usual = &work.project.usual.follow;
+    let changes = Usual::time(usual.blend);
     let mut is = was.cloned().unwrap_or_else(|| Follow {
-        soft: SOFT,
+        soft: usual.soft,
         ..Follow::default()
     });
     let target = match (kind, args.target) {
@@ -262,16 +257,16 @@ fn follow(work: &mut Work, args: FollowIt) -> Done {
             let mut position = position;
             let span = &mut position.spans[n];
             let is_moved = is_placed && was_kept && span.blend == Time::default();
-            let blend = args.blend.or(is_moved.then_some(Time::from_flicks(BLEND)));
+            let blend = args.blend.or(is_moved.then_some(changes));
             span.blend = blend.unwrap_or(span.blend);
             span.follow = Some(is);
             position
         }
         Which::New(n) => {
-            let blend = if is_placed { BLEND } else { 0 };
+            let blend = if is_placed { changes } else { Time::default() };
             let span = PositionSpan {
                 range: During { from, end: None },
-                blend: args.blend.unwrap_or(Time::from_flicks(blend)),
+                blend: args.blend.unwrap_or(blend),
                 follow: Some(is),
                 ..PositionSpan::default()
             };

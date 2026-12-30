@@ -238,7 +238,7 @@ test("what is up in the air comes to stand on what is pressed", async ({ page })
 test("among photos and texts everything goes along the picture, at any height", async ({
   page,
 }) => {
-  await box(page, "photos and text");
+  await box(page, "Photos and text");
   const has = async () =>
     Promise.all(["x", "y", "z"].map(async (name) => Number(await field(page, name).inputValue())));
   // Without a path a hand makes none, whenever it comes.

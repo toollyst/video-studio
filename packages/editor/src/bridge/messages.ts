@@ -300,11 +300,12 @@ export type Ask =
    * `saver` leads to the one who saves. The engine holds `lock` for as long as it is there, and
    * says `held` when it does.
    */
-  | { do: "start"; saver: MessagePort; lock: string }
+  | { do: "start"; saver: MessagePort; lock: string; usual: Usual }
   | { do: "addView"; view: View; canvas: OffscreenCanvas }
   | { do: "dropView"; id: string }
   | { do: "openLast" }
-  | { do: "create"; project: string }
+  | { do: "create"; name: string; seed: string; commands: string; given: string }
+  | { do: "setUsual"; usual: Usual }
   | { do: "files" }
   /** What it gave last is in a file of its own now. */
   | { do: "exported" }
@@ -506,3 +507,6 @@ export type Told =
 export type Earlier = ProjectFile[] | "here" | "unknown";
 /** The questions that can be asked by name, and what the answers are. */
 export type Answers = Pick<All, QuestionName>;
+
+/** What commands take where they say nothing, and how what is drawn over a picture looks. As JSON. */
+export type Usual = { usual: string; marks: string };

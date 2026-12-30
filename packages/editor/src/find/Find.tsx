@@ -10,7 +10,7 @@ import { keyOf, shortcut } from "../keys.ts";
 import { useValue } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { type Step, stepsOf, type Way, WHICH } from "./asks.ts";
-import { find, ROWS } from "./find.ts";
+import { find, rowsNow } from "./find.ts";
 import { recent } from "./recent.ts";
 
 /** What is typed to find something, or what `way` still has to know. */
@@ -62,7 +62,10 @@ export function Find({ first, close, here, engine, act, facts }: Props) {
     };
   });
   const { way, given = {}, step, before, text } = at;
-  const found = useMemo(() => (way ? [] : find(ROWS, text, now, last)), [way, text, now, last]);
+  const found = useMemo(
+    () => (way ? [] : find(rowsNow(), text, now, last)),
+    [way, text, now, last],
+  );
 
   /** Asks for the next thing, or does it when nothing is missing any more. */
   const go = (to: Finding & { way: Way }) => {
@@ -119,7 +122,7 @@ export function Find({ first, close, here, engine, act, facts }: Props) {
     back();
   };
 
-  const title = way && (way.title ?? ROWS.find((row) => row.way.name === way.name)?.title);
+  const title = way && (way.title ?? rowsNow().find((row) => row.way.name === way.name)?.title);
   const all = { name: way?.name ?? "find.open", label: step?.label ?? "What to do", back };
   const key = `${way?.name} ${at.which} ${step?.arg}`;
   const lines = found.map(({ row: { id, way, title }, no }): Line => {

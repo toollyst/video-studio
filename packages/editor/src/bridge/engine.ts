@@ -29,6 +29,7 @@ import type {
   SceneView,
   Size,
   SmallOf,
+  Usual,
   View,
   ViewChange,
   Views,
@@ -120,6 +121,13 @@ const askOf = (name: string) =>
  * The engine as the editor sees it. It runs in a worker, so a heavy picture never makes a
  * button wait. Nothing outside this folder knows how the two talk.
  */
+/** What somebody gave of all that the engine takes where nobody says anything. */
+type Taken = { new: object; marks: object };
+const usualOf = (taken: Taken): Usual => ({
+  usual: JSON.stringify(taken.new),
+  marks: JSON.stringify(taken.marks),
+});
+
 export class Engine {
   /**
    * Called when the engine stops by itself and has to be started again. `card` is whether that is
@@ -211,15 +219,16 @@ export class Engine {
    * Starts an engine. What it does goes to `store`, and nothing is on screen yet. What takes
    * long is in `jobs`. Without a graphics card this throws `NoCard`.
    */
-  static async start(store: Store, jobs?: JobList, parts?: Parts): Promise<Engine> {
+  static async start(store: Store, taken: Taken, jobs?: JobList, parts?: Parts): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const engine = new Engine(worker, store, jobs, parts);
     const { port, lock } = store.connect();
+    const usual = usualOf(taken);
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
     store.ongone = alone;
     let said: string;
     try {
-      const started = engine.#ask({ do: "start", saver: port, lock }, [port]);
+      const started = engine.#ask({ do: "start", saver: port, lock, usual }, [port]);
       if (store.isGone) alone();
       said = await started;
     } catch (error) {
@@ -266,12 +275,17 @@ export class Engine {
   }
 
   /**
-   * Makes the files of a new project, in which a camera and a shot are there already. Only
-   * `flat` has a color, and it has nothing else. The open project stays as it is.
+   * Makes the files of a new project with these commands. `given` is what they ask for. The open
+   * project stays as it is.
    */
-  async create(kind: "3d" | "flat", name: string, color?: number[]): Promise<ProjectFile[]> {
-    const project = JSON.stringify({ kind, name, color, seed: newId("sd") });
-    return this.#files({ do: "create", project });
+  async create(commands: string, name: string, given: unknown): Promise<ProjectFile[]> {
+    const how = JSON.stringify(given ?? {});
+    return this.#files({ do: "create", name, seed: newId("sd"), commands, given: how });
+  }
+
+  /** What commands take from now on where they say nothing. Gives what is wrong with it. */
+  async setUsual(taken: Taken): Promise<string> {
+    return this.#ask({ do: "setUsual", usual: usualOf(taken) });
   }
 
   /** The files of the open project. What is being dragged is where it was. */

@@ -9,7 +9,7 @@ use kino_document::{Field, LayerId, PlacementId, Project, SceneId, ShotId};
 use kino_evaluate::{Through, scene_time};
 use kino_gpu::GpuError;
 use kino_math::Time;
-use kino_render::Marked;
+use kino_render::{MarkLook, Marked};
 
 use super::onion::rate;
 use super::paths::Paths;
@@ -96,6 +96,7 @@ impl Engine {
                 kept.trails(project, of, &wants, most).clone()
             });
             Paths {
+                usual: project.usual.clone(),
                 chosen,
                 trails: trails.unwrap_or_default(),
                 marks: marks.clone(),
@@ -103,6 +104,17 @@ impl Engine {
             }
         });
         (numbers, paths)
+    }
+
+    /// How lines around things and what is behind others look.
+    pub(super) fn marks_look(&self) -> MarkLook {
+        let marks = self.project.usual.marks();
+        MarkLook {
+            color: marks.around.color.map(|x| x as f32),
+            wide: marks.around.wide as f32,
+            behind: marks.around.behind as f32,
+            edge: marks.ghosts.edge as f32,
+        }
     }
 
     /// The picture of a scene as it is on screen, with a line around what is marked, in ordinary
@@ -124,6 +136,7 @@ impl Engine {
             numbers,
             strokes: paths.over(&all.moment.camera, [width, height], self.all_paths),
             ghosts: self.ghosts(&all, (scene, time), None),
+            look: self.marks_look(),
         };
         let who = (&Who::Away, self.off.files);
         self.picture_with(who, &all.moment, marked, [width, height])

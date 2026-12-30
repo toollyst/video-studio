@@ -2,17 +2,16 @@ import { Choice, Texts } from "@kopfkino/ui";
 import { memo } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, leftOut, timecode } from "../bridge/time.ts";
+import { defaults } from "../defaults/defaults.ts";
+import { useDefaults } from "../use.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
-import { ratioOf } from "../view/Guides.tsx";
+import { ratioOf } from "../view/ratio.ts";
 
 type Pair = [number, number];
 type Options = [id: string, name: string][];
 
-export const SIZES: Pair[] = [
-  [1280, 720],
-  [1920, 1080],
-  [3840, 2160],
-];
+/** How large films usually are. */
+export const sizes = () => defaults.value.editor.sizes as Pair[];
 export const ASPECTS: [name: string, Pair][] = [
   ["1.43", [143, 100]],
   ["16:9", [16, 9]],
@@ -68,6 +67,7 @@ type Props = {
  * can be thousands of those, and the time that passes changes nothing here.
  */
 export const FilmSettings = memo(function FilmSettings(props: Props) {
+  useDefaults();
   const { film, shots, frames, recount, run, read } = props;
   const set = (what: object) => run({ name: "film.setFormat", args: { film: film.id, ...what } });
   const does = "film.setFormat";
@@ -91,7 +91,7 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
         value={film.size.join("/")}
         options={choices(
           [film.size.join("/"), film.size.join("×")],
-          SIZES.map((size) => [size.join("/"), size.join("×")]),
+          sizes().map((size) => [size.join("/"), size.join("×")]),
         )}
         choose={(size) => set({ size: pair(size) })}
       />{" "}

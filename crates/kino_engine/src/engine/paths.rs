@@ -2,30 +2,20 @@
 
 use std::rc::Rc;
 
-use kino_document::PlacementId;
+use kino_document::{Given, PlacementId, Shadow};
 use kino_evaluate::{Frames, Trail, Trails};
 use kino_frame::Camera;
 use kino_math::{Time, dot, length, subtract};
 use kino_render::Stroke;
 
-/// What is chosen, and all the others.
-const CHOSEN: [u8; 3] = [255, 170, 0];
-const OTHERS: [u8; 3] = [60, 135, 235];
-/// How much a line covers in the shot that is seen, and before and after it.
-const NOW: u8 = 230;
-const ELSEWHERE: u8 = 80;
 /// A line goes straight on where it would not go so many points of the picture.
 const NEAR: f64 = 3.0;
-/// So many points are between two marks of frames, or more.
-const APART: f64 = 6.0;
-/// Every so many frames there is a mark: as few as there is room for.
-const EVERY: [i64; 9] = [1, 2, 5, 10, 24, 48, 120, 240, 1200];
-/// What never comes higher above the floor, in metres, has no shadow there.
-const HIGH: f64 = 0.05;
 
 /// What there is to draw at a moment of a scene, wherever somebody looks from.
 #[derive(Default)]
 pub struct Paths {
+    /// How they look.
+    pub usual: Given,
     /// The paths of what is chosen, as somebody changes them.
     pub chosen: Vec<Vec<[f64; 3]>>,
     pub trails: Trails,
@@ -82,6 +72,7 @@ impl Paths {
         let (Some(look), Some(frames)) = (Look::new(camera, size), self.trails.frames) else {
             return self.lines().collect();
         };
+        let paint = &self.usual.marks().paths;
         let mut strokes = Vec::new();
         let trails = |chosen: bool| {
             let is = move |id| self.marks.binary_search(id).is_ok() == chosen;
@@ -90,16 +81,28 @@ impl Paths {
         };
         if all {
             for trail in trails(false) {
-                self.trail(&look, frames, trail, (OTHERS, 3.0), &mut strokes);
+                self.trail(
+                    &look,
+                    frames,
+                    trail,
+                    (paint.others, paint.others_wide),
+                    &mut strokes,
+                );
             }
             for trail in trails(true) {
-                shadow(&look, trail, &mut strokes);
+                shadow(&look, trail, &paint.shadow, &mut strokes);
             }
         }
         // The marks of frames stand on the line that somebody changes.
         let mut on_top = Vec::new();
         for trail in trails(true) {
-            self.trail(&look, frames, trail, (CHOSEN, 5.0), &mut on_top);
+            self.trail(
+                &look,
+                frames,
+                trail,
+                (paint.chosen, paint.chosen_wide),
+                &mut on_top,
+            );
         }
         let is_dot = |stroke: &Stroke| stroke.ends[0] == stroke.ends[1];
         let (dots, lines): (Vec<_>, Vec<_>) = on_top.into_iter().partition(is_dot);
@@ -110,11 +113,12 @@ impl Paths {
     }
 
     fn lines(&self) -> impl Iterator<Item = Stroke> {
+        let paint = &self.usual.marks().paths;
         let pieces = self.chosen.iter().flat_map(|line| line.windows(2));
         pieces.map(|two| Stroke {
             ends: [two[0], two[1]],
-            color: colored(CHOSEN, 255),
-            wide: 2.0,
+            color: colored(paint.chosen, 1.0),
+            wide: paint.chosen_line as f32,
         })
     }
 
@@ -124,14 +128,16 @@ impl Paths {
         look: &Look<'_>,
         frames: Frames,
         trail: &Rc<Trail>,
-        (color, wide): ([u8; 3], f32),
+        (color, wide): ([f64; 3], f64),
         to: &mut Vec<Stroke>,
     ) {
+        let paint = &self.usual.marks().paths;
         let is_now = |number: usize| {
             let t = frames.time(number);
             self.shot.is_none_or(|[from, to]| from <= t && t < to)
         };
-        let covers = |is_now: bool| colored(color, if is_now { NOW } else { ELSEWHERE });
+        let covers =
+            |is_now: bool| colored(color, if is_now { paint.now } else { paint.elsewhere });
         // As far as it is in the picture, it goes so many points in so many of its frames.
         let (mut long, mut goes) = (0.0, 0);
         let mut was: Option<(usize, Option<[f64; 2]>, bool)> = None;
@@ -161,13 +167,13 @@ impl Paths {
                 to.push(Stroke {
                     ends: [trail[before], *place],
                     color: covers(now),
-                    wide: 1.0,
+                    wide: paint.wide as f32,
                 });
             }
         }
         let each = long / (goes.max(1) as f64 * frames.step as f64);
-        let mut every = EVERY.iter().filter(|every| *every % frames.step == 0);
-        let Some(every) = every.find(|every| each * **every as f64 >= APART) else {
+        let mut every = paint.every.iter().filter(|every| *every % frames.step == 0);
+        let Some(every) = every.find(|every| each * **every as f64 >= paint.apart) else {
             return;
         };
         let mut last: Option<[f64; 2]> = None;
@@ -181,7 +187,7 @@ impl Paths {
                 to.push(Stroke {
                     ends: [*place; 2],
                     color: covers(is_now(number)),
-                    wide,
+                    wide: wide as f32,
                 });
             }
         }
@@ -189,8 +195,8 @@ impl Paths {
 }
 
 /// Where the floor is right below something that is higher.
-fn shadow(look: &Look<'_>, trail: &Trail, to: &mut Vec<Stroke>) {
-    if trail.iter().all(|[_, y, _]| y.abs() < HIGH) {
+fn shadow(look: &Look<'_>, trail: &Trail, paint: &Shadow, to: &mut Vec<Stroke>) {
+    if trail.iter().all(|[_, y, _]| y.abs() < paint.above) {
         return;
     }
     let mut floor = trail.iter().map(|[x, _, z]| [*x, 0.0, *z]).peekable();
@@ -203,16 +209,17 @@ fn shadow(look: &Look<'_>, trail: &Trail, to: &mut Vec<Stroke>) {
         if spots.is_some_and(|(a, b)| !look.is_beside(a, b)) {
             to.push(Stroke {
                 ends: [was, place],
-                color: [0, 0, 0, 90],
-                wide: 2.0,
+                color: colored(paint.color, paint.cover),
+                wide: paint.wide as f32,
             });
         }
         was = place;
     }
 }
 
-fn colored([r, g, b]: [u8; 3], covers: u8) -> [u8; 4] {
-    [r, g, b, covers]
+/// For a card: the color, and how much it covers.
+pub(super) fn colored([r, g, b]: [f64; 3], covers: f64) -> [u8; 4] {
+    [r, g, b, covers].map(|x| (x * 255.0).round() as u8)
 }
 
 #[cfg(test)]

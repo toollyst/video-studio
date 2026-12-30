@@ -1,5 +1,6 @@
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Args, Point, Sight } from "../bridge/messages.ts";
+import { defaults } from "../defaults/defaults.ts";
 import { placeInside } from "./frame.ts";
 import type { Touched } from "./hand.ts";
 import { metersOf, type Spot } from "./plane.ts";
@@ -15,9 +16,6 @@ export type Snapping = {
   onto: boolean;
 };
 export type Met = Extract<Answers["view.snap"], { met: unknown }>["met"];
-
-/** Closer than this part of the height of the picture it snaps to something. */
-const NEAR = 1 / 60;
 
 type Way = {
   /** What goes, the first being the one that has to be exact. Without any it is a point. */
@@ -67,7 +65,7 @@ export async function snapped(
     ...limits,
     placements: ids,
     to,
-    near: metersOf(sight, from, NEAR),
+    near: metersOf(sight, from, defaults.value.editor.hand.snap),
     things: things && !isPoint,
     ...(grid > 0 && { grid }),
   });
