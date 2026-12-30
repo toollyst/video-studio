@@ -5055,6 +5055,8 @@ export type Views = {
       still: number;
       /** How many of both are not in the picture, so that they were not drawn. */
       unseen: number;
+      /** How many of those in the picture are hidden behind others, so that they were not drawn either. Nobody looks for them when there are few triangles. The card tells it a little later, and until then it is that of an earlier picture. */
+      hidden: number;
       /** How many of the pictures that lights see were drawn anew with what stands still. */
       shadows: number;
     };

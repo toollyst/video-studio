@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **What is hidden behind other things is not drawn.** From about 50,000 triangles on, large things are looked at first, and what is wholly behind them is left out, in every single picture, so also after a cut and in an export. The picture is the same to the last point. A film with 5,000 balls behind a wall took 75 seconds here and takes 11. *Try:* put a wall in front of a crowd, open "What is drawn" below the view, and see how many are "hidden behind others". In the example it counts too.
+  **다른 것에 가려진 것은 그리지 않습니다.** 세모가 5만 개쯤을 넘으면 큰 것을 먼저 보고, 그 뒤에 완전히 숨은 것을 뺍니다. 그림마다 새로 보므로 컷 바로 뒤에도, 내보낼 때도 됩니다. 그림은 한 점도 달라지지 않습니다. 벽 뒤에 공 5,000개가 있는 영상이 여기서 75초에서 11초가 됐습니다. *해 보기:* 많은 것 앞에 벽을 세우고, 화면 아래 "What is drawn"을 열어 "hidden behind others"의 수를 봅니다. 예제에서도 수가 나옵니다.
 - **The light meter sees what you see.** A fog with a color of its own hides things from the meter and from "Fit to this picture" as much as from the camera. *Try:* "Fog", "A color of its own", a thick one, and "Fit to this picture": the exposure is for what is still seen.
   **노출계가 보이는 만큼만 셉니다.** 제 색을 가진 안개가 가린 것은 노출계와 "Fit to this picture"에서도 가린 만큼 덜 셉니다. *해 보기:* "Fog" → "A color of its own"으로 짙게 한 다음 "Fit to this picture"를 누르면 아직 보이는 것에 맞춰집니다.
 - **No name twice.** A sky that you keep never takes the place of another one without a word: the button says so when there is one with that name, and those that come with the app stay. Two names that look the same are refused everywhere, also with a space at the end, and so is a "/". *Try:* "Made of:", "What to call this sky", and write `earth`.

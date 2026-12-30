@@ -74,6 +74,8 @@ fn what_stands_still_goes_to_the_card_once() {
     let Some((mut scene, moment)) = field(10_000) else {
         return;
     };
+    // To find out what is hidden takes more, but that is another matter.
+    scene.2.hides_from = u64::MAX;
     let mut moment = without(moment);
     let mut none = moment.clone();
     none.still = Arc::default();

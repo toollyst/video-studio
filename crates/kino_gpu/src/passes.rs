@@ -42,6 +42,17 @@ impl Timed {
             end_of_pass_write_index: Some(2 * at + 1),
         })
     }
+
+    /// The same for one that only calculates.
+    #[must_use]
+    pub fn computes(&self) -> Option<wgpu::ComputePassTimestampWrites<'_>> {
+        let (query_set, at) = self.0.as_ref()?;
+        Some(wgpu::ComputePassTimestampWrites {
+            query_set,
+            beginning_of_pass_write_index: Some(2 * at),
+            end_of_pass_write_index: Some(2 * at + 1),
+        })
+    }
 }
 
 impl Gpu {

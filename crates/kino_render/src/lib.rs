@@ -11,6 +11,7 @@ mod by_hand;
 mod fog;
 #[cfg(test)]
 mod fog_tests;
+mod hidden;
 mod lamps;
 mod marks;
 mod meshes;

@@ -15,7 +15,7 @@ use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, View, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint, fog, open, photo, sky};
+use crate::{Meshes, WrongPaint, fog, hidden, open, photo, sky};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -120,6 +120,11 @@ pub struct ScenePass {
     pub(crate) in_cells: bool,
     /// Whether what is not in the picture is left out.
     pub(crate) leaves_out: bool,
+    /// From how many triangles on what is hidden is left out as well.
+    pub(crate) hides_from: u64,
+    pub(crate) hidden: hidden::OnCard,
+    /// How often the last picture left out what is hidden.
+    hides: u64,
     /// What the shaders see of that.
     bindings: Option<wgpu::BindGroup>,
     /// How far away everything in the last picture is, for what is drawn over it.
@@ -162,6 +167,9 @@ pub struct Report {
     pub unseen: u64,
     /// How many of the pictures that lights see had to be drawn anew with what stands still.
     pub shadows: u64,
+    /// How many of those in the picture are hidden behind others. The card tells it a little
+    /// later. Until then it is that of an earlier picture, and so many triangles are too many.
+    pub hidden: u64,
 }
 
 impl ScenePass {
@@ -190,7 +198,11 @@ impl ScenePass {
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
             (self.sky.another(), self.photo.another(), self.fog.another()),
-            (Rc::clone(&self.skies), self.open.another()),
+            (
+                Rc::clone(&self.skies),
+                self.open.another(),
+                self.hidden.another(),
+            ),
         )
     }
 
@@ -227,7 +239,7 @@ impl ScenePass {
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
         (sky, photo, fog): (sky::Drawn, photo::Drawn, fog::Drawn),
-        (skies, open): (Rc<RefCell<around::Kept>>, open::Drawn),
+        (skies, open, hidden): (Rc<RefCell<around::Kept>>, open::Drawn, hidden::OnCard),
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
@@ -249,6 +261,9 @@ impl ScenePass {
             shadows: shadows::OnCard::new(maps),
             in_cells: true,
             leaves_out: true,
+            hides_from: hidden::MANY,
+            hidden,
+            hides: 0,
             bindings: None,
             depth: None,
             quality: Quality::default(),
@@ -283,7 +298,7 @@ impl ScenePass {
         let lamps = self.lamps.iter().map(wgpu::Buffer::size).sum::<u64>();
         [
             self.shadows.maps.bytes(),
-            depth + self.open.bytes() + lamps + self.table.bytes(),
+            depth + self.open.bytes() + lamps + self.table.bytes() + self.hidden.bytes(),
         ]
     }
 
@@ -313,7 +328,8 @@ impl ScenePass {
         let before = meshes.drawn();
         (self.sent, self.remade) = (0, 0);
         let aspect = f64::from(size.width) / f64::from(size.height);
-        let lens = lens(&moment.camera, aspect).filter(|_| moment.camera.flat.is_none());
+        let seen = lens(&moment.camera, aspect);
+        let lens = seen.filter(|_| moment.camera.flat.is_none());
         let is_dark = moment.corners.reach > 0.0 && moment.corners.amount > 0.0;
         let looks = lens.filter(|_| is_dark && self.quality.ways > 0);
         if self.open.is_new(gpu, looks.map(|_| size)) {
@@ -328,27 +344,78 @@ impl ScenePass {
         let samples = self.quality.samples;
         let sky = self.sky(gpu, view, moment, pictures);
 
+        let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
+        let sides = |run: &Run| self.list.sides(run, &near, meshes, &self.paints);
+        let sides: Vec<Sides> = self.list.runs.iter().map(sides).collect();
+
         let mut work = gpu.device.create_command_encoder(&Default::default());
-        // Of several samples nobody can take one for all, so where things are is drawn alone.
         let is_first = self.n == 0;
-        if looks.is_some() || samples > 1 && is_marked && is_first {
+        // Of several samples nobody can take one for all, so where things are is drawn alone.
+        let alone = (looks.is_some() || samples > 1 && is_marked && is_first).then(|| {
             let there = match samples > 1 && is_first {
                 true => &mut self.depth,
                 false => &mut self.before,
             };
-            let there = depth(gpu, there, size).create_view(&Default::default());
-            let all = runs(self.list.iter().zip(0..), &|_| true);
-            self.draw_places(gpu, &mut work, (None, &there), &all, (meshes, pictures));
-            if let Some((lens, ..)) = looks {
-                let how = (self.quality.ways, self.quality.within, self.n);
-                (self.open).draw(gpu, &mut work, &there, lens, moment.corners, how);
-            }
-        }
+            depth(gpu, there, size).create_view(&Default::default())
+        });
         let own = match samples {
             1 => &mut self.depth,
             _ => &mut self.many[1],
         };
         let depth = kept(gpu, own, (size, samples), DEPTH).create_view(&Default::default());
+        let finds = self.leaves_out;
+        let plan = seen.filter(|_| finds).and_then(|lens| {
+            let fronts: Vec<bool> = sides.iter().map(|sides| *sides != Sides::Both).collect();
+            let least = self.hides_from;
+            hidden::Plan::of(
+                (&self.list, least),
+                meshes,
+                &moment.camera,
+                &lens,
+                size,
+                (&fronts, alone.is_some()),
+            )
+        });
+        let hides = plan.is_some();
+        if let Some(plan) = &plan {
+            let (rows, sent) = self.hidden.put(gpu, plan, size);
+            self.sent += sent;
+            let mut depths = vec![(samples, depth.clone())];
+            // Between the samples of a point there can be a gap where its middle is.
+            depths.extend(
+                alone
+                    .iter()
+                    .filter(|_| samples > 1)
+                    .map(|is| (1, is.clone())),
+            );
+            for (_, depth) in &depths {
+                self.draw_first(gpu, &mut work, depth, (plan, &rows), (meshes, pictures));
+            }
+            self.hidden.find(gpu, &mut work, plan, &depths, size);
+        }
+        if let Some(there) = &alone {
+            let all = match hides {
+                true => {
+                    let all = self.list.runs.iter().map(|run| {
+                        let one = self.list.get(run.like);
+                        (one.looks(), one.mesh, run.all.clone())
+                    });
+                    all.collect()
+                }
+                false => runs(self.list.iter().zip(0..), &|_| true),
+            };
+            self.draw_places(
+                gpu,
+                &mut work,
+                (None, there),
+                (&all, hides),
+                (meshes, pictures),
+            );
+            if let Some((lens, ..)) = looks {
+                let how = (self.quality.ways, self.quality.within, self.n);
+                (self.open).draw(gpu, &mut work, there, lens, moment.corners, how);
+            }
+        }
         let fog = self.fog(gpu, view, moment, &depth);
         let many = (samples > 1).then(|| {
             let (light, format) = (&mut self.many[0], view.texture().format());
@@ -393,8 +460,8 @@ impl ScenePass {
             let under_sky = self.around.is_some();
             let foggy = dims(moment).is_some();
             let like = |run: &Run| self.list.get(run.like);
-            let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
             let paint = |a: &Run, b: &Run| like(a).paint == like(b).paint;
+            let mut at = 0;
             for painted in self.list.runs.chunk_by(paint) {
                 let mut said = false;
                 let same = |a: &Run, b: &Run| {
@@ -412,7 +479,7 @@ impl ScenePass {
                             shaded,
                             under_sky,
                             foggy,
-                            sides: self.list.sides(run, &near, meshes, &self.paints),
+                            sides: sides[at],
                             pictured: !list.is_empty(),
                             holes: one.holes,
                             samples,
@@ -436,8 +503,12 @@ impl ScenePass {
                             };
                             pass.set_pipeline(&pipeline);
                         }
-                        let alone = way.sides != Sides::Both;
-                        meshes.draw(&mut pass, like(run).mesh, run.all.clone(), alone);
+                        let (mesh, rows) = (like(run).mesh, run.all.clone());
+                        match hides {
+                            true => meshes.draw_seen(&mut pass, mesh, (at, rows), &self.hidden),
+                            false => meshes.draw(&mut pass, mesh, rows, way.sides != Sides::Both),
+                        }
+                        at += 1;
                     }
                 }
             }
@@ -492,6 +563,12 @@ impl ScenePass {
             still,
             unseen,
             shadows: self.remade,
+            hidden: 0,
+        };
+        self.hides = match (hides, alone.is_some()) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
         };
         skipped
     }
@@ -622,7 +699,15 @@ impl ScenePass {
     /// What it took to draw the last picture.
     #[must_use]
     pub fn report(&self) -> Report {
-        self.report
+        let [hidden, triangles] = match self.hides {
+            0 => [0; 2],
+            _ => self.hidden.said(),
+        };
+        Report {
+            hidden: hidden / self.hides.max(1),
+            triangles: self.report.triangles.saturating_sub(triangles),
+            ..self.report
+        }
     }
 
     /// Whether there is something to draw. Then the things and what they are like are there for it.

@@ -943,7 +943,7 @@ fn roomy(count: u64) -> u64 {
     count.next_multiple_of((count.next_power_of_two() / 8).max(FEW))
 }
 
-fn words(all: &[u32]) -> Vec<u8> {
+pub(crate) fn words(all: &[u32]) -> Vec<u8> {
     all.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 

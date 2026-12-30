@@ -88,8 +88,8 @@ pub(crate) struct Looks {
 /// What is drawn of things instead of their colours.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Draws {
-    /// How far away they are, and nothing else.
-    Depth,
+    /// How far away they are, and nothing else, at so many samples of each point.
+    Depth(u32),
     /// The first of the two numbers that each has on its surface.
     Number,
 }
@@ -432,8 +432,8 @@ impl Paints {
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let number = Some(wgpu::TextureFormat::R32Uint);
         let point = match (draws, holes) {
-            (Draws::Depth, None) => None,
-            (Draws::Depth, Some(_)) => Some(("kino_nothing_or_hole", None)),
+            (Draws::Depth(_), None) => None,
+            (Draws::Depth(_), Some(_)) => Some(("kino_nothing_or_hole", None)),
             (Draws::Number, None) => Some(("kino_number", number)),
             (Draws::Number, Some(_)) => Some(("kino_number_or_hole", number)),
         };
@@ -442,11 +442,15 @@ impl Paints {
             false => &self.0.bare,
         };
         let shader = shader(gpu, "places", whole);
+        let samples = match draws {
+            Draws::Depth(samples) => samples,
+            Draws::Number => 1,
+        };
         let pipeline = pipeline(
             gpu,
             layout,
             point,
-            (&shader, [true, false, false], Sides::Both, 1),
+            (&shader, [true, false, false], Sides::Both, samples),
         );
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)

@@ -124,6 +124,8 @@ crates/kino_render/src/around.rs | FACES | fact | the sides of a cube
 crates/kino_render/src/around.rs | KEPT | budget | how many skies are kept
 crates/kino_render/src/around.rs | OPEN EVEN ROUGH WAYS ALL APART TABLE MOST | precision | how finely the light from all around is added up
 crates/kino_render/src/fog.rs | INPUT | fact | how many bytes the input of a shader has
+crates/kino_render/src/hidden.rs | MANY PART COVERS BESIDE | budget | when and how hard to look for what is hidden, which no picture shows
+crates/kino_render/src/hidden.rs | NEAREST INPUT THING RUN BUFFERS | fact | what the shader is given
 crates/kino_render/src/lamps.rs | ACROSS DOWN DEEP BESIDE | budget | into how many parts a picture is cut to know which lamps count
 crates/kino_render/src/marks.rs | STROKE | fact | how many bytes a line has
 crates/kino_render/src/meshes.rs | STAYS | budget | how long a shape stays that nobody uses

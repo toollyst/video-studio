@@ -45,6 +45,13 @@ pub(crate) struct OnCard {
     pub(crate) back: Back,
 }
 
+impl OnCard {
+    /// How many corners are drawn, when only the front of its faces is or both sides.
+    pub(crate) fn corners(&self, alone: bool) -> u32 {
+        self.count << u32::from(alone && self.back == Back::Another)
+    }
+}
+
 /// Which faces of a shape can be seen from behind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Back {
@@ -152,8 +159,25 @@ impl Meshes {
             let [draws, triangles] = self.drawn.get();
             let more = u64::from(mesh.count / 3) * rows.len() as u64;
             self.drawn.set([draws + 1, triangles + more]);
-            let twice = alone && mesh.back == Back::Another;
-            pass.draw_indexed(0..mesh.count << u32::from(twice), 0, rows);
+            pass.draw_indexed(0..mesh.corners(alone), 0, rows);
+        }
+    }
+
+    /// The same for those of `rows` that are not hidden, wherever they are.
+    pub(crate) fn draw_seen(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        key: MeshKey,
+        (run, rows): (usize, Range<u32>),
+        hidden: &crate::hidden::OnCard,
+    ) {
+        if let Some(Some(mesh)) = self.get(key) {
+            pass.set_vertex_buffer(0, mesh.points.slice(..));
+            pass.set_index_buffer(mesh.corners.slice(..), wgpu::IndexFormat::Uint32);
+            let [draws, triangles] = self.drawn.get();
+            let more = u64::from(mesh.count / 3) * rows.len() as u64;
+            self.drawn.set([draws + 1, triangles + more]);
+            hidden.draw(pass, run, rows.start);
         }
     }
 

@@ -9,6 +9,7 @@ use kino_frame::{Camera, MeshKey, Moment, PaintKey, Thing};
 use kino_gpu::{Coming, Gpu, wgpu};
 use kino_math::{dot, subtract};
 
+use crate::hidden::Plan;
 use crate::paints::{Draws, Looks, shader};
 use crate::rows::{List, Ready};
 use crate::scene_pass::{depth, kept};
@@ -250,7 +251,7 @@ impl ScenePass {
             return;
         }
         let depth = depth(gpu, &mut self.marks.depth, size).create_view(&Default::default());
-        self.draw_places(gpu, work, (None, &depth), marked, on_card);
+        self.draw_places(gpu, work, (None, &depth), (marked, false), on_card);
     }
 
     /// Draws which ghost is where, for [`ScenePass::draw_marks`].
@@ -272,7 +273,7 @@ impl ScenePass {
         let [colors, far] = &mut self.marks.ghosts;
         let colors = kept(gpu, colors, (size, 1), format).create_view(&Default::default());
         let far = depth(gpu, far, size).create_view(&Default::default());
-        self.draw_places(gpu, work, (Some(&colors), &far), &runs, on_card);
+        self.draw_places(gpu, work, (Some(&colors), &far), (&runs, false), on_card);
     }
 
     /// Draws the lines of what is marked in the last picture, and the ghosts, over all else that
@@ -450,9 +451,36 @@ impl ScenePass {
             let mut work = gpu.device.create_command_encoder(&Default::default());
             let all = runs(self.list.iter().zip(0..), &|_| true);
             let on_card = (meshes, pictures);
-            self.draw_places(gpu, &mut work, (Some(view), &depth), &all, on_card);
+            self.draw_places(gpu, &mut work, (Some(view), &depth), (&all, false), on_card);
             gpu.queue.submit([work.finish()]);
         })
+    }
+
+    /// Draws how far away that is which can hide other things.
+    pub(crate) fn draw_first(
+        &self,
+        gpu: &Gpu,
+        work: &mut wgpu::CommandEncoder,
+        depth: &wgpu::TextureView,
+        (plan, rows): (&Plan, &wgpu::Buffer),
+        (meshes, pictures): (&Meshes, &Pictures),
+    ) {
+        let time = gpu.timed("hidden");
+        let mut pass = work.begin_render_pass(&only_depth(depth, time.writes()));
+        if !self.begins(&mut pass) {
+            return;
+        }
+        pass.set_vertex_buffer(1, rows.slice(..));
+        let mut now = None;
+        for (looks, mesh, rows) in &plan.first {
+            if now != Some(looks) {
+                let draws = Draws::Depth(depth.texture().sample_count());
+                (self.paints).set_places(gpu, &mut pass, pictures, looks, draws);
+                now = Some(looks);
+            }
+            meshes.draw(&mut pass, *mesh, rows.clone(), false);
+        }
+        gpu.drew(plan.first.len() as u64);
     }
 
     /// Draws the numbers of things, or only how far away they are.
@@ -461,7 +489,8 @@ impl ScenePass {
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
         (numbers, depth): (Option<&wgpu::TextureView>, &wgpu::TextureView),
-        runs: &[Run],
+        // With `true` they are those of the list, and what is hidden is not drawn.
+        (runs, seen): (&[Run], bool),
         (meshes, pictures): (&Meshes, &Pictures),
     ) {
         let numbers = numbers.map(|view| {
@@ -477,36 +506,54 @@ impl ScenePass {
         });
         let draws = match numbers {
             Some(_) => Draws::Number,
-            None => Draws::Depth,
+            None => Draws::Depth(depth.texture().sample_count()),
         };
         let time = gpu.timed("depth");
         let before = meshes.drawn()[0];
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
-            timestamp_writes: time.writes(),
-            label: Some("places"),
             color_attachments: numbers.as_slice(),
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            ..Default::default()
+            ..only_depth(depth, time.writes())
         });
         if !self.begins(&mut pass) {
             return;
         }
         let mut now = None;
-        for (looks, mesh, rows) in runs {
+        for (at, (looks, mesh, rows)) in runs.iter().enumerate() {
             if now != Some(looks) {
                 let paints = &self.paints;
                 paints.set_places(gpu, &mut pass, pictures, looks, draws);
                 now = Some(looks);
             }
-            meshes.draw(&mut pass, *mesh, rows.clone(), false);
+            match seen {
+                true => meshes.draw_seen(
+                    &mut pass,
+                    *mesh,
+                    (runs.len() + at, rows.clone()),
+                    &self.hidden,
+                ),
+                false => meshes.draw(&mut pass, *mesh, rows.clone(), false),
+            }
         }
         gpu.drew(meshes.drawn()[0] - before);
+    }
+}
+
+/// Of a pass that begins with nothing anywhere, and keeps how far away things are.
+fn only_depth<'a>(
+    depth: &'a wgpu::TextureView,
+    timestamp_writes: Option<wgpu::RenderPassTimestampWrites<'a>>,
+) -> wgpu::RenderPassDescriptor<'a> {
+    wgpu::RenderPassDescriptor {
+        timestamp_writes,
+        label: Some("places"),
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        ..Default::default()
     }
 }

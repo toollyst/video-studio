@@ -239,7 +239,7 @@ impl Cast {
     }
 
     /// Its corners as something sees them that is at `from`.
-    fn seen(&self, from: [f64; 3], axes: &Axes) -> Option<Corners> {
+    pub(crate) fn seen(&self, from: [f64; 3], axes: &Axes) -> Option<Corners> {
         let corner = |at: [f64; 3]| {
             let at = subtract(at, from);
             axes.map(|axis| dot(axis, at))
@@ -1158,7 +1158,7 @@ impl OnCard {
                         let mut now = None;
                         for (looks, mesh, rows) in runs {
                             if now != Some(looks) {
-                                paints.set_places(gpu, &mut pass, pictures, looks, Draws::Depth);
+                                paints.set_places(gpu, &mut pass, pictures, looks, Draws::Depth(1));
                                 now = Some(looks);
                             }
                             meshes.draw(&mut pass, *mesh, rows.clone(), false);

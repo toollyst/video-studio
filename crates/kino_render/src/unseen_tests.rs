@@ -3,13 +3,13 @@
 use std::sync::Arc;
 
 use kino_frame::{Cone, Flat, Lamp, Light, MeshKey, Moment, Thing};
-use kino_gpu::Picture;
+use kino_gpu::{Picture, wgpu};
 use kino_math::{Mat3, Quat};
 use kino_mesh::{ball, block};
 
 use crate::by_hand::Dice;
 use crate::tests::{Scene, boxes};
-use crate::{Quality, ScenePass};
+use crate::{Quality, Report, ScenePass};
 
 fn turned(dice: &mut Dice) -> Mat3 {
     let around = [0; 3].map(|_| dice.between(-1.0, 1.0));
@@ -17,19 +17,22 @@ fn turned(dice: &mut Dice) -> Mat3 {
     turn.and_then(Quat::to_mat3).unwrap_or_default()
 }
 
-/// Forty things of any size all around the middle, some of them long, thin or mirrored.
+/// Forty things of any size all around the middle, some of them long, thin or mirrored. A few are
+/// so large that much is hidden behind them.
 fn things(dice: &mut Dice, moment: &mut Moment) {
     let like = moment.things[0].clone();
     let all = (0..40).map(|number| {
         let mut one: Thing = like.clone();
         one.number = number;
-        one.mesh = MeshKey(if dice.between(0.0, 1.0) < 0.5 { 1 } else { 2 });
+        let large = if number < 4 { 8.0 } else { 1.0 };
+        let is_box = number < 4 || dice.between(0.0, 1.0) < 0.5;
+        one.mesh = MeshKey(if is_box { 1 } else { 2 });
         one.place.at = [0; 3].map(|_| dice.between(-12.0, 12.0));
         one.surface.base_color = [0; 3].map(|_| dice.between(0.05, 0.9) as f32);
         one.shadow = dice.between(0.0, 1.0) < 0.8;
         let mut turn = turned(dice);
         for column in &mut turn.0 {
-            let large = dice.between(-2.0, 2.0).exp2() as f32;
+            let large = large * dice.between(-2.0, 2.0).exp2() as f32;
             let large = if dice.between(0.0, 1.0) < 0.1 {
                 -large
             } else {
@@ -49,9 +52,10 @@ fn a_picture_is_the_same_without_what_it_does_not_show() {
     let Some(mut scene) = Scene::new() else {
         return;
     };
-    scene.1.put(&scene.0, MeshKey(2), &ball(0.5, 16, 8));
+    scene.1.put(&scene.0, MeshKey(2), &ball(0.5, 64, 32));
     scene.1.put(&scene.0, MeshKey(3), &block([0.0, 1.0, 1.0]));
-    let (mut dice, mut unseen, mut all) = (Dice(83), 0, 0);
+    let (mut dice, mut differs) = (Dice(83), Vec::new());
+    let (mut unseen, mut hidden, mut all) = (0, 0, 0);
     for world in 0..50 {
         let mut moment = boxes();
         things(&mut dice, &mut moment);
@@ -71,7 +75,11 @@ fn a_picture_is_the_same_without_what_it_does_not_show() {
             camera.place.at = [0; 3].map(|_| dice.between(-9.0, 9.0));
             camera.place.turn = turned(&mut dice);
             camera.flat = (look % 10 == 9).then(|| Flat {
-                toward: [0.0, 1.0, 0.0],
+                // The second one looks straight at it.
+                toward: match look {
+                    9 => [0.0, 1.0, 0.0],
+                    _ => camera.place.turn.columns()[2],
+                },
                 first: 40.0,
                 last: -40.0,
                 across: 12.0,
@@ -82,15 +90,83 @@ fn a_picture_is_the_same_without_what_it_does_not_show() {
             assert_eq!(scene.2.report().unseen, 0);
             let before = scene.2.report().triangles;
             scene.2.leaves_out = true;
-            assert!(scene.draw(&moment) == whole, "{world} {look}");
-            let report = scene.2.report();
+            scene.2.hides_from = 0;
+            differs.extend(differ(&scene.draw(&moment).0, &whole.0).map(|by| (world, look, by)));
+            let report = told(&scene);
+            hidden += report.hidden;
             assert!(report.triangles <= before);
             unseen += report.unseen;
             all += report.moving + report.still;
         }
     }
+    assert_eq!(differs, []);
     // A camera sees less than half of what is all around it.
     assert!(unseen * 2 > all, "{unseen} of {all}");
+    assert!(hidden * 50 > all, "{hidden} of {all}");
+}
+
+/// How many points differ, and how much at most.
+fn differ(a: &[[u8; 4]], b: &[[u8; 4]]) -> Option<(usize, u8)> {
+    let by = |(a, b): (&[u8; 4], &[u8; 4])| {
+        let by = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b));
+        by.max().filter(|by| *by > 0)
+    };
+    let all: Vec<u8> = a.iter().zip(b).filter_map(by).collect();
+    all.iter().max().map(|most| (all.len(), *most))
+}
+
+/// What the last picture took, when the card has told all of it.
+fn told(scene: &Scene) -> Report {
+    scene
+        .0
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .unwrap();
+    scene.2.report()
+}
+
+/// Bricks with thin gaps between them, and very much behind them.
+#[test]
+fn what_is_behind_a_wall_is_not_drawn() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.1.put(&scene.0, MeshKey(2), &ball(0.2, 16, 8));
+    scene.1.put(&scene.0, MeshKey(4), &block([0.999; 3]));
+    let mut moment = boxes();
+    let like = moment.things[0].clone();
+    let one = |number: u32, mesh: u64, at: [f64; 3]| {
+        let mut one = like.clone();
+        (one.number, one.mesh, one.place.at) = (number, MeshKey(mesh), at);
+        one
+    };
+    let mut dice = Dice(7);
+    let mut still = Vec::new();
+    for number in 0..5000 {
+        let [x, y] = [0; 2].map(|_| dice.between(-3.0, 3.0));
+        still.push(one(number, 2, [x, y, dice.between(-30.0, -8.0)]));
+    }
+    for number in 0..400 {
+        let [x, y] = [number % 20, number / 20].map(|x| f64::from(x) - 9.5);
+        still.push(one(5000 + number, 4, [x, y, -5.0]));
+    }
+    moment.camera.place.at = [0.0; 3];
+    moment.camera.place.turn = Mat3::default();
+    (moment.things, moment.still) = (Vec::new(), Arc::new(still));
+    for samples in [1, 4] {
+        scene.2.set_quality(Quality {
+            samples,
+            ..Quality::default()
+        });
+        scene.2.leaves_out = false;
+        let whole = scene.draw(&moment);
+        let before = told(&scene).triangles;
+        scene.2.leaves_out = true;
+        assert_eq!(differ(&scene.draw(&moment).0, &whole.0), None);
+        let now = told(&scene);
+        assert!(now.hidden >= 5000, "{now:?}");
+        assert!(now.triangles * 10 < before, "{now:?} of {before}");
+    }
 }
 
 /// A floor with many boxes on it that stand still, a few that move, a sun, and two lamps.
