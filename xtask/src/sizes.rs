@@ -246,7 +246,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Smooth edges, dark corners, pictures that get better while nothing moves, and what each part of a
 // picture took, together with all that says how much of that is done, took 21: 17 of the engine and
 // 4 of the page.
-const EVERYTHING_KB: usize = 2223;
+// That a picture is asked for again when its file came while it was looked for took less than 1.
+const EVERYTHING_KB: usize = 2224;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
