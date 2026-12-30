@@ -192,6 +192,8 @@ pub enum Code {
     WrongSlot,
     /// Other shots are taken with the same camera, and nobody said whether they change too.
     SharedCamera,
+    /// Something has to be drawn for the answer, and there is no graphics card right now.
+    NoCard,
 }
 
 impl Code {
@@ -219,12 +221,15 @@ impl Code {
             Self::Released => "released",
             Self::WrongSlot => "wrongSlot",
             Self::SharedCamera => "sharedCamera",
+            Self::NoCard => "noCard",
         }
     }
 }
 
 impl Refusal {
-    pub(crate) fn new(code: Code, say: impl Into<String>) -> Self {
+    /// Of this kind, and says that.
+    #[must_use]
+    pub fn new(code: Code, say: impl Into<String>) -> Self {
         Self {
             code,
             say: say.into(),
@@ -257,7 +262,9 @@ impl Refusal {
     pub fn range(say: impl Into<String>) -> Self {
         Self::new(Code::OutOfRange, say)
     }
-    pub(crate) fn fix(self, fix: impl Into<String>) -> Self {
+    /// The same, and what to do instead.
+    #[must_use]
+    pub fn fix(self, fix: impl Into<String>) -> Self {
         let fix = Some(fix.into());
         Self { fix, ..self }
     }

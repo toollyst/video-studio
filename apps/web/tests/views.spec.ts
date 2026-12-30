@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
-import { again } from "./again.ts";
+import { again, cardBack } from "./again.ts";
 import { plainly } from "./looks.ts";
 
 const PROJECT = "tests/projects/two-shots";
@@ -354,7 +354,7 @@ test("what was pressed right when the card was lost is not forgotten in silence"
     window.Worker = class extends Worker {
       constructor(...how: ConstructorParameters<typeof Worker>) {
         super(...how);
-        // Only an engine says that it lost its card.
+        // Only an engine says that it broke down.
         if (String(how[0]).includes("/worker-")) all.push(this);
       }
     };
@@ -367,7 +367,7 @@ test("what was pressed right when the card was lost is not forgotten in silence"
       const { all } = window as unknown as { all: Worker[] };
       const buttons = [...document.querySelectorAll("button")];
       buttons.find(({ textContent }) => textContent === name)?.click();
-      const lost = new MessageEvent("message", { data: { lost: "for this test" } });
+      const lost = new MessageEvent("message", { data: { broken: "for this test" } });
       for (const worker of all.splice(0)) worker.dispatchEvent(lost);
     }, name);
   await again(page, () => lose("New: 3D"));
@@ -542,9 +542,9 @@ test("a lost graphics card comes back with every picture", async ({ page, browse
     for (const [n, canvas] of all.entries()) await shows(page, canvas, before[n] as Buffer);
   };
   await same();
-  await again(page, () => crash(browser));
+  await cardBack(page, () => crash(browser));
   await same();
-  await again(page, () => crash(browser));
+  await cardBack(page, () => crash(browser));
   await same();
   // The browser itself writes down that the card was gone.
   errors = [];

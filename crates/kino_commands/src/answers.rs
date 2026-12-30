@@ -22,7 +22,7 @@ pub(crate) const REFUSED: Shape = named!["Refused":
         code: Word(&[
             "unknownId", "badValue", "outOfRange", "laterChange", "notContinuous", "notYours", "cycle", "pinned",
             "timeOrder", "noFirstTime", "badNumber", "notTheSun", "badShot", "locked", "numberTaken",
-            "anchorCycle", "released", "wrongSlot", "readOnly", "sharedCamera",
+            "anchorCycle", "released", "wrongSlot", "readOnly", "sharedCamera", "noCard",
         ]),
         /// For people.
         say: Text,

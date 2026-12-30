@@ -118,3 +118,36 @@ fn a_card_that_goes_away_ends_no_program_and_a_new_one_draws_the_same() {
     drop(first);
     assert!(draw(&mut engine().unwrap(), scene) == picture);
 }
+
+/// The same engine goes on with another card: what was done is there, also what was done while
+/// there was none, and a film goes on where it was.
+#[test]
+fn an_engine_goes_on_with_another_card() {
+    let Some(mut engine) = engine() else { return };
+    let scene = first_scene(&engine);
+    let export = engine.export(film(), &crate::Part::default()).unwrap();
+    let exported = |engine: &mut Engine, n| {
+        let drawn = engine.picture_of_export(&export, n, 64, 36);
+        pollster::block_on(drawn).map(|is| is.unwrap().0)
+    };
+    let frames = [30, 31].map(|n| exported(&mut engine, n).unwrap());
+    command(&mut engine, "entity.setBody", &body(2.0));
+    let small = draw(&mut engine, scene);
+    for _ in 0..3 {
+        engine.gpu.device.destroy();
+        assert!(exported(&mut engine, 30).is_err());
+        assert!(engine.lost_card().is_some());
+        command(&mut engine, "entity.setBody", &body(3.0));
+        command(&mut engine, "history.undo", "{}");
+        let gpu = pollster::block_on(kino_gpu::Gpu::open()).unwrap();
+        engine.take_card(gpu);
+        assert_eq!(engine.lost_card(), None);
+        assert!(draw(&mut engine, scene) == small);
+        for (n, frame) in (30..).zip(&frames) {
+            assert!(exported(&mut engine, n).unwrap() == *frame);
+        }
+    }
+    // The first change is still there to be taken back.
+    command(&mut engine, "history.undo", "{}");
+    assert!(draw(&mut engine, scene) != small);
+}

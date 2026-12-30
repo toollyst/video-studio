@@ -76,15 +76,31 @@ test("a message that could not be sent does not take the answer of the next one"
   expect(await opened).toEqual({ name: "n" });
 });
 
-test("a lost graphics card is told to everyone", async () => {
+test("an engine that broke down is told to everyone", async () => {
   const { line: worker } = line();
   const engine = new Engine(worker);
   const said: string[] = [];
   engine.onlost = (why) => said.push(why);
-  const open = expect(engine.open([])).rejects.toThrow("unplugged");
-  worker.onmessage?.({ data: { lost: "unplugged" } } as MessageEvent);
+  const open = expect(engine.open([])).rejects.toThrow("out of reach");
+  worker.onmessage?.({ data: { broken: "out of reach" } } as MessageEvent);
   await open;
-  expect(said).toEqual(["the graphics card stopped: unplugged"]);
+  expect(said).toEqual(["the engine stopped: out of reach"]);
+});
+
+test("without a graphics card all goes on, and with the next one every view is new", async () => {
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  engine.onlost = () => expect.unreachable();
+  const tell = (cardIs: object) => worker.onmessage?.({ data: { cardIs } } as MessageEvent);
+  expect([engine.card.value, engine.cards.value]).toEqual([undefined, 0]);
+  tell({ gone: "unplugged", wait: 1000 });
+  expect([engine.card.value, engine.cards.value]).toEqual([{ gone: "unplugged", wait: 1000 }, 0]);
+  const said = engine.run({ name: "history.undo" });
+  expect(asks).toHaveLength(1);
+  await answer({ ok: true, value: '{"refused":{"code":"badValue","say":"no"}}' });
+  expect(await said).toHaveProperty("refused");
+  tell({ back: true, often: false });
+  expect([engine.card.value, engine.cards.value]).toEqual([{ back: true, often: false }, 1]);
 });
 
 test("closing answers everyone who is still waiting", async () => {

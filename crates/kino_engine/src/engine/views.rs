@@ -262,6 +262,11 @@ impl<S> Views<S> {
         self.all.iter().position(|one| one.view.id == id)
     }
 
+    /// None of them can be shown any more.
+    pub(super) fn leave(&mut self) {
+        self.all.clear();
+    }
+
     fn take(&mut self, id: &str) -> Option<S> {
         Some(self.all.remove(self.at(id)?).on)
     }

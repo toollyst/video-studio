@@ -303,8 +303,16 @@ export type News =
   /** All commands so far are in the files of the project. */
   | { written: true }
   | { small: { of: SmallOf; picture?: SmallPicture } }
+  | { cardIs: CardIs }
   /** The same project as another tab made it, or without what was being dragged. */
   | { opened: Outline };
+
+/**
+ * How the graphics card is. While it is `gone` everything goes on but the pictures, and in so many
+ * milliseconds it is asked for again. When it is back no old canvas shows anything any more.
+ * `often` is that it went away several times within a minute.
+ */
+export type CardIs = { gone: string; wait: number } | { back: true; often: boolean };
 
 /** What the editor asks of the engine. */
 export type Ask =
@@ -372,10 +380,10 @@ export type InTheWay = "unsaved";
 export type LastOne = { outline: Outline; why: string; browser: boolean; fresh: boolean };
 
 /**
- * What the engine says without being asked: the graphics card is gone, or the engine broke down
- * and nothing it says after that can be trusted.
+ * What the engine says without being asked: it broke down, and nothing it says after that can be
+ * trusted.
  */
-export type Lost = { lost: string } | { broken: string };
+export type Lost = { broken: string };
 
 /**
  * Who changes the project: this tab is `here`, another `tab` does, this one is `waiting` for its

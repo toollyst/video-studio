@@ -2,7 +2,7 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
-import { again } from "./again.ts";
+import { again, cardBack } from "./again.ts";
 import { allPanels } from "./film.ts";
 import { plainly } from "./looks.ts";
 
@@ -455,13 +455,20 @@ test("a stopped engine starts again with everything that was done", async ({ pag
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
   const crash = async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
-  await again(page, crash);
+  const stops = () =>
+    page
+      .workers()
+      .findLast((worker) => worker.url().includes("/worker-"))
+      ?.evaluate(() => self.postMessage({ broken: "a test" }));
+  await cardBack(page, crash);
   await shows(page, before);
-  await again(page, crash);
+  await again(page, async () => stops());
   await shows(page, before);
-  // Without its file there is no engine, and that is not because of the card. Nothing is lost.
+  await cardBack(page, crash);
+  await shows(page, before);
+  // Without its file there is no engine. Nothing is lost.
   await page.route(/worker-.*\.js$/, (route) => route.abort());
-  await crash();
+  await stops();
   await expect(page.getByRole("alert")).toContainText("the engine stopped");
   await expect(main).toHaveAttribute("data-state", "failed");
   await page.unroute(/worker-.*\.js$/);
@@ -505,10 +512,13 @@ for (const file of [/\/index-.*\.js$/, /\/worker-.*\.js$/, /\/kino.*\.wasm$/, /\
   });
 }
 
-test("a page in use only says that there is a newer version", async ({ page, browser }) => {
+test("a page in use only says that there is a newer version", async ({ page }) => {
   await open(page);
   const is = await older(page, /\/worker-.*\.js$/);
-  await (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
+  await page
+    .workers()
+    .find((worker) => worker.url().includes("/worker-"))
+    ?.evaluate(() => self.postMessage({ broken: "a test" }));
   await expect(page.getByRole("alert")).toContainText("There is a newer version of this page");
   expect(is.pages).toBe(0);
   errors = [];
@@ -531,7 +541,7 @@ test("an engine that never came says nothing about saving", async ({ page }) => 
 
 test("the graphics card can go away again and again", async ({ page }) => {
   test.setTimeout(90_000);
-  // Every engine gives away its card, which is there without asking anybody.
+  // The engine gives away its card, which is there without asking anybody.
   await inWorkers(
     page,
     `{const {requestDevice}=GPUAdapter.prototype;
@@ -560,18 +570,20 @@ test("the graphics card can go away again and again", async ({ page }) => {
   for (let n = 0; n < 5; n++) {
     const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
     const lose = () => engine?.evaluate(() => Reflect.get(self, "card").destroy());
-    await again(page, async () => {
+    await cardBack(page, async () => {
       await lose();
       if (n < 2) return;
-      said.push((await page.getByRole("alert").textContent()) ?? "");
+      said.push((await page.locator("[data-card=gone][role=alert]").textContent()) ?? "");
     });
+    // The third time it asks whether less should be drawn, which takes some room.
+    if (n === 2) await page.getByRole("button", { name: "Leave it as it is" }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);
     await expect(name).toHaveValue("Case");
     await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
     await shows(page, before);
   }
   expect(said.map((why) => /again in (\d) s/.exec(why)?.[1])).toEqual(["1", "2", "4"]);
-  expect(said[0]).toMatch(/^the graphics card stopped: .*Restart$/);
+  expect(said[0]).toMatch(/^Getting the graphics card back\. .* It stopped: ./);
   expect(await page.evaluate(() => Reflect.get(window, "same"))).toBe(true);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(name).toHaveValue("Crate");

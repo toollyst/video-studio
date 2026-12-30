@@ -28,7 +28,11 @@ export type Drawn = {
 export type Source = {
   /** Whether nothing is missing in this one. Otherwise something else in the row goes first. */
   ready: (n: number) => Promise<boolean>;
-  draw: (n: number) => Promise<Drawn>;
+  /** Gives nothing when the graphics card went away meanwhile. Then it is drawn once more. */
+  draw: (n: number) => Promise<Drawn | undefined>;
+  /** Which graphics card this is, counted from the first one, and whether it went away since. */
+  card: () => number;
+  wasLost: (card: number) => Promise<boolean>;
   /** The pictures on surfaces that could not be used so far, and why. */
   notShown: () => string[];
   free: () => void;
@@ -64,18 +68,18 @@ class Frames {
   protected n = 0;
   protected drawn: Drawn | undefined;
   protected freed = false;
-  #source: Source;
+  protected source: Source;
 
   constructor(film: Film, source: Source, says: Says) {
     this.film = film;
-    this.#source = source;
+    this.source = source;
     this.says = says;
   }
 
   protected async draw(): Promise<void> {
-    if (!(await this.#source.ready(this.n)) || this.freed) return;
-    const drawn = await this.#source.draw(this.n);
-    if (this.freed) drawn.free();
+    if (!(await this.source.ready(this.n)) || this.freed) return;
+    const drawn = await this.source.draw(this.n);
+    if (this.freed) drawn?.free();
     else this.drawn = drawn;
   }
 
@@ -93,7 +97,7 @@ class Frames {
 
   /** What it became, and which pictures are not in it. Of many only the first three. */
   protected made(says: string, file: Blob): void {
-    const all = this.#source.notShown();
+    const all = this.source.notShown();
     const more = all.length > 3 ? [`and ${all.length - 3} more`] : [];
     const missing = [...all.slice(0, 3), ...more].join("; ");
     this.says.made(missing ? `${says}. Not shown: ${missing}` : says, file);
@@ -104,7 +108,7 @@ class Frames {
     if (this.freed) return false;
     this.freed = true;
     this.drawn?.free();
-    this.#source.free();
+    this.source.free();
     return true;
   }
 }
@@ -134,6 +138,8 @@ export class VideoWork extends Frames implements Work {
   #count = 0;
   #flush: "asked" | "done" | undefined;
   #broken: unknown;
+  /** The graphics card that was there when the encoder began. Many of them work on it. */
+  #card = 0;
   /** For how many seconds nothing was heard, and how to end waiting for it. */
   #silent = 0;
   #wake = () => {};
@@ -148,7 +154,7 @@ export class VideoWork extends Frames implements Work {
     mix?: () => Mixing,
   ) {
     super(film, source, says);
-    [this.#open, this.#mix] = [open, mix];
+    [this.#open, this.#mix, this.#card] = [open, mix, source.card()];
     this.#all = codecsFor(film.size, film.rate, how);
     this.#heard = how.sound ?? "AAC";
     this.#codecs = [...this.#all];
@@ -232,6 +238,11 @@ export class VideoWork extends Frames implements Work {
     const no = "this browser cannot make a video:";
     if (typeof VideoEncoder === "undefined") throw new Error(`${no} it has no encoder`);
     const [codec] = this.#codecs;
+    if (!codec && (await this.source.wasLost(this.#card))) {
+      // They worked on the card that went away.
+      [this.#card, this.#codecs, this.#dumb] = [this.source.card(), [...this.#all], []];
+      return;
+    }
     if (!codec) {
       const all = this.#all.map(({ config }) => config.codec);
       const none = `it has none of ${all.join(", ")} for ${size.join(" × ")} points`;
@@ -251,6 +262,7 @@ export class VideoWork extends Frames implements Work {
 
   async #start(codec: Codec): Promise<void> {
     this.#codec = codec;
+    this.#card = this.source.card();
     const opens = this.#open(codec);
     // What writes the file can still have to be fetched. Whoever cancels does not wait for that.
     const gone = new Promise<undefined>((go) => {
@@ -273,12 +285,15 @@ export class VideoWork extends Frames implements Work {
   }
 
   /**
-   * A browser may take an encoder away that has had nothing to do for a while. A new one could
-   * describe its pieces in another way than the first, so the film begins once more.
+   * A browser may take an encoder away that has had nothing to do for a while, or it goes away
+   * with the graphics card. A new one could describe its pieces in another way than the first, so
+   * the film begins once more.
    */
   async #again(): Promise<void> {
     const taken = this.#broken instanceof Error && this.#broken.name === "QuotaExceededError";
-    if (!taken || !this.#rested || !this.#codec) throw this.#broken;
+    const again = (taken && this.#rested) || (await this.source.wasLost(this.#card));
+    if (this.freed) return;
+    if (!again || !this.#codec) throw this.#broken;
     this.#close();
     this.#inside.clear();
     // One that was drawn before the rest is not the first one.
@@ -286,7 +301,8 @@ export class VideoWork extends Frames implements Work {
     [this.n, this.#count, this.#silent, this.#rested] = [0, 0, 0, false];
     [this.drawn, this.#broken, this.#flush] = [undefined, undefined, undefined];
     this.says.done(0, this.film.frames);
-    await this.#start(this.#codec);
+    // Another card may have none like that.
+    this.#codecs = [...this.#all];
   }
 
   #encode(encoder: VideoEncoder, drawn: Drawn, until: number): void {

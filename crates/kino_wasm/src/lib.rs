@@ -12,6 +12,10 @@ use wasm_bindgen_futures::{
     js_sys::{Array, JsString, Promise, Uint8Array},
 };
 
+/// A graphics card that is open.
+#[wasm_bindgen]
+pub struct Card(kino_engine::Gpu);
+
 /// The engine, drawing on any number of canvases.
 #[wasm_bindgen]
 pub struct Engine {
@@ -75,7 +79,22 @@ impl Engine {
         self.engine.drop_view(id);
     }
 
-    /// Settles with the reason when the graphics card is gone. Ask only once.
+    /// Opens a graphics card for [`Engine::take_card`]. The engine can be used meanwhile.
+    ///
+    /// # Errors
+    /// When there is none that can be used.
+    #[wasm_bindgen(js_name = openCard)]
+    pub async fn open_card() -> Result<Card, JsError> {
+        Ok(Card(kino_engine::Gpu::open().await?))
+    }
+
+    /// See `kino_engine::Engine::take_card`.
+    #[wasm_bindgen(js_name = takeCard)]
+    pub fn take_card(&mut self, card: Card) {
+        self.engine.take_card(card.0);
+    }
+
+    /// Settles with the reason when the graphics card is gone. Ask only once for each.
     #[wasm_bindgen(js_name = cardLost, unchecked_return_type = "Promise<string>")]
     #[must_use]
     pub fn card_lost(&self) -> Promise {

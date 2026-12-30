@@ -142,6 +142,9 @@ test("everything goes on while a small picture is drawn, and none begins while a
   expect(calls).toEqual(["waits"]);
   settle();
   await say();
+  // Whether that was because the card went away is known a little later.
+  await vi.advanceTimersByTimeAsync(1000);
+  await say();
   expect(calls.splice(0)).toEqual(["waits", "draws a film"]);
   await say(run("drag.begin"), want);
   expect(calls).toEqual(["tick"]);

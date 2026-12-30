@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Eye, Level, Size, What } from "../bridge/messages.ts";
+import { useValue } from "../use.ts";
 import { measure, points } from "./measure.ts";
 
 type Props = {
@@ -34,6 +35,7 @@ export function Canvas(props: Props) {
   const size = useRef<Size>([0, 0]);
   const name = typeof what === "object" ? what.entity : (what ?? "");
   const failed = useEffectEvent(refuse);
+  const card = useValue(engine?.cards);
   const wanted = useEffectEvent((page: Document) => {
     const hidden = !what || page.hidden;
     return { ...(what && { what }), from: from ?? null, quality, stripes, hidden };
@@ -49,9 +51,11 @@ export function Canvas(props: Props) {
     const at = place.current;
     if (!engine || !at) return;
     const page = at.ownerDocument;
-    // A canvas can be handed to the engine only once, so every engine gets a new one.
+    // A canvas can be handed to the engine only once, so every engine gets a new one. What was
+    // shown with a graphics card that is gone never shows anything again.
     const canvas = page.createElement("canvas");
     canvas.dataset.view = id;
+    canvas.dataset.ofCard = `${card ?? 0}`;
     at.append(canvas);
     // The right size from the start, so that nothing is drawn twice.
     size.current = points(canvas);
@@ -79,7 +83,7 @@ export function Canvas(props: Props) {
       engine.dropView(id).catch(() => {});
       canvas.remove();
     };
-  }, [engine, id]);
+  }, [engine, id, card]);
 
   // The same numbers are the same, whoever wrote them down anew.
   const how = JSON.stringify(quality);

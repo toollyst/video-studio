@@ -1,6 +1,7 @@
-import init, { Engine, Files, Pace } from "../../wasm/kino.js";
+import init, { type Card, Engine, Files, Pace } from "../../wasm/kino.js";
 import initMedia, { Video } from "../../wasm/media.js";
 import { sumOfAll } from "./browser.ts";
+import { BACK, WAITS } from "./card.ts";
 import { type Codec, tooLarge } from "./codec.ts";
 import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
@@ -45,6 +46,10 @@ import { ZIP } from "./zip.ts";
 
 /** How long a film waits before it looks again whether its pictures are read. */
 const SOON = 50;
+/** So often within so many milliseconds is often for a graphics card to go away. */
+const OFTEN = { times: 3, within: 60_000 };
+/** When something failed because of the card, that is known at most so much later. */
+const HEARD = 1000;
 
 const OUTLINE = '{"name":"project.outline"}';
 const VIEWS = '{"name":"engine.views"}';
@@ -88,6 +93,17 @@ const jobs = new Jobs({
   pace: () => new Pace(),
 });
 let small: { id: string; work: SmallWork } | undefined;
+/** Which graphics card this is, counted from the first one, and since when it is there. */
+const card = { n: 0, since: 0 };
+/** Whether there is none right now. */
+let away = false;
+/** What waits for the card. A card that is gone may never answer. */
+const waiters = new Set<() => void>();
+/** When the last ones went away, and how often one was asked for in vain since then. */
+let losses: number[] = [];
+let tries = 0;
+/** The views that the engine has. */
+const shown = new Set<string>();
 /** The jobs that read pictures for the open project. */
 const reading = new Set<string>();
 /** Files of projects that were left. Films of them that are not made yet still need these. */
@@ -146,17 +162,19 @@ async function handle(ask: Ask): Promise<Handled> {
     engine = await begin();
     // One that was kept here can be older than what the engine wants to know. Then it takes its own.
     setUsual(engine, ask.usual);
-    engine.cardLost().then((lost) => self.postMessage({ lost } satisfies Lost));
+    listenToCard(engine);
     return { value: held ? "held" : "" };
   }
   if (!engine) throw new Error("the engine has not started");
   if (ask.do === "addView") {
     engine.addView(JSON.stringify(ask.view), ask.canvas);
+    shown.add(ask.view.id);
     return { value: "" };
   }
   if (ask.do === "dropView") {
     await finish(engine);
     engine.dropView(ask.id);
+    shown.delete(ask.id);
     return { value: "" };
   }
   if (ask.do === "create") {
@@ -270,7 +288,12 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: "" };
   }
   if (ask.do === "ask") return { value: engine.ask(ask.question) };
-  if (ask.do === "askDrawn") return { value: await engine.askDrawn(ask.question) };
+  if (ask.do === "askDrawn") {
+    const drawn = engine;
+    const draw = () => drawn.askDrawn(ask.question);
+    // Without a card it says so.
+    return { value: (await unlessLost(draw)) ?? (await draw()) };
+  }
   if (ask.do === "play") {
     const value = engine.play(ask.command);
     const said: PlayState | Refused = JSON.parse(value);
@@ -294,9 +317,11 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: refused ? JSON.stringify(refused) : "" };
   }
 
-  if (ask.better || ask.views?.some(({ size }) => size)) await finish(engine);
+  // Those that went away with a card come again.
+  const views = ask.views?.filter(({ id }) => shown.has(id));
+  if (ask.better || views?.some(({ size }) => size)) await finish(engine);
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
-  if (ask.views) engine.setViews(JSON.stringify(ask.views));
+  if (views?.length) engine.setViews(JSON.stringify(views));
   if (ask.better) engine.showBetter();
   let value = "";
   if (ask.do === "look") value = look(engine, ask);
@@ -308,9 +333,91 @@ async function handle(ask: Ask): Promise<Handled> {
 
 /** Waits for the card, which can be lost when a canvas changes in the middle of a picture. */
 async function finish(engine: Engine): Promise<void> {
+  if (away) return;
   finishing = true;
-  await engine.finished();
-  finishing = false;
+  try {
+    await orLost(engine.finished());
+  } finally {
+    finishing = false;
+  }
+}
+
+function listenToCard(engine: Engine): void {
+  card.n++;
+  card.since = performance.now();
+  engine.cardLost().then((why) => goOnWithout(engine, why));
+}
+
+/**
+ * Goes on without a graphics card until there is another one. Commands are done, and what needs a
+ * picture waits or says so.
+ */
+async function goOnWithout(engine: Engine, why: string): Promise<void> {
+  const now = performance.now();
+  losses = [...losses.filter((at) => now - at < OFTEN.within), now];
+  if (now - card.since > BACK) tries = 0;
+  away = true;
+  for (const leave of waiters) leave();
+  waiters.clear();
+  haveToWait();
+  let next: Card | undefined;
+  for (let said = why; !next; ) {
+    const wait = WAITS[Math.min(tries++, WAITS.length - 1)] ?? 0;
+    tell({ cardIs: { gone: said, wait } });
+    if (wait > 0) await new Promise((later) => setTimeout(later, wait));
+    next = await Engine.openCard().catch((error) => {
+      if (isBroken(error)) tell({ broken: whatOf(error) });
+      said = whatOf(error);
+      return undefined;
+    });
+  }
+  const came = next;
+  // In the row with the asks, so that it never comes in the middle of one.
+  last = last.then(() => {
+    engine.takeCard(came);
+    shown.clear();
+    for (const id of reading) jobs.drop(id);
+    reading.clear();
+    away = false;
+    const often = losses.length >= OFTEN.times;
+    if (often) losses = [];
+    haveToWait();
+    tell({ cardIs: { back: true, often } });
+    listenToCard(engine);
+  });
+}
+
+/** The same, or nothing when the graphics card goes away before. */
+function orLost<T>(does: Promise<T>): Promise<T | undefined> {
+  return new Promise((resolve, reject) => {
+    const leave = () => resolve(undefined);
+    if (away) leave();
+    waiters.add(leave);
+    does.then(resolve, reject).finally(() => waiters.delete(leave));
+  });
+}
+
+/** Whether the graphics card went away since it was the `n`th one. */
+async function wasLost(n: number): Promise<boolean> {
+  if (!away && card.n === n) await new Promise((later) => setTimeout(later, HEARD));
+  return away || card.n !== n;
+}
+
+/** Gives nothing when it failed because the card went away. */
+async function unlessLost<T>(draw: () => Promise<T>): Promise<T | undefined> {
+  const { n } = card;
+  try {
+    return await orLost(draw());
+  } catch (error) {
+    if (isBroken(error) || !(await wasLost(n))) throw error;
+    return undefined;
+  }
+}
+
+/** Says to everything that takes long why it cannot go on now, if it cannot. */
+function haveToWait(): void {
+  if (away) jobs.waits = "the graphics card is coming back";
+  else jobs.waits = playing?.playing ? "the film is playing" : undefined;
 }
 
 function filesOf(all: ProjectFile[]): Files {
@@ -671,7 +778,7 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   };
   const source: Source = {
     ready: async (n) => {
-      await engine.settled();
+      await orLost(engine.settled());
       if (engine.isReady(kept, n, width, height)) {
         // To go on without them would give a file that only looks finished.
         const no = noMedia;
@@ -683,7 +790,9 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
       await new Promise((later) => setTimeout(later, SOON));
       return false;
     },
-    draw: (n) => engine.pictureOf(kept, n, width, height),
+    draw: (n) => unlessLost(() => engine.pictureOf(kept, n, width, height)),
+    card: () => card.n,
+    wasLost,
     notShown: () => kept.notShown(),
     free: () => kept.free(),
   };
@@ -808,9 +917,12 @@ function wantSmall(engine: Engine, all: Wanted[]): void {
   small?.work.want(all);
 }
 
-async function drawSmall(engine: Engine, { of, known }: Wanted): Promise<() => void> {
-  await engine.settled();
-  const drawn = await engine.smallPicture(JSON.stringify(of), known);
+async function drawSmall(engine: Engine, one: Wanted): Promise<(() => void) | undefined> {
+  const { of, known } = one;
+  await orLost(engine.settled());
+  const { n } = card;
+  const drawn = await unlessLost(() => engine.smallPicture(JSON.stringify(of), known));
+  if (away || card.n !== n) return undefined;
   readPictures(engine);
   if (!drawn) return () => tell({ small: { of } });
   const [print, width, height, points] = drawn;
@@ -841,7 +953,7 @@ function leaves(engine: Engine, now: Editing = "here"): void {
 
 function plays(now: PlayState | undefined): void {
   playing = now;
-  jobs.plays = now?.playing ?? false;
+  haveToWait();
 }
 
 // One after another, so that answers come back in the order of the asks.

@@ -1,7 +1,7 @@
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { again } from "./again.ts";
+import { cardBack } from "./again.ts";
 import { call } from "./kept.ts";
 import { looksLike, plainly } from "./looks.ts";
 
@@ -48,8 +48,8 @@ test("when the graphics card stops, it goes on by itself, also so soon after", a
   const main = page.locator("main");
   await expect(main).toHaveAttribute("data-state", "ready");
   const chromium = await browser.newBrowserCDPSession();
-  await again(page, () => chromium.send("Browser.crashGpuProcess"));
-  await again(page, () => chromium.send("Browser.crashGpuProcess"));
+  await cardBack(page, () => chromium.send("Browser.crashGpuProcess"));
+  await cardBack(page, () => chromium.send("Browser.crashGpuProcess"));
 });
 
 test("a project folder opens, and a damaged one says where", async ({ page }, info) => {

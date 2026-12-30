@@ -7,6 +7,7 @@ import type {
   Answer,
   Answers,
   Ask,
+  CardIs,
   Command,
   Done,
   Draws,
@@ -148,11 +149,8 @@ const usualOf = (taken: Taken): Usual => ({
 });
 
 export class Engine {
-  /**
-   * Called when the engine stops by itself and has to be started again. `card` is whether that is
-   * because the graphics card is gone.
-   */
-  onlost: (why: string, card: boolean) => void = () => {};
+  /** Called when the engine stops by itself and has to be started again. */
+  onlost: (why: string) => void = () => {};
   /** Called with every new frame of a film that plays, and whenever how it plays changes. */
   onplay: (now: PlayState & Partial<Played>) => void = () => {};
 
@@ -184,6 +182,8 @@ export class Engine {
   /** How loud a sound is at most that nobody hears, in dB below the loudest there is. */
   #quiet = 0;
   #views = new Value<Views | undefined>(undefined);
+  #card = new Value<CardIs | undefined>(undefined);
+  #cards = new Value(0);
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
   #answers = new Map<string, Answered>();
@@ -206,12 +206,12 @@ export class Engine {
     this.parts = parts;
     this.#leaveParts = parts.subscribe(() => this.#tellPart());
     line.onmessage = ({ data }) => {
-      if ("lost" in data) return this.#lose(`the graphics card stopped: ${data.lost}`, true);
       if ("broken" in data) return this.#lose(`the engine stopped: ${data.broken}`);
       if ("at" in data) return this.#played(data);
       if ("jobs" in data) return jobs.heard(data.jobs);
       if ("made" in data) return jobs.made(data.made.id, data.made.file);
       if ("small" in data) return this.#drawn(data.small);
+      if ("cardIs" in data) return this.#cardIs(data.cardIs);
       if ("written" in data) return void this.#askFormats();
       if ("needs" in data) {
         if (parts.value.state === "here") return this.#tellPart();
@@ -566,6 +566,23 @@ export class Engine {
     return this.#history;
   }
 
+  /** How the graphics card is, when it was gone already. */
+  get card(): Watched<CardIs | undefined> {
+    return this.#card;
+  }
+
+  /** Goes up with every graphics card. Then every view needs a new canvas. */
+  get cards(): Watched<number> {
+    return this.#cards;
+  }
+
+  #cardIs(now: CardIs): void {
+    this.#card.value = now;
+    if (!("back" in now)) return;
+    for (const id of [...this.#there, ...this.#coming]) this.#forget(id);
+    this.#cards.value++;
+  }
+
   /** What is on screen: how big every view is, and which moment it shows. */
   get views(): Watched<Views | undefined> {
     return this.#views;
@@ -723,11 +740,11 @@ export class Engine {
     });
   }
 
-  #lose(why: string, card = false): void {
+  #lose(why: string): void {
     if (this.#gone) return;
     this.#line.terminate();
     this.#fail(why);
-    this.onlost(why, card);
+    this.onlost(why);
   }
 
   #fail(why: string): void {

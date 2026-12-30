@@ -403,13 +403,12 @@ test("what failed is done again with the film as it is now", async ({ page }, in
   await expect(alert).toHaveText(/^no luck\s*$/);
 });
 
-test("a job outlives the engine that did it", async ({ page, browser }, info) => {
+test("a job outlives the engine that did it", async ({ page }, info) => {
   await start(page, info, FIVE_SECONDS, undefined, "", SMALL);
   const { make, alert, jobs, says } = on(page);
   await make.click();
   await several(page, 5);
-  const chromium = await browser.newBrowserCDPSession();
-  await chromium.send("Browser.crashGpuProcess");
+  await worker(page).evaluate(() => self.postMessage({ broken: "a test" }));
   await expect(alert).toContainText(/stopped/);
   await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
   await expect(jobs).toHaveCount(1);

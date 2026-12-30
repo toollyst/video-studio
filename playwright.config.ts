@@ -46,6 +46,7 @@ export default defineConfig({
         "draw",
         "blocked",
         "browser-store",
+        "card",
         "cells",
         "choose",
         "clock",

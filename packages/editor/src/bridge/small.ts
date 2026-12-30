@@ -7,12 +7,12 @@ export type Wanted = { of: SmallOf; known?: string | undefined };
 /** Draws the small pictures that are wanted, one at a time. */
 export class SmallWork implements Work {
   #says: Says;
-  /** Draws one, and gives how to say so. */
-  #draw: (one: Wanted) => Promise<() => void>;
+  /** Draws one, and gives how to say so. When that has to be done once more it gives nothing. */
+  #draw: (one: Wanted) => Promise<(() => void) | undefined>;
   #all: Wanted[] = [];
   #done = 0;
 
-  constructor(says: Says, draw: (one: Wanted) => Promise<() => void>) {
+  constructor(says: Says, draw: (one: Wanted) => Promise<(() => void) | undefined>) {
     this.#says = says;
     this.#draw = draw;
   }
@@ -29,7 +29,7 @@ export class SmallWork implements Work {
     if (!one) return "done";
     const say = await this.#draw(one);
     // When others are wanted by now, this one can be old, and it is among them if it still counts.
-    if (all === this.#all) {
+    if (say && all === this.#all) {
       all.shift();
       say();
       this.#done++;

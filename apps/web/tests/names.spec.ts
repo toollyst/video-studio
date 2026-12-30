@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { HELP } from "../../../packages/api/src/help.ts";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
-import { again } from "./again.ts";
+import { again, cardBack } from "./again.ts";
 import { allPanels } from "./film.ts";
 
 const NAMES = TABLE.map(({ name }) => name) as string[];
@@ -100,11 +100,13 @@ test("everything that can be pressed or dragged has a name that the table knows"
   await page.evaluate(() => document.body.append(document.createElement("button")));
   expect((await pressed(page)).filter(({ name }) => !name)).toHaveLength(1);
   await page.evaluate(() => document.querySelector("body > button")?.remove());
-  // The first time it starts again by itself.
+  // It goes on without a card.
   const chromium = await browser.newBrowserCDPSession();
-  await again(page, () => chromium.send("Browser.crashGpuProcess"));
-  const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));
-  await engine?.evaluate(() => self.close());
+  await cardBack(page, () => chromium.send("Browser.crashGpuProcess"));
+  // The first time it starts again by itself.
+  const engine = () => page.workers().findLast((worker) => worker.url().includes("/worker-"));
+  await again(page, async () => engine()?.evaluate(() => self.postMessage({ broken: "a test" })));
+  await engine()?.evaluate(() => self.close());
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
   await expect(page.locator('[data-do="all.do"]')).toBeDisabled();
   await look();

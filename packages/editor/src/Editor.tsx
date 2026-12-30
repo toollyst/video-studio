@@ -13,6 +13,7 @@ import type { Tool } from "./aim/aim.ts";
 import type { Hands } from "./aim/gesture.ts";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
+import { BACK, WAITS } from "./bridge/card.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
 import { chooseFile, Engine, NoCard } from "./bridge/engine.ts";
 import { assetsOf, readFolder } from "./bridge/folder.ts";
@@ -140,6 +141,7 @@ import { Undo } from "./values/Undo.tsx";
 import { type Around, around, beginning, eyeOf, nearer, standing, turned } from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
+import { CardNotice } from "./view/CardNotice.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
 import { drawsOf } from "./view/levels.ts";
@@ -220,18 +222,9 @@ async function example() {
 
 /** An engine that stops again so soon is not started again by itself, in milliseconds. */
 const SOON = 10_000;
-/**
- * A graphics card that is gone always comes back, and this is how long to wait each time before
- * asking for it. A browser that saw it stop twice keeps it from the page for two minutes. The
- * last one is long, because the project itself can be what stops the card, for all other pages
- * as well.
- */
-const WAITS = [0, 0, 1000, 2000, 4000, 8000, 15_000, 30_000];
 /** Nothing meets anything. Always the same, so that nothing is drawn anew for it. */
 const NO_MET: Met = [];
 const NONE_SEEN: ReadonlySet<string> = new Set();
-/** After so long it did come back, and the next time is a first time. */
-const BACK = 60_000;
 /** What was on its way when the engine stopped can be in the project or not. */
 const MISSING = "The picture stopped for a moment. The last thing you did may be missing";
 
@@ -517,8 +510,7 @@ export function Editor() {
       if (store.isGone && (await renews())) return;
       if (gone) return started.close();
       running.current = started;
-      // The graphics card comes back by itself too, for example after a computer was asleep.
-      started.onlost = (why, isCard) => fail(why, true, isCard);
+      started.onlost = (why) => fail(why, true);
       let why = await started.openLast(past.current);
       past.current = started.past;
       if (turn === 0 && started.fresh && !wasShown()) {
@@ -3160,6 +3152,7 @@ export function Editor() {
         </SecondWindow>
       )}
       {waits && later && outline && <later.WhichShots {...{ outline, numberOf }} {...waits} />}
+      <CardNotice engine={engine} quality={quality.name} least={usualQuality(false).name} />
       {trouble?.refused && (
         <p role="alert" key={trouble.why}>
           {trouble.why}{" "}

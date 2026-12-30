@@ -312,6 +312,18 @@ impl Album {
         self.exported.iter().filter_map(Weak::upgrade).collect()
     }
 
+    /// Nothing is there on another card, and everything is asked for again.
+    pub fn move_on(&mut self) {
+        let mut room = Room::default();
+        room.set_limit(self.room.limit());
+        *self = Self {
+            room,
+            exported: std::mem::take(&mut self.exported),
+            folder: self.folder.take(),
+            ..Self::default()
+        };
+    }
+
     /// Forgets all but the good ones that the project or a film that is being exported has.
     fn keep(&mut self, project: &Project) {
         let exported = self.exported();

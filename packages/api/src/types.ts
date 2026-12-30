@@ -4597,7 +4597,7 @@ export type Refused = {
   /** Why it was not done or not answered. Nothing has changed then. */
   refused: {
     /** For programs. */
-    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot" | "readOnly" | "sharedCamera";
+    code: "unknownId" | "badValue" | "outOfRange" | "laterChange" | "notContinuous" | "notYours" | "cycle" | "pinned" | "timeOrder" | "noFirstTime" | "badNumber" | "notTheSun" | "badShot" | "locked" | "numberTaken" | "anchorCycle" | "released" | "wrongSlot" | "readOnly" | "sharedCamera" | "noCard";
     /** For people. */
     say: string;
     /** What to do instead. */

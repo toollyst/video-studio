@@ -22,3 +22,17 @@ export async function again(page: Page, stops: () => Promise<unknown>) {
   await stops();
   await expect.poll(states, { timeout: 10_000 }).toEqual(["reopening", "ready"]);
 }
+
+/**
+ * Takes the graphics card away, and waits until every picture has a canvas of the next one. The
+ * engine is still the same, and never stops for that.
+ */
+export async function cardBack(page: Page, stops: () => Promise<unknown>, timeout = 10_000) {
+  const states = await said(page.locator("main"), "data-state");
+  const canvas = page.locator("[data-panel=view] canvas[data-view=main]");
+  const before = Number(await canvas.getAttribute("data-of-card"));
+  await stops();
+  await expect(canvas).toHaveAttribute("data-of-card", `${before + 1}`, { timeout });
+  await expect(canvas).toHaveAttribute("data-stamp", /./, { timeout });
+  expect(await states()).toEqual([]);
+}

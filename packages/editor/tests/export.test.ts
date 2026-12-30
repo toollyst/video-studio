@@ -142,6 +142,9 @@ test("a picture is called after its frame in the whole film", () => {
   expect([0, 1, 2, 3, 4].map((n) => numberIn(parts, n))).toEqual([3, 4, 9, 10, 11]);
 });
 
+/** Which graphics card there is. */
+const card = { n: 1 };
+
 /** A row of jobs, and films to put into it. */
 function row(
   draws: () => Promise<unknown> = async () => {},
@@ -174,7 +177,19 @@ function row(
       await draws();
       return one;
     };
-    const source: Source = hold({ ready, draw, notShown: () => notShown });
+    const wasLost = async (n: number) => n !== card.n;
+    const source: Source = hold({
+      ready,
+      draw: async (n: number) => {
+        const [{ n: before }, one] = [{ ...card }, await draw(n)];
+        if (before === card.n) return one;
+        one.free();
+        return undefined;
+      },
+      card: () => card.n,
+      wasLost,
+      notShown: () => notShown,
+    });
     const mp4 = async (): Promise<Mp4> => {
       await opens();
       let heard = 0;
@@ -310,6 +325,40 @@ test("what is heard begins once more with the film, and nothing is left of it", 
   jobs.do({ name: "job.cancel", args: { job: "b" } });
   await settle();
   expect([all.open, held.size]).toEqual([0, 0]);
+});
+
+test("a film goes on with another graphics card", async () => {
+  Slow.takes = () => 0;
+  let count = 0;
+  const { add, end, drawn, stored } = row(async () => {
+    if (++count === 6) card.n++;
+  });
+  add("a");
+  await end("done");
+  expect(drawn).toEqual([0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11]);
+  expect([stored, held.size]).toEqual([ALL, 0]);
+});
+
+test("a film whose encoder went away with the graphics card begins once more", async () => {
+  const { add, end, stored } = row();
+  add("a");
+  await settle();
+  const encoder = Slow.all[1];
+  for (const loses of [true, false]) {
+    if (loses) card.n++;
+    const now = loses ? encoder : Slow.all.at(-1);
+    now?.close();
+    now?.error(new Error("the GPU process is gone"));
+    if (!loses) break;
+    await vi.waitFor(() => expect(Slow.all[3]?.given).toBeGreaterThan(3));
+  }
+  // The second one had no such reason.
+  expect(await end("failed")).toMatchObject({ why: "the GPU process is gone" });
+  stored.length = 0;
+  Slow.takes = () => 0;
+  add("b");
+  await vi.waitFor(() => expect(stored).toEqual(ALL), 5000);
+  expect(held.size).toBe(0);
 });
 
 test("no picture of a film is drawn before all surfaces are ready", async () => {

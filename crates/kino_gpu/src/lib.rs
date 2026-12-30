@@ -228,7 +228,7 @@ impl Screen {
     }
 
     /// Shows what `draw` draws. Skips this once and says `false` when the screen is not ready
-    /// for a picture.
+    /// for a picture, or when the card is gone.
     ///
     /// # Errors
     /// When the screen is gone for good.
@@ -238,6 +238,9 @@ impl Screen {
         draw: impl FnOnce(&wgpu::TextureView),
     ) -> Result<bool, GpuError> {
         use wgpu::CurrentSurfaceTexture as Next;
+        if gpu.trouble.why_lost().is_some() {
+            return Ok(false);
+        }
         let texture = match self.surface.get_current_texture() {
             Next::Success(texture) | Next::Suboptimal(texture) => texture,
             Next::Timeout | Next::Occluded => return Ok(false),

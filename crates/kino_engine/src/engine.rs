@@ -522,13 +522,25 @@ impl Engine {
         self.gpu.largest_side()
     }
 
-    /// Waits until the graphics card is gone and gives the reason. The engine has to be
-    /// started again then. Only one can wait.
+    /// Waits until the graphics card is gone and gives the reason. [`Engine::take_card`] gives it
+    /// another one then. Only one can wait.
     pub fn card_lost(&self) -> impl Future<Output = String> + use<> {
         self.gpu.lost()
     }
 
-    /// Why the graphics card is gone, if it is. The engine has to be started again then.
+    /// Goes on with this card, because the other one is gone. Nothing happens to the project, to
+    /// what was done, or to films that are being exported. All views are gone: no browser shows
+    /// anything more on a canvas whose card was lost. All else goes there again when it is needed.
+    pub fn take_card(&mut self, gpu: Gpu) {
+        self.away = None;
+        self.views.leave();
+        self.meshes = Meshes::default();
+        self.album.get_mut().move_on();
+        self.still = None;
+        self.gpu = gpu;
+    }
+
+    /// Why the graphics card is gone, if it is.
     #[must_use]
     pub fn lost_card(&self) -> Option<String> {
         self.gpu.why_lost()

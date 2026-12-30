@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use kino_commands::Refusal;
 use kino_commands::others::{Meter, ShotSeen};
+use kino_commands::{Code, Refusal};
 use kino_document::{Field, Json, PlacementId, Project};
 use kino_evaluate::{Kept, SceneMoment};
 use kino_finish::METER;
@@ -41,17 +41,24 @@ impl Engine {
         &mut self,
         question: &str,
     ) -> impl Future<Output = Result<String, GpuError>> + use<> {
+        let gone = self.lost_card().map(|_| {
+            let say = "the graphics card is gone for a moment, and the answer needs a picture";
+            Refusal::new(Code::NoCard, say).fix("ask again when it is back")
+        });
         let name = read(question).map(|(name, _)| name).unwrap_or_default();
+        let name = if gone.is_some() { "" } else { &*name };
         let shot = (name == "shot.seen").then(|| self.seen_in_shot(question));
         let meter = (name == "view.meter").then(|| self.meter(question));
-        let no = shot.is_none() && meter.is_none();
+        let no = shot.is_none() && meter.is_none() && gone.is_none();
         let other = no.then(|| self.in_box(question));
         async move {
             match (shot, meter, other) {
                 (Some(shot), ..) => shot.await,
                 (_, Some(meter), _) => meter.await,
                 (.., Some(other)) => other.await,
-                (None, None, None) => Ok(String::new()),
+                (None, None, None) => {
+                    Ok(gone.map_or_else(String::new, |gone| line(&refused(gone))))
+                }
             }
         }
     }

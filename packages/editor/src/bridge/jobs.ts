@@ -59,13 +59,13 @@ const SOON = 100;
 
 /**
  * The row of everything that takes long. One job runs at a time, in small pieces. Before every
- * piece all that has arrived goes first, and nothing begins while a film plays.
+ * piece all that has arrived goes first, and nothing goes on while a film plays or no card is there.
  */
 export class Jobs {
   #how: How;
   #rows: Row[] = [];
   #busy = false;
-  #plays = false;
+  #waits: string | undefined;
   #going = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
   /** A message to itself comes after those that are there already. */
@@ -81,10 +81,10 @@ export class Jobs {
     if (!busy) this.#go();
   }
 
-  /** Whether a film plays. */
-  set plays(plays: boolean) {
-    if (plays === this.#plays) return;
-    this.#plays = plays;
+  /** Why nothing goes on right now, when that is so. */
+  set waits(why: string | undefined) {
+    if (why === this.#waits) return;
+    this.#waits = why;
     this.#changed();
   }
 
@@ -169,7 +169,7 @@ export class Jobs {
     const [first, now] = [this.#first(), performance.now()];
     for (const row of this.#rows) {
       const { job, since } = row;
-      const runs = row === first && !this.#plays;
+      const runs = row === first && !this.#waits;
       if (runs) row.since ??= now;
       else if (since !== undefined) {
         // What somebody else needed does not count for how fast it is.
@@ -178,7 +178,7 @@ export class Jobs {
       delete job.why;
       if (job.state === "paused") continue;
       job.state = runs ? "running" : "waiting";
-      if (row === first && !runs) job.why = "the film is playing";
+      if (row === first && this.#waits) job.why = this.#waits;
     }
     this.#tell(ended);
     this.#go();
@@ -229,7 +229,7 @@ export class Jobs {
   }
 
   #can(): Row | undefined {
-    return this.#busy || this.#plays ? undefined : this.#first();
+    return this.#busy || this.#waits ? undefined : this.#first();
   }
 
   #end(row: Row, state: "done" | "failed", why?: string): void {

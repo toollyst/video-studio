@@ -128,13 +128,13 @@ test("nothing begins while a film plays, and time that others need does not coun
   };
   await settle();
   clock += 100;
-  jobs.plays = true;
+  jobs.waits = "the film is playing";
   expect(told.at(-1)?.[0]).toMatchObject({ state: "waiting", why: "the film is playing" });
   clock += 60_000;
   finish();
   await settle();
   expect([steps, states()]).toEqual([1, ["waiting", "waiting"]]);
-  jobs.plays = false;
+  jobs.waits = undefined;
   await settle();
   clock += 40;
   jobs.do({ name: "job.pause", args: { job: "a" } });
