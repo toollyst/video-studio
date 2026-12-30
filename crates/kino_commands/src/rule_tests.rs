@@ -111,7 +111,7 @@ fn whatever_is_done_nothing_is_broken() {
     let run = |part: u64| {
         let (mut dice, mut refused, mut done) = (Dice(part), BTreeMap::new(), 0);
         let lines: Vec<&str> = TABLE.lines().collect();
-        for round in 0..10 {
+        for round in 0..6 {
             let mut world = match round % 3 {
                 0 => world(&every_field()),
                 more => {

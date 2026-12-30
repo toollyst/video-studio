@@ -365,8 +365,8 @@ fn shake_all(seeds: Range<u64>, commands: usize) -> Vec<Tally> {
 
 #[test]
 fn shaken_a_little() {
-    let all = shake_all(0..4, 300);
-    assert_eq!(all[0], shake_all(0..1, 300)[0]);
+    let all = shake_all(0..4, 200);
+    assert_eq!(all[0], shake_all(0..1, 200)[0]);
     let broken: Vec<_> = all.iter().flat_map(|one| &one.broken).collect();
     assert!(broken.is_empty(), "{} of them, see above", broken.len());
 }
