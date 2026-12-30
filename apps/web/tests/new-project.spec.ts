@@ -75,6 +75,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
   await projects.nth(1).getByRole("button").click();
   await expect(width).toHaveValue("1080");
   // The number is one that no other project has, also after the page was loaded again.
+  await expect(page.locator("[data-saved]")).toHaveText("Saved");
   await page.reload();
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   await make.click();

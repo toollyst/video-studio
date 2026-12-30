@@ -418,7 +418,7 @@ test("a second window shows the same, and nothing stops when it is closed", asyn
 test("what is folded away is not drawn", async ({ page }) => {
   await page.locator("[data-room=shoot]").click();
   // Or a longer answer would leave less room for the picture, which is drawn again then.
-  const over = "main > [data-panel=all] { position: fixed; left: 0; bottom: 0; width: 200px }";
+  const over = "main [data-panel=all] { position: fixed; left: 0; bottom: 0; width: 200px }";
   await page.addStyleTag({ content: over });
   const [main, small] = [view(page, "main"), view(page, "small")];
   await expect(async () => {

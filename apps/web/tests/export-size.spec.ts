@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { canLook, downloads, listen, made, on, start } from "./film.ts";
+import { canLook, downloads, lightly, listen, made, on, start } from "./film.ts";
 
 test.setTimeout(60_000);
 listen();
+test.beforeEach(({ page }) => lightly(page));
 
 const FRAME = 29_400_000;
 const chooses = (page: Page) => page.locator('[data-do="export.size"]');

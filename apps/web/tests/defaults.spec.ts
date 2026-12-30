@@ -55,6 +55,39 @@ test("what somebody says is so from then on, also the next time", async ({ page 
   expect(await firstShot(page)).toBe(4);
 });
 
+test("what was typed is seen until it is taken, and nobody sees the old one", async ({ page }) => {
+  // Whoever looks at it takes a while.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    let last = Promise.resolve();
+    Worker.prototype.postMessage = function (...all: unknown[]) {
+      last = last.then(() => new Promise((done) => setTimeout(done, 100)));
+      last.then(() => Reflect.apply(post, this, all));
+    };
+  });
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "quality");
+  await group(page, "quality/sets");
+  await group(page, "quality/sets/best");
+  const field = page.getByLabel("quality/sets/best/points", { exact: true });
+  await field.fill("0.25");
+  // All values that the field ever has from now on.
+  const seen = field.evaluate(async (input: HTMLInputElement) => {
+    const all = new Set<string>();
+    for (let n = 0; n < 60; n++) {
+      const now = document.querySelector<HTMLInputElement>(`[aria-label="${input.ariaLabel}"]`);
+      all.add(`${now?.value}`);
+      await new Promise((done) => setTimeout(done, 20));
+    }
+    return [...all];
+  });
+  await field.press("Enter");
+  expect(await seen).toEqual(["0.25"]);
+  await expect(field).not.toHaveAttribute("data-unsent");
+  await expect(field).toHaveValue("0.25");
+});
+
 test("a quality with a name of one's own can be chosen, and be gone again", async ({ page }) => {
   await opened(page);
   await page.getByRole("button", { name: "Defaults", exact: true }).click();

@@ -81,6 +81,17 @@ export async function howMany(all: Locator): Promise<number> {
   return count;
 }
 
+/**
+ * Files are made with one sample and without dark corners, which is three times as quick without a
+ * card. Such a picture is more than 50 dB near the full one, and what is seen of a film here is
+ * only whether it is the right picture.
+ */
+export const lightly = (page: Page, samples = 1) =>
+  page.addInitScript((samples) => {
+    const quality = { files: { samples, ways: 0 } };
+    localStorage.setItem("kopfkino.defaults", JSON.stringify({ quality }));
+  }, samples);
+
 /** Waits for the panels that the page fetches after its first picture. */
 export const allPanels = (page: Page) =>
   expect(page.getByRole("list", { name: "History" })).toBeVisible();

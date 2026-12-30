@@ -7,6 +7,7 @@ import {
   colors,
   drawn,
   FIVE_SECONDS,
+  lightly,
   listen,
   made,
   near,
@@ -32,6 +33,7 @@ function probe(film: string, what: string, more: string[] = []) {
 }
 
 test("a film becomes a video with the pictures that kino draws", async ({ page }, info) => {
+  await lightly(page);
   await start(page, info, FIVE_SECONDS);
   await on(page).make.click();
   const film = await made(info, "Two shots.mp4", "film.mp4");
@@ -58,6 +60,7 @@ test("a video is the film as it was at the press, and the next one is new", asyn
   page,
 }, info) => {
   // Only the first shot. It is still long enough to be at work when the next picture is there.
+  await lightly(page, 4);
   await start(page, info, 0);
   await page.getByRole("button", { name: "Ball (prop)" }).click();
   const color = page.getByLabel("color", { exact: true });
@@ -140,6 +143,7 @@ for (const [refused, tried, codec, name] of [
         return no ? { supported: false, config } : ask(config);
       }`;
     // One second, and the second shot has no frame.
+    await lightly(page);
     await start(page, info, 0, 705_600_000, before);
     const { make, says, alert } = on(page);
     await make.click();

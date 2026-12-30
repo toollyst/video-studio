@@ -1,5 +1,5 @@
 import { entered } from "@kopfkino/ui";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { Refused } from "../bridge/messages.ts";
@@ -252,7 +252,9 @@ function Field({ path, set }: Part) {
   const is = at(now(), path);
   const like = likeOthers(path);
   const [typed, setTyped] = useState<string>();
-  const put = (value: Json | undefined) => void set({ path, value });
+  /** What is looked at by the engine. Until it is done nobody sees the old one again. */
+  const going = useRef<string>(undefined);
+  const put = async (value: Json | undefined) => void (await set({ path, value }));
   if (typeof like === "boolean") {
     return (
       <label>
@@ -285,23 +287,30 @@ function Field({ path, set }: Part) {
   }
   const isText = typeof like === "string";
   const shown = is === undefined ? "" : isText ? String(is) : JSON.stringify(is);
-  const leave = () => {
-    if (typed === undefined || typed === shown) return setTyped(undefined);
-    setTyped(undefined);
-    if (typed.trim() === "" && canMiss(path)) return put(undefined);
-    if (isText) return put(typed);
+  const read = (typed: string): Json | undefined => {
+    if (typed.trim() === "" && canMiss(path)) return undefined;
+    if (isText) return typed;
     try {
-      put(JSON.parse(typed));
+      return JSON.parse(typed);
     } catch {
       // Whoever checks it says what should be there.
-      put(typed);
+      return typed;
     }
+  };
+  const leave = async () => {
+    if (typed === undefined || typed === going.current) return;
+    if (typed !== shown) {
+      going.current = typed;
+      await put(read(typed));
+      going.current = undefined;
+    }
+    setTyped((now) => (now === typed ? undefined : now));
   };
   const field = {
     "aria-label": path,
     "data-unsent": typed === undefined ? undefined : true,
     value: typed ?? shown,
-    onBlur: leave,
+    onBlur: () => void leave(),
   };
   const type = ({ target }: { target: { value: string } }) => setTyped(target.value);
   if (path.startsWith("projects/")) {
@@ -322,7 +331,7 @@ function Field({ path, set }: Part) {
         size={Math.min(60, Math.max(8, shown.length))}
         onChange={type}
         onKeyDown={({ nativeEvent }) => {
-          if (entered(nativeEvent)) leave();
+          if (entered(nativeEvent)) void leave();
           else if (nativeEvent.key === "Escape") setTyped(undefined);
         }}
       />{" "}
