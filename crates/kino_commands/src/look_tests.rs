@@ -121,6 +121,36 @@ fn a_night_of_a_film_can_be_taken_apart() {
         world.run("history.undo", "{}").unwrap();
         assert!(world.project.to_files() == before, "{look}");
     }
+    // Asked for again, it is the same light, also after the other one.
+    let steps = world.steps().0;
+    let looks = ["night", "night", "dayForNight", "dayForNight", "night"];
+    for (n, look) in looks.into_iter().enumerate() {
+        let new = |letters| format!("{letters}_0000000000000000000000008{n}");
+        let new = format!(r#""entity":"{}","placement":"{}""#, new("en"), new("pl"));
+        run(
+            &mut world,
+            "scene.applyLook",
+            &format!(r#","look":"{look}",{new}"#),
+        );
+        assert_eq!(suns(&world).0.len(), 1);
+        let called = |name| {
+            let all = world.project.entities.values();
+            all.filter(|is| is.name == name).count()
+        };
+        let there = [called("Moonlight"), called("Day for night")];
+        assert_eq!(there, [1, usize::from(n > 1)], "{n}");
+    }
+    // The moon is still the moon when somebody gave it another color, and that stays.
+    let body = r#""body":{"params":{"color":{"space":"srgb","v":[1,0.5,0.2]}}}"#;
+    let set = format!(r#"{{"entity":"en_00000000000000000000000080",{body}}}"#);
+    world.run("entity.setBody", &set).unwrap();
+    let red = world.project.to_files();
+    look_at(&mut world, "night");
+    assert!(world.project.to_files() == red);
+    while world.steps().0 > steps {
+        world.run("history.undo", "{}").unwrap();
+    }
+    assert!(world.project.to_files() == before);
     // Without its moon the night is as dark as any.
     look_at(&mut world, "night");
     let moon = world.project.scenes[&id].sky.moon.unwrap();
