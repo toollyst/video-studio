@@ -91,3 +91,26 @@ test("the scene that is there without a project gets better too, and then rests"
   await expect.poll(() => stamp(page)).toBeGreaterThanOrEqual(6);
   await rests(page);
 });
+
+test("only numbers that something can be drawn with are taken", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+  await page.getByRole("button", { name: "New: 3D", exact: true }).click();
+  await page.getByRole("button", { name: "Export", exact: true }).click();
+  const fields = page.locator('input[data-do="export.how"]');
+  const [edges, corners] = [
+    fields.and(page.getByLabel("Edges")),
+    fields.and(page.getByLabel("Corners")),
+  ];
+  for (const [field, usual, wrong] of [
+    [edges, "4", ["2", "1.5", "0"]],
+    [corners, "2", ["2.5", "17", "-1"]],
+  ] as const) {
+    for (const is of wrong) {
+      await field.fill(is);
+      await expect(field, is).toHaveValue(usual);
+    }
+  }
+  await edges.fill("1");
+  await expect(edges).toHaveValue("1");
+});

@@ -4,6 +4,12 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **An older film looks as it did.** Dark corners are off in projects from before there were any. Files have smooth edges now also for those: "Edges" 1 at the export is as before.
+  **앞 판에서 만든 영화는 그때 모습 그대로입니다.** 구석의 그늘이 없던 때의 프로젝트에서는 꺼져 있습니다. 가장자리는 이제 매끈하게 나오고, 내보낼 때 "Edges"를 1로 하면 예전과 같습니다.
+- **The light meter measures the film, not the screen.** "Quality" of the view no longer changes what "Fit to this picture" finds.
+  **노출계가 화면이 아니라 영화를 잽니다.** 보는 화질을 바꿔도 "Fit to this picture"의 답이 같습니다.
+- **"Defaults" says at once what cannot be.** Everything is tried out when it is set, two windows no longer undo each other, and the ZIP that is downloaded can be opened again. *Try:* "Defaults", "nights", a "power" of -1.
+  **"Defaults"가 안 되는 값을 바로 말합니다.** 적는 순간 실제로 써 보고, 두 창이 서로의 값을 지우지 않으며, 내려받은 ZIP을 그대로 다시 엽니다. *해 보기:* "Defaults" → "nights"에서 "power"에 -1.
 - **The picture keeps its size.** Text at the top of the page no longer takes a second line and pushes the picture. "What is new" and "Measure the speed" are at the bottom left now.
   **그림의 크기가 흔들리지 않습니다.** 위쪽 글이 두 줄이 되며 그림을 밀던 것을 고쳤습니다. "What is new"와 "Measure the speed"는 왼쪽 아래에 있습니다.
 - **A new film to begin with.** "First light" is 23 seconds in four shots, with sound: somebody walks to a gate that wakes up, and the sun rises in the middle of it. Everything in it is made of basic shapes, parts, lamps, fog and a sky at an hour, and all of it can be changed. *Try:* "Open the example", then choose the ring or the traveller.

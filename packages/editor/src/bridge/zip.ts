@@ -94,6 +94,42 @@ export class Zip {
 
 type Parts = (Uint8Array<ArrayBuffer> | Blob)[];
 
+/** What is in a zip, also in one that another program made. Folders are left out. */
+export async function unzip(file: Blob): Promise<{ path: string; bytes: Uint8Array }[]> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const is = new DataView(bytes.buffer);
+  const no = () => new Error("this is no zip, or not all of it is there");
+  // Its list is at the end, before a few words that somebody can have added.
+  let end = bytes.length - 22;
+  while (end >= 0 && is.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw no();
+  let at = is.getUint32(end + 16, true);
+  const all: { path: string; bytes: Uint8Array }[] = [];
+  try {
+    for (let left = is.getUint16(end + 10, true); left > 0; left--) {
+      if (is.getUint32(at, true) !== 0x02014b50) throw no();
+      const how = is.getUint16(at + 10, true);
+      const [crc, small, size] = [16, 20, 24].map((to) => is.getUint32(at + to, true));
+      const [name = 0, more = 0, said = 0] = [28, 30, 32].map((to) => is.getUint16(at + to, true));
+      const path = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + name));
+      const head = is.getUint32(at + 42, true);
+      const from = head + 30 + is.getUint16(head + 26, true) + is.getUint16(head + 28, true);
+      at += 46 + name + more + said;
+      if (path.endsWith("/")) continue;
+      const kept = bytes.subarray(from, from + (small ?? 0));
+      if (how !== 0 && how !== 8) throw new Error(`"${path}" is packed in a way nobody knows here`);
+      const open = () =>
+        new Blob([kept]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      const one = how === 0 ? kept : new Uint8Array(await new Response(open()).arrayBuffer());
+      if (one.length !== size || crc32(one) !== crc) throw new Error(`"${path}" is broken`);
+      all.push({ path, bytes: one });
+    }
+  } catch (error) {
+    throw error instanceof RangeError ? no() : error;
+  }
+  return all;
+}
+
 /**
  * All of these files, by the code of the letters of their names. They always give the same. Those
  * that cannot be read are not in it.

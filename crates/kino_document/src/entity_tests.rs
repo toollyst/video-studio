@@ -275,6 +275,31 @@ fn the_sun_of_a_scene_from_before_shines_through_everything() {
     assert_eq!([1, 2, 3, 4].map(&mut shadows), [false, false, true, true]);
 }
 
+/// A film from before there were dark corners has none, and one that says so has its own.
+#[test]
+fn no_corner_of_a_scene_from_before_gets_dark() {
+    let files = Project::open(&with("\"locked\":false")).unwrap().0;
+    let mut files = files.to_files();
+    let mut amount = |rest: &str| {
+        let text = format!(
+            "{{\"format\":\"scene/{rest},\"id\":\"sc_00000000000000000000000001\",\"name\":\"\",\
+             \"number\":\"1\",\"order\":\"a0\",\"location\":\"lo_00000000000000000000000001\"}}"
+        );
+        let path = "scenes/sc_00000000000000000000000001/scene.json";
+        files.insert(path.into(), text.into());
+        let project = Project::open(&files).unwrap().0;
+        let again = Project::open(&project.to_files()).unwrap().0;
+        let is = |of: &Project| of.scenes.values().next().unwrap().corners.amount.clone();
+        assert_eq!(is(&project), is(&again));
+        is(&project)
+    };
+    for old in 1..=8 {
+        assert_eq!(amount(&format!("{old}\"")), Value::Fixed(0.0), "{old}");
+    }
+    assert_eq!(amount("9\""), Value::Fixed(1.0));
+    assert_eq!(amount("9\",\"corners\":{\"amount\":3}"), Value::Fixed(3.0));
+}
+
 #[test]
 fn every_value_of_a_material_has_one_name() {
     let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();

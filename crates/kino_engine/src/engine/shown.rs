@@ -65,7 +65,8 @@ impl Engine {
         });
         let coming = looked.map(|(mut seen, part, [width, height])| {
             self.ready(&mut seen.at, seen.scene.is_some());
-            let (who, bare) = ((&Who::Away, self.off.small), Marked::default());
+            // What the film looks like, however little is done for the screen.
+            let (who, bare) = ((&Who::Away, self.off.files), Marked::default());
             let picture = self.picture_with(who, &seen.at.moment, bare, [width, height]);
             let away = self.away.take().unwrap_or_else(|| self.drawing());
             let drawing = self.away.insert(away);

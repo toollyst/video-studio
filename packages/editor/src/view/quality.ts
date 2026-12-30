@@ -1,6 +1,6 @@
 import type { Args, Level } from "../bridge/messages.ts";
 import { defaults } from "../defaults/defaults.ts";
-import { RANGES, wrongIn } from "./levels.ts";
+import { OWN, RANGES, wrongIn } from "./levels.ts";
 
 /** Some numbers, and what they are called. */
 export type Quality = { name: string; level: Level };
@@ -10,8 +10,6 @@ export type Quality = { name: string; level: Level };
  * the engine knows.
  */
 const sets = () => defaults.value.quality.sets;
-/** What numbers are called that are in no set. */
-export const OWN = "own";
 export const namesOfSets = () => Object.keys(sets());
 
 /** What a screen begins with. */

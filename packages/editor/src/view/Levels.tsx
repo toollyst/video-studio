@@ -1,5 +1,5 @@
 import type { Level } from "../bridge/messages.ts";
-import { RANGES } from "./levels.ts";
+import { RANGES, wrongIn } from "./levels.ts";
 
 const LEVELS: [keyof Level, string][] = [
   ["points", "Points"],
@@ -32,7 +32,7 @@ export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
           {...{ min, max, step, value }}
           onChange={({ target }) => {
             const is = target.valueAsNumber;
-            if (is >= min && is <= max) change({ [name]: is } as Partial<Of>);
+            if (!wrongIn({ [name]: is })) change({ [name]: is } as Partial<Of>);
           }}
         />{" "}
       </label>

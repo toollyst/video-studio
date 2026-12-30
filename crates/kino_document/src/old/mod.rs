@@ -189,10 +189,16 @@ pub fn raise(kind: &str, from: u32, line: bool, json: &mut Json) -> Result<(), P
         change(&mut now).map_err(|problem| wrong(&problem.to_string()))?;
         *json = now;
     }
-    match kind {
-        "scene" if from <= 2 && !line => put(json, "sunShadows", Json::read("false", json.line)?),
-        _ => Ok(()),
-    }?;
+    if kind == "scene" && !line {
+        // A film that was finished looks as it did: nothing threw a shadow in it, and no corner
+        // was dark.
+        if from <= 2 {
+            put(json, "sunShadows", Json::read("false", json.line)?)?;
+        }
+        if from <= 8 {
+            put(json, "corners", Json::read(r#"{"amount":0}"#, json.line)?)?;
+        }
+    }
     Ok(())
 }
 

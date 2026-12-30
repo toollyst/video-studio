@@ -150,4 +150,59 @@ test("all of them can be downloaded, changed and opened", async ({ page }, info)
   writeFileSync(other, "{}");
   await open(other);
   await expect(page.locator("[data-panel=defaults] [role=alert]")).toContainText("other.json");
+  // And the zip itself, as it was downloaded.
+  await open(zip);
+  await expect(page.getByLabel("editor/lenses", { exact: true })).not.toHaveValue("[21,40]");
+  await expect(page.locator("[data-panel=defaults] [role=alert]")).toHaveCount(0);
+});
+
+test("what no command would take is refused when it is set", async ({ page }) => {
+  await opened(page);
+  const set = (path: string, value: unknown) => call(page, "defaults.set", { path, value });
+  for (const [path, value, why] of [
+    ["nights/night/power", -1, "power"],
+    ["nights/night/hour", -1, "time"],
+    ["nights/night/haze", 1000, "haze"],
+    ["new/fog/density", 1000, "density"],
+    ["library/kinds/Box/body/shape", "cheese", "shape"],
+    ["library/kinds/Box/body", { shape: "cheese" }, "shape"],
+    ["projects/3d", "no such command", "line 1"],
+    ["quality/sets/__proto__", { points: 0.5, samples: 1, ways: 0, pictures: 1 }, "__proto__"],
+  ] as const) {
+    expect(await set(path, value), path).toContain(why);
+  }
+  const { all } = JSON.parse(await call(page, "defaults.list"));
+  expect([all.nights.night.power, all.new.fog.density]).toEqual([1, 0.01]);
+  // What can be done is taken, and the engine goes on with what it had.
+  await set("nights/night/power", 2);
+  const now = JSON.parse(await call(page, "defaults.list"));
+  expect(now.all.nights.night.power).toBe(2);
+
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "quality");
+  await group(page, "quality/sets");
+  const name = page.getByLabel("Name of one more in quality/sets");
+  const alert = page.locator("[data-panel=defaults] [role=alert]");
+  for (const [text, why] of [
+    ["a/b", '"/"'],
+    ["best", "already"],
+    ["own", "in no set"],
+  ] as const) {
+    await name.fill(text);
+    await name.press("Enter");
+    await expect(alert).toContainText(why);
+  }
+});
+
+test("two windows change two of them, and both stay", async ({ page, context }) => {
+  const other = await context.newPage();
+  for (const one of [page, other]) await opened(one);
+  await call(page, "defaults.set", { path: "new/fog/density", value: 0.05 });
+  await call(other, "defaults.set", { path: "new/fog/falloff", value: 33 });
+  for (const one of [page, other]) {
+    await expect(async () => {
+      const { all } = JSON.parse(await call(one, "defaults.list"));
+      expect(all.new.fog).toEqual({ density: 0.05, falloff: 33 });
+    }).toPass();
+  }
 });

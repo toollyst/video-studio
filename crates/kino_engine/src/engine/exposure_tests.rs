@@ -275,3 +275,22 @@ fn what_is_too_bright_has_stripes_only_where_somebody_wants_them() {
         "{black} {stays}"
     );
 }
+
+/// How much is done for the screen says nothing about the film.
+#[test]
+fn the_meter_measures_what_files_have() {
+    let Some(mut stage) = stage() else { return };
+    let scene = *stage.engine.project.scenes.keys().next().unwrap();
+    let corners = format!(r#""scene":"{scene}","amount":10,"reach":2"#);
+    stage.run("scene.setCorners", &corners);
+    let mut average = |quality: &str| {
+        stage.engine.set_quality(quality).unwrap();
+        let json = stage.meter(0, r#","box":[0.3,0.5,0.7,0.8]"#);
+        number(&json, "average")
+    };
+    let plain = average(r#"{"files":{"samples":1,"ways":0},"small":{"samples":1,"ways":0}}"#);
+    let good = average(r#"{"small":{"samples":4,"ways":4}}"#);
+    assert_eq!(plain, good);
+    let files = average(r#"{"files":{"samples":4,"ways":4},"small":{"samples":1,"ways":0}}"#);
+    assert!(files < plain * 0.99, "{files} {plain}");
+}

@@ -66,7 +66,47 @@ test("what was kept and cannot be used any more does not stop the page", async (
   for (const text of ["", "[]", "{", '{"new":5}', '{"nobody":{"a":1}}', '{"new":{"fog":null}}']) {
     kept.set("kopfkino.defaults", text);
     const { APP, defaults } = await opened();
-    expect(defaults.value, text).toBe(APP);
+    expect(defaults.value, text).toEqual(APP);
+  }
+});
+
+test("one that cannot be used any more takes no other one with it", async () => {
+  const draft = { points: 0.25, samples: 1, ways: 0, pictures: 1 };
+  const own = {
+    files: { codec: "", shorter: [360] },
+    quality: { screen: "draft", sets: { own: draft, draft } },
+  };
+  kept.set("kopfkino.defaults", JSON.stringify(own));
+  const { APP, defaults } = await opened();
+  const { files, quality } = defaults.value;
+  expect([files.codec, files.shorter]).toEqual([APP.files.codec, [360]]);
+  expect(quality.screen).toBe("draft");
+  expect(Object.keys(quality.sets)).toEqual([...Object.keys(APP.quality.sets), "draft"]);
+});
+
+test("what another window changed is there before this one changes anything", async () => {
+  const [one, other] = [await opened(), await opened()];
+  one.keepDefaults(one.withDefault("new/fog/density", 0.05));
+  expect(other.hearOthers()).toBe(true);
+  expect(other.hearOthers()).toBe(false);
+  other.keepDefaults(other.withDefault("new/fog/falloff", 33));
+  expect(one.hearOthers()).toBe(true);
+  for (const { defaults } of [one, other, await opened()]) {
+    expect(defaults.value.new.fog).toEqual({ density: 0.05, falloff: 33 });
+  }
+});
+
+test("what no file can be made with is refused", async () => {
+  const { wrongDefaults, withDefault } = await opened();
+  const draft = { points: 0.25, samples: 1, ways: 0, pictures: 1 };
+  for (const [path, is, why] of [
+    ["files/sizes/normal/bits", 1e300, "1000"],
+    ["files/codec", "", "H.264"],
+    ["files/sound", "MP2", "FLAC"],
+    ["quality/sets/own", draft, "in no set"],
+    ["files/sizes/own", { bits: 1, noise: 1, coarse: 1 }, "in no set"],
+  ] as const) {
+    expect(wrongDefaults(withDefault(path, is)), path).toContain(why);
   }
 });
 

@@ -508,5 +508,8 @@ export type Earlier = ProjectFile[] | "here" | "unknown";
 /** The questions that can be asked by name, and what the answers are. */
 export type Answers = Pick<All, QuestionName>;
 
-/** What commands take where they say nothing, and how what is drawn over a picture looks. As JSON. */
-export type Usual = { usual: string; marks: string };
+/**
+ * What commands take where they say nothing, how what is drawn over a picture looks, and how much
+ * is done for the pictures of files. As JSON.
+ */
+export type Usual = { usual: string; marks: string; files: string };

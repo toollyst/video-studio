@@ -13,6 +13,7 @@ use kino_math::{FLICKS_PER_SECOND, Time};
 use crate::field::{Field, Notes, Unknown, record};
 use crate::json::Json;
 use crate::records::Entity;
+use crate::rules::range;
 #[cfg(doc)]
 use crate::scene_records::RigPart;
 
@@ -232,7 +233,7 @@ impl Usual {
             &is.light.unknown,
         ])?;
         let speeds = is.speeds.values();
-        let more = [is.fog.falloff, is.eyes, is.ahead].into_iter();
+        let more = [is.eyes, is.ahead].into_iter();
         let least = [
             is.follow.soft,
             is.follow.blend,
@@ -243,15 +244,20 @@ impl Usual {
         if !is.speeds.contains_key("others") {
             return Err("\"speeds\" needs \"others\"".into());
         }
-        if !(is.fog.density >= 0.0 && is.shake.size.is_finite() && is.shake.roll.is_finite())
-            || !(is.light.down.is_finite() && is.light.aside.is_finite())
+        let fog = [("density", is.fog.density), ("falloff", is.fog.falloff)];
+        if let Some(limit) = fog
+            .iter()
+            .flat_map(|(name, is)| range::fog(name, *is))
+            .next()
         {
-            return Err("every one of these is a number, and \"density\" not below 0".into());
+            return Err(format!("{}: {}", limit.say, limit.fix));
+        }
+        let numbers = [is.shake.size, is.shake.roll, is.light.down, is.light.aside];
+        if !numbers.iter().all(|x| x.is_finite()) {
+            return Err("every one of these is a number".into());
         }
         if !more.chain(speeds.copied()).all(|x| fine(&x)) {
-            return Err(
-                "\"falloff\", \"eyes\", \"ahead\" and all \"speeds\" are more than 0".into(),
-            );
+            return Err("\"eyes\", \"ahead\" and all \"speeds\" are more than 0".into());
         }
         let waves = &is.shake.waves;
         if waves.is_empty() || !waves.iter().flatten().all(fine) {
@@ -306,6 +312,8 @@ mod tests {
             (r#""eyes": 1.6"#, r#""eyes": 1.6, "ears": 2"#, "ears"),
             (r#""others": 1"#, r#""dog": 1"#, "others"),
             (r#""after": 3"#, r#""after": -3"#, "seconds"),
+            (r#""density": 0.01"#, r#""density": 11"#, "10"),
+            (r#""falloff": 20"#, r#""falloff": 0"#, "0.01"),
             ("{", "", ""),
         ] {
             let said = Given::of(&text.replacen(from, to, 1), marks).unwrap_err();

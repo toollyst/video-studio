@@ -4,7 +4,7 @@ import { chooseFile, type Engine } from "../bridge/engine.ts";
 import type { Color, Command, Outline } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
-import { defaults, type Night } from "../defaults/defaults.ts";
+import { defaults, lookOf } from "../defaults/defaults.ts";
 import { byId } from "../names.ts";
 import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
@@ -20,9 +20,6 @@ type Props = {
   scene: Outline["scenes"][number];
   now: Now;
 };
-
-/** What the command takes of it. How it is called is nothing that the engine knows. */
-export const lookOf = ({ label, says, ...numbers }: Night) => numbers;
 
 const BLACK: Color = { space: "srgb", v: [0, 0, 0] };
 /** What a day looks like behind everything. */

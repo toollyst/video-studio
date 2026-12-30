@@ -1,9 +1,9 @@
 import { entered } from "@kopfkino/ui";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import { chooseFiles, type Engine } from "../bridge/engine.ts";
 import type { Refused } from "../bridge/messages.ts";
-import { zip } from "../bridge/zip.ts";
+import { unzip, zip } from "../bridge/zip.ts";
 import { fromHex, toHex } from "../colors.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
@@ -15,6 +15,7 @@ import {
   at,
   canMiss,
   defaults,
+  hearOthers,
   isAny,
   isGroup,
   isOpen,
@@ -25,6 +26,7 @@ import {
   wrongDefaults,
 } from "./defaults.ts";
 import { titleOf } from "./projects.ts";
+import { wrongWhenUsed } from "./trials.ts";
 
 export type Mine = Extract<keyof App, `defaults.${string}`>;
 type Props = {
@@ -45,10 +47,13 @@ let before: Promise<unknown> = Promise.resolve();
  * one before it left.
  */
 function take(
-  change: () => All | Refused,
+  change: () => All | Refused | Promise<All | Refused>,
   engine: Engine | undefined,
 ): Promise<Refused | undefined> {
-  const mine = before.then(() => taken(change(), engine));
+  const mine = before.then(async () => {
+    await together(engine);
+    return taken(await change(), engine);
+  });
   before = mine.catch(() => {});
   return mine;
 }
@@ -57,7 +62,29 @@ async function taken(next: All | Refused, engine: Engine | undefined) {
   if ("refused" in next) return next;
   const wrong = wrongDefaults(next) ?? (await engine?.setUsual(next));
   if (wrong) return refused("badValue", wrong);
+  const later = engine && (await wrongWhenUsed(next, defaults.value, engine));
+  if (later) {
+    await engine.setUsual(defaults.value);
+    return refused("badValue", later);
+  }
   keepDefaults(next);
+}
+
+/** What was changed in another window goes on here, before anything is changed in this one. */
+async function together(engine: Engine | undefined): Promise<void> {
+  if (hearOthers()) await engine?.setUsual(defaults.value);
+}
+
+/** Every file in what somebody chose, also those in a zip, such as the one that is downloaded. */
+async function unpacked(files: File[]): Promise<File[]> {
+  const all = files.map(async (file) => {
+    if (!file.name.endsWith(".zip")) return [file];
+    const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+    return (await unzip(file)).map(
+      ({ path, bytes }) => new File([bytes as BlobPart], lastOf(path)),
+    );
+  });
+  return (await Promise.all(all)).flat();
 }
 
 /** All with what is in these files instead. */
@@ -113,8 +140,13 @@ export function Defaults({ ref, engine }: Props) {
   const mine: Pick<App, Mine> = {
     "defaults.show": () => setOpen(!open),
     "defaults.list": () => ({ all: defaults.value }),
-    "defaults.set": ({ path, value }) =>
-      tell(take(() => withDefault(path, (value ?? undefined) as Json | undefined), engine)),
+    "defaults.set": ({ path, value }) => {
+      // Nothing can have this name in what a page keeps.
+      if (path.split("/").includes("__proto__")) {
+        return tell(Promise.resolve(refused("badValue", 'nothing can be called "__proto__"')));
+      }
+      return tell(take(() => withDefault(path, (value ?? undefined) as Json | undefined), engine));
+    },
     "defaults.delete": ({ path }) => {
       const without = () =>
         at(now(), path) === undefined
@@ -126,13 +158,24 @@ export function Defaults({ ref, engine }: Props) {
       tell(take(() => (path ? withDefault(path, at(app, path)) : APP), engine)),
     "defaults.download": download,
     "defaults.open": async () => {
-      const files = await chooseFiles(".json,.txt");
+      const files = await chooseFiles(".json,.txt,.zip");
       if (files.length === 0) return;
-      const next = await withFiles(files);
-      return tell(take(() => next, engine));
+      try {
+        const all = await unpacked(files);
+        return tell(take(() => withFiles(all), engine));
+      } catch (error) {
+        return tell(Promise.resolve(refused("badValue", (error as Error).message)));
+      }
     },
   };
   useImperativeHandle(ref, () => mine);
+  useEffect(() => {
+    const hear = () => {
+      before = before.then(() => together(engine)).catch(() => {});
+    };
+    window.addEventListener("storage", hear);
+    return () => window.removeEventListener("storage", hear);
+  }, [engine]);
   return (
     <Panel is="defaults" label="Defaults">
       <Do name="defaults.show" aria-expanded={open}>
@@ -153,7 +196,7 @@ export function Defaults({ ref, engine }: Props) {
           </p>
           {why && <p role="alert">{why}</p>}
           {Object.keys(APP).map((name) => (
-            <Group key={name} path={name} set={mine["defaults.set"]} />
+            <Group key={name} path={name} set={mine["defaults.set"]} say={setWhy} />
           ))}
         </>
       )}
@@ -162,10 +205,11 @@ export function Defaults({ ref, engine }: Props) {
 }
 
 type Part = { path: string; set: App["defaults.set"] };
+type Whole = Part & { say: (why: string) => void };
 
 const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-function Group({ path, set }: Part) {
+function Group({ path, set, say }: Whole) {
   const [called, setCalled] = useState("");
   const is = at(now(), path);
   const like = likeOthers(path);
@@ -175,7 +219,9 @@ function Group({ path, set }: Part) {
   const name = called.trim();
   const isNew = name !== "" && !name.includes("/") && !names.includes(name);
   const add = (from: string) => {
-    if (!isNew) return;
+    if (name === "") return;
+    if (names.includes(name)) return say(`there is a "${name}" in "${path}" already`);
+    if (!isNew) return say(`"${name}" cannot be a name here: it has a "/" in it`);
     setCalled("");
     void set({ path: `${path}/${name}`, value: is[from] });
   };
@@ -189,7 +235,7 @@ function Group({ path, set }: Part) {
         return (
           <div key={name}>
             {isGroup(likeOthers(one)) && !isAny(one) ? (
-              <Group path={one} set={set} />
+              <Group path={one} set={set} say={say} />
             ) : (
               <Field key={JSON.stringify(is[name])} path={one} set={set} />
             )}
@@ -211,7 +257,7 @@ function Group({ path, set }: Part) {
             onChange={({ target }) => setCalled(target.value)}
             onKeyDown={({ nativeEvent }) => entered(nativeEvent) && add(first)}
           />{" "}
-          <Do name="defaults.set" disabled={!isNew} onClick={() => add(first)}>
+          <Do name="defaults.set" disabled={name === ""} onClick={() => add(first)}>
             Add it like {path === "projects" ? titleOf(first)[0] : first}
           </Do>
         </p>

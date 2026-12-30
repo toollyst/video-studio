@@ -5,9 +5,10 @@ import marks from "../../../../defaults/marks.json";
 import fresh from "../../../../defaults/new.json";
 import nights from "../../../../defaults/nights.json";
 import quality from "../../../../defaults/quality.json";
+import { NAMES } from "../bridge/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
-import { wrongIn } from "../view/levels.ts";
+import { OWN, wrongIn } from "../view/levels.ts";
 import { ratioOf } from "../view/ratio.ts";
 
 const texts = import.meta.glob<string>("../../../../defaults/projects/*.txt", {
@@ -79,6 +80,9 @@ export type Defaults = {
 
 export type Json = string | number | boolean | null | Json[] | { [name: string]: Json };
 type Group = { [name: string]: Json };
+
+/** What the command takes of a night. How it is called is nothing that the engine knows. */
+export const lookOf = ({ label, says, ...numbers }: Night) => numbers;
 
 /** As the app comes. */
 export const APP = {
@@ -186,13 +190,21 @@ export function wrongDefaults(all: Defaults): string | undefined {
     const why = wrongIn(level);
     if (why) return `${name}: ${why}`;
   }
+  if (Object.hasOwn(quality.sets, OWN) || Object.hasOwn(files.sizes, OWN)) {
+    return `"${OWN}" is what numbers are called that are in no set, so none can have that name`;
+  }
   for (const [name, { bits, noise, coarse }] of Object.entries(files.sizes)) {
-    if (!(bits > 0 && noise > 0)) return `${name}: "bits" and "noise" are more than 0`;
+    if (![bits, noise].every((is) => is > 0 && is <= 1000)) {
+      return `${name}: "bits" and "noise" go from above 0 to 1000`;
+    }
     if (!(coarse >= 0 && coarse <= 255)) return `${name}: "coarse" goes from 0 to 255`;
   }
   if ([...files.shorter, ...files.nearest].some((is) => !(Number.isInteger(is) && is > 1))) {
     return '"files/shorter" and "files/nearest" have whole numbers of points, from 2 on';
   }
+  const codecs: string[] = ["any", ...NAMES];
+  if (!codecs.includes(files.codec)) return `"files/codec" is one of ${codecs.join(", ")}`;
+  if (!["AAC", "FLAC"].includes(files.sound)) return '"files/sound" is one of AAC, FLAC';
   const { shots, start, lampEnds, lenses, ratios, sensors, sizes } = all.editor;
   const lengths = [shots.first, shots.next, start.far, start.lens, lampEnds, ...lenses];
   if (
@@ -251,12 +263,33 @@ export function changed(from: Group, by: Group): Group {
 
 const KEY = "kopfkino.defaults";
 
+/** As much of these differences as can be. What cannot be any more takes nothing else with it. */
+function fitting(all: Group, own: Group, above: string[] = []): Group {
+  let is = all;
+  // What needs a name can stand before that name.
+  for (const _ of [1, 2]) {
+    for (const [name, one] of Object.entries(own)) {
+      const path = [...above, name];
+      const only = path.reduceRight<Json>((is, name) => ({ [name]: is }), one) as Group;
+      const next = changed(is, only);
+      if (!wrongDefaults(next as unknown as Defaults)) is = next;
+      else if (isGroup(one)) is = fitting(is, one, path);
+    }
+  }
+  return is;
+}
+
+/** What was there when somebody looked last, as it is written. */
+let text: string | null = null;
+
 /** Those that were kept on this device. What they do not say is as the app has it today. */
 function kept(): Defaults {
   try {
-    const own: Json = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const all = isGroup(own) && changed(APP as unknown as Group, own);
-    if (all && !wrongDefaults(all as unknown as Defaults)) return all as unknown as Defaults;
+    text = localStorage.getItem(KEY);
+    const own: Json = JSON.parse(text ?? "{}");
+    if (isGroup(own) && Object.keys(own).length > 0) {
+      return fitting(APP as unknown as Group, own) as unknown as Defaults;
+    }
   } catch {
     // Then it is as the app comes.
   }
@@ -264,6 +297,17 @@ function kept(): Defaults {
 }
 
 export const defaults = new Value(kept());
+
+/** Takes what somebody changed in another window since. Says whether there was anything. */
+export function hearOthers(): boolean {
+  try {
+    if (localStorage.getItem(KEY) === text) return false;
+  } catch {
+    return false;
+  }
+  defaults.value = kept();
+  return true;
+}
 
 /** A color as a page takes it: red, green and blue from 0 to 1. */
 export const cssOf = (color: number[]) => `rgb(${color.map((x) => Math.round(x * 255)).join(" ")})`;
@@ -284,8 +328,10 @@ export function withDefault(path: string, is: Json | undefined): Defaults {
 export function keepDefaults(all: Defaults): void {
   const own = difference(APP as unknown as Group, all as unknown as Group);
   try {
-    if (Object.keys(own).length > 0) localStorage.setItem(KEY, JSON.stringify(own));
-    else localStorage.removeItem(KEY);
+    const next = Object.keys(own).length > 0 ? JSON.stringify(own) : null;
+    if (next === null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, next);
+    text = next;
   } catch {
     // Some browsers do not let a page keep anything. Then it is only so until it is closed.
   }

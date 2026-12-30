@@ -11,7 +11,8 @@ import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
 import { Levels } from "./Levels.tsx";
-import { namesOfSets, OWN, type Quality } from "./quality.ts";
+import { OWN } from "./levels.ts";
+import { namesOfSets, type Quality } from "./quality.ts";
 
 type Props = {
   /** The picture itself. */

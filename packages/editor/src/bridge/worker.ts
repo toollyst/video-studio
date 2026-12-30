@@ -126,9 +126,14 @@ async function begin(): Promise<Engine> {
   }
 }
 
-function setUsual(engine: Engine, { usual, marks }: Usual): string {
+/** How much is done for the pictures of files when nobody says anything. */
+let forFiles = "{}";
+
+function setUsual(engine: Engine, { usual, marks, files }: Usual): string {
   try {
     engine.setUsual(usual, marks);
+    engine.setQuality(`{"files":${files}}`);
+    forFiles = files;
     return "";
   } catch (error) {
     if (isBroken(error)) throw error;
@@ -642,6 +647,8 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   readAgain();
   engine.setQuality(JSON.stringify({ files: ask.draws }));
   const kept = engine.export(film, shots, from, to);
+  // What is measured from now on is in the picture that files usually have.
+  engine.setQuality(`{"files":${forFiles}}`);
   const { frames, tape, title: called } = kept;
   const cannot = (refused: Refused) => {
     kept.free();
