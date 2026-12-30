@@ -64,12 +64,13 @@ fn same_left(@builtin(position) at: vec4f) -> @location(0) vec4f {
     return textureLoad(left, vec2u(at.xy), 0);
 }
 
-// How much light there is, as eyes see it, before anything is done to it.
+// How much light there is, as eyes see it, before anything is done to it, and in how much of the
+// point.
 @fragment
 fn meter(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let is = textureLoad(light, vec2u(at.xy), 0);
     let y = dot(alone(is), vec3f(0.2722287, 0.6740818, 0.0536895));
-    return vec4f(select(-1.0, max(y, 0.0), is.a > 0.0));
+    return vec4f(max(y, 0.0), is.a, 0.0, 0.0);
 }
 
 // The light of what stands in a point that it does not fill. All that stands there is added up, and

@@ -3,7 +3,15 @@ import { use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Args, Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { at, defaults, type World as Given, isGroup, type Json } from "../defaults/defaults.ts";
+import {
+  APP,
+  at,
+  defaults,
+  type World as Given,
+  isGroup,
+  type Json,
+  looksLike,
+} from "../defaults/defaults.ts";
 import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, useTimeText } from "../values/Numbers.tsx";
@@ -93,6 +101,15 @@ export function World({ engine, scene, now }: Props) {
   // Air of one that is given is a beginning. It can be changed to anything.
   const some = Object.values(worlds).find(({ air }) => air)?.air ?? {};
   const own = called.trim();
+  const like = Object.entries(worlds).find(([, { label }]) => looksLike(label) === looksLike(own));
+  const [there = own] = like ?? [];
+  const cannot = () => {
+    if (own === "") return "It needs a name";
+    if (own.includes("/")) return `"${own}" cannot be a name here: it has a "/" in it`;
+    if (like && Object.hasOwn(APP.worlds, there)) {
+      return `"${like[1].label}" comes with the app: take another name`;
+    }
+  };
   return (
     <details data-world>
       <summary data-do="view.hide">
@@ -138,11 +155,12 @@ export function World({ engine, scene, now }: Props) {
         />{" "}
         <Do
           name="defaults.set"
-          given={{ path: `worlds/${own}`, value: { label: own, says: "", ...made } }}
-          off={own === "" ? "It needs a name" : undefined}
+          given={{ path: `worlds/${there}`, value: { label: own, says: "", ...made } }}
+          off={cannot()}
         >
-          Keep as one to take
-        </Do>
+          {like && !cannot() ? `Put it in the place of "${like[1].label}"` : "Keep as one to take"}
+        </Do>{" "}
+        {own !== "" && cannot()}
       </p>
     </details>
   );
@@ -206,7 +224,7 @@ function Sun({ scene, now, t, isHere, is, made }: SunProps) {
   const seen = isHere && runs ? now.moment?.shot : undefined;
   const of = { scene: scene.id, sun };
   const run = (to: object, seenShot?: string) =>
-    void cells?.run({ name: does, args: { ...of, ...to }, seenShot } as Command);
+    cells?.run({ name: does, args: { ...of, ...to }, seenShot } as Command);
   type Value = "power" | "temperature" | "size" | "high" | "around";
   const value = (label: string, field: Value, how: object, places = 2) => (
     <Numbers
@@ -255,7 +273,7 @@ function Sun({ scene, now, t, isHere, is, made }: SunProps) {
           const has = at(written, "way/calendar");
           const calendar =
             way === "calendar" && !has ? calendarOf(defaults.value.worlds) : undefined;
-          run({ way, ...(calendar !== undefined && { calendar }) });
+          void run({ way, ...(calendar !== undefined && { calendar }) });
         }}
       />{" "}
       {way !== "calendar" && (
@@ -287,11 +305,18 @@ function Sun({ scene, now, t, isHere, is, made }: SunProps) {
           data-do={does}
           placeholder="1, 0.35"
           defaultValue={times}
-          onBlur={({ target }) => {
-            const all = target.value.split(",").flatMap((one) => (one.trim() ? [Number(one)] : []));
-            if (target.value === times) return;
-            if (all.some(Number.isNaN)) target.value = times;
-            else run({ rounds: all });
+          onBlur={async ({ target }) => {
+            if (!cells || target.value === times) return;
+            const rounds: number[] = [];
+            for (const text of target.value.split(",").filter((one) => one.trim())) {
+              const is = await cells.read({ text, as: "number" });
+              if (is === undefined) {
+                target.value = times;
+                return;
+              }
+              rounds.push(is);
+            }
+            if (!(await run({ rounds }))) target.value = times;
           }}
           onKeyDown={({ key, currentTarget }) => key === "Enter" && currentTarget.blur()}
         />

@@ -1768,7 +1768,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       start: "How many meters in front of the camera it begins.",
       sunGlow: "How the light of the sun comes from it: with 0 from everywhere, with 1 mostly from where the sun is.",
       max: "The largest part of anything that it hides, up to 1.",
-      dims: "How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. With 0 lights lose nothing, and it only hides what is far away.",
+      dims: "How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. What lamps lose is gone: there is no glow around them yet. With 0 lights lose nothing, and it only hides what is far away.",
       ahead: "How straight the light of the sun goes on in it: near 1 it is seen only close around the sun, with 0 it goes everywhere, and below 0 it comes back.",
       color: "Its own color, which is just that in the picture whatever the camera is set to. With `null` it has the light of the sky and of the suns, and in front of one color things fade into that. This is the same all the time.",
       t: "The moment of the scene at which the numbers are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time.",

@@ -1278,9 +1278,10 @@ pub(crate) const METER: Shape = named!["Metered":
     average: OrNull(&Number),
     /// How many stops that is above middle grey, which is 0.18.
     stops: OrNull(&Number),
-    /// Which part of the points is white without anything to be seen in it.
+    /// Which part of the picture is white without anything to be seen in it.
     over: Number,
-    /// Which part of the points has light, and not only a color behind everything.
+    /// Which part of the picture has light, and not only a color behind everything, or that of a
+    /// fog in front of it. The average is that of this part.
     lit: Number,
 ];
 

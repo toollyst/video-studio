@@ -37,8 +37,9 @@ define! {
         /// The largest part of anything that it hides, up to 1.
         max: Option<f64> => ["0.9"],
         /// How many times as thick it is for light on its way to a thing as for the eyes. With 1
-        /// shadows get paler the thicker it is, and what suns lose comes from all around. With 0
-        /// lights lose nothing, and it only hides what is far away.
+        /// shadows get paler the thicker it is, and what suns lose comes from all around. What
+        /// lamps lose is gone: there is no glow around them yet. With 0 lights lose nothing, and
+        /// it only hides what is far away.
         dims: Option<f64> => ["0.5"],
         /// How straight the light of the sun goes on in it: near 1 it is seen only close around the
         /// sun, with 0 it goes everywhere, and below 0 it comes back.

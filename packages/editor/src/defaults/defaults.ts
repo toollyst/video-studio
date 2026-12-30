@@ -180,7 +180,13 @@ export function canMiss(path: string): boolean {
 function wrongAt(path: string, is: Json | undefined, like: Json | undefined): string | undefined {
   if (is === undefined) return canMiss(path) ? undefined : `"${path}" is missing`;
   if (like === undefined) return `nothing is called "${path}"`;
-  if (isAny(path)) return isGroup(is) ? undefined : `"${path}" is a group`;
+  if (isAny(path)) {
+    if (!isGroup(is)) return `"${path}" is a group`;
+    if (!path.startsWith("worlds/")) return;
+    // These are for people, and the engine never sees them.
+    const wrong = ["label", "says"].find((one) => typeof is[one] !== "string");
+    return wrong && `"${path}/${wrong}" is a text`;
+  }
   if (Array.isArray(like)) {
     const long = Array.isArray(is) && (LISTS.has(path) || is.length === like.length);
     if (long && is.every((one) => typeof one === typeof like[0])) return;
@@ -194,10 +200,16 @@ function wrongAt(path: string, is: Json | undefined, like: Json | undefined): st
   if (isOpen(path) && Object.keys(is).length === 0) return `there is nothing left in "${path}"`;
   for (const name of new Set([...Object.keys(is), ...(isOpen(path) ? [] : Object.keys(like))])) {
     const one = partOf(path, name);
+    if (isOpen(path) && name.trim() !== name) {
+      return `"${name}" cannot be a name in "${path}": it begins or ends with a space`;
+    }
     const wrong = wrongAt(one, is[name], isOpen(path) ? likeOthers(one) : like[name]);
     if (wrong) return wrong;
   }
 }
+
+/** What two names have in common that nobody can tell apart in a list. */
+export const looksLike = (name: string) => titled(name.trim());
 
 /** Why these cannot be what is usual, when they cannot. */
 export function wrongDefaults(all: Defaults): string | undefined {
@@ -211,12 +223,21 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (Object.hasOwn(quality.sets, OWN) || Object.hasOwn(files.sizes, OWN)) {
     return `"${OWN}" is what numbers are called that are in no set, so none can have that name`;
   }
-  for (const names of [Object.keys(quality.sets), Object.keys(files.sizes)]) {
-    const seen = new Map([[MY_OWN, "numbers that are in no set"]]);
-    for (const name of names) {
-      const other = seen.get(titled(name));
-      if (other) return `"${name}" would look the same as ${other} in the list`;
-      seen.set(titled(name), `"${name}"`);
+  const labels = (is: Record<string, { label?: string }>) =>
+    Object.entries(is).map(([name, { label }]) => label ?? name);
+  for (const names of [
+    [...Object.keys(quality.sets), MY_OWN],
+    [...Object.keys(files.sizes), MY_OWN],
+    labels(all.nights),
+    labels(all.worlds),
+  ]) {
+    const seen = new Map<string, string>();
+    // What is given last is what somebody just named.
+    for (const name of names.toReversed()) {
+      const other = seen.get(looksLike(name));
+      if (other === MY_OWN) return `"${name}" would look the same as numbers that are in no set`;
+      if (other) return `"${other}" would look the same as "${name}" in the list`;
+      seen.set(looksLike(name), name);
     }
   }
   for (const [name, { bits, noise, coarse }] of Object.entries(files.sizes)) {
@@ -358,9 +379,12 @@ export const cssOf = (color: number[]) => `rgb(${color.map((x) => Math.round(x *
 
 /** All with something else there, or without it when that is nothing. */
 export function withDefault(path: string, is: Json | undefined): Defaults {
+  const isNew = at(defaults.value as unknown as Json, path) === undefined;
+  const above = path.slice(0, Math.max(0, path.lastIndexOf("/")));
+  const whole = isNew && is !== undefined ? upToDate(above, is) : is;
   const put = (all: Json | undefined, [name = "", ...rest]: string[]): Json => {
     const group: Group = isGroup(all) ? { ...all } : {};
-    const next = rest.length > 0 ? put(group[name], rest) : is;
+    const next = rest.length > 0 ? put(group[name], rest) : whole;
     if (next === undefined) delete group[name];
     else group[name] = next;
     return group;

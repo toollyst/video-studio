@@ -45,9 +45,10 @@ pub fn finish(light: [f64; 3], how: &Finish) -> [f64; 3] {
     light.map(|x| on_screen(x.clamp(0.0, 1.0)))
 }
 
-/// What a picture is drawn in that says how much light there is at each point, and less than
-/// nothing where only the colour behind everything is. 1 is white.
-pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
+/// What a picture is drawn in that says how much light there is at each point, where 1 is white,
+/// and how much of the point that is. The rest of it is a colour behind everything, or that of a
+/// fog in front.
+pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 
 /// How much is left of what is behind everything, where a fog with a colour of its own lies over
 /// it: 1 where all of it is seen, and 0 where something stands there.

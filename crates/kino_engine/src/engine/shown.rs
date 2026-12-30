@@ -150,7 +150,16 @@ fn metered(question: &str, project: &Project, kept: &mut Kept) -> Result<Metered
     Ok((which.at(project, kept)?, part, size))
 }
 
-/// The answer to `view.meter`. `light` has below 0 where only the color behind everything is.
+/// The number that these 16 bits are, which is not below 0.
+fn half(bits: u16) -> f64 {
+    let (power, rest) = (i32::from(bits >> 10 & 31), f64::from(bits & 1023));
+    match power {
+        0 => rest / f64::from(1 << 24),
+        _ => (1024.0 + rest) * f64::powi(2.0, power - 25),
+    }
+}
+
+/// The answer to `view.meter`. `light` has how much there is in each point, and in how much of it.
 fn how_bright(light: &Picture, picture: &Picture, part: &Part) -> Json {
     let [width, height] = [picture.width, picture.height].map(f64::from);
     let (mut all, mut lit, mut over, mut sum) = (0.0, 0.0, 0.0, 0.0);
@@ -163,13 +172,13 @@ fn how_bright(light: &Picture, picture: &Picture, part: &Part) -> Json {
             continue;
         }
         all += 1.0;
-        let light = f32::from_le_bytes(*light);
-        if light < 0.0 {
-            continue;
-        }
-        (lit, sum) = (lit + 1.0, sum + f64::from(light));
+        let [a, b, c, d] = *light;
+        let [light, much] = [[a, b], [c, d]].map(|two| half(u16::from_le_bytes(two)));
+        (lit, sum) = (lit + much, sum + light * much);
         let [r, g, b, _] = *color;
-        over += f64::from(u8::from(r.min(g).min(b) >= 254));
+        if r.min(g).min(b) >= 254 {
+            over += much;
+        }
     }
     let average = (lit > 0.0).then(|| sum / lit);
     let stops = average.filter(|x| *x > 0.0).map(|x| log2(x / 0.18));

@@ -300,4 +300,35 @@ test("a sky is made of any suns, any air and any day", async ({ page }, info) =>
   await expect.poll(() => looks(page)).toBe(earth);
   await press(page, "Mine");
   await expect(made).toHaveText("Made of: Mine, 2 suns");
+
+  // Whoever takes a name that is there is told what happens to that.
+  const name = field(page, "What to call this sky");
+  const keep = page.getByRole("button", { name: "Keep as one to take" });
+  await name.fill("earth");
+  await expect(keep).toBeDisabled();
+  await expect(page.getByText('"Earth" comes with the app')).toBeVisible();
+  await name.fill("a/b");
+  await expect(keep).toBeDisabled();
+  await expect(page.getByText('it has a "/" in it')).toBeVisible();
+  await press(page, "Earth");
+  await name.fill("mine");
+  await press(page, 'Put it in the place of "Mine"');
+  await press(page, "Mars");
+  await expect(made).toHaveText("Made of: Mars, 1 sun");
+  await page.getByRole("button", { name: "mine", exact: true }).click();
+  await expect.poll(() => looks(page)).toBe(earth);
+
+  // What cannot be is gone from the field again.
+  const rounds = page.getByLabel("Each time as strong").first();
+  await rounds.evaluate((field) => field.setAttribute("data-before", ""));
+  await rounds.fill("1, 0.35");
+  await rounds.press("Enter");
+  // It is another field once that is so.
+  await expect(page.locator("[data-before]")).toHaveCount(0);
+  for (const typed of ["-1", "abc"]) {
+    await rounds.fill(typed);
+    await rounds.press("Enter");
+    await expect(rounds).toHaveValue("1, 0.35");
+    await expect(page.getByRole("alert")).toHaveCount(1);
+  }
 });

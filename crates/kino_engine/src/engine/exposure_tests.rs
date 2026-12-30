@@ -284,6 +284,18 @@ fn a_fog_has_just_the_color_that_was_chosen() {
     let others = is.iter().filter(|is| !near(is)).count();
     assert!(others > 1000 && others < is.len() * 3 / 4, "{others}");
 
+    // The meter counts what is seen, as much as it is seen, and not the color of the fog.
+    stage.run("scene.deleteFog", &format!(r#""scene":"{scene}""#));
+    let near = stage.meter(0, "");
+    let lies = r#""density":0.1,"falloff":null,"max":1,"dims":0"#;
+    stage.run("scene.setFog", &fog(lies));
+    let is = stage.meter(0, "");
+    assert!(number(&is, "lit") < number(&near, "lit") * 0.9, "{is:?}");
+    stage.run("scene.setFog", &fog(r#""density":10"#));
+    let none = stage.meter(0, "");
+    assert!(number(&none, "lit") < 0.001, "{none:?}");
+    stage.run("scene.setFog", &fog(r#""density":0.02,"falloff":3"#));
+
     // What stands in half of a fog is half of it and half of that, whatever makes the colors.
     let film = stage.film;
     for transform in ["plain", "aces2", "agx"] {

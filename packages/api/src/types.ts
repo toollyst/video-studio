@@ -2360,7 +2360,7 @@ export type Args = {
     sunGlow?: number | null | undefined;
     /** The largest part of anything that it hides, up to 1. */
     max?: number | null | undefined;
-    /** How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. With 0 lights lose nothing, and it only hides what is far away. */
+    /** How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. What lamps lose is gone: there is no glow around them yet. With 0 lights lose nothing, and it only hides what is far away. */
     dims?: number | null | undefined;
     /** How straight the light of the sun goes on in it: near 1 it is seen only close around the sun, with 0 it goes everywhere, and below 0 it comes back. */
     ahead?: number | null | undefined;
@@ -4289,9 +4289,9 @@ export type Metered = {
   average: number | null;
   /** How many stops that is above middle grey, which is 0.18. */
   stops: number | null;
-  /** Which part of the points is white without anything to be seen in it. */
+  /** Which part of the picture is white without anything to be seen in it. */
   over: number;
-  /** Which part of the points has light, and not only a color behind everything. */
+  /** Which part of the picture has light, and not only a color behind everything, or that of a fog in front of it. The average is that of this part. */
   lit: number;
 };
 

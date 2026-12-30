@@ -107,6 +107,11 @@ test("what no file can be made with is refused", async () => {
     ["files/sound", "MP2", "FLAC"],
     ["quality/sets/own", draft, "in no set"],
     ["files/sizes/own", { bits: 1, noise: 1, coarse: 1 }, "in no set"],
+    ["quality/sets/Best ", draft, "ends with a space"],
+    ["quality/sets/Best", draft, "look the same"],
+    ["worlds/mine", { ...(APP.worlds.earth as object) }, "look the same"],
+    ["worlds/mine", { ...(APP.worlds.earth as object), label: "earth " }, "look the same"],
+    ["worlds/mars/says", 5, "is a text"],
   ] as const) {
     expect(wrongDefaults(withDefault(path, is)), path).toContain(why);
   }
