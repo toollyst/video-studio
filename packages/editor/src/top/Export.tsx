@@ -24,7 +24,7 @@ import { useDefaults, useWatch, useWatchEach } from "../use.ts";
 import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { Levels } from "../view/Levels.tsx";
-import { OWN, wrongIn } from "../view/levels.ts";
+import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -336,7 +336,7 @@ export function Export(props: Props) {
                 name,
                 titled(name),
               ]),
-              [OWN, "My own"],
+              [OWN, MY_OWN],
             ]}
             choose={(quality) => does["export.how"]({ quality })}
           />{" "}

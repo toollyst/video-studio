@@ -9,7 +9,8 @@ import worlds from "../../../../defaults/worlds.json";
 import { NAMES } from "../bridge/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
-import { OWN, wrongIn } from "../view/levels.ts";
+import { titled } from "../names.ts";
+import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";
 import { ratioOf } from "../view/ratio.ts";
 
 const texts = import.meta.glob<string>("../../../../defaults/projects/*.txt", {
@@ -205,6 +206,14 @@ export function wrongDefaults(all: Defaults): string | undefined {
   }
   if (Object.hasOwn(quality.sets, OWN) || Object.hasOwn(files.sizes, OWN)) {
     return `"${OWN}" is what numbers are called that are in no set, so none can have that name`;
+  }
+  for (const names of [Object.keys(quality.sets), Object.keys(files.sizes)]) {
+    const seen = new Map([[MY_OWN, "numbers that are in no set"]]);
+    for (const name of names) {
+      const other = seen.get(titled(name));
+      if (other) return `"${name}" would look the same as ${other} in the list`;
+      seen.set(titled(name), `"${name}"`);
+    }
   }
   for (const [name, { bits, noise, coarse }] of Object.entries(files.sizes)) {
     if (![bits, noise].every((is) => is > 0 && is <= 1000)) {

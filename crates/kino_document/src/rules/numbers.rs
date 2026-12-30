@@ -1,7 +1,7 @@
 //! V-06: directions have length 1, nothing has the size 0 in two directions for good, and no
 //! length goes further than any can.
 
-use super::{Broken, Rule, is_beyond, layers, motion, placed, rigged, way};
+use super::{Broken, Rule, has_beyond, is_beyond, layers, motion, placed, rigged, way};
 use crate::change::{Place, Step};
 use crate::field::Field;
 use crate::files::Project;
@@ -207,16 +207,8 @@ fn size(s: [f64; 3]) -> Option<Wrong> {
 }
 
 fn value(name: &str, value: &Json) -> Option<Wrong> {
-    fn is_large(json: &Json) -> bool {
-        match &json.is {
-            Is::Number(text) => text.parse().is_ok_and(is_beyond),
-            Is::List(all) => all.iter().any(is_large),
-            Is::Object(all) => all.iter().any(|(_, one)| is_large(one)),
-            _ => false,
-        }
-    }
     // How bright a light is has no end.
-    if name != "body.params.power" && is_large(value) {
+    if name != "body.params.power" && has_beyond(value) {
         return Some(too_large());
     }
     match name {

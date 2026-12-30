@@ -2,6 +2,8 @@ import type { Level } from "../bridge/messages.ts";
 
 /** What numbers are called that are in no set. */
 export const OWN = "own";
+/** And as somebody sees it. */
+export const MY_OWN = "My own";
 
 /** From where to where each of the numbers goes. */
 export const RANGES: Record<keyof Level, [from: number, to: number]> = {

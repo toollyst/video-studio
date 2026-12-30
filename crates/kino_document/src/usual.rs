@@ -14,7 +14,7 @@ use kino_math::{FLICKS_PER_SECOND, Time};
 use crate::field::{Field, Notes, Unknown, record};
 use crate::json::{Is, Json};
 use crate::records::Entity;
-use crate::rules::range;
+use crate::rules::{has_beyond, range};
 #[cfg(doc)]
 use crate::scene_records::RigPart;
 use crate::scene_records::World;
@@ -167,6 +167,9 @@ impl Given {
 /// Reads all of a file. Nothing can be missing.
 fn whole<T: Default + Field>(text: &str) -> Result<T, String> {
     let json = Json::read(text, 1).map_err(|problem| problem.to_string())?;
+    if has_beyond(&json) {
+        return Err("a number is larger than anything can be".into());
+    }
     let (mut is, mut notes) = (T::default(), Notes::new());
     is.read(json, &mut notes).map_err(|why| why.to_string())?;
     match notes.first() {
@@ -301,6 +304,9 @@ impl Usual {
         if !numbers.iter().all(|x| x.is_finite()) {
             return Err("every one of these is a number".into());
         }
+        if is.shake.size < 0.0 {
+            return Err("the \"size\" of a shake is not below 0".into());
+        }
         if !more.chain(speeds.copied()).all(|x| fine(&x)) {
             return Err("\"eyes\", \"ahead\" and all \"speeds\" are more than 0".into());
         }
@@ -360,6 +366,10 @@ mod tests {
             (r#""after": 3"#, r#""after": -3"#, "seconds"),
             (r#""density": 0.01"#, r#""density": 11"#, "10"),
             (r#""falloff": 20"#, r#""falloff": 0"#, "0.01"),
+            (r#""size": 0.01"#, r#""size": -1"#, "below 0"),
+            (r#""size": 0.01"#, r#""size": 1e300"#, "larger"),
+            (r#""roll": 0.3"#, r#""roll": -1e17"#, "larger"),
+            ("[0.4, 1]", "[0.4, 1e160]", "larger"),
             ("{", "", ""),
         ] {
             let said = Given::of(&text.replacen(from, to, 1), marks, worlds).unwrap_err();

@@ -187,6 +187,7 @@ test("what no command would take is refused when it is set", async ({ page }) =>
     ["a/b", '"/"'],
     ["best", "already"],
     ["own", "in no set"],
+    ["my own", "look the same"],
   ] as const) {
     await name.fill(text);
     await name.press("Enter");

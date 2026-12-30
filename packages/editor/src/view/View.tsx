@@ -11,7 +11,7 @@ import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
 import { Levels } from "./Levels.tsx";
-import { OWN } from "./levels.ts";
+import { MY_OWN, OWN } from "./levels.ts";
 import { namesOfSets, type Quality } from "./quality.ts";
 
 type Props = {
@@ -71,7 +71,7 @@ export function View(props: Props) {
           value={quality.name}
           options={[
             ...namesOfSets().map((name): [string, string] => [name, titled(name)]),
-            [OWN, "My own"],
+            [OWN, MY_OWN],
           ]}
           choose={(quality) => setQuality({ quality })}
         />{" "}

@@ -32,7 +32,8 @@ define! {
         /// Which part of the level, from 0. Not needed when there is only one.
         span: Option<i64> => ["0"],
         /// What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the
-        /// head, `shake`, and `add` for the last one.
+        /// head, `shake`, and `add` for the last one. What did not shake before does it as is
+        /// usual, where nothing else is said.
         kind: Option<String> where ["path", "stay", "arm", "look", "turn", "shake", "add"],
         /// The moment of the scene at which it begins.
         t: Option<Time> => ["705600000"],
@@ -191,6 +192,14 @@ impl On {
             spot,
             rig,
             new,
+        })
+    }
+
+    /// Two cameras do not shake alike. Whoever wants that says the same number for both.
+    fn own_seed(&self) -> i64 {
+        let id = self.new.1.map_or(self.id.to_string(), |id| id.to_string());
+        id.bytes().fold(0, |sum: i64, byte| {
+            (sum * 31 + i64::from(byte)) % 0x7fff_ffff
         })
     }
 
@@ -432,10 +441,20 @@ impl Says {
     fn put(self, work: &Work, on: &On, part: &mut RigPart) -> Done {
         part.range = self.range(part.range)?;
         let stayed = part.kind == "stay" && part.p.is_some();
-        if let Some(kind) = self.kind {
-            part.kind = kind;
-        }
+        let was = std::mem::take(&mut part.kind);
+        let usual = || Some(was.clone()).filter(|was| !was.is_empty());
+        let usual = usual().unwrap_or_else(|| self.usual(on.level).into());
+        part.kind = self.kind.unwrap_or(usual);
         let kind = known(on.level, &part.kind)?;
+        // One that nobody said anything about shakes as is usual, and not not at all.
+        if kind.name == "shake" && was != kind.name {
+            let usual = &work.project.usual.shake;
+            for (name, is) in [("size", usual.size), ("roll", usual.roll)] {
+                part.values.insert(name.into(), is);
+            }
+            part.waves = waves_of(usual.waves.clone());
+            part.seed = on.own_seed();
+        }
         for (name, is) in self.values {
             let Some((name, _)) = kind.values.iter().find(|(known, _)| *known == name) else {
                 return Err(unread(kind, &name));
@@ -470,9 +489,7 @@ impl Says {
                 return Err(Refusal::range(format!("\"waves\" cannot have {is}"))
                     .fix("write pairs of numbers above 0, such as [[0.4,1],[6,0.3]]"));
             }
-            // A hand is what it is where nothing is said.
-            let is_hand = waves == RigPart::HAND;
-            part.waves = if is_hand { Vec::new() } else { waves };
+            part.waves = waves_of(waves);
         }
         // It stays where it is by then, and not where it stood some other time.
         let here = || {
@@ -518,6 +535,12 @@ impl Says {
         }
         Ok(())
     }
+}
+
+/// A hand is what it is where nothing is said.
+fn waves_of(waves: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
+    let is_hand = waves == RigPart::HAND;
+    if is_hand { Vec::new() } else { waves }
 }
 
 /// The moment of its own time at which it begins. What never does so begins on screen at its end,
@@ -611,10 +634,7 @@ fn begins(work: &Work, id: PlacementId, all: [Option<Time>; 3]) -> Done<(Option<
 
 /// Changes a part that is there, or makes the first one, which is always so.
 fn change(work: &mut Work, mut on: On, span: usize, says: Says) -> Done {
-    let mut part = on.parts().get(span).cloned().unwrap_or_else(|| RigPart {
-        kind: says.usual(on.level).into(),
-        ..RigPart::default()
-    });
+    let mut part = on.parts().get(span).cloned().unwrap_or_default();
     says.put(work, &on, &mut part)?;
     match on.parts_mut().get_mut(span) {
         Some(there) => *there = part,
@@ -645,10 +665,7 @@ fn add_span(work: &mut Work, args: AddSpan) -> Done {
         target: args.target,
         seed: args.seed,
     };
-    let mut part = RigPart {
-        kind: says.usual(on.level).into(),
-        ..RigPart::default()
-    };
+    let mut part = RigPart::default();
     says.put(work, &on, &mut part)?;
     let range = part.range.unwrap_or_default();
     let t = range.from;
@@ -702,33 +719,19 @@ fn set_shake(work: &mut Work, args: SetShake) -> Done {
     )?;
     let span = args.span.map(|span| on.at(span)).transpose()?;
     let found = span.or_else(|| on.parts().iter().position(|part| part.kind == "shake"));
-    let (size, roll, waves) = {
-        let usual = &work.project.usual.shake;
-        (usual.size, usual.roll, usual.waves.clone())
-    };
-    let usual = |is: Option<f64>, usual| is.or(found.is_none().then_some(usual));
     let values = [
-        ("size", usual(args.size, size)),
-        ("roll", usual(args.roll, roll)),
+        ("size", args.size),
+        ("roll", args.roll),
         ("speed", args.speed),
     ];
-    // Two cameras do not shake alike. Whoever wants that says the same number for both.
-    let own = || {
-        let id = args
-            .layer
-            .map_or(args.placement.to_string(), |id| id.to_string());
-        id.bytes().fold(0, |sum: i64, byte| {
-            (sum * 31 + i64::from(byte)) % 0x7fff_ffff
-        })
-    };
     let says = Says {
         values: values
             .into_iter()
             .filter(|(_, is)| is.is_some())
             .map(|(n, is)| (n.into(), is))
             .collect(),
-        seed: args.seed.or_else(|| found.is_none().then(own)),
-        waves: (args.waves).or_else(|| found.is_none().then(|| waves.clone())),
+        seed: args.seed,
+        waves: args.waves,
         ..Says::default()
     };
     let span = found.unwrap_or(on.parts().len());

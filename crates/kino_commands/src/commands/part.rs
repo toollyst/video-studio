@@ -6,7 +6,7 @@ use kino_document::{
 use kino_math::{AxisOrder, Quat, add, cross, dot, unit};
 
 use super::entity::{AHEAD, has_eyes, new_body, part_of};
-use super::placement::direction;
+use super::placement::{direction, size};
 use super::turning::{order_named, too_far};
 use crate::about::define;
 use crate::envelope::Refusal;
@@ -125,7 +125,7 @@ fn attach(work: &mut Work, args: Attach) -> Done {
         was.q = Turn::Quat(toward(entity.forward).0);
     }
     let q = turned(was.q, args.q, args.e, args.order.as_deref())?;
-    let at = place(was, args.p, q, args.s);
+    let at = place(was, args.p, q, args.s)?;
     let part = Part {
         name: args.name.unwrap_or_default(),
         kind: args.kind,
@@ -168,7 +168,7 @@ fn set_part(work: &mut Work, args: SetPart) -> Done {
         part_of(entity, Some(parent))?;
     }
     let q = turned(part.at.q, args.q, args.e, args.order.as_deref())?;
-    part.at = place(part.at, args.p, q, args.s);
+    part.at = place(part.at, args.p, q, args.s)?;
     part.name = args.name.unwrap_or(part.name);
     part.on = args.on.unwrap_or(part.on);
     part.parent = args.parent.map_or(part.parent, |OrNull(parent)| parent);
@@ -206,13 +206,13 @@ fn free_name(entity: &Entity, kind: &str) -> String {
     format!("{kind}{n}")
 }
 
-fn place(was: PartAt, p: Option<[f64; 3]>, q: Turn, s: Option<[f64; 3]>) -> PartAt {
-    PartAt {
+fn place(was: PartAt, p: Option<[f64; 3]>, q: Turn, s: Option<[f64; 3]>) -> Done<PartAt> {
+    Ok(PartAt {
         p: p.unwrap_or(was.p),
         q,
-        s: s.unwrap_or(was.s),
+        s: s.map(size).transpose()?.unwrap_or(was.s),
         ..was
-    }
+    })
 }
 
 /// How it is turned from now on.

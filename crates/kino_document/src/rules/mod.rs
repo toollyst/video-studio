@@ -45,6 +45,16 @@ pub(crate) fn is_beyond(x: f64) -> bool {
     x.is_nan() || x.abs() > FAR
 }
 
+/// Whether any number in it is.
+pub(crate) fn has_beyond(json: &Json) -> bool {
+    match &json.is {
+        Is::Number(text) => text.parse().is_ok_and(is_beyond),
+        Is::List(all) => all.iter().any(has_beyond),
+        Is::Object(all) => all.iter().any(|(_, one)| has_beyond(one)),
+        _ => false,
+    }
+}
+
 /// A rule, by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[allow(missing_docs)]

@@ -321,6 +321,21 @@ fn a_shake_begins_with_what_is_usual_and_every_camera_has_its_own() {
     assert_eq!(world.rig().hand[0].values["speed"], 2.0);
 }
 
+/// Whatever says that something shakes, it does, and what is said counts.
+#[test]
+fn a_part_that_is_to_shake_does_it_as_is_usual() {
+    let mut usual = World::new();
+    usual.film("camera.setShake", r#""roll":0.3"#);
+    let mut world = World::new();
+    world.film("camera.setRig", r#""level":"hand","kind":"shake""#);
+    assert_eq!(world.rig().hand, usual.rig().hand);
+    let mut world = World::new();
+    let values = r#""level":"hand","kind":"shake","values":{"size":0.5,"roll":null}"#;
+    world.film("camera.setRig", values);
+    let hand = &world.rig().hand[0];
+    assert_eq!((hand.values["size"], hand.values.len()), (0.5, 1));
+}
+
 /// A hand is written as nothing, so that files say only what is not usual.
 #[test]
 fn how_a_shake_goes_can_be_said() {

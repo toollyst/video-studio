@@ -180,7 +180,8 @@ fn what_cannot_be_is_refused_and_says_what_can() {
             "no part \"none\"",
         ),
         ("attach", r#""kind":"point","q":[0,0,0,0]"#, "direction"),
-        ("attach", r#""kind":"point","s":[0,0,1]"#, "size is 0"),
+        ("attach", r#""kind":"point","s":[0,1,1]"#, "cannot be 0"),
+        ("setPart", r#""part":"main","s":[1,0,1]"#, "cannot be 0"),
         (
             "attach",
             r#""kind":"light","body":{"shape":"box"}"#,
