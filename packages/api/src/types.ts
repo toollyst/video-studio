@@ -2443,7 +2443,7 @@ export type Args = {
     beside?: number | null | undefined;
     /** How many times as bright as that it has to be, or there is no sun in it. */
     brighter?: number | null | undefined;
-    /** Which part of all light on the floor has to come from there, or there is no sun in it. */
+    /** How strong it has to be, or there is no sun in it: its light on what faces it, as a part of all light on a level floor. So a low sun counts as much as a high one. */
     part?: number | null | undefined;
     /** How many degrees that sun is wide. The wider, the softer its shadows are at their edges. */
     size?: number | null | undefined;

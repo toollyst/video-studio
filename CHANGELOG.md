@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **Two things are called what they are.** A sun in a photo of a sky counts by how strong its light is on what faces it, so a low sun counts as much as a high one: the help and the field say so now. And a plain day that refuses "Its sun" speaks of `lux`, as the command does. *Try:* a photo behind everything, "Its light, of all on the floor, at least".
+  **두 가지를 있는 그대로 부릅니다.** 하늘 사진 속 해는 해를 마주 보는 면에 닿는 빛으로 재므로, 낮게 뜬 해도 높이 뜬 해만큼 칩니다. 이제 설명과 칸의 이름이 그렇게 말합니다. 보통 낮이 "Its sun"을 받지 않을 때는 명령과 같은 이름인 `lux`로 말합니다. *해 보기:* 하늘 사진을 뒤에 두고 "Its light, of all on the floor, at least"를 봅니다.
 - **What is hidden behind other things is not drawn.** From about 50,000 triangles on, large things are looked at first, and what is wholly behind them is left out, in every single picture, so also after a cut and in an export. The picture is the same to the last point. A film with 5,000 balls behind a wall took 75 seconds here and takes 11. *Try:* put a wall in front of a crowd, open "What is drawn" below the view, and see how many are "hidden behind others". In the example it counts too.
   **다른 것에 가려진 것은 그리지 않습니다.** 세모가 5만 개쯤을 넘으면 큰 것을 먼저 보고, 그 뒤에 완전히 숨은 것을 뺍니다. 그림마다 새로 보므로 컷 바로 뒤에도, 내보낼 때도 됩니다. 그림은 한 점도 달라지지 않습니다. 벽 뒤에 공 5,000개가 있는 영상이 여기서 75초에서 11초가 됐습니다. *해 보기:* 많은 것 앞에 벽을 세우고, 화면 아래 "What is drawn"을 열어 "hidden behind others"의 수를 봅니다. 예제에서도 수가 나옵니다.
 - **The light meter sees what you see.** A fog with a color of its own hides things from the meter and from "Fit to this picture" as much as from the camera. *Try:* "Fog", "A color of its own", a thick one, and "Fit to this picture": the exposure is for what is still seen.

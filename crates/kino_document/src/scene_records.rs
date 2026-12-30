@@ -159,8 +159,8 @@ record! {
     }
     /// What in a photo is taken for its sun: what is within `glare` degrees around the brightest
     /// place, when some of it is `brighter` than what is just `beside` it, up to so many degrees,
-    /// that many times, and at least the part `part` of all light on the floor comes from there.
-    /// That sun is `size` degrees wide.
+    /// that many times, and its light on what faces it is at least the part `part` of all light on
+    /// a level floor. That sun is `size` degrees wide.
     FoundSun {
         glare: f64 = 3.0, beside: f64 = 4.5, brighter: f64 = 10.0, part: f64 = 0.1,
         size: f64 = 0.53,

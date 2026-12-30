@@ -1827,7 +1827,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       glare: "How many degrees around the brightest place are taken for the sun.",
       beside: "Up to how many degrees the sky just beside it is, which it is compared with.",
       brighter: "How many times as bright as that it has to be, or there is no sun in it.",
-      part: "Which part of all light on the floor has to come from there, or there is no sun in it.",
+      part: "How strong it has to be, or there is no sun in it: its light on what faces it, as a part of all light on a level floor. So a low sun counts as much as a high one.",
       size: "How many degrees that sun is wide. The wider, the softer its shadows are at their edges.",
       color: "What is behind everything when the photo is not shown.",
     },

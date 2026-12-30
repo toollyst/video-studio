@@ -37,7 +37,8 @@ define! {
         beside: Option<f64> => ["6"],
         /// How many times as bright as that it has to be, or there is no sun in it.
         brighter: Option<f64> => ["30"],
-        /// Which part of all light on the floor has to come from there, or there is no sun in it.
+        /// How strong it has to be, or there is no sun in it: its light on what faces it, as a
+        /// part of all light on a level floor. So a low sun counts as much as a high one.
         part: Option<f64> => ["0.02"],
         /// How many degrees that sun is wide. The wider, the softer its shadows are at their edges.
         size: Option<f64> => ["2"],

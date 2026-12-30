@@ -122,7 +122,7 @@ impl PlainDay {
         let mut out = Vec::new();
         let mut say =
             |name, all: Vec<Limit>| out.extend(all.into_iter().map(|is: Limit| (name, is)));
-        say("lux", of_sun("power", self.lux));
+        say("lux", between("world.light", "", "lux", &[self.lux], LIGHT));
         say("size", of_sun("size", self.size));
         say(
             "around",

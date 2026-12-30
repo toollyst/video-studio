@@ -1676,3 +1676,27 @@ fn a_file_that_got_lost_is_missed() {
     }
     assert!(kinds.len() > 12, "{kinds:?}");
 }
+
+/// Whoever reads why a number was refused finds the field by the name that is in it.
+#[test]
+fn what_is_wrong_with_a_plain_day_is_called_as_it_is_written() {
+    let day = crate::PlainDay {
+        lux: -1.0,
+        toward: [0.0; 3],
+        size: 0.0,
+        color: [-1.0; 3],
+        around: -1.0,
+        around_color: [-1.0; 3],
+        behind: [-1.0; 3],
+        ..crate::PlainDay::default()
+    };
+    let all = day.wrong();
+    assert_eq!(all.len(), 7);
+    for (name, is) in all {
+        assert!(
+            is.say.contains(&format!("\"{name}\"")),
+            "{name}: {}",
+            is.say
+        );
+    }
+}

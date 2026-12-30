@@ -77,7 +77,8 @@ pub fn paths_of(hash: &str) -> [String; 5] {
 /// and `sky-shade` the same without its sun: see [`PictureShape::SKY`] and [`Found::sun`]. Behind
 /// these two there can be what is taken for a sun, as in `sky-shade-3-4.5-10-0.1`: within how many
 /// degrees it shines, up to how many the sky beside it is, how many times as bright it is as that,
-/// and which part of all light on the floor it gives at least. The levels come one after another, the largest first.
+/// and how much light it gives at least to what faces it, as a part of all light on a level floor.
+/// The levels come one after another, the largest first.
 ///
 /// # Errors
 /// When it cannot be read, or nobody knows what `wanted` means.

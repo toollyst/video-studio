@@ -226,7 +226,7 @@ const FINDS = [
   { name: "glare", label: "It shines within", unit: "°", step: 0.05, min: 0.1, max: 90 },
   { name: "beside", label: "The sky beside it up to", unit: "°", step: 0.05, min: 0.1, max: 180 },
   { name: "brighter", label: "Brighter than that", unit: "times at least", step: 0.5, min: 1 },
-  { name: "part", label: "Of all light on the floor at least", step: 0.005, min: 0, max: 1 },
+  { name: "part", label: "Its light, of all on the floor, at least", step: 0.005, min: 0, max: 1 },
   { name: "size", label: "Wide", unit: "°", step: 0.05, min: 0.001, max: 90 },
 ] as const;
 
