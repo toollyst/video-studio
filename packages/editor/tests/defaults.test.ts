@@ -111,6 +111,8 @@ test("what no file can be made with is refused", async () => {
     ["quality/sets/Best", draft, "look the same"],
     ["worlds/mine", { ...(APP.worlds.earth as object) }, "look the same"],
     ["worlds/mine", { ...(APP.worlds.earth as object), label: "earth " }, "look the same"],
+    ["worlds/mine", { ...(APP.worlds.earth as object), label: "EARTH" }, "look the same"],
+    ["worlds/mine", { ...(APP.worlds.earth as object), label: "TWO Suns" }, "look the same"],
     ["worlds/mars/says", 5, "is a text"],
   ] as const) {
     expect(wrongDefaults(withDefault(path, is)), path).toContain(why);

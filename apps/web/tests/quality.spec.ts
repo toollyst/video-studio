@@ -79,6 +79,11 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   // The points of what lights see, and all else that the engine takes a number for.
   await page.getByRole("spinbutton", { name: "Shadows", exact: true }).fill("2");
   await expect(page.getByRole("alert")).toHaveCount(0);
+  const rim = page.getByRole("spinbutton", { name: "Softest rim" });
+  await rim.fill("1");
+  await expect(page.getByText('"Softest rim" goes from 2 to 64')).toBeVisible();
+  await rim.fill("4");
+  await expect(page.getByText("goes from 2 to 64")).toHaveCount(0);
   expect(await call(page, "view.quality", { shadows: 5 })).toContain("from 0.25 to 4");
   expect(await call(page, "view.quality", { soft: 8, lamps: 512, faint: 0.01, within: 0.2 })).toBe(
     "Done",

@@ -7,6 +7,7 @@ import {
   APP,
   at,
   defaults,
+  free,
   type World as Given,
   isGroup,
   type Json,
@@ -102,7 +103,8 @@ export function World({ engine, scene, now }: Props) {
   const some = Object.values(worlds).find(({ air }) => air)?.air ?? {};
   const own = called.trim();
   const like = Object.entries(worlds).find(([, { label }]) => looksLike(label) === looksLike(own));
-  const [there = own] = like ?? [];
+  // Those of the app have a name inside that nobody sees, such as "moon" for "No air".
+  const [there = free(own, worlds)] = like ?? [];
   const cannot = () => {
     if (own === "") return "It needs a name";
     if (own.includes("/")) return `"${own}" cannot be a name here: it has a "/" in it`;

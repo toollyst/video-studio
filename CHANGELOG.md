@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **Small things put right.** A film that plays no longer stands still after the graphics card came back. A sky can be kept with a name such as "moon" without taking the place of "No air", and "EARTH" counts as "Earth". A number of the quality that cannot be says from where to where it goes. *Try:* "Quality", "My own", and 1 at "Softest rim".
+  **작은 고침.** 그래픽카드가 돌아온 뒤 재생이 가끔 멈춰 있던 것을 고쳤습니다. 하늘을 "moon" 같은 이름으로 간직해도 "No air"가 사라지지 않고, "EARTH"는 "Earth"와 같은 이름으로 봅니다. 화질에 안 되는 숫자를 적으면 어디부터 어디까지 되는지 말해 줍니다. *해 보기:* "Quality" → "My own"의 "Softest rim"에 1을 적어 봅니다.
 - **When the graphics card goes away, your work goes on.** A driver that stops, or a laptop that takes its other card, leaves the pictures empty for a moment, and then they are back at the same time. All you do meanwhile is done and can be taken back. A film that is being exported waits and goes on. When it happens three times within a minute you are asked whether less should be drawn. *Try:* in Chrome open `chrome://gpucrash` in another tab, go back to the example, and export a film meanwhile.
   **그래픽카드가 끊겨도 하던 일이 이어집니다.** 드라이버가 멈추거나 노트북이 다른 카드로 바꾸면 그림이 잠깐 비었다가 같은 시각으로 돌아옵니다. 그 사이에 한 일도 모두 남고 되돌릴 수 있습니다. 내보내던 영상은 기다렸다가 이어 갑니다. 1분에 세 번 끊기면 덜 그릴지 묻습니다. *해 보기:* 크롬에서 다른 탭에 `chrome://gpucrash`를 열고 예제로 돌아옵니다. 영상을 내보내는 중에 해도 됩니다.
 - **Two things are called what they are.** A sun in a photo of a sky counts by how strong its light is on what faces it, so a low sun counts as much as a high one: the help and the field say so now. And a plain day that refuses "Its sun" speaks of `lux`, as the command does. *Try:* a photo behind everything, "Its light, of all on the floor, at least".

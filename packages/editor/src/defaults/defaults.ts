@@ -10,7 +10,6 @@ import worlds from "../../../../defaults/worlds.json";
 import { NAMES } from "../bridge/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
-import { titled } from "../names.ts";
 import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";
 import { ratioOf } from "../view/ratio.ts";
 
@@ -208,8 +207,15 @@ function wrongAt(path: string, is: Json | undefined, like: Json | undefined): st
   }
 }
 
-/** What two names have in common that nobody can tell apart in a list. */
-export const looksLike = (name: string) => titled(name.trim());
+/** What two names have in common that nobody can tell apart in a list, however they are written. */
+export const looksLike = (name: string) => name.trim().normalize("NFC").toLowerCase();
+
+/** The name `wanted`, or one like it that nothing in there has yet. */
+export function free(wanted: string, there: object): string {
+  let name = wanted;
+  for (let n = 2; Object.hasOwn(there, name); n++) name = `${wanted} ${n}`;
+  return name;
+}
 
 /** Why these cannot be what is usual, when they cannot. */
 export function wrongDefaults(all: Defaults): string | undefined {

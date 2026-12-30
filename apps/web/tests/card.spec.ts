@@ -1,5 +1,5 @@
 import { cpSync, readFileSync } from "node:fs";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
 import { cardBack } from "./again.ts";
 import { downloads, FIVE_SECONDS, made, on, SMALL, start, wears } from "./film.ts";
 import { call } from "./kept.ts";
@@ -47,6 +47,10 @@ const LATER = `
   let ahead = 0;
   performance.now = () => now() + ahead;
   self.later = () => { ahead += 61_000; };`;
+/** The next picture of the screen never comes any more once `self.deaf` is set. */
+const DEAF = `
+  const next = requestAnimationFrame.bind(self);
+  self.requestAnimationFrame = (then) => (self.deaf ? 1 : next(then));`;
 /** Knows how much memory the engine has. */
 const MEMORY = `
   for (const way of ["instantiateStreaming", "instantiate"]) {
@@ -176,18 +180,32 @@ test("a card that goes away again and again is asked about once, and then less i
 });
 
 test("a film that plays goes on with the next card", async ({ page, browser, context }) => {
+  await goesOn(page, browser, context, false);
+});
+
+// Now and then Chrome never tells the worker of the next picture of the screen again.
+test("a film goes on when the browser does not say when", async ({ page, browser, context }) => {
+  await goesOn(page, browser, context, true);
+});
+
+async function goesOn(page: Page, browser: Browser, context: BrowserContext, deaf: boolean) {
   await plainly(context);
-  await open(page, "");
+  await open(page, DEAF);
   const frame = async () => Number(await page.getByLabel("Frame", { exact: true }).inputValue());
+  // It has four seconds, and time goes on while there is no card.
+  await call(page, "play.loop", { on: true });
   await page.getByRole("button", { name: "Play", exact: true }).click();
-  await cardBack(page, () => crash(browser));
+  await cardBack(page, async () => {
+    if (deaf) await engine(page)[0]?.evaluate(() => Object.assign(self, { deaf: true }));
+    await crash(browser);
+  });
   const seen = new Set<number>();
   await expect
     .poll(async () => seen.add(await frame()).size, { timeout: 10_000, intervals: [50] })
     .toBeGreaterThan(5);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
-});
+}
 
 test("a film that is made goes on after the card went away, and is the same", async ({
   page,

@@ -1039,7 +1039,7 @@ export type Args = {
     ways?: number | null | undefined;
     /** How far they go at most, as a part of the height of the picture, from 0.01 to 1. */
     within?: number | null | undefined;
-    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. */
+    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. The shadows of a lamp are no finer than those of a sun would be. */
     shadows?: number | null | undefined;
     /** How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64. */
     soft?: number | null | undefined;
@@ -3029,7 +3029,7 @@ export type Args = {
     ways?: number | null | undefined;
     /** How far they go at most, as a part of the height of the picture, from 0.01 to 1. */
     within?: number | null | undefined;
-    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. */
+    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. The shadows of a lamp are no finer than those of a sun would be. */
     shadows?: number | null | undefined;
     /** How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64. */
     soft?: number | null | undefined;

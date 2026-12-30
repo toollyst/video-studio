@@ -307,6 +307,13 @@ test("a sky is made of any suns, any air and any day", async ({ page }, info) =>
   await name.fill("earth");
   await expect(keep).toBeDisabled();
   await expect(page.getByText('"Earth" comes with the app')).toBeVisible();
+  await name.fill("TWO Suns");
+  await expect(keep).toBeDisabled();
+  // What the app calls it inside is no name that anybody sees, and takes nothing away.
+  await name.fill("moon");
+  await press(page, "Keep as one to take");
+  await expect(page.getByRole("button", { name: "moon", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "No air", exact: true })).toBeVisible();
   await name.fill("a/b");
   await expect(keep).toBeDisabled();
   await expect(page.getByText('it has a "/" in it')).toBeVisible();

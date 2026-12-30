@@ -50,6 +50,10 @@ const SOON = 50;
 const OFTEN = { times: 3, within: 60_000 };
 /** When something failed because of the card, that is known at most so much later. */
 const HEARD = 1000;
+/** A browser that lost its card may never tell of the next picture of the screen again. When none
+ * came for so long, the film goes on without, and looks this often whether it is time. */
+const LATE = 250;
+const OFTEN_ENOUGH = 8;
 
 const OUTLINE = '{"name":"project.outline"}';
 const VIEWS = '{"name":"engine.views"}';
@@ -80,6 +84,9 @@ let playing: PlayState | undefined;
 let begins = false;
 /** Whether the next picture of the screen is waited for. Two who do that would draw twice. */
 let due = false;
+/** What goes on with the film when that never comes, and how long it waits before it does. */
+let instead: ReturnType<typeof setTimeout> | undefined;
+let patience = LATE;
 /** Whether the card has to finish what it has. A film that plays waits meanwhile. */
 let finishing = false;
 /** Everything that takes long. It never keeps the engine while it waits. */
@@ -384,6 +391,7 @@ async function goOnWithout(engine: Engine, why: string): Promise<void> {
     haveToWait();
     tell({ cardIs: { back: true, often } });
     listenToCard(engine);
+    wait();
   });
 }
 
@@ -694,13 +702,27 @@ function placed(engine: Engine, look: Omit<FilmLook, "where"> | null): FilmLook 
 
 /** Goes on with the film at the next picture of the screen, as long as it plays. */
 function wait(): void {
-  if (due || !playing?.playing) return;
-  due = true;
-  requestAnimationFrame(playOn);
+  if (!playing?.playing) return;
+  if (!due) {
+    due = true;
+    requestAnimationFrame((now) => {
+      due = false;
+      clearTimeout(instead);
+      instead = undefined;
+      patience = LATE;
+      playOn(now);
+    });
+  }
+  if (card.n > 1) {
+    instead ??= setTimeout(() => {
+      instead = undefined;
+      patience = OFTEN_ENOUGH;
+      playOn(performance.now());
+    }, patience);
+  }
 }
 
 function playOn(now: number): void {
-  due = false;
   if (!engine || !playing?.playing) return;
   if (finishing) {
     wait();

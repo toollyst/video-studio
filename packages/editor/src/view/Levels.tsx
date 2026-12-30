@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Level } from "../bridge/messages.ts";
 import { RANGES, wrongIn } from "./levels.ts";
 
@@ -27,7 +28,8 @@ const STEPS: Partial<Record<keyof Level, number>> = {
 /** The numbers themselves. Files have not all of them. */
 export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
   const { level, change, does = "view.quality" } = props;
-  return LEVELS.map(([name, label]) => {
+  const [wrong, setWrong] = useState<string>();
+  const fields = LEVELS.map(([name, label]) => {
     const value = level[name];
     if (value === undefined) return null;
     const [min, max] = RANGES[name];
@@ -41,10 +43,18 @@ export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
           {...{ min, max, step, value }}
           onChange={({ target }) => {
             const is = target.valueAsNumber;
-            if (!wrongIn({ [name]: is })) change({ [name]: is } as Partial<Of>);
+            const why = wrongIn({ [name]: is });
+            setWrong(why?.replace(`"${name}"`, `"${label}"`));
+            if (!why) change({ [name]: is } as Partial<Of>);
           }}
         />{" "}
       </label>
     );
   });
+  return (
+    <>
+      {fields}
+      {wrong && <span role="status">{wrong}</span>}
+    </>
+  );
 }
