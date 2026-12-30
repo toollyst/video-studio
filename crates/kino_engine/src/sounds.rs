@@ -11,7 +11,7 @@ use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
 use kino_evaluate::{Parts, heard_of, sounds_of};
 use kino_frame::{Heard, Joined, Sounding};
-use kino_math::{FLICKS_PER_SECOND, Time};
+use kino_math::{FLICKS_PER_SECOND, Time, pow};
 use kino_store::sum;
 
 use crate::answer::line;
@@ -19,9 +19,6 @@ use crate::outline::{object, or_nothing, text};
 
 /// So many seconds are mixed at once. Only the files that are heard in these are needed.
 const PIECE: i64 = 10;
-
-/// Nobody hears what is no louder than this: 60 dB less than the loudest there is.
-const QUIET: f32 = 0.001;
 
 /// How a file is called that somebody can only listen to.
 fn path_of(hash: &str, ending: &str) -> String {
@@ -43,7 +40,7 @@ pub(crate) fn sound_place(hash: &str) -> String {
 
 /// The answer to `sound.add`: what this file is, and where in a project it has to be kept.
 /// `length` is in flicks, and so is `silence`, which is how long nobody hears anything at its
-/// beginning. `bits` is 0 in a file that has no numbers of its own.
+/// beginning: not louder than `quiet`, in dB below the loudest there is. `bits` is 0 in a file that has no numbers of its own.
 ///
 /// ```json
 /// {"asset":"9f86…", "name":"door.wav", "format":"wav", "length":705600000, "silence":0,
@@ -52,8 +49,9 @@ pub(crate) fn sound_place(hash: &str) -> String {
 ///
 /// # Errors
 /// When it is no sound that can be used.
-pub fn sound_file(name: &str, bytes: &[u8]) -> Result<(String, String), Refusal> {
+pub fn sound_file(name: &str, bytes: &[u8], quiet: f64) -> Result<(String, String), Refusal> {
     let sound = Sound::of(bytes).map_err(|why| Refusal::bad(format!("{name}: {why}")))?;
+    let quiet = pow(10.0, quiet / 20.0) as f32;
     let long = |frames| time_of(frames, sound.rate).write();
     let hash = sum(bytes);
     let is = object([
@@ -61,7 +59,7 @@ pub fn sound_file(name: &str, bytes: &[u8]) -> Result<(String, String), Refusal>
         ("name", text(name)),
         ("format", text(sound.format.ending())),
         ("length", long(sound.frames)),
-        ("silence", long(sound.silence(bytes, QUIET))),
+        ("silence", long(sound.silence(bytes, quiet))),
         ("rate", i64::from(sound.rate).write()),
         ("channels", (sound.channels as i64).write()),
         ("bits", i64::from(sound.bits).write()),

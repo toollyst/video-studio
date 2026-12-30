@@ -71,9 +71,6 @@ use views::{Off, OnScreen, Views};
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
 
-/// How wide a small picture is.
-const SMALL: u32 = 160;
-
 /// One open project and the card it is drawn with.
 pub struct Engine {
     /// Copied when it changes while a film of it is being exported, and otherwise never.
@@ -269,13 +266,20 @@ impl Engine {
     }
 
     /// What is taken from now on where nobody says anything, as in `defaults/new.json`, how
-    /// what is drawn over a picture looks, as in `defaults/marks.json`, and what skies can be made
-    /// of, as in `defaults/worlds.json`. What was made before stays as it is.
+    /// what is drawn over a picture looks, as in `defaults/marks.json`, what skies can be made of,
+    /// as in `defaults/worlds.json`, and how the program works, as in `defaults/work.json`. What
+    /// was made before stays as it is.
     ///
     /// # Errors
     /// What is wrong with it. Then all of it stays as it was.
-    pub fn set_usual(&mut self, new: &str, marks: &str, worlds: &str) -> Result<(), String> {
-        Arc::make_mut(&mut self.project).usual = Given::of(new, marks, worlds)?;
+    pub fn set_usual(
+        &mut self,
+        new: &str,
+        marks: &str,
+        worlds: &str,
+        work: &str,
+    ) -> Result<(), String> {
+        Arc::make_mut(&mut self.project).usual = Given::of(new, marks, worlds, work)?;
         self.still = None;
         Ok(())
     }
@@ -292,6 +296,12 @@ impl Engine {
         with: &str,
     ) -> Result<Files, Refusal> {
         crate::new_project(name, seed, commands, with, self.project.usual.clone())
+    }
+
+    /// After how many seconds in which nothing was done [`Engine::tick`] writes the files.
+    #[must_use]
+    pub fn rests_after(&self) -> f64 {
+        self.project.usual.work().save.after
     }
 
     /// Whether something was done to the open project that can be taken back.
@@ -333,19 +343,19 @@ impl Engine {
     ) -> Result<bool, Trouble> {
         let mut new = Project::default();
         new.settings.name = "Untitled".into();
+        new.usual = self.project.usual.clone();
         let open = self.project.to_files();
         let empty = open == Project::default().to_files() || open == new.to_files();
         let moves = take && (self.history.last() > 0 || !empty);
         let new = if moves { &self.project } else { &new };
         let how = if over { Store::take_over } else { Store::open };
-        let (mut store, mut found) = how(Memory::new(files), new)?;
+        let (mut store, found) = how(Memory::new(files), new)?;
         if found.kind != Kind::Project && moves {
             store.begin(Arc::make_mut(&mut self.project), &mut self.history)?;
         } else if take && self.touched() && !lose {
             return Ok(false);
         } else {
             self.lines = Lines::of(&found.project, &found.files);
-            found.project.usual = self.project.usual.clone();
             (self.project, self.remarks) = (Arc::new(found.project), found.remarks);
             self.history = found.history;
         }
@@ -747,9 +757,11 @@ impl Engine {
         let is = self.drag.look(Arc::make_mut(&mut self.project), look);
         let ([width, height], mut at, is_scene) = is?;
         let (width, height) = (u64::from(width.max(1)), u64::from(height));
-        let height = (u64::from(SMALL) * height + width / 2) / width;
+        let small = &self.project.usual.work().small;
+        let wide = u32::try_from(small.wide).unwrap_or(1);
+        let height = (u64::from(wide) * height + width / 2) / width;
         let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
-        let size = fitting([SMALL, height], self.gpu.largest_side()).unwrap_or([1, 1]);
+        let size = fitting([wide, height], self.gpu.largest_side()).unwrap_or([1, 1]);
         // It is asked for again when they are there.
         self.ready(&mut at, is_scene);
         self.pictures_for(&Who::Away, &at.moment, size)?;

@@ -55,6 +55,26 @@ test("what somebody says is so from then on, also the next time", async ({ page 
   expect(await firstShot(page)).toBe(4);
 });
 
+test("how many steps can be taken back is said there", async ({ page }) => {
+  await opened(page);
+  await page.getByRole("button", { name: "Defaults", exact: true }).click();
+  await group(page, "work");
+  await group(page, "work/undo");
+  await enter(page, "work/undo/most", "0");
+  await expect(page.locator("[data-panel=defaults] [role=alert]")).toContainText("1 or more");
+  await enter(page, "work/undo/most", "3");
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  for (const name of ["A", "B", "C", "D", "E"]) {
+    await call(page, "project.rename", { name });
+  }
+  await expect(status(page)).toHaveText("E");
+  for (const left of ["D", "C", "B"]) {
+    await undo.click();
+    await expect(status(page)).toHaveText(left);
+  }
+  await expect(undo).toBeDisabled();
+});
+
 test("what was typed is seen until it is taken, and nobody sees the old one", async ({ page }) => {
   // Whoever looks at it takes a while.
   await page.addInitScript(() => {
@@ -128,7 +148,7 @@ test("all of them can be downloaded, changed and opened", async ({ page }, info)
   const zip = info.outputPath("defaults.zip");
   await (await coming).saveAs(zip);
   execFileSync("unzip", ["-q", zip, "-d", info.outputPath("all")]);
-  for (const name of ["new", "marks", "editor", "quality", "files", "nights", "library"]) {
+  for (const name of ["new", "marks", "work", "editor", "quality", "files", "nights", "library"]) {
     const [theirs, ours] = [info.outputPath(`all/defaults/${name}.json`), `defaults/${name}.json`];
     const [a, b] = [theirs, ours].map((path) => JSON.parse(readFileSync(path, "utf8")));
     expect(a).toEqual(b);

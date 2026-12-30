@@ -33,7 +33,6 @@ crates/kino_commands/src/commands/pace.rs | MOMENT | agreement | two moments of 
 crates/kino_commands/src/commands/spin.rs | * | precision | what is so little only comes from rounding, and nothing gets as small as nothing
 crates/kino_commands/src/commands/trim.rs | ROUNDED | precision | moments that are the same one
 crates/kino_commands/src/commands/whole.rs | * | budget | how many pieces and times are looked at
-crates/kino_commands/src/history.rs | * | not yet | how many steps can be taken back, and how much memory they have
 crates/kino_commands/src/names.rs | LETTERS | agreement | how long a name in the files of a project is
 crates/kino_commands/src/questions.rs | NAMED | budget | how much an answer names, which also says how many there are
 crates/kino_commands/src/shape.rs | FRACTION PAIR POINT TURN | fact | how many numbers each of them has
@@ -54,24 +53,19 @@ crates/kino_document/src/scene_records.rs | HAND | agreement | what the files of
 crates/kino_document/src/scene_records.rs | SIGHT | agreement | how far one sees in a fog, as those say it who measure it
 crates/kino_document/src/world.rs | FAR LIGHT ANGLE TAKES LONG | limit | numbers that can still be calculated with
 crates/kino_document/src/world.rs | MOST | budget | how many suns a card is told about
-crates/kino_engine/src/engine.rs | SMALL | not yet | how large the small pictures of things are
 crates/kino_engine/src/engine.rs | SWEEP | fact | the test card
 crates/kino_engine/src/engine/choose.rs | * | budget | how much is looked at in one go
 crates/kino_engine/src/engine/lamps.rs | ROUND | precision | of how many pieces a circle is
 crates/kino_engine/src/engine/onion.rs | DEEP | limit | things that are inside of each other would never end
 crates/kino_engine/src/engine/paths.rs | NEAR | precision | how many points of a picture a line can be off
 crates/kino_engine/src/engine/pictures.rs | PIECE | budget | how much goes to the card at once
-crates/kino_engine/src/engine/play.rs | * | not yet | how slowly and how fast a film can play
 crates/kino_engine/src/engine/room.rs | LIMIT | budget | how much memory of a card is used when it does not say how much it has
 crates/kino_engine/src/engine/room.rs | TAIL | budget | what stays of every picture
 crates/kino_engine/src/engine/shown.rs | * | budget | how much is drawn in one go to find out what is seen
 crates/kino_engine/src/engine/views.rs | * | fact | one sample at every point, and nothing left out
 crates/kino_engine/src/pace.rs | * | precision | of how many pieces the time that is left is guessed
-crates/kino_engine/src/rows.rs | * | not yet | how many rows and marks a timeline gets at once
 crates/kino_engine/src/sample.rs | * | fact | the scene for trying out the engine
 crates/kino_engine/src/sounds.rs | PIECE | budget | how much sound is mixed at once
-crates/kino_engine/src/sounds.rs | QUIET | not yet | what counts as silent at the end of a film
-crates/kino_evaluate/src/alone.rs | SENSOR_MM | not yet | the camera for the picture of one thing
 crates/kino_evaluate/src/bake.rs | * | precision | how finely a movement is looked at that is written as keys
 crates/kino_evaluate/src/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
 crates/kino_evaluate/src/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up
@@ -159,7 +153,5 @@ crates/kino_store/src/folder.rs | * | agreement | what Windows calls them
 crates/kino_store/src/journal.rs | VERSION | agreement | the number of the format
 crates/kino_store/src/parts.rs | * | budget | how much is read at once and kept
 crates/kino_store/src/recover.rs | ALONE ASKED | fact | what it takes to read a file alone, and a count for tests
-crates/kino_store/src/recover.rs | KEPT | not yet | how many steps are there again after opening
-crates/kino_store/src/store.rs | * | not yet | how soon files are written after something was done
 crates/kino_wasm/src/film.rs | RATE | agreement | how many samples of a sound a file has
 crates/kino_wasm_media/src/lib.rs | PART | budget | how much of a film is given away at once

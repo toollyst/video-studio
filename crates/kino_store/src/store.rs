@@ -7,12 +7,6 @@ use crate::disk::{Disk, Result};
 use crate::journal::{Hashes, JOURNAL, Line, NEW, OLD, Step, hash, steps_of};
 use crate::recover::{Found, Kind, Trouble, now, read};
 
-/// The files are written when nothing was done for so long, in milliseconds,
-const REST: u64 = 2000;
-/// or when so many commands are not in them, or a quarter as many as there are records. To write
-/// them takes as long as they are, so in a big project it is worth it less often.
-const MANY: usize = 200;
-
 /// The place where an open project is kept.
 #[derive(Debug)]
 pub struct Store<D> {
@@ -75,7 +69,8 @@ impl<D: Disk> Store<D> {
     }
 
     fn open_as(disk: D, new: &Project, over: bool) -> std::result::Result<(Self, Found), Trouble> {
-        let (mut found, behind) = read(&disk)?;
+        let (mut found, behind) = read(&disk, &new.usual)?;
+        found.project.usual = new.usual.clone();
         let mut store = Self {
             disk,
             n: behind.n,
@@ -96,6 +91,7 @@ impl<D: Disk> Store<D> {
         if found.kind != Kind::Project {
             let files = new.to_files();
             (found.project, _) = Project::open(&files)?;
+            found.project.usual = new.usual.clone();
             store.begin = Some(Begin {
                 files: Some(files),
                 ..Begin::default()
@@ -219,7 +215,8 @@ impl<D: Disk> Store<D> {
     }
 
     /// Tells the time, in milliseconds from any beginning. Writes the files when it is time to.
-    /// To be called after every command, and once more when nothing was done for two seconds.
+    /// To be called after every command, and once more when nothing was done for as long as
+    /// `defaults/work.json` says.
     ///
     /// # Errors
     /// When the disk does not take them.
@@ -228,8 +225,12 @@ impl<D: Disk> Store<D> {
         if std::mem::take(&mut self.news) {
             self.since = now;
         }
-        let many = MANY.max(project.records() / 4);
-        if self.commands >= many || now.saturating_sub(self.since) >= REST {
+        // To write them takes as long as they are, so in a big project it is worth it less often.
+        let save = &project.usual.work().save;
+        let many = usize::try_from(save.commands).unwrap_or(usize::MAX);
+        let many = many.max(project.records() / 4);
+        let rest = (save.after * 1000.0) as u64;
+        if self.commands >= many || now.saturating_sub(self.since) >= rest {
             return self.close(project);
         }
         Ok(())

@@ -43,8 +43,6 @@ import { Mixing, type SoundsOf, SoundWork } from "./sounds.ts";
 import { type Rate, startOf } from "./time.ts";
 import { ZIP } from "./zip.ts";
 
-/** When nothing was done for so long, in milliseconds, the engine writes the files. */
-const REST = 2000;
 /** How long a film waits before it looks again whether its pictures are read. */
 const SOON = 50;
 
@@ -129,9 +127,9 @@ async function begin(): Promise<Engine> {
 /** How much is done for the pictures of files when nobody says anything. */
 let forFiles = "{}";
 
-function setUsual(engine: Engine, { usual, marks, worlds, files }: Usual): string {
+function setUsual(engine: Engine, { usual, marks, worlds, work, files }: Usual): string {
   try {
-    engine.setUsual(usual, marks, worlds);
+    engine.setUsual(usual, marks, worlds, work);
     engine.setQuality(`{"files":${files}}`);
     forFiles = files;
     return "";
@@ -260,7 +258,7 @@ async function handle(ask: Ask): Promise<Handled> {
     const running = engine;
     rest = setTimeout(() => {
       last = last.then(() => save(running)).catch((error) => tell({ broken: whatOf(error) }));
-    }, REST);
+    }, engine.restsAfter());
     return { value: answer };
   }
   if (ask.do === "files") {

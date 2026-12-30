@@ -82,6 +82,8 @@ pub use scene_records::{
     SkyPhoto, Stepped, StoryAt, StoryScene, SunWay, Surface, Target, Weather, Wind, Words, World,
     WorldAir, WorldExposure, WorldGround, WorldNight, WorldSun,
 };
-pub use usual::{Ghosts, Given, Hand, Lamps, Shadow, Showing, Usual};
+pub use usual::{
+    Ghosts, Given, Hand, Lamps, Playing, Shadow, Showing, Small, Undoing, Usual, Working,
+};
 pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Tone, Value};
 pub use world::of_sun;

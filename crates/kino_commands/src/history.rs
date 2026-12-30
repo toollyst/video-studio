@@ -1,7 +1,7 @@
 use std::collections::{BTreeSet, VecDeque};
 use std::fmt;
 
-use kino_document::{Change, Is, Json, Place, Project};
+use kino_document::{Change, Given, Is, Json, Place, Project, Undoing};
 
 use crate::args::Args;
 use crate::commands;
@@ -10,13 +10,8 @@ use crate::others::GoTo;
 use crate::shared::run_asked;
 use crate::work::{Left, Work, Worked};
 
-/// So many steps always stay, however big they are.
-const KEPT: usize = 200;
-/// Older ones go as soon as all together are bigger than this, in bytes.
-const LIMIT: usize = 64 << 20;
-
 /// What was done to one project since it was opened, and what was taken back again.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct History {
     pub(crate) entries: VecDeque<Entry>,
     /// How many of them are done. The others were taken back.
@@ -24,7 +19,6 @@ pub struct History {
     /// The number of the newest step there ever was.
     last: u64,
     pub(crate) bytes: usize,
-    pub(crate) limit: usize,
     logged: Option<Logged>,
     left: Vec<Left>,
     /// What the last command says of the layers that it made into others.
@@ -41,21 +35,6 @@ pub struct Logged {
     /// What does the new step once more, from the first change to the last. `None` when no step
     /// is new and only others are done now, up to [`History::at`].
     pub forth: Option<Vec<Change>>,
-}
-
-impl Default for History {
-    fn default() -> Self {
-        Self {
-            entries: VecDeque::new(),
-            done: 0,
-            last: 0,
-            bytes: 0,
-            limit: LIMIT,
-            logged: None,
-            left: Vec::new(),
-            baked: Vec::new(),
-        }
-    }
 }
 
 /// One step.
@@ -131,7 +110,8 @@ impl History {
                 let mut work = Work::new(project, envelope.seen_shot);
                 let done = run_asked(&mut work, &envelope);
                 let done = done.and_then(|()| commands::last_shots(&mut work));
-                return Ok(self.push(entry, work.end(done)?));
+                let done = work.end(done)?;
+                return Ok(self.push(entry, done, &project.usual));
             }
         };
         self.go(project, to, &envelope)
@@ -286,7 +266,7 @@ impl History {
     }
 
     /// Adds a step, which ends what could be done again. Gives back the records it changed.
-    pub(crate) fn push(&mut self, entry: Entry, done: Worked) -> Vec<Place> {
+    pub(crate) fn push(&mut self, entry: Entry, done: Worked, usual: &Given) -> Vec<Place> {
         self.baked = done.baked;
         let touched = done.touched;
         self.left = done.left;
@@ -311,7 +291,16 @@ impl History {
         };
         self.bytes += entry.bytes();
         self.entries.push_back(entry);
-        while self.entries.len() > KEPT && self.bytes > self.limit {
+        let Undoing {
+            always,
+            most,
+            bytes,
+            ..
+        } = &usual.work().undo;
+        let more = |is: usize, than: &i64| i64::try_from(is).unwrap_or(i64::MAX) > *than;
+        while more(self.entries.len(), most)
+            || more(self.entries.len(), always) && more(self.bytes, bytes)
+        {
             let oldest = self.entries.pop_front();
             self.bytes -= oldest.map_or(0, |entry| entry.bytes());
         }

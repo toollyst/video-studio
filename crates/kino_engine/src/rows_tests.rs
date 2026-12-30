@@ -227,6 +227,28 @@ fn the_rows_go_along_when_shots_change_places() {
     assert_eq!(used, [(4 * SECOND, 6 * SECOND - 1), (0, 3 * SECOND - 1)]);
 }
 
+#[test]
+fn there_are_as_many_rows_and_marks_as_is_said() {
+    let work = include_str!("../../../defaults/work.json");
+    let mut world = with_path();
+    let args = format!(r#"{{"film":"{}"}}"#, film(&world));
+    let mut said = |rows: i64, marks: i64| {
+        let own = format!(r#""rows": {rows}, "marks": {marks}"#);
+        let work = work.replace(r#""rows": 40, "marks": 200"#, &own);
+        world.project.usual = world.project.usual.with_work(&work).unwrap();
+        let said = world.ask("timeline.rows", &args);
+        let rows = list(get(&said, "rows")).iter();
+        let marks: Vec<_> = rows.map(|row| list(get(row, "marks")).len()).collect();
+        (marks, whole(get(&said, "more")))
+    };
+    let (usual, left) = said(40, 200);
+    assert_eq!(left, 0);
+    // The third mark is behind the end of the shot, and counts all the same.
+    assert_eq!(usual, [2]);
+    assert_eq!(said(40, 2), (vec![0], 0));
+    assert_eq!(said(0, 200), (vec![], 1));
+}
+
 /// The longest film that we know of, with as many rows as there can be. Only for looking.
 #[test]
 #[ignore = "it only says how long it takes"]

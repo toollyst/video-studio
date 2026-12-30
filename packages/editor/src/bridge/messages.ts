@@ -510,6 +510,6 @@ export type Answers = Pick<All, QuestionName>;
 
 /**
  * What commands take where they say nothing, how what is drawn over a picture looks, what skies can
- * be made of, and how much is done for the pictures of files. As JSON.
+ * be made of, how the program works, and how much is done for the pictures of files. As JSON.
  */
-export type Usual = { usual: string; marks: string; worlds: string; files: string };
+export type Usual = { usual: string; marks: string; worlds: string; work: string; files: string };

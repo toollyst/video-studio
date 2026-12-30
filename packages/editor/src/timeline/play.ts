@@ -1,14 +1,16 @@
 import type { FilmFrames } from "../bridge/messages.ts";
 import { startOf } from "../bridge/time.ts";
+import { defaults } from "../defaults/defaults.ts";
 
 /** The part of a film that comes again and again. `null` is where the film begins or ends. */
 export type Part = { from: number | null; to: number | null };
 export const ALL: Part = { from: null, to: null };
 
-/** How fast it plays after somebody pressed so once more: 1, 2, 4 and 8 times, either way. */
+/** How fast it plays after somebody pressed so once more: 1, 2, 4 times and so on, either way. */
 export function faster(rate: number, way: 1 | -1): number {
   const is = rate * way;
-  return way * (is < 1 ? 1 : Math.min(is * 2, 8));
+  const { editor, work } = defaults.value;
+  return way * (is < 1 ? 1 : Math.min(is * 2, editor.fastest, work.play.fastest));
 }
 
 /** The frame where a shot begins that is so many before or after frame `n`. */

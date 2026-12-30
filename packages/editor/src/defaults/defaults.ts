@@ -5,6 +5,7 @@ import marks from "../../../../defaults/marks.json";
 import fresh from "../../../../defaults/new.json";
 import nights from "../../../../defaults/nights.json";
 import quality from "../../../../defaults/quality.json";
+import work from "../../../../defaults/work.json";
 import worlds from "../../../../defaults/worlds.json";
 import { NAMES } from "../bridge/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
@@ -82,6 +83,8 @@ export type Defaults = {
   };
   new: typeof fresh;
   marks: typeof marks;
+  /** How the program works, whatever the project is. */
+  work: typeof work;
   editor: typeof editor;
   nights: Record<string, Night>;
   worlds: Record<string, World>;
@@ -102,6 +105,7 @@ export const APP = {
   files,
   new: fresh,
   marks,
+  work,
   editor,
   nights,
   worlds,
@@ -241,6 +245,7 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (!isWhole(ghosts.count, 10)) return '"editor/ghosts/count" goes from 1 to 10';
   if (!isWhole(ghosts.every, 240)) return '"editor/ghosts/every" goes from 1 to 240';
   if (!(snap.grid >= 0 && snap.grid <= 100)) return '"editor/snap/grid" goes from 0 to 100';
+  if (!(all.editor.fastest >= 1)) return '"editor/fastest" is 1 or more';
   if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';
   if (!ratios.every((is) => ratioOf(is))) return '"editor/ratios" has some like "16:9" or "2.39"';
   const kinds = Object.values(library.categories).map(({ as }) => as);

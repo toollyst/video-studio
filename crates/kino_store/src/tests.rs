@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use kino_commands::{About, Args, Envelope, History, Shape, about, names, run_text};
-use kino_document::{Files, Is, Project};
+use kino_document::{Files, Given, Is, Project};
 
 pub use self::random::Dice;
 use self::random::{envelope, some_command};
@@ -536,6 +536,57 @@ fn what_was_done_can_still_be_taken_back() {
         assert_eq!(again.history.last(), steps + 1);
         again.again();
     }
+}
+
+#[test]
+fn how_long_it_rests_and_how_many_steps_come_back_is_said() {
+    let work = include_str!("../../../defaults/work.json");
+    let work = work.replace(
+        r#""after": 2, "commands": 200"#,
+        r#""after": 0.5, "commands": 7"#,
+    );
+    let work = work.replace(r#""reopened": 200"#, r#""reopened": 5"#);
+    let usual = Given::default().with_work(&work).unwrap();
+    let mut new = Project::default();
+    new.usual = usual.clone();
+    let (mut store, mut found) = Store::open(Memory::new(two_shots()), &new).unwrap();
+    assert_eq!(found.project.usual, usual);
+    let go = |store: &mut Store<Memory>, found: &mut Found, name: &str| {
+        let said = envelope(
+            &found.project,
+            "project.rename",
+            &format!(r#"{{"name":"{name}"}}"#),
+        );
+        let said = Envelope::read(&said).unwrap();
+        found.history.run(&mut found.project, said).unwrap();
+        store.keep(&mut found.history).unwrap();
+    };
+    let written = |store: &mut Store<Memory>| {
+        let writes = store.disk().take_writes().into_iter();
+        let mut to = writes.filter(|is| matches!(is, Write::Rename { to, .. } if to != JOURNAL));
+        to.next().is_some()
+    };
+    go(&mut store, &mut found, "0");
+    store.tick(&found.project, 0).unwrap();
+    store.tick(&found.project, 499).unwrap();
+    assert!(!written(&mut store));
+    store.tick(&found.project, 500).unwrap();
+    assert!(written(&mut store));
+    for n in 1..=7 {
+        assert!(!written(&mut store), "{n}");
+        go(&mut store, &mut found, &n.to_string());
+        store.tick(&found.project, 500).unwrap();
+    }
+    assert!(written(&mut store));
+    assert_eq!(found.history.at(), 8);
+    let files: Files = store.disk().clone().into();
+    let mut found = look_as(&Memory::new(files), &usual).unwrap();
+    for _ in 0..9 {
+        let said = envelope(&found.project, "history.undo", "{}");
+        let said = Envelope::read(&said).unwrap();
+        found.history.run(&mut found.project, said).unwrap();
+    }
+    assert_eq!(found.project.settings.name, "2");
 }
 
 #[test]

@@ -445,4 +445,18 @@ fn a_film_that_goes_back_or_begins_again_shows_the_same_frames() {
             "{said}"
         );
     }
+
+    let [new, marks, worlds, work] = [
+        include_str!("../../../../defaults/new.json"),
+        include_str!("../../../../defaults/marks.json"),
+        include_str!("../../../../defaults/worlds.json"),
+        include_str!("../../../../defaults/work.json"),
+    ];
+    let from = r#""slowest": 0.1, "fastest": 32"#;
+    let own = work.replace(from, r#""slowest": 0.05, "fastest": 100"#);
+    engine.set_usual(new, marks, worlds, &own).unwrap();
+    let said = play(&mut engine, "play.shuttle", r#","rate":-99"#);
+    assert!(said.contains(r#""rate":-99"#), "{said}");
+    let said = play(&mut engine, "play.shuttle", r#","rate":101"#);
+    assert!(said.contains("not from 0.05 to 100"), "{said}");
 }

@@ -13,7 +13,7 @@ const PIECE = 8 << 20;
  * and what they become: a file that ends with that, or the packets for a video.
  */
 type First =
-  | { file: Blob; name: string; of: "picture" | "sound" }
+  | { file: Blob; name: string; of: "picture" | "sound"; quiet: number }
   | { file: Blob; wanted: string; sum?: string | undefined }
   | { list: Uint8Array<ArrayBuffer>; into: Into };
 /** What the sounds of a film become. */

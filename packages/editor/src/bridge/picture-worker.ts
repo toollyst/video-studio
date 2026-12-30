@@ -31,8 +31,8 @@ async function answer(ask: ToReader): Promise<ReaderSays> {
   }
   const bytes = await bytesOf(ask.file);
   if ("name" in ask) {
-    const read = ask.of === "sound" ? soundFile : pictureFile;
-    const [path, answer] = read(ask.name, bytes);
+    const [path, answer] =
+      ask.of === "sound" ? soundFile(ask.name, bytes, ask.quiet) : pictureFile(ask.name, bytes);
     return { path, answer };
   }
   const sum = ask.sum && pictureSum(bytes);

@@ -40,7 +40,7 @@ impl History {
         if name == "history.size" {
             return Ok(object([
                 ("bytes", number(self.bytes)),
-                ("limit", number(self.limit)),
+                ("limit", project.usual.work().undo.bytes.write()),
                 ("steps", number(self.entries.len())),
                 ("parts", number(self.parts(project))),
             ]));

@@ -5,6 +5,14 @@ import type { Store } from "../src/bridge/store.ts";
 import { startOf } from "../src/bridge/time.ts";
 import { line } from "./line.ts";
 
+const TAKEN = {
+  new: {},
+  marks: {},
+  worlds: {},
+  work: { quiet: -60 },
+  quality: { files: {} },
+};
+
 test("times that come too fast are left out, the newest is always shown", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
@@ -287,22 +295,15 @@ test("an engine starts where locks are refused, and says why when it cannot", as
     ["held", 1],
   ]) {
     said = { ok: true, value };
-    (await Engine.start(store, { new: {}, marks: {}, worlds: {}, quality: { files: {} } })).onlost =
-      lost;
+    (await Engine.start(store, TAKEN)).onlost = lost;
     await new Promise((done) => setTimeout(done));
     expect(request).toHaveBeenCalledTimes(Number(asked));
   }
   expect(lost).not.toHaveBeenCalled();
   said = { ok: false, why: "there is no card" };
-  await expect(
-    Engine.start(store, { new: {}, marks: {}, worlds: {}, quality: { files: {} } }),
-  ).rejects.not.toBeInstanceOf(NoCard);
+  await expect(Engine.start(store, TAKEN)).rejects.not.toBeInstanceOf(NoCard);
   said = { ok: false, why: "there is no card", card: true };
-  await expect(
-    Engine.start(store, { new: {}, marks: {}, worlds: {}, quality: { files: {} } }),
-  ).rejects.toThrow(new NoCard("there is no card"));
-  await expect(
-    Engine.start(store, { new: {}, marks: {}, worlds: {}, quality: { files: {} } }),
-  ).rejects.toBeInstanceOf(NoCard);
+  await expect(Engine.start(store, TAKEN)).rejects.toThrow(new NoCard("there is no card"));
+  await expect(Engine.start(store, TAKEN)).rejects.toBeInstanceOf(NoCard);
   vi.unstubAllGlobals();
 });

@@ -133,6 +133,10 @@ pub const RANGES: [(&str, f64, f64); 4] = [
 ];
 /// What a sensor, a lens, an aperture and a speed can be. Nobody makes a picture with more.
 const RANGE_OF_CAMERA: [f64; 2] = [0.001, 1_000_000.0];
+/// Whether a side of a sensor or a lens can be so many millimeters.
+pub(crate) fn is_of_camera(is: f64) -> bool {
+    (RANGE_OF_CAMERA[0]..=RANGE_OF_CAMERA[1]).contains(&is)
+}
 /// How many times light can be doubled or halved, and which exposure values there are.
 pub const STOPS: f64 = 60.0;
 /// The loudest that anything can be made, in dB.

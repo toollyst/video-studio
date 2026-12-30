@@ -92,6 +92,7 @@ test("everything goes on while a small picture is drawn, and none begins while a
     playOn = () => calls.push("plays") && undefined;
     takeWrites = () => [];
     tick = () => calls.push("tick");
+    restsAfter = () => 2000;
     ask = () => '{"side":64}';
     setQuality = () => {};
     export = () => ({ frames: 1, rate: [24, 1], cuts: [0], parts: [0, 1], free: () => {} });

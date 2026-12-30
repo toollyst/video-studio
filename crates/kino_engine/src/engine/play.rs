@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kino_commands::Refusal;
 use kino_commands::others::{Loop, Seek, SetRange, Shuttle, Toggle};
-use kino_document::{Field, FilmId, Is, Json, Project};
+use kino_document::{Field, FilmId, Is, Json, Playing, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
 use kino_math::Time;
 use kino_session::{Play, Range};
@@ -26,7 +26,8 @@ impl Engine {
     /// Starts, moves or stops the film that plays, and says how it is then. That is no change
     /// of the project, so it is in no history. Both are JSON: see `run`.
     pub fn play(&mut self, command: &str) -> String {
-        let done = run(&mut self.play, command, |film| {
+        let speeds = self.project.usual.work().play.clone();
+        let done = run(&mut self.play, &speeds, command, |film| {
             let look = |project: &Project, _: &[_]| frames_of(project, film).map(|(_, all)| all);
             self.drag.look(Arc::make_mut(&mut self.project), look)
         });
@@ -110,6 +111,7 @@ impl Engine {
 /// what that is: see `film::shown`. It is `null` when there is nothing new and it only stopped.
 fn run(
     play: &mut Play,
+    speeds: &Playing,
     command: &str,
     frames_of: impl FnOnce(FilmId) -> Result<FilmFrames, Refusal>,
 ) -> Result<Json, Refusal> {
@@ -132,9 +134,10 @@ fn run(
         }
         "play.shuttle" => {
             let Shuttle { film, rate } = Shuttle::read(args)?;
-            if !(SLOWEST..=FASTEST).contains(&rate.abs()) {
+            let [least, most] = [speeds.slowest, speeds.fastest];
+            if !(least..=most).contains(&rate.abs()) {
                 let why = format!(
-                    "\"rate\" is {rate}, which is not from {SLOWEST} to {FASTEST}, or the same below 0"
+                    "\"rate\" is {rate}, which is not from {least} to {most}, or the same below 0"
                 );
                 return Err(Refusal::range(why));
             }
@@ -173,10 +176,6 @@ enum Does {
     Seek(Time),
     Choose(Range),
 }
-
-/// How many times as fast a film can play.
-const SLOWEST: f64 = 0.1;
-const FASTEST: f64 = 32.0;
 
 /// How it is now, and what is new on screen when that is asked for.
 pub fn state(play: &Play, look: Option<Json>) -> Json {

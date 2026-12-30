@@ -4,13 +4,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use kino_commands::{Entry, History};
-use kino_document::{Calc, Change, Files, Project, Remark, fits, formats};
+use kino_document::{Calc, Change, Files, Given, Project, Remark, fits, formats};
 
 use crate::disk::Disk;
 use crate::journal::{Hashes, JOURNAL, Line, Step, asked, hash};
 
-/// So many steps are still there when a project is opened again.
-const KEPT: usize = 200;
 /// What a file needs beside it to be read alone.
 const ALONE: &[u8] = br#"{"format":"project/1","name":""}"#;
 
@@ -83,7 +81,15 @@ impl From<Remark> for Trouble {
 /// # Errors
 /// When the folder cannot be read, or what is in it is no project.
 pub fn look(disk: &impl Disk) -> Result<Found, Trouble> {
-    Ok(read(disk)?.0)
+    look_as(disk, &Given::default())
+}
+
+/// The same with as many steps as `usual` says, and with that at hand.
+///
+/// # Errors
+/// When the folder cannot be read, or what is in it is no project.
+pub fn look_as(disk: &impl Disk, usual: &Given) -> Result<Found, Trouble> {
+    Ok(read(disk, usual)?.0)
 }
 
 /// What is on the disk, for whoever goes on writing there.
@@ -108,7 +114,7 @@ pub struct Behind {
     pub unread: Option<Vec<u8>>,
 }
 
-pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
+pub fn read(disk: &impl Disk, usual: &Given) -> Result<(Found, Behind), Trouble> {
     let listing = disk.list()?;
     let mut files = Files::new();
     for path in listing.records {
@@ -281,7 +287,8 @@ pub fn read(disk: &impl Disk) -> Result<(Found, Behind), Trouble> {
         journal.order.clear();
     }
     let last = journal.last;
-    let (steps, done) = journal.kept();
+    let kept = usize::try_from(usual.work().undo.reopened).unwrap_or(usize::MAX);
+    let (steps, done) = journal.kept(kept);
     let entries = steps.iter().zip(0..).map(|(step, i)| {
         let other_way = if i < done {
             step.back.clone()
@@ -565,9 +572,9 @@ impl Journal {
     }
 
     /// The steps that stay, and how many of them are done.
-    fn kept(mut self) -> (Vec<Step>, usize) {
+    fn kept(mut self, most: usize) -> (Vec<Step>, usize) {
         let done = self.done();
-        let older = self.order.len().saturating_sub(KEPT);
+        let older = self.order.len().saturating_sub(most);
         // The step where one is now always stays.
         let older = older.min(done.saturating_sub(1));
         let kept = self.order.drain(older..);

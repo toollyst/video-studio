@@ -132,11 +132,18 @@ const askOf = (name: string) =>
  * button wait. Nothing outside this folder knows how the two talk.
  */
 /** What somebody gave of all that the engine takes where nobody says anything. */
-type Taken = { new: object; marks: object; worlds: object; quality: { files: object } };
+type Taken = {
+  new: object;
+  marks: object;
+  worlds: object;
+  work: { quiet: number };
+  quality: { files: object };
+};
 const usualOf = (taken: Taken): Usual => ({
   usual: JSON.stringify(taken.new),
   marks: JSON.stringify(taken.marks),
   worlds: JSON.stringify(taken.worlds),
+  work: JSON.stringify(taken.work),
   files: JSON.stringify(taken.quality.files),
 });
 
@@ -174,6 +181,8 @@ export class Engine {
   /** What makes a picture that stays better, and how long that waits. */
   #better: ReturnType<typeof setTimeout> | undefined;
   #rest = REST;
+  /** How loud a sound is at most that nobody hears, in dB below the loudest there is. */
+  #quiet = 0;
   #views = new Value<Views | undefined>(undefined);
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
@@ -234,6 +243,7 @@ export class Engine {
   static async start(store: Store, taken: Taken, jobs?: JobList, parts?: Parts): Promise<Engine> {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
     const engine = new Engine(worker, store, jobs, parts);
+    engine.#quiet = taken.work.quiet;
     const { port, lock } = store.connect();
     const usual = usualOf(taken);
     const alone = () => worker.postMessage({ do: "alone" } satisfies Alone);
@@ -297,7 +307,9 @@ export class Engine {
 
   /** What commands take from now on where they say nothing. Gives what is wrong with it. */
   async setUsual(taken: Taken): Promise<string> {
-    return this.#ask({ do: "setUsual", usual: usualOf(taken) });
+    const wrong = await this.#ask({ do: "setUsual", usual: usualOf(taken) });
+    if (!wrong) this.#quiet = taken.work.quiet;
+    return wrong;
   }
 
   /** The files of the open project. What is being dragged is where it was. */
@@ -394,7 +406,7 @@ export class Engine {
   ): Promise<T | Refused> {
     const reader = new Reader(this.parts.get());
     try {
-      const said = await reader.ask({ file, name: file.name, of });
+      const said = await reader.ask({ file, name: file.name, of, quiet: this.#quiet });
       if (!("answer" in said)) throw new Error("it could not be read");
       const is: T = JSON.parse(said.answer);
       const ask: Ask = { do: "keep", asset: is.asset, path: said.path, bytes: file };

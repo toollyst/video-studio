@@ -1,0 +1,15 @@
+{
+  "undo": { "always": 200, "most": 100000, "bytes": 67108864, "reopened": 200 },
+  "save": { "after": 2, "commands": 200 },
+  "play": { "slowest": 0.1, "fastest": 32 },
+  "timeline": { "rows": 40, "marks": 200 },
+  "small": {
+    "wide": 160,
+    "sensor": [36, 20.25],
+    "lens": 50,
+    "above": 20,
+    "aside": 35,
+    "around": 1.1
+  },
+  "quiet": -60
+}

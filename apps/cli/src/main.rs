@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 use kino_engine::{
     Files, Folder, Found, Kind, Project, Store, Trouble, Wrong, film_table, is_sound, look,
-    picture_file, run_text, set_of, sound_file, where_is,
+    look_as, picture_file, run_text, set_of, sound_file, where_is,
 };
 
 use crate::new_file::NewFile;
@@ -110,7 +110,7 @@ kino <command>
 
   --defaults <folder> <any of these>
         does it with other numbers where nobody says any, and with other names for them: those in
-        the files new.json, quality.json and files.json in this folder, which look like those of
+        the files new.json, work.json, quality.json and files.json in this folder, which look like those of
         the app in its folder \"defaults\". Without one of them, that of the app counts.
 
   set <project folder> <scene> -o <file>
@@ -250,17 +250,19 @@ fn run(project: &Path, commands: &Path) -> Result<(), Stop> {
         Stop::Wrong(format!("{}, {wrong}", file.display()))
     };
     // First without saving, so that a command that is refused leaves the folder as it was.
-    let mut trial = found(project)?;
+    let usual = defaults::usual()?;
+    let folder = Folder::new(project);
+    let mut trial = look_as(&folder, &usual).map_err(|trouble| stop(project, trouble))?;
     may_change(project, &trial)?;
     say(&trial);
-    let usual = defaults::usual()?;
     trial.project.usual = usual.clone();
     let (files, history) = (&trial.files, &mut trial.history);
     run_text(&mut trial.project, history, files, &text, |_, _, _| Ok(())).map_err(wrong)?;
 
-    let (mut store, mut found) = Store::open(Folder::new(project), &Project::default())
-        .map_err(|trouble| stop(project, trouble))?;
-    found.project.usual = usual;
+    let mut new = Project::default();
+    new.usual = usual;
+    let (mut store, mut found) =
+        Store::open(folder, &new).map_err(|trouble| stop(project, trouble))?;
     if found.kind == Kind::NewBesideOthers {
         eprintln!("a new project, but other files are in this folder too");
     }
@@ -316,6 +318,7 @@ fn add(project: &Path, files: &[OsString]) -> Result<(), Stop> {
     if let Ok(found) = found(project) {
         may_change(project, &found)?;
     }
+    let quiet = defaults::usual()?.work().quiet;
     let mut stop = Ok(());
     for path in files.iter().map(Path::new) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -323,7 +326,7 @@ fn add(project: &Path, files: &[OsString]) -> Result<(), Stop> {
             .map_err(|e| Stop::Unable(format!("{}: {e}", path.display())))
             .and_then(|bytes| {
                 let file = match is_sound(&bytes) {
-                    true => sound_file(&name, &bytes),
+                    true => sound_file(&name, &bytes, quiet),
                     false => picture_file(&name, &bytes),
                 };
                 let (to, said) = file.map_err(|no| Stop::Wrong(no.say))?;

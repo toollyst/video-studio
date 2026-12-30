@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use kino_document::{
-    EntityId, Files, Is, Json, Order, Parent, Place, Placement, PlacementId, Project, SceneId,
+    EntityId, Files, Given, Is, Json, Order, Parent, Place, Placement, PlacementId, Project,
+    SceneId,
 };
 use kino_math::FLICKS_PER_SECOND;
 
@@ -433,20 +434,36 @@ fn a_program_takes_back_only_what_it_did() {
     assert_eq!(&*turned.unwrap().by, "pe_me");
 }
 
+/// What is usual with another `undo`.
+fn undoing(undo: &str) -> Given {
+    let work = include_str!("../../../defaults/work.json");
+    let from = r#""always": 200, "most": 100000, "bytes": 67108864"#;
+    assert!(work.contains(from));
+    Given::default()
+        .with_work(&work.replace(from, undo))
+        .unwrap()
+}
+
 #[test]
-fn the_newest_two_hundred_always_stay() {
+fn as_many_steps_stay_as_is_said() {
     let counted = |world: &World| {
-        world
-            .history
-            .entries
-            .iter()
-            .map(Entry::bytes)
-            .sum::<usize>()
+        let sizes = world.history.entries.iter().map(Entry::bytes);
+        sizes.sum::<usize>()
     };
-    for (limit, left) in [(1000, 200), (1 << 20, 300)] {
+    for (always, most, limit, left) in [
+        (200, 100_000, 1000, 200),
+        (200, 100_000, 1 << 20, 300),
+        (200, 250, 1 << 20, 250),
+        (3, 3, 1 << 20, 3),
+        (200, 4, 1 << 20, 4),
+        (0, 100_000, 0, 0),
+        (0, 1, 1 << 20, 1),
+    ] {
         let (mut world, ids) = World::with_boxes(0);
         assert!(ids.is_empty());
-        world.history.limit = limit;
+        world.project.usual = undoing(&format!(
+            r#""always": {always}, "most": {most}, "bytes": {limit}"#
+        ));
         let mut then = Vec::new();
         for n in 0..300 {
             then.push(world.project.to_files());

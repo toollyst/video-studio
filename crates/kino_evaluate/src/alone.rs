@@ -1,16 +1,14 @@
 //! An entity alone.
 
-use kino_document::{EntityId, PlacementId, Project};
+use kino_document::{EntityId, PlacementId, Project, Small};
 use kino_frame::{Camera, PaintKey, Place, Thing};
-use kino_math::{Mat3, Time, add, cross, length, sqrt, subtract, unit};
+use kino_math::{Mat3, Time, add, cos, cross, length, sin, sqrt, subtract, unit};
 
 use crate::bodies::{Stood, all_of};
 use crate::color::{chosen_finish, grey};
 use crate::facing::apply;
 use crate::scene::{SceneMoment, What};
 use crate::shape::Form;
-
-const SENSOR_MM: [f64; 2] = [36.0, 20.25];
 
 /// One entity at the origin in front of grey, big enough to fill a picture of this shape. What
 /// has no shape leaves only the grey, and `left_out` says why.
@@ -67,7 +65,7 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
     let Some((middle, radius)) = ball_around(&boxes) else {
         return Err("it has no shape".into());
     };
-    let mut camera = beside(radius, aspect).ok_or("it has no size")?;
+    let mut camera = beside(radius, aspect, &project.usual.work().small).ok_or("it has no size")?;
     camera.place.at = add(camera.place.at, middle);
     to.moment.camera = camera;
     Ok(())
@@ -91,23 +89,20 @@ fn ball_around(all: &[([f64; 3], f64)]) -> Option<([f64; 3], f64)> {
     Some((middle, radius))
 }
 
-/// A camera that sees all of a ball of this radius around the origin, 20 degrees from above and
-/// 35 from the side. `None` when there is nothing to see of it.
-fn beside(radius: f64, aspect: f64) -> Option<Camera> {
+/// A camera that sees all of a ball of this radius around the origin, from where `small` says.
+/// `None` when there is nothing to see of it.
+fn beside(radius: f64, aspect: f64, small: &Small) -> Option<Camera> {
     let camera = Camera {
-        focal_mm: 50.0,
-        sensor_mm: SENSOR_MM,
+        focal_mm: small.lens,
+        sensor_mm: small.sensor,
         ..Camera::default()
     };
     // How far it sees to the side of the shorter side, one metre ahead.
     let [sx, sy] = camera.scale(aspect);
     let side = 1.0 / sx.max(sy);
-    let far = 1.1 * radius * sqrt(1.0 + side * side) / side;
-    let back = unit([
-        0.573_576_436 * 0.939_692_621,
-        0.342_020_143,
-        0.819_152_044 * 0.939_692_621,
-    ])?;
+    let far = small.around * radius * sqrt(1.0 + side * side) / side;
+    let [above, aside] = [small.above, small.aside].map(f64::to_radians);
+    let back = unit([sin(aside) * cos(above), sin(above), cos(aside) * cos(above)])?;
     let right = unit(cross([0.0, 1.0, 0.0], back))?;
     let axes = [right, cross(back, right), back];
     let camera = Camera {
@@ -170,6 +165,31 @@ mod tests {
         let all = evaluate_entity(&project, camera, 1.0);
         assert!(all.moment.things.is_empty());
         assert_eq!(all.left_out[0].1, "it has no shape");
+    }
+
+    #[test]
+    fn it_is_seen_from_where_is_said() {
+        let mut project = two_shots();
+        let shape =
+            |entity: &&kino_document::Entity| matches!(entity.main().unwrap().body, Body::Box(_));
+        let id = project.entities.values().find(shape).unwrap().id;
+        let usual = evaluate_entity(&project, id, 1.0).moment.camera;
+        let mut work = include_str!("../../../defaults/work.json").to_owned();
+        for (from, to) in [
+            (r#""lens": 50"#, r#""lens": 100"#),
+            (r#""above": 20"#, r#""above": -89"#),
+            (r#""aside": 35"#, r#""aside": 0"#),
+            (r#""around": 1.1"#, r#""around": 2.2"#),
+        ] {
+            assert!(work.contains(from), "{from}");
+            work = work.replace(from, to);
+        }
+        project.usual = project.usual.with_work(&work).unwrap();
+        let is = evaluate_entity(&project, id, 1.0).moment.camera;
+        let [one, two] = [usual, is].map(|camera| camera.scale(1.0)[0]);
+        assert!((two / one - 2.0).abs() < 1e-9);
+        assert!(length(is.place.at) > 3.0 * length(usual.place.at));
+        assert!(usual.place.at[1] > 0.0 && is.place.at[1] < -0.99 * length(is.place.at));
     }
 
     #[test]

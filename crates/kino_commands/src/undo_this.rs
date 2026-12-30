@@ -85,7 +85,7 @@ impl History {
         });
         new.takes = Some(this.step);
         let done = work.end(done)?;
-        Ok(self.push(new, done))
+        Ok(self.push(new, done, &project.usual))
     }
 }
 

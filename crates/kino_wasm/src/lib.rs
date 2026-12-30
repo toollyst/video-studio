@@ -193,6 +193,12 @@ impl Engine {
         self.engine.show_onion(Some(Onion { count, every }));
     }
 
+    /// After how many milliseconds in which nothing was done the files are written.
+    #[wasm_bindgen(js_name = restsAfter)]
+    pub fn rests_after(&self) -> f64 {
+        self.engine.rests_after() * 1000.0
+    }
+
     /// See `kino_engine::Engine::set_quality`.
     ///
     /// # Errors
@@ -224,9 +230,15 @@ impl Engine {
     /// # Errors
     /// What is wrong with it.
     #[wasm_bindgen(js_name = setUsual)]
-    pub fn set_usual(&mut self, new: &str, marks: &str, worlds: &str) -> Result<(), JsError> {
+    pub fn set_usual(
+        &mut self,
+        new: &str,
+        marks: &str,
+        worlds: &str,
+        work: &str,
+    ) -> Result<(), JsError> {
         self.engine
-            .set_usual(new, marks, worlds)
+            .set_usual(new, marks, worlds, work)
             .map_err(|why| JsError::new(&why))
     }
 

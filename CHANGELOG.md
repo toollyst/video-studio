@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **How the program works is up to you.** How many steps can be taken back and how much memory they may take, how many of them are there again tomorrow, how soon files are written, how fast a film can play, how many rows the timeline gets, how small pictures look and what counts as silent: all of it is in "Defaults" now, and in `defaults/work.json` for the command line. *Try:* "Defaults", "work", "undo", and write 3 at "most": only three steps can be taken back.
+  **프로그램이 일하는 방식도 정할 수 있습니다.** 되돌리기를 몇 단계까지, 메모리는 얼마나, 다시 열었을 때 몇 단계를 남길지, 파일을 언제 쓸지, 재생을 얼마나 빠르게 할지, 타임라인에 몇 줄을 보일지, 작은 그림을 어떤 카메라로 찍을지, 어디부터 조용하다고 볼지가 모두 "Defaults"에 있습니다. *해 보기:* "Defaults" → "work" → "undo"의 "most"에 3을 적으면 세 단계만 되돌아갑니다.
 - **Fog takes the light as well.** In thick fog the sun throws no sharp shadow any more, its light comes from all around, lamps reach less far, and mirrors show fog. How much of it the lights lose is a number, and it can change over time. *Try:* the example now begins its sunrise in a thick fog that lifts. Then "Fog", "One sees" 40, and "It takes from lights" from 0 to 4. Older films stay as they were: there it is 0.
   **안개가 빛도 가져갑니다.** 짙은 안개에서는 해의 그림자가 옅어지고 빛이 사방에서 오며, 전등은 덜 멀리 닿고, 거울에는 안개가 비칩니다. 빛이 얼마나 줄지는 숫자 하나이고 시간에 따라 바꿀 수 있습니다. *해 보기:* 예제의 해돋이가 짙은 안개 속에서 시작해 걷힙니다. "Fog"에서 "One sees"를 40으로, "It takes from lights"를 0에서 4까지. 앞 판에서 만든 영화는 0이라 그대로입니다.
 - **A fog of your own color has just that color**, whatever the camera is set to. This also holds for older films, whose fog then looks brighter or darker than before. What stands in front of one color has no dark edges any more. *Try:* "Fog", "A color of its own".

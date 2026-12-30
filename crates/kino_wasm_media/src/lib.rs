@@ -25,9 +25,9 @@ pub fn picture_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
 /// # Errors
 /// When it is no sound that can be used.
 #[wasm_bindgen(js_name = soundFile, unchecked_return_type = "[path: string, answer: string]")]
-pub fn sound_file(name: &str, bytes: &[u8]) -> Result<Array, JsError> {
-    let (path, answer) =
-        kino_engine::sound_file(name, bytes).map_err(|refusal| JsError::new(&refusal.say))?;
+pub fn sound_file(name: &str, bytes: &[u8], quiet: f64) -> Result<Array, JsError> {
+    let (path, answer) = kino_engine::sound_file(name, bytes, quiet)
+        .map_err(|refusal| JsError::new(&refusal.say))?;
     Ok(Array::of2(&path.into(), &answer.into()))
 }
 

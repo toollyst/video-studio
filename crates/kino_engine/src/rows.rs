@@ -12,11 +12,6 @@ use kino_math::Time;
 use crate::film::frames_of;
 use crate::outline::{object, or_nothing, text};
 
-/// So many things have a row at most, besides those that are chosen.
-const ROWS: usize = 40;
-/// So many marks a row has at most. With more nobody could tell one from another.
-const MARKS: usize = 200;
-
 /// The answer to `film.at`, see `ask.rs`.
 pub fn answer_at(project: &Project, args: &FilmAt) -> Result<Json, Refusal> {
     let (_, frames) = frames_of(project, args.film)?;
@@ -113,6 +108,9 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
         }
     }
     let chosen = args.chosen.unwrap_or_default();
+    let most = &project.usual.work().timeline;
+    let [most_rows, most_marks] =
+        [most.rows, most.marks].map(|most| usize::try_from(most).unwrap_or(usize::MAX));
     // What moves, and what is chosen, by its place among all.
     let mut rows = Vec::new();
     for (scene, at) in shows.iter().map(|(scene, _)| *scene).zip(0..) {
@@ -132,7 +130,7 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
     let count = rows.len();
     rows.retain(|(_, _, id)| {
         at += 1;
-        at <= ROWS || chosen.contains(id)
+        at <= most_rows || chosen.contains(id)
     });
     let left = (count - rows.len()) as i64;
 
@@ -145,7 +143,11 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
         let marks: Vec<_> = marks.collect();
         let ends = marks.iter().map(|(t, _)| *t);
         let ends = ends.clone().min().zip(ends.max());
-        let few = if marks.len() > MARKS { &[] } else { &marks[..] };
+        let few = if marks.len() > most_marks {
+            &[]
+        } else {
+            &marks[..]
+        };
         let mark = |at: Time, shot: Option<ShotId>, t: Time, point| {
             object([
                 ("at", at.write()),
@@ -180,10 +182,10 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
                     let seen = shows.at(*t).into_iter();
                     seen.map(|one| mark(one.from, Some(one.shot), *t, *point))
                 });
-                all.take(MARKS + 1).collect()
+                all.take(most_marks.saturating_add(1)).collect()
             }
         };
-        if each.len() > MARKS {
+        if each.len() > most_marks {
             each.clear();
         }
         object([

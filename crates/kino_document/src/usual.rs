@@ -1,8 +1,8 @@
 //! What is taken where nobody says anything: how thick a new fog is, or how fast people walk. And
 //! how what is drawn over a picture looks, such as the line around what is chosen.
 //!
-//! None of that is known here. It is in the files `new.json`, `marks.json` and `worlds.json` of
-//! `defaults`, and whoever uses the engine can give it others. A project does not have these
+//! None of that is known here. It is in the files `new.json`, `marks.json`, `worlds.json` and
+//! `work.json` of `defaults`, and whoever uses the engine can give it others. A project does not have these
 //! numbers: what was made with them has its own.
 
 use std::collections::BTreeMap;
@@ -35,6 +35,28 @@ record! {
         around: Around, paths: Paths, ghosts: Ghosts, lamps: Lamps, hand: Hand,
         plan: Plan, empty: Empty,
     }
+    /// How this program works, whatever the project is. What is not louder than `quiet`, in dB
+    /// below the loudest there is, counts as silent at the beginning of a sound.
+    Working {
+        undo: Undoing, save: Saving, play: Playing, timeline: Rows, small: Small, quiet: f64,
+    }
+    /// How many steps can be taken back: never more than `most`, and beyond the last `always` ones
+    /// only as many as fit into so many `bytes`. So many of them are there again when a project
+    /// is `reopened`.
+    Undoing { always: i64, most: i64, bytes: i64, reopened: i64, }
+    /// When the files of a project are written: `after` nothing was done for so many seconds, or
+    /// when so many `commands` are not in them. In a project with more than four times as many
+    /// records that is a quarter of these.
+    Saving { after: f64, commands: i64, }
+    /// How many times as fast a film can play at least and at most.
+    Playing { slowest: f64, fastest: f64, }
+    /// How many rows a timeline gets at once besides those that are chosen, and with how many
+    /// marks in a row nobody could tell one from another.
+    Rows { rows: i64, marks: i64, }
+    /// How `wide` a small picture is in points, and with which camera that of one entity is made:
+    /// `sensor` and `lens` in millimeters, so many degrees from `above` and from the side, and so
+    /// far away that there is `around` times as much room as it needs.
+    Small { wide: i64, sensor: [f64; 2], lens: f64, above: f64, aside: f64, around: f64, }
     /// An entity in which there is nothing yet: where it stands is a cross.
     Empty { color: [f64; 3], }
     /// The line around what is chosen, and how much of it is seen where something else is in
@@ -80,19 +102,28 @@ record! {
 
 /// Those that somebody gave, or else what the app does. Every project has them at hand.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Given(Arc<(Usual, Showing, Worlds)>);
+pub struct Given(Arc<All>);
+
+#[derive(Debug, Default, PartialEq)]
+struct All {
+    new: Usual,
+    marks: Showing,
+    worlds: Worlds,
+    work: Working,
+}
 
 /// What skies can be made of, by what they are called.
 type Worlds = BTreeMap<String, World>;
 
 /// What the app gives.
 static APP: LazyLock<Given> = LazyLock::new(|| {
-    let [new, marks, worlds] = [
+    let [new, marks, worlds, work] = [
         include_str!("../../../defaults/new.json"),
         include_str!("../../../defaults/marks.json"),
         include_str!("../../../defaults/worlds.json"),
+        include_str!("../../../defaults/work.json"),
     ];
-    Given::of(new, marks, worlds).unwrap_or_else(|_| Given(Arc::default()))
+    Given::of(new, marks, worlds, work).unwrap_or_else(|_| Given(Arc::default()))
 });
 
 impl Default for Given {
@@ -104,24 +135,30 @@ impl Default for Given {
 impl Deref for Given {
     type Target = Usual;
     fn deref(&self) -> &Usual {
-        &self.0.0
+        &self.0.new
     }
 }
 
 impl Given {
-    /// Those in these files, which look like `defaults/new.json`, `defaults/marks.json` and
-    /// `defaults/worlds.json`.
+    /// Those in these files, which look like `defaults/new.json`, `defaults/marks.json`,
+    /// `defaults/worlds.json` and `defaults/work.json`.
     ///
     /// # Errors
     /// What is wrong with them.
-    pub fn of(new: &str, marks: &str, worlds: &str) -> Result<Self, String> {
+    pub fn of(new: &str, marks: &str, worlds: &str, work: &str) -> Result<Self, String> {
         let new = Usual::of(new).map_err(|why| format!("new: {why}"))?;
         let marks = Showing::of(marks).map_err(|why| format!("marks: {why}"))?;
         let worlds = Self::worlds_in(worlds).map_err(|why| format!("worlds: {why}"))?;
         if !worlds.contains_key(&new.world) {
             return Err(format!("new: there is no world \"{}\"", new.world));
         }
-        Ok(Self(Arc::new((new, marks, worlds))))
+        let work = Working::of(work).map_err(|why| format!("work: {why}"))?;
+        Ok(Self(Arc::new(All {
+            new,
+            marks,
+            worlds,
+            work,
+        })))
     }
 
     /// Those in a file that looks like `defaults/worlds.json`, by what they are called there.
@@ -149,18 +186,43 @@ impl Given {
     /// The one of this name.
     #[must_use]
     pub fn world_called(&self, name: &str) -> Option<&World> {
-        self.0.2.get(name)
+        self.0.worlds.get(name)
     }
 
     /// What all of them are called.
     pub fn worlds(&self) -> impl Iterator<Item = &str> {
-        self.0.2.keys().map(String::as_str)
+        self.0.worlds.keys().map(String::as_str)
     }
 
     /// How what is drawn over a picture looks.
     #[must_use]
     pub fn marks(&self) -> &Showing {
-        &self.0.1
+        &self.0.marks
+    }
+
+    /// The same with this `defaults/work.json`.
+    ///
+    /// # Errors
+    /// When something is missing there, unknown, or cannot be.
+    pub fn with_work(&self, work: &str) -> Result<Self, String> {
+        let work = Working::of(work).map_err(|why| format!("work: {why}"))?;
+        let (new, marks, worlds) = (
+            self.0.new.clone(),
+            self.0.marks.clone(),
+            self.0.worlds.clone(),
+        );
+        Ok(Self(Arc::new(All {
+            new,
+            marks,
+            worlds,
+            work,
+        })))
+    }
+
+    /// How the program works.
+    #[must_use]
+    pub fn work(&self) -> &Working {
+        &self.0.work
     }
 }
 
@@ -268,6 +330,58 @@ impl Showing {
     }
 }
 
+impl Working {
+    fn of(text: &str) -> Result<Self, String> {
+        let is: Self = whole(text)?;
+        let (undo, save, play, small) = (&is.undo, &is.save, &is.play, &is.small);
+        all_known([
+            &is.unknown,
+            &undo.unknown,
+            &save.unknown,
+            &play.unknown,
+            &is.timeline.unknown,
+            &small.unknown,
+        ])?;
+        if undo.most < 1 || undo.always < 0 || undo.bytes < 0 || undo.reopened < 0 {
+            let say = "\"undo\": \"most\" is 1 or more, and the others are not below 0";
+            return Err(say.into());
+        }
+        // Whoever does nothing for so long is gone.
+        if !(0.0..=3600.0).contains(&save.after) || save.commands < 1 {
+            let say = "\"save\": \"after\" goes from 0 to 3600 seconds, and \"commands\" from 1";
+            return Err(say.into());
+        }
+        // A frame is found by its number, and so many of them can still be counted.
+        if !(1e-6 <= play.slowest && play.slowest <= 1.0) || !(1.0..=1e6).contains(&play.fastest) {
+            let say =
+                "\"play\": \"slowest\" goes from 0.000001 to 1, and \"fastest\" from 1 to 1000000";
+            return Err(say.into());
+        }
+        if is.timeline.rows < 0 || is.timeline.marks < 0 {
+            return Err("\"timeline\": both numbers are not below 0".into());
+        }
+        if !(1..=4096).contains(&small.wide) {
+            return Err("\"small\": \"wide\" goes from 1 to 4096 points".into());
+        }
+        let camera = small.sensor.into_iter().chain([small.lens]);
+        if !camera.into_iter().all(range::is_of_camera) {
+            return Err("\"small\": sensors and lenses go from 0.001 to 1000000 mm".into());
+        }
+        if !(-89.0..=89.0).contains(&small.above)
+            || !(-360.0..=360.0).contains(&small.aside)
+            || !(0.01..=100.0).contains(&small.around)
+        {
+            let say = "\"small\": \"above\" goes from -89 to 89 degrees, \"aside\" from -360 to 360, \
+                       and \"around\" from 0.01 to 100";
+            return Err(say.into());
+        }
+        if !(-1000.0..=0.0).contains(&is.quiet) {
+            return Err("\"quiet\" goes from -1000 to 0 dB".into());
+        }
+        Ok(is)
+    }
+}
+
 impl Usual {
     fn of(text: &str) -> Result<Self, String> {
         let is: Self = whole(text)?;
@@ -351,7 +465,8 @@ mod tests {
         let text = include_str!("../../../defaults/new.json");
         let marks = include_str!("../../../defaults/marks.json");
         let worlds = include_str!("../../../defaults/worlds.json");
-        let is = Given::of(text, marks, worlds).unwrap();
+        let work = include_str!("../../../defaults/work.json");
+        let is = Given::of(text, marks, worlds, work).unwrap();
         assert_eq!(Given::default(), is);
         assert_eq!(is.speed(None), is.speeds["others"]);
         let mut entity = Entity::default();
@@ -376,7 +491,7 @@ mod tests {
             ("[0.4, 1]", "[0.4, 1e160]", "larger"),
             ("{", "", ""),
         ] {
-            let said = Given::of(&text.replacen(from, to, 1), marks, worlds).unwrap_err();
+            let said = Given::of(&text.replacen(from, to, 1), marks, worlds, work).unwrap_err();
             assert!(said.starts_with("new: ") && said.contains(wanted), "{said}");
         }
         for (from, to, wanted) in [
@@ -389,9 +504,33 @@ mod tests {
             (r#""reach": 0.012"#, r#""reech": 0.012"#, "reach"),
         ] {
             assert!(marks.contains(from), "{from}");
-            let said = Given::of(text, &marks.replacen(from, to, 1), worlds).unwrap_err();
+            let said = Given::of(text, &marks.replacen(from, to, 1), worlds, work).unwrap_err();
             assert!(
                 said.starts_with("marks: ") && said.contains(wanted),
+                "{said}"
+            );
+        }
+        for (from, to, wanted) in [
+            (r#""most": 100000"#, r#""most": 0"#, "1 or more"),
+            (r#""always": 200"#, r#""always": -1"#, "not below 0"),
+            (r#""bytes": 67108864"#, r#""bytes": -1"#, "not below 0"),
+            (r#""reopened": 200"#, r#""reopened": 1.5"#, "reopened"),
+            (r#""after": 2"#, r#""after": -1"#, "3600 seconds"),
+            (r#""commands": 200"#, r#""commands": 0"#, "from 1"),
+            (r#""slowest": 0.1"#, r#""slowest": 0"#, "0.000001"),
+            (r#""slowest": 0.1"#, r#""slowest": 2"#, "to 1"),
+            (r#""fastest": 32"#, r#""fastest": 0.5"#, "from 1"),
+            (r#""rows": 40"#, r#""rows": -1"#, "not below 0"),
+            (r#""wide": 160"#, r#""wide": 0"#, "4096"),
+            ("[36, 20.25]", "[36, 0]", "mm"),
+            (r#""above": 20"#, r#""above": 90"#, "89"),
+            (r#""quiet": -60"#, r#""quiet": 1"#, "dB"),
+            (r#""quiet": -60"#, r#""quiet": -60, "quite": 1"#, "quite"),
+        ] {
+            assert!(work.contains(from), "{from}");
+            let said = is.with_work(&work.replacen(from, to, 1)).unwrap_err();
+            assert!(
+                said.starts_with("work: ") && said.contains(wanted),
                 "{said}"
             );
         }

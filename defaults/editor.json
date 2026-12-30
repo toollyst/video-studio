@@ -18,6 +18,7 @@
   "ghosts": { "count": 3, "every": 6 },
   "snap": { "grid": 0, "things": true, "onto": false },
   "aside": { "tilt": 50, "turn": 30 },
+  "fastest": 8,
   "hand": { "turn": 0.3, "snap": 0.016666666666666666 },
   "sizes": [[1280, 720], [1920, 1080], [3840, 2160]]
 }

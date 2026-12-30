@@ -25,5 +25,5 @@ pub use folder::Folder;
 pub use journal::sum;
 pub use memory::{Memory, Write};
 pub use parts::{NoPart, Parts, Why, cut, open_piece};
-pub use recover::{Found, Kind, Trouble, look};
+pub use recover::{Found, Kind, Trouble, look, look_as};
 pub use store::Store;
