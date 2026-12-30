@@ -1555,11 +1555,11 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "scene.applyLook": {
-    help: "Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light.",
+    help: "Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. When that light is there already, no other one is made.",
     args: {
       scene: "The scene.",
       look: "Which of them.",
-      entity: "The new light.",
+      entity: "The new light, when there is none.",
       placement: "The new light in the scene.",
     },
   },

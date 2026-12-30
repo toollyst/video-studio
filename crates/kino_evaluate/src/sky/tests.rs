@@ -194,23 +194,52 @@ fn a_picture_can_be_seen_at_every_minute() {
         for clouds in [0.0, 1.0] {
             let gray = |minute: i32| {
                 let heaven = Heaven::at(&earth, day_of(date).unwrap(), f64::from(minute) * 60.0);
-                let lux = on_floor(
-                    &Hour {
-                        heaven,
-                        haze: 1.0,
-                        clouds,
-                    },
-                    Own::default(),
-                );
-                0.18 * lux / PI / kino_frame::white_at(ev_for(lux))
+                let hour = Hour {
+                    heaven,
+                    haze: 1.0,
+                    clouds,
+                };
+                let lux = on_floor(&hour, Own::default());
+                0.18 * lux / PI / kino_frame::white_at(ev_of(&hour, Own::default()))
             };
             for minute in 0..1440 {
                 let [is, next] = [gray(minute), gray(minute + 1)];
-                // These are 60 and 150 of 255 on a screen.
-                assert!((0.0452..0.305).contains(&is), "{latlong:?} {minute}: {is}");
+                // These are 39 and 150 of 255 on a screen.
+                assert!((0.0205..0.305).contains(&is), "{latlong:?} {minute}: {is}");
                 let jump = kino_math::log2(next / is).abs();
-                assert!(jump < 0.04, "{latlong:?} {minute}: {jump} stops");
+                assert!(jump < 0.05, "{latlong:?} {minute}: {jump} stops");
             }
         }
     }
+}
+
+/// The floor gets much less light from a low sun than all that stands, and the sky is brighter
+/// than both. Clouds are as bright on every side.
+#[test]
+fn an_evening_is_taken_like_an_evening() {
+    let ev = |high: f64, clouds, moon| {
+        let up = high.to_radians();
+        let sun = [0.0, sin(up), -sin(PI / 2.0 - up)];
+        let stars = Mat3::default();
+        let heaven = Heaven { sun, stars };
+        let hour = Hour {
+            heaven,
+            haze: 1.0,
+            clouds,
+        };
+        let own = Own { sun: None, moon };
+        let lux = on_floor(&hour, own);
+        (ev_of(&hour, own), ev_for(lux))
+    };
+    for (high, wanted) in [(60.0, 15.3), (10.0, 13.4), (2.0, 11.6), (-3.0, 7.9)] {
+        let (is, _) = ev(high, 0.0, None);
+        assert!((is - wanted).abs() < 0.2, "{high}: {is}");
+    }
+    for high in [60.0, 10.0, 2.0] {
+        let (is, floor) = ev(high, 1.0, None);
+        assert_eq!(is, floor);
+    }
+    // By a moon that is much brighter than the sky one sees as well as ever.
+    let (is, floor) = ev(-20.0, 0.0, Some(1.0));
+    assert_eq!(is, floor);
 }

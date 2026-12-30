@@ -40,6 +40,22 @@ const AT_0: f64 = 2.5;
 /// evening should look like it, and a face at night should still be seen.
 const DARKER: [(f64, f64); 4] = [(0.25, 1.3), (8.0, 1.3), (1000.0, 0.7), (16_000.0, 0.0)];
 
+/// How many stops darker still while the sun is so many degrees high: under a clear sky, and under
+/// clouds. A low sun gives a floor less than all that stands, and the sky is brighter than both.
+/// Where the sun went down it is up to ten times as bright as all around, and an evening should not
+/// get lighter before it gets dark.
+const LOW: [(f64, f64, f64); 9] = [
+    (-12.0, 0.5, 0.5),
+    (-9.5, 0.95, 0.4),
+    (-7.5, 1.2, 0.3),
+    (-5.5, 1.2, 0.2),
+    (0.0, 1.2, 0.0),
+    (3.0, 1.2, 0.0),
+    (10.0, 0.8, 0.0),
+    (20.0, 0.4, 0.0),
+    (45.0, 0.0, 0.0),
+];
+
 /// The lights of a scene that say themselves how bright they are, in lux on a level floor.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Own {
@@ -60,17 +76,38 @@ fn between<const N: usize>(all: [(f64, f64); N], at: f64) -> f64 {
     }
 }
 
-/// How much light a level floor gets, in lux.
-pub(crate) fn on_floor(hour: &Hour, own: Own) -> f64 {
+/// How many degrees above the horizon the sun is.
+fn height(hour: &Hour) -> f64 {
     let y = hour.heaven.sun[1].clamp(-1.0, 1.0);
-    let high = atan2(y, sqrt(1.0 - y * y)).to_degrees();
+    atan2(y, sqrt(1.0 - y * y)).to_degrees()
+}
+
+/// How much light a level floor gets, in lux: from the sky, and from the sun or a moon.
+fn parts(hour: &Hour, own: Own) -> [f64; 2] {
+    let high = height(hour);
     let all = pow(2.0, between(FLOOR.map(|(x, all, _)| (x, log2(all))), high));
     let sky = pow(2.0, between(FLOOR.map(|(x, _, sky)| (x, log2(sky))), high));
     let clouds = hour.clouds;
     let through = (all - NIGHT).max(0.0) * THROUGH + NIGHT;
     let around = sky + (through - sky) * clouds;
     let sun = own.sun.unwrap_or((all - sky).max(0.0) * (1.0 - clouds));
-    around + sun.max(own.moon.unwrap_or_default())
+    [around, sun.max(own.moon.unwrap_or_default())]
+}
+
+/// How much light a level floor gets, in lux.
+#[cfg(test)]
+pub(crate) fn on_floor(hour: &Hour, own: Own) -> f64 {
+    parts(hour, own).iter().sum()
+}
+
+/// The exposure value for the light of an hour. A moon that somebody put there is brighter than
+/// the sky so that one sees by it.
+pub(crate) fn ev_of(hour: &Hour, own: Own) -> f64 {
+    let [around, one] = parts(hour, own);
+    let counts = (1.0 - own.moon.unwrap_or_default() / around).max(0.0);
+    let clear = between(LOW.map(|(x, clear, _)| (x, clear)), height(hour));
+    let clouded = between(LOW.map(|(x, _, clouded)| (x, clouded)), height(hour));
+    ev_for(around + one) + (clear + (clouded - clear) * hour.clouds) * counts
 }
 
 /// The exposure value for so much light.

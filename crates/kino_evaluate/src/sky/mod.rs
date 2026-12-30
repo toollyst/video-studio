@@ -16,7 +16,9 @@ use kino_math::color::Space;
 use kino_math::{cos, sqrt};
 
 use air::{Air, RADIUS, Rgb, smooth};
-pub(crate) use bright::{Own, ev_for, on_floor};
+#[cfg(test)]
+pub(crate) use bright::on_floor;
+pub(crate) use bright::{Own, ev_for, ev_of};
 pub(crate) use hour::hour_of;
 pub use hour::{SOMEWHERE, SkyAt, earth_of, hour_at};
 pub use photo::PhotoSky;

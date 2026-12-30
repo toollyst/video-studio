@@ -2077,13 +2077,13 @@ export type Args = {
     /** The room. */
     room: "make" | "place" | "move" | "shoot" | "join" | "sound" | "color";
   };
-  /** Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. */
+  /** Makes a night of a scene, as films have it. A real one is nearly black, so there are two ways. For a `night` the sky is that of 11 pm, a blue light brighter than any moon falls in from the side, and the exposure follows the light. With `dayForNight` it is a clear day in blue light, and too dark for a day. Suns that stand in the scene are not shown any more. All of it is made of what can also be changed by itself: the hour, the exposure and a light. When that light is there already, no other one is made. */
   "scene.applyLook": {
     /** The scene. */
     scene: string;
     /** Which of them. */
     look: "night" | "dayForNight";
-    /** The new light. */
+    /** The new light, when there is none. */
     entity: string;
     /** The new light in the scene. */
     placement: string;

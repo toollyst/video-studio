@@ -5,7 +5,7 @@ use kino_frame::{Camera, possible};
 use kino_math::Time;
 
 use crate::color::film_of;
-use crate::sky::{Hour, Own, ev_for, hour_of, on_floor};
+use crate::sky::{Hour, Own, ev_for, ev_of, hour_of};
 use crate::{Kept, evaluate_scene};
 
 /// The exposure value that somebody said for a scene, or that of a sunny day.
@@ -21,7 +21,7 @@ pub(crate) fn ev_under(scene: &Scene, hour: Option<&Hour>, own: Own) -> f64 {
         return ev_said(scene);
     }
     match (hour, scene.sky.kind.as_deref(), &scene.sky.photo) {
-        (Some(hour), ..) => ev_for(on_floor(hour, own)),
+        (Some(hour), ..) => ev_of(hour, own),
         (None, Some("photo"), Some(photo)) => ev_for(photo.lux),
         _ => Camera::SUNNY,
     }
