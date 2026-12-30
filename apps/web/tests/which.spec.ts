@@ -114,6 +114,7 @@ test("a hand sees what it does, and is asked when it lets go", async ({ page }, 
   const steps = await howMany(history(page));
   const before = await seen(page);
   const label = page.locator("span", { hasText: /^x$/ }).first();
+  await label.scrollIntoViewIfNeeded();
   const box = await label.boundingBox();
   if (!box) throw new Error("there is no x");
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];

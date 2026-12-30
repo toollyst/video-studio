@@ -183,6 +183,26 @@ test("a film that plays goes on with the next card", async ({ page, browser, con
   await goesOn(page, browser, context, false);
 });
 
+test("the small pictures are there as before", async ({ page, browser, context }) => {
+  await plainly(context);
+  await open(page, "");
+  // One of a shot and one of a thing.
+  const small = [page.locator("[data-shot] canvas"), page.locator("[data-panel=library] canvas")];
+  const all = async () => {
+    const pictures = [];
+    for (const one of small) {
+      await expect(one.first()).toHaveAttribute("data-drawn", /[1-9]/);
+      pictures.push((await one.first().screenshot()).toString("base64"));
+    }
+    return pictures;
+  };
+  await expect(async () => expect(await all()).toEqual(await all())).toPass();
+  const before = await all();
+  await cardBack(page, () => crash(browser));
+  await cardBack(page, () => crash(browser));
+  await expect.poll(all).toEqual(before);
+});
+
 // Now and then Chrome never tells the worker of the next picture of the screen again.
 test("a film goes on when the browser does not say when", async ({ page, browser, context }) => {
   await goesOn(page, browser, context, true);

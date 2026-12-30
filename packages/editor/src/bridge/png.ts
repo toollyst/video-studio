@@ -8,7 +8,8 @@ export type FromPng = { bytes: Uint8Array<ArrayBuffer>; crc: number } | { why: s
 self.onmessage = async ({ data: { points, width, height } }: MessageEvent<ToPng>) => {
   try {
     const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext("2d", { alpha: false });
+    // It is read back at once, and must not go away in between with the graphics card.
+    const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
     if (!context) throw new Error("this browser cannot make pictures");
     const all = new Uint8ClampedArray(points.buffer);
     context.putImageData(new ImageData(all, width, height), 0, 0);

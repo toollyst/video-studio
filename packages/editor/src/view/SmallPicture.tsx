@@ -14,7 +14,9 @@ export function SmallPicture({ engine, of }: { engine: Engine | undefined; of: S
     const { width: wide, height: high } = canvas.current;
     if (wide !== width || high !== height) Object.assign(canvas.current, { width, height });
     const image = new ImageData(new Uint8ClampedArray(points.buffer), width, height);
-    canvas.current.getContext("2d")?.putImageData(image, 0, 0);
+    // This keeps it where it is not lost with the graphics card. Nobody would draw it again.
+    const kept = { willReadFrequently: true };
+    canvas.current.getContext("2d", kept)?.putImageData(image, 0, 0);
   }, [small]);
   return <canvas ref={canvas} data-drawn={small?.drawn ?? 0} />;
 }
