@@ -6,7 +6,7 @@ import { Covered } from "./Covered.tsx";
 import { CellsContext } from "./cells.ts";
 import { CALCULATED, FIXED, KEYED, Numbers } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
-import { type Of, TABLE, type ValueRow } from "./table.ts";
+import { fieldOf, MAIN, type Of, TABLE, type ValueRow } from "./table.ts";
 import { BELOW, isEven, numbersIn, numbersNow, withNumbers } from "./value.ts";
 
 type Props = {
@@ -21,7 +21,7 @@ type Props = {
 /** All values of a thing that its lines in the table say. */
 export function ValueRows({ kind, table = TABLE, of, ...more }: Props) {
   return table[kind]?.map((row) => (
-    <Row key={`${of.id} ${row.label}`} row={row} of={of} {...more} />
+    <Row key={`${of.id} ${of.part?.part} ${row.label}`} row={row} of={of} {...more} />
   ));
 }
 
@@ -30,15 +30,16 @@ type RowProps = Omit<Props, "kind" | "table"> & { row: ValueRow };
 function Row({ row, of, engine, now }: RowProps) {
   const cells = use(CellsContext);
   const { path, as, does, min, max, step } = row;
+  const own = path?.startsWith("body.") ? (of.part?.part ?? MAIN) : undefined;
   const labels = [row.label].flat();
-  const its = of.rows?.find(({ field }) => field === path);
+  const its = of.rows?.find(({ field }) => field === (own && path ? fieldOf(own, path) : path));
   if (its?.keys && of.placement && as !== "text")
     return <Keyed {...{ row, now, engine }} is={its} placement={of.placement.id} />;
   const name = labels.join(", ");
   if (its?.keyed) return <p>{`${name}: ${BELOW}`}</p>;
   const is = row.read(of);
   if (is === undefined) return null;
-  if (is === null) return <Unfixed {...{ engine, row, name }} id={of.id} />;
+  if (is === null) return <Unfixed {...{ engine, row, name, own }} id={of.id} />;
   if (typeof is === "string") return <p>{`${name} ${is}`}</p>;
   if (as === "text")
     return (
@@ -105,11 +106,16 @@ function Keyed({ row, is, placement, now, engine }: KeyedProps) {
   );
 }
 
-type UnfixedProps = Pick<RowProps, "engine" | "row"> & { id: string; name: string };
+type UnfixedProps = Pick<RowProps, "engine" | "row"> & {
+  id: string;
+  name: string;
+  /** The part of an entity in which it is written. */
+  own: string | undefined;
+};
 
 /** Something else than a fixed value: calculated, or something that nobody can show here. */
-function Unfixed({ engine, row, id, name }: UnfixedProps) {
-  const way = row.path?.split(".") ?? [];
+function Unfixed({ engine, row, id, name, own }: UnfixedProps) {
+  const way = [...(own ? ["parts", own] : []), ...(row.path?.split(".") ?? [])];
   const said = useWatch(engine, "value.fields", { of: id, path: way.slice(0, -1) });
   const is = said && "fields" in said && said.fields.find((one) => one.name === way.at(-1))?.is;
   if (row.as === "text" || typeof is !== "object" || is === null || !("f" in is))

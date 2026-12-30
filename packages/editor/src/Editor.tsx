@@ -105,6 +105,7 @@ import {
   byId,
   camerasIn,
   chosenIn,
+  hasSize,
   nextName,
   numbered,
   placementName,
@@ -1264,11 +1265,9 @@ export function Editor() {
     const only = itsAngles && "axes" in itsAngles ? itsAngles : undefined;
     // Around its own axes, which are not known yet.
     if (every.length === 1 && !only) return undefined;
-    const hasSize = ({ entity }: (typeof every)[number]) =>
-      !["camera", "light", "sound"].includes(byId(outline?.entities ?? [], entity)?.kind ?? "");
     return {
       ...{ axes: only?.axes, angles: only?.e, why: only?.why ?? undefined },
-      sizes: every.some(hasSize),
+      sizes: every.some(({ entity }) => hasSize(byId(outline?.entities ?? [], entity))),
       about: every.length > 1 && asOne ? arrows.middle : undefined,
     };
   }
@@ -1639,8 +1638,8 @@ export function Editor() {
    */
   async function wayOnto({ moment, sight, spot, placements }: Touched, from: Point) {
     const [first] = placements;
-    const kind = first && chosenIn(outline, first.id).entity?.kind;
-    if (!first || kind === "camera" || kind === "light") return undefined;
+    const stands = first && hasSize(chosenIn(outline, first.id).entity);
+    if (!stands) return undefined;
     const aspect = Math.hypot(...sight.right) / Math.hypot(...sight.up);
     const ask = { ...moment.ask, placement: first.id, point: spot, aspect };
     const said = await running.current?.ask("view.step", ask);
@@ -2412,7 +2411,7 @@ export function Editor() {
     film: settings !== undefined,
     chosen: rows.entity !== undefined || rows.shot !== undefined,
     joint: joint !== undefined && isJoined(),
-    shape: rows.entity?.kind === "shape",
+    shape: rows.entity?.parts.some(({ kind }) => kind === "shape") === true,
     moves: rows.placement?.moves === true,
     here: picked.length > 0 && says !== undefined,
     anyScene: scenes > 0,
@@ -2864,6 +2863,9 @@ export function Editor() {
         }
       >
         <SecondButtons open={second !== undefined} />
+        <a href="updates.html" target="_blank" rel="noreferrer">
+          What is new
+        </a>{" "}
         <a href="speed.html" target="_blank" rel="noreferrer">
           Measure the speed
         </a>

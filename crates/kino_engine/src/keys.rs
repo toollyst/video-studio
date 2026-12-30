@@ -127,10 +127,12 @@ pub fn over_time(project: &Project, around: &Around, args: OverTime) -> Result<J
     let beyond = entity.map_or(Vec::new(), maps_not_drawn);
     // A picture that is there says it for every point of the surface.
     let is_pictured = |field: &str| {
-        let name = field.strip_prefix("materials.main.base.")?;
-        let map = entity?.materials.get("main")?.maps.get(name)?;
+        let (slot, name) = field.strip_prefix("materials.")?.split_once(".base.")?;
+        let map = entity?.materials.get(slot)?.maps.get(name)?;
         let file = Picture::of(name, map)?;
-        let is_drawn = !beyond.iter().any(|(_, one, _)| *one == name);
+        let is_drawn = !beyond
+            .iter()
+            .any(|(of, one, _)| (*of, *one) == (slot, name));
         let is_bad = matches!((around.picture)(&file).end, Some(Err(_)));
         (is_drawn && !is_bad).then_some("the picture is in its place")
     };

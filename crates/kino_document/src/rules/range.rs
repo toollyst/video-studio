@@ -14,7 +14,7 @@ use crate::entity_records::Map;
 use crate::field::Field;
 use crate::files::Project;
 use crate::json::{Is, Json};
-use crate::keyable::{Own, SURFACE};
+use crate::keyable::{Own, surface_way};
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
 use crate::scene_records::{Clock, Fog, Follow, Row};
@@ -474,7 +474,7 @@ pub fn fade(path: &'static str, len: Time) -> Vec<Limit> {
 /// nothing.
 #[must_use]
 pub fn key(field: &str, json: &Json) -> Vec<Limit> {
-    if let Some(name) = field.strip_prefix(SURFACE) {
+    if let Some(name) = surface_way(field).map(|(_, name)| name) {
         let known = Property::named(name);
         let known = known.filter(|known| !(known.sort == Sort::Color && is_newer(json)));
         return known.map_or(Vec::new(), |known| value(known, json));
@@ -486,6 +486,11 @@ pub fn key(field: &str, json: &Json) -> Vec<Limit> {
     let from_0 = |name, say: &str| {
         let bad = those(&all, &|x| x < 0.0);
         limit(name, "", 0, bad, say, "write 0 or more")
+    };
+    // What is true of the body of one part is true of all.
+    let field = match field.find(".body.") {
+        Some(at) if field.starts_with("parts.") => &field[at + 1..],
+        _ => field,
     };
     match field {
         "body.sensor" | "body.lens" => of_camera(field, "", &all),
@@ -730,7 +735,16 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     };
     match at {
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
-            say(&[field("body")], body(&entity.body));
+            for (name, part) in entity.parts.iter() {
+                let to = |what| {
+                    [
+                        field("parts"),
+                        Step::Name(name.as_str().into()),
+                        field(what),
+                    ]
+                };
+                say(&to("body"), body(&part.body));
+            }
             for (slot, material) in entity.materials.iter() {
                 let to = [field("materials"), Step::Name(slot.as_str().into())];
                 for (name, is) in &material.base {

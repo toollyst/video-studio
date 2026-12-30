@@ -1,7 +1,7 @@
 use kino_assets::prepare;
 use kino_audio::{Depth, Rate, Reading, Sound, wav_head, write_samples};
 use kino_commands::{Wrong, run_file};
-use kino_document::{Body, Files, Project};
+use kino_document::{Files, Project};
 use kino_evaluate::evaluate_scene;
 use kino_frame::{Camera, Moment, Place};
 use kino_math::{
@@ -205,7 +205,7 @@ impl Sum {
     fn cameras(&mut self, project: &Project) {
         for (id, (scene, placement)) in &project.placements {
             let entity = project.entities.get(&placement.entity);
-            if entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
+            if entity.is_some_and(|entity| entity.camera().is_some()) {
                 for i in 0..240 {
                     let time = Time::from_flicks(i * FLICKS_PER_SECOND / 60);
                     self.moment(&evaluate_scene(project, *scene, Some(*id), time).moment);

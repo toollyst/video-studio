@@ -363,11 +363,11 @@ impl Project {
         let mut record = self.copy(at).ok_or_else(does_not_fit)?;
         let mut steps = follow(at, &mut *record, path)?.steps;
         // How the rest of a body was written cannot be brought back piece by piece.
-        if let (Place::Entity(_), Some(Step::Field("body"))) = (at, steps.first()) {
+        if let (Place::Entity(_), [_, _, Step::Field("body"), ..]) = (at, &steps[..]) {
             if let Some(Step::Field(name @ "id")) = steps.last() {
                 return Err(Problem::new(0, "cannot change").named(name));
             }
-            steps.truncate(1);
+            steps.truncate(3);
         }
         let (known, free) = path.split_at(steps.len());
         let to = if free.is_empty() {

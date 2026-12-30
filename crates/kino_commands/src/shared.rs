@@ -1,6 +1,6 @@
 //! One camera that several shots are taken with. None of them changes before somebody said so.
 
-use kino_document::{FilmId, Is, Json, Order, Place, PlacementId, ShotId};
+use kino_document::{Body, Entity, FilmId, Is, Json, Order, PartAt, Place, PlacementId, ShotId};
 
 use crate::commands::camera::fork;
 use crate::commands::{put_ids, run};
@@ -82,9 +82,10 @@ fn changed(work: &Work) -> Vec<PlacementId> {
                 }
             }
             Place::Entity(id) => {
-                let now = now();
-                let now = now.as_ref().map(|now| now.get("body"));
-                if now.is_some_and(|now| !looks_same(before.get("body"), now)) {
+                let before = before.clone().to::<Entity>().ok();
+                let before = before.as_ref().map(films);
+                let now = project.entities.get(id).map(films);
+                if now.is_some_and(|now| before.is_none_or(|before| before != now)) {
                     let its = project.placements.iter();
                     let its = its.filter(|(_, (_, one))| one.entity == *id);
                     all.extend(its.map(|(id, _)| *id));
@@ -101,6 +102,26 @@ fn changed(work: &Work) -> Vec<PlacementId> {
         !work.before().iter().any(new)
     });
     kino_math::set(all).into_iter().collect()
+}
+
+/// What says how an entity films: its cameras, and where they are in it. A lamp or a shape beside
+/// them is seen by all, but nobody looks through that.
+fn films(entity: &Entity) -> Vec<(PartAt, bool, Option<Body>)> {
+    let cameras = entity.bodies().filter(|(_, part)| part.kind == "camera");
+    let mut all = Vec::new();
+    for (_, camera) in cameras {
+        all.push((camera.at.clone(), camera.on, Some(camera.body.clone())));
+        let mut next = camera.parent.as_ref();
+        // Who goes along with itself is told so by a rule.
+        for _ in 0..entity.parts.len() {
+            let Some(part) = next.and_then(|name| entity.parts.get(name)) else {
+                break;
+            };
+            all.push((part.at.clone(), part.on, None));
+            next = part.parent.as_ref();
+        }
+    }
+    all
 }
 
 /// What the work did to cameras that also others look through than who asked for it.

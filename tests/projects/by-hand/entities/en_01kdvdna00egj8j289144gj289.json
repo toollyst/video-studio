@@ -1,9 +1,9 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna00egj8j289144gj289",
   "name": "Camera A",
   "order": "a2",
-  "kind": "camera",
   "category": "camera",
-  "body": {}
+  "forward": [0,0,-1],
+  "parts": {"main":{"kind":"camera"}}
 }

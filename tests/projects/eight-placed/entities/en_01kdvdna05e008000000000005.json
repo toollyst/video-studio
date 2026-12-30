@@ -1,9 +1,10 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna05e008000000000005",
   "name": "Crate",
   "order": "a1",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"box"}
+  "parts": {
+    "main": {"kind":"shape","body":{"shape":"box"}}
+  }
 }

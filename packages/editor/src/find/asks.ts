@@ -14,7 +14,7 @@ import { ASPECTS, aspectOf, sizes as filmSizes, RATES, rate } from "../timeline/
 import { about as aboutProject } from "../top/Projects.tsx";
 import { LOOKS, targetsOf } from "../values/Facing.tsx";
 import { fraction } from "../values/Numbers.tsx";
-import { measuresOf, shapeOf } from "../values/table.ts";
+import { fieldOf, MAIN, measuresOf, type Part, shapeOf } from "../values/table.ts";
 
 type Options = [value: string, label: string][];
 /** What begins at 0 and how long something is are read in the same way. */
@@ -93,6 +93,15 @@ const aPoint = (here: Here, arg = "point", as?: (id: string) => unknown) => {
   });
   return pick(arg, "Point", all, undefined, as);
 };
+/** Asks which of the things that it is made of is meant. */
+const aPart = (here: Here, all = meant(here).entity?.parts ?? []): Step => {
+  const say = ({ part, name, kind }: Part) => `${name || part} (${kind})`;
+  return pick(
+    "part",
+    "Which part",
+    all.map((one) => [one.part, say(one)]),
+  );
+};
 const inTime = (arg: string, label: string, time: Timed = "length"): Step => {
   return { arg, label: `${label}, like 2s or 1:12`, type: "time", time };
 };
@@ -111,22 +120,37 @@ const aValue = (here: Here): Step[] => {
     "emission_luminance",
     "geometry_opacity",
   ];
-  const isShape = measuresOf(entity) !== undefined;
+  const parts = entity?.parts ?? [];
+  const shapes = parts.filter((part) => measuresOf(part) !== undefined);
+  const slots = [...new Set(shapes.map(({ material }) => material))];
+  const own = (part: Part): Options => {
+    const all: [string, string][] = [];
+    if (part.part === entity?.camera)
+      all.push(["body.lens", "Lens"], ["body.exposure.aperture", "Aperture"]);
+    if (part.kind === "light")
+      all.push(
+        ["body.params.power", "Brightness"],
+        ["body.params.temperature", "Temperature"],
+        ["body.params.color", "Color of the light"],
+      );
+    if (shapeOf(part) === "shape.spot") all.push(["body.params.cone", "Cone"]);
+    const of = part.part === MAIN ? "" : ` of ${part.name || part.part}`;
+    return all.map(([field, label]) => [fieldOf(part.part, field), label + of]);
+  };
+  const looks = (slot: string): Options => {
+    const of = slot === MAIN ? "" : ` of ${slot}`;
+    return surface.map((name) => [`materials.${slot}.base.${name}`, name + of]);
+  };
   const all: Options = [
-    ...(entity?.kind === "camera"
-      ? [["body.lens", "Lens"] as const, ["body.exposure.aperture", "Aperture"] as const]
+    ...parts.flatMap(own),
+    ...(shapes.length > 0
+      ? ([
+          ["at.s", "Size"],
+          ["show.picture", "Seen"],
+        ] as Options)
       : []),
-    ...(entity?.kind === "light"
-      ? [
-          ["body.params.power", "Brightness"] as const,
-          ["body.params.temperature", "Temperature"] as const,
-          ["body.params.color", "Color of the light"] as const,
-          ...(shapeOf(entity) === "shape.spot" ? [["body.params.cone", "Cone"] as const] : []),
-        ]
-      : []),
-    ...(isShape ? [["at.s", "Size"] as const, ["show.picture", "Seen"] as const] : []),
-    ...(isShape ? surface.map((name) => [`materials.main.base.${name}`, name] as const) : []),
-  ].map(([field, label]) => [field, label]);
+    ...slots.flatMap(looks),
+  ];
   return [pick("field", "Which value", all), inTime("t", "When")];
 };
 /** Asks which track or sound is meant, and what about it. Nobody knows them where none is seen. */
@@ -151,6 +175,10 @@ const makeOne = (ko: string, one: string, given: object): Way => {
 /** What somebody has a name for. */
 const named = (): Way[] => [
   ...Object.entries(kinds()).map(([name, { ko }]) => makeOne(ko, name, madeOf(name))),
+  ...Object.entries(kinds()).flatMap(([name, { ko, kind }]): Way[] => {
+    const title = { ko: `${ko} 붙이기`, en: `Attach a ${name.toLowerCase()}` };
+    return kind ? [{ name: "entity.attach", title, given: madeOf(name), ask: () => [] }] : [];
+  }),
   ...allCategories().flatMap((of) => (of.as ? [makeOne(of.ko, of.one, madeOf(of.as, of))] : [])),
   ...Object.values(defaults.value.nights).map((night): Way => {
     const title = { ko: night.label, en: night.says };
@@ -245,13 +273,24 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const as = (kmh: number) => kmh / 3.6;
     return [{ arg: "speed", label: "How fast it goes, in km/h", type: "number", usual, as }];
   },
-  "entity.setBody": (here) => {
+  "entity.setBody": (here, given) => {
     const { entity } = meant(here);
-    const [row] = measuresOf(entity) ?? [];
-    const of = { id: entity?.id ?? "", entity };
+    const shapes = entity?.parts.filter((part) => measuresOf(part)) ?? [];
+    const which = shapes.length > 1 ? [aPart(here, shapes)] : [];
+    const part = shapes.find((one) => one.part === given.part) ?? shapes[0];
+    const [row] = measuresOf(part) ?? [];
+    const of = { id: entity?.id ?? "", entity, part };
     const as = (all: number[]) => (row?.args(of, all, 0) as { body?: object } | undefined)?.body;
     const label = [row?.label ?? []].flat().join(", ");
-    return [{ arg: "body", label, type: "numbers", usual: row?.read(of), as }];
+    return [...which, { arg: "body", label, type: "numbers", usual: row?.read(of), as }];
+  },
+  // A shape needs more, and the library has all of them.
+  "entity.attach": () => [pick("kind", "What", words(["point", "camera", "light"]))],
+  "entity.detach": (here) => [aPart(here)],
+  "entity.setPart": (here, given) => {
+    const parts = meant(here).entity?.parts ?? [];
+    const usual = parts.find(({ part }) => part === given.part)?.p;
+    return [aPart(here), { arg: "p", label: "Part x, y and z", type: "numbers", usual }];
   },
   "entity.setMaterial": (here) => {
     const as = (color: unknown) => ({ base_color: color });

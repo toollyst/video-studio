@@ -12,6 +12,7 @@ use kino_media::PngWriter;
 
 use crate::colors::{CHART, at, difference, lab, near};
 use crate::pictures::{compare_filtered, different_points, engine};
+use crate::projects::without_parts;
 
 /// Every file here, by its name.
 pub fn small_pictures() -> Files {
@@ -603,10 +604,13 @@ fn what_was_turned_by_hand_is_not_turned_again() {
         assert!(different_points(&before, &twice) > 1000);
 
         let mut old = files(&photo, 1);
-        for is in old.values_mut() {
-            let text = String::from_utf8(std::mem::take(is)).unwrap();
+        for (path, is) in &mut old {
+            let mut text = String::from_utf8(std::mem::take(is)).unwrap();
             assert!(!text.contains("\"way\""));
-            *is = text.replace("\"entity/8\"", "\"entity/1\"").into_bytes();
+            if path.starts_with("entities/") {
+                text = without_parts(&text.replace("\"entity/9\"", "\"entity/1\""));
+            }
+            *is = text.into_bytes();
         }
         let is = shown.draw_files(&old, 256);
         assert_eq!(different_points(&before, &is), 0, "{n}");
@@ -627,7 +631,7 @@ entity.setMaterial {{"entity":"{wall}","maps":{{"emission_color":{same}}}}}
         );
         let saved = run_file(&old, &lines).unwrap().files;
         let text = String::from_utf8_lossy(&saved[&format!("entities/{wall}.json")]).into_owned();
-        assert!(text.contains("entity/8") && text.contains("found.jpg") && !text.contains("way"));
+        assert!(text.contains("entity/9") && text.contains("found.jpg") && !text.contains("way"));
         let is = shown.draw_files(&saved, 256);
         assert_eq!(different_points(&before, &is), 0, "{n}");
     }
@@ -644,8 +648,8 @@ fn a_photo_in_an_older_set_is_not_turned_again() {
     let from = Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#));
     let before = shown.draw_files(&from, 256);
     let set = set_of(&from, "Scene 1").unwrap().text;
-    assert!(set.contains("\"set/24\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
-    let set = set.replace("\"set/24\"", "\"set/3\"").replace('\n', " ");
+    assert!(set.contains("\"set/25\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
+    let set = without_parts(&set.replace("\"set/25\"", "\"set/3\"")).replace('\n', " ");
     let lines = format!(
         r#"
 set = scene.create {{"name":"Scene 1"}}

@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use kino_math::Time;
 
+use crate::by_name::ByName;
 use crate::json::{Is, Json, Problem};
 use crate::kept::Kept;
 use crate::keyable::Keyed;
@@ -544,16 +545,29 @@ fn write_table(all: Vec<(&String, &dyn Field)>) -> Json {
     Is::Object(all.collect()).into()
 }
 
+impl<T: Field + Default> Table for BTreeMap<String, T> {
+    fn add(&mut self, name: String) -> &mut dyn Field {
+        self.remove(&name);
+        self.entry(name).or_default()
+    }
+}
+impl<T: Field + Default> Table for Kept<String, T> {
+    fn add(&mut self, name: String) -> &mut dyn Field {
+        self.remove(&name);
+        self.entry(name).or_default()
+    }
+}
+impl<T: Field + Default> Table for ByName<T> {
+    fn add(&mut self, name: String) -> &mut dyn Field {
+        self.remove(&name);
+        self.or_insert_with(name, T::default)
+    }
+}
+
 /// Names that anybody can choose, each with the same type of value. [`Kept`] is for records.
 macro_rules! table {
-    ($($map:ident)*) => { $(
-        impl<T: Field + Default> Table for $map<String, T> {
-            fn add(&mut self, name: String) -> &mut dyn Field {
-                self.remove(&name);
-                self.entry(name).or_default()
-            }
-        }
-        impl<T: Field + Default> Field for $map<String, T> {
+    ($($map:ty)*) => { $(
+        impl<T: Field + Default> Field for $map {
             fn read(&mut self, json: Json, notes: &mut Notes) -> Read {
                 let mut new = Self::default();
                 let is = read_table(&mut new, json, notes);
@@ -582,14 +596,14 @@ macro_rules! table {
         }
     )* };
 }
-table! { BTreeMap Kept }
+table! { BTreeMap<String, T> Kept<String, T> ByName<T> }
 
 /// The same, but a change can go on into each of them, because there can be thousands. All of
 /// them are looked at after a change, so they lie side by side and not in a [`Kept`]. It can also
 /// hold what somebody worked out from all of them, until one of them can be different.
 #[derive(Debug)]
 pub struct Names<T> {
-    all: BTreeMap<String, T>,
+    all: ByName<T>,
     worked_out: OnceLock<Box<dyn Any + Send + Sync>>,
 }
 
@@ -608,7 +622,7 @@ impl<T> Names<T> {
     }
 
     /// To change it. What was worked out is old then.
-    fn open(&mut self) -> &mut BTreeMap<String, T> {
+    fn open(&mut self) -> &mut ByName<T> {
         self.worked_out.take();
         &mut self.all
     }
@@ -616,6 +630,12 @@ impl<T> Names<T> {
 
 impl<T> From<BTreeMap<String, T>> for Names<T> {
     fn from(all: BTreeMap<String, T>) -> Self {
+        ByName::from(all).into()
+    }
+}
+
+impl<T> From<ByName<T>> for Names<T> {
+    fn from(all: ByName<T>) -> Self {
         let worked_out = OnceLock::new();
         Self { all, worked_out }
     }
@@ -623,7 +643,7 @@ impl<T> From<BTreeMap<String, T>> for Names<T> {
 
 impl<T> Default for Names<T> {
     fn default() -> Self {
-        BTreeMap::new().into()
+        ByName::default().into()
     }
 }
 
@@ -640,7 +660,7 @@ impl<T: PartialEq> PartialEq for Names<T> {
 }
 
 impl<T> std::ops::Deref for Names<T> {
-    type Target = BTreeMap<String, T>;
+    type Target = ByName<T>;
     fn deref(&self) -> &Self::Target {
         &self.all
     }
@@ -666,7 +686,7 @@ impl<T: Field + Default> Named for Names<T> {
         all.map(|(name, one)| (name.as_str(), one as _)).collect()
     }
     fn one(&mut self, name: &str) -> &mut dyn Field {
-        self.open().entry(name.into()).or_default()
+        self.open().or_insert_with(name.into(), T::default)
     }
     fn found(&mut self, name: &str) -> Option<&mut dyn Field> {
         self.open().get_mut(name).map(|one| one as _)
@@ -685,7 +705,7 @@ impl<T: Field + Default> Field for Names<T> {
     }
     #[cfg(test)]
     fn shape(to: &mut Shapes) -> String {
-        BTreeMap::<String, T>::shape(to)
+        ByName::<T>::shape(to)
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut Random) {

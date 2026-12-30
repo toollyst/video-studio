@@ -1,12 +1,15 @@
 //! Where something comes to be that a hand lets go of in a picture.
 
-use kino_document::{EntityId, PlacementId, Project};
-use kino_frame::Camera;
-use kino_math::{Quat, Time, add, cross, dot, subtract, unit};
+use kino_document::{Entity, EntityId, PlacementId, Project};
+use kino_frame::{Camera, Place};
+use kino_math::{Quat, add, cross, dot, subtract, unit};
 
+use crate::bodies::shapes_of;
+use crate::facing::apply;
 use crate::hit::Ray;
 use crate::kept::Kept;
-use crate::scene::{SceneMoment, What, what};
+use crate::scene::SceneMoment;
+use crate::stand::has_no_size;
 
 /// How a hand lets go of something.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -128,16 +131,18 @@ impl Kept {
         let turned = |axis| Quat::about(axis, (by_turn * how.turn).to_radians());
         let turned = |axis| turned(axis).unwrap_or(STILL);
 
-        let solid = match what(entity, &entity.body, &entity.materials, Time::default())? {
-            What::Shape(shape, ..) => Some(self.solid(shape.key(), &shape)),
-            _ => None,
+        let points = self.points_of(entity);
+        let points = if points.is_empty() {
+            &[[0.0; 3]][..]
+        } else {
+            &points
         };
-        let points = solid.as_ref().map_or(&[[0.0; 3]][..], |is| is.points());
         let own = |q: Quat, axes: [[f64; 3]; 3]| {
             axes.map(|axis| q.back().turn(axis).map(|x| x * entity.scale * s))
         };
-        let has_eyes = ["camera", "light"].contains(&&*entity.kind);
-        let upright = match (&*entity.kind, camera.axes()) {
+        let has_eyes = has_no_size(entity);
+        let kind = if has_eyes { entity.kind() } else { "shape" };
+        let upright = match (kind, camera.axes()) {
             // It sees what is seen now, but in a plan that would be the floor.
             ("camera", Some(axes)) if camera.flat.is_none() => {
                 Quat::from_axes(axes).unwrap_or(STILL)
@@ -202,6 +207,21 @@ impl Kept {
         let eyes = if has_eyes { project.usual.eyes } else { 0.0 };
         let off = [wide, high[0] - eyes, deep];
         Ok(land(at, upright, off, (on, "floor")))
+    }
+
+    /// The corners of all shapes in an entity, seen from that.
+    fn points_of(&mut self, entity: &Entity) -> Vec<[f32; 3]> {
+        let mut all = Vec::new();
+        for (shape, place) in shapes_of(entity) {
+            let solid = self.solid(shape.key(), &shape);
+            let axes = place.turn.columns();
+            let is_same = place == Place::default();
+            all.extend(solid.points().iter().map(|point| match is_same {
+                true => *point,
+                false => add(place.at, apply(&axes, point.map(f64::from))).map(|x| x as f32),
+            }));
+        }
+        all
     }
 
     /// The place in this direction that is as far ahead as what somebody looks at, or as is

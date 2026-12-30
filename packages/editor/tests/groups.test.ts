@@ -8,7 +8,8 @@ type One = [id: string, is: string, more?: { on?: string; moves?: boolean; pinne
 function outlineOf(all: One[]): Outline {
   const entities = all.map(([id, is]) => {
     const [kind, category] = is.split(" ");
-    return { id: `en ${id}`, name: id, kind, category };
+    const camera = kind === "camera" ? "main" : null;
+    return { id: `en ${id}`, name: id, kind, category, camera, parts: [{ kind }] };
   });
   const placements = all.map(([id, , { on, moves = false, pinned = false } = {}]) => ({
     ...{ id, scene: "sc", entity: `en ${id}`, label: null, moves, pinned, shown: true },

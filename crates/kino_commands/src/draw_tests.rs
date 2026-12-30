@@ -18,7 +18,7 @@ fn still(world: &World) -> PlacementId {
     let mut all = world.project.placements.values();
     let is = all.find(|(_, one)| {
         let entity = &world.project.entities[&one.entity];
-        entity.kind == "shape" && !moves(one.id)
+        entity.kind() == "shape" && !moves(one.id)
     });
     is.unwrap().1.id
 }

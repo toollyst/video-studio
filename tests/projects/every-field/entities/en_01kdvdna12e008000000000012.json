@@ -1,17 +1,22 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna12e008000000000012",
   "name": "Sun",
   "order": "a5",
-  "kind": "light",
   "category": "light",
-  "body": {
-    "shape": "sun",
-    "params": {
-      "power": 50000,
-      "temperature": 5600,
-      "color": {"space":"srgb","v":[1,0.9,0.8]},
-      "shadows": false
+  "forward": [0,0,-1],
+  "parts": {
+    "main": {
+      "kind": "light",
+      "body": {
+        "shape": "sun",
+        "params": {
+          "power": 50000,
+          "temperature": 5600,
+          "color": {"space":"srgb","v":[1,0.9,0.8]},
+          "shadows": false
+        }
+      }
     }
   }
 }

@@ -9,12 +9,12 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED, EXPOSED,
-    FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT,
-    GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN,
-    NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS,
-    PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS,
-    SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED,
+    EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW,
+    FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING,
+    NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
+    PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP,
+    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -708,12 +708,20 @@ define! {
         entity: Option<EntityId>,
     }
 
+    /// Everything that `entity.attach` can put into an entity, each with all its values as they are
+    /// when nobody says more, and which of them keys can change.
+    Question "entity.bodies" -> BODIES, See, Quick,
+        ["붙일 수 있는 것", "What can be put into an entity"],
+    BodiesThere {}
+
     /// What the shape of an entity is made of: how many points, faces and more there are, and how
     /// large it is before its scale.
     Question "entity.mesh" -> MESH, See, Quick, ["모양이 무엇으로 되어 있나", "What a shape is made of"],
     MeshOf {
         /// The entity.
         entity: EntityId,
+        /// Which part of it. Without one its first shape.
+        part: Option<String> => ["\"main\""],
     }
 
     /// The texts for people that are not there in a language, and how many texts there are.

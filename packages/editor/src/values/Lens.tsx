@@ -8,6 +8,7 @@ import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "./cells.ts";
 import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
+import { its } from "./table.ts";
 
 const SIDES = ["across", "up", "corner"] as const;
 type Side = (typeof SIDES)[number];
@@ -34,7 +35,9 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
   const [side, setSide] = useState<Side>("across");
   const cells = use(CellsContext);
   const entity = outline.entities.find(({ id }) => id === placement.entity);
-  const body = entity?.body && "sensor" in entity.body ? entity.body : undefined;
+  const eye = entity?.parts.find(({ part }) => part === entity.camera);
+  const body = eye?.body && "sensor" in eye.body ? eye.body : undefined;
+  const own = { entity: entity?.id ?? "", ...its(eye?.part) };
   const lens = typeof value === "number" ? value : body?.lens;
   const film = outline.films.find(({ id }) => id === now.film?.id) ?? outline.films[0];
   const [wide, high] = film?.size ?? [16, 9];
@@ -49,14 +52,14 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
   const setLens = (to: number, ids: { take: string; layer: string }) =>
     isHere
       ? { camera: placement.id, ...now.moment?.when, lens: to, ...ids }
-      : { entity: entity.id, body: { lens: to } };
+      : { ...own, body: { lens: to } };
   const does = isHere ? "camera.aim" : "entity.setBody";
   const seen = isHere ? now.moment?.shot : undefined;
   const take = (lens: number) => {
     const args = setLens(lens, { take: newId("tk"), layer: newId("ly") });
     run({ name: does, args, seenShot: seen } as Command);
   };
-  const setSensor = (sensor: number[]) => ({ entity: entity.id, body: { sensor } });
+  const setSensor = (sensor: number[]) => ({ ...own, body: { sensor } });
   const named = sensors.find(([, [w, h]]) => w === sensor[0] && h === sensor[1]);
   const angles = said && "angles" in said ? said.angles : undefined;
   const parts = said && "used" in said ? said.used.map((is, at) => is / (sensor[at] ?? 1)) : [];

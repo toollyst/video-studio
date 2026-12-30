@@ -64,7 +64,8 @@ function rank({ titles, name }: Row, word: string, consonants: boolean): number 
   for (const { text, starts } of titles) {
     const at = hangulAt(text, word);
     if (at < 0) continue;
-    if (consonants) return Math.min(best, 4);
+    // Many words have the same consonants. It is more likely the beginning that is typed.
+    if (consonants) return Math.min(best, at === 0 ? 4 : 4.5);
     if (text === word) return 0;
     const begins = () =>
       starts.includes(at) || starts.some((start) => hangulAt(text.slice(start), word) === 0);

@@ -1,6 +1,8 @@
 //! What is pinned stays as it is, whatever anybody does.
 
-use kino_document::{Entity, EntityId, Is, Json, Place, Placement, PlacementId, Project, SceneId};
+use kino_document::{
+    Body, Entity, EntityId, Is, Json, Place, Placement, PlacementId, Project, SceneId,
+};
 use kino_evaluate::{Kept, Through};
 use kino_math::Time;
 
@@ -99,12 +101,11 @@ fn all_others_are_pinned_at_once() {
     ];
     let kinds = kinds.map(|(kind, category, goes)| {
         let id = EntityId::parse(dice.id("en").trim_matches('"')).unwrap();
-        let (kind, category) = (kind.into(), category.into());
+        let body = Json::read("{}", 1).unwrap();
         let entity = Entity {
             id,
-            kind,
-            category,
-            ..Entity::default()
+            category: category.into(),
+            ..Entity::made_of(kind, Body::of(kind, body).unwrap())
         };
         world.project.entities.insert(id, entity);
         (id, goes)

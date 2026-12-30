@@ -7,10 +7,10 @@
 
 use kino_document::{
     Along, At, Axes, Body, Channel, Entity, Facing, Layer, LookAt, Map, Material, Motion, Parent,
-    Path, Placement, Point, Position, Show, Take, Target, Tile, TurnAxes, Variants,
+    Part, Path, Placement, Point, Position, Show, Take, Target, Tile, TurnAxes, Variants,
 };
 
-use crate::scene::measured;
+use crate::scene::is_measured;
 use crate::stack::that_count;
 use crate::stand::Found;
 use crate::surface::changes;
@@ -245,15 +245,13 @@ fn entity_moves(entity: &Entity) -> bool {
         id: _,
         name: _,
         order: _,
-        kind: _,
         category: _,
-        body,
         forward: _,
         pivot: _,
         scale: _,
         cruise: _,
         materials,
-        parts: _,
+        parts,
         edits,
         releases: _,
         variants:
@@ -273,7 +271,22 @@ fn entity_moves(entity: &Entity) -> bool {
         unknown: _,
     } = entity;
     let later = !edits.is_empty() || !sets.is_empty() || physics.is_some() || !code.is_empty();
-    later || body_moves(body) || changes(materials)
+    later || parts.values().any(part_moves) || changes(materials)
+}
+
+fn part_moves(part: &Part) -> bool {
+    let Part {
+        name: _,
+        kind: _,
+        parent: _,
+        at: _,
+        on: _,
+        material: _,
+        body,
+        size: _,
+        unknown: _,
+    } = part;
+    body_moves(body)
 }
 
 fn body_moves(body: &Body) -> bool {
@@ -281,7 +294,7 @@ fn body_moves(body: &Body) -> bool {
         // There are only a few of them, and a shot can say something else about the one it is
         // seen through.
         Body::Camera(_) | Body::Drawing(_) => true,
-        _ => !measured(body),
+        _ => !is_measured(body),
     }
 }
 

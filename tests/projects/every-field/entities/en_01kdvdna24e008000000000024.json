@@ -1,9 +1,13 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna24e008000000000024",
   "name": "Roof",
   "order": "aA",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"cone","origin":"floor","params":{"radius":2,"height":1.5,"around":4}}
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {"shape":"cone","origin":"floor","params":{"radius":2,"height":1.5,"around":4}}
+    }
+  }
 }

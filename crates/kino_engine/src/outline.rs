@@ -2,14 +2,16 @@ use std::collections::BTreeMap;
 
 use kino_document::{
     At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Length, Location, LocationId,
-    Motion, Order, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot, ShotId,
-    Sky, Tone, Value, kind_at, version_of,
+    Motion, Order, Part, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot,
+    ShotId, Sky, Tone, Turn, Value, kind_at, version_of,
 };
 
 use kino_evaluate::{
     angles_of, daylight_of, ev_said, finish_of, goes_somewhere, only_follows, rig_shown, speed_of,
     written,
 };
+
+use kino_math::AxisOrder;
 
 use crate::problems::count;
 
@@ -18,8 +20,11 @@ use crate::problems::count;
 /// ```json
 /// {"name":"", "shotNumbers":"tens",
 ///  "entities":[{"id":"", "order":"", "name":"", "kind":"", "category":"",
-///               "body":{"shape":"box", "size":[1,1,1]},
-///               "color":{"space":"srgb","v":[0.8,0.2,0.1]}}],
+///               "color":{"space":"srgb","v":[0.8,0.2,0.1]},
+///               "parts":[{"part":"main", "name":"", "kind":"shape", "on":true, "parent":null,
+///                         "p":[0,0,0], "q":[0,0,0,1], "s":[1,1,1], "material":"main",
+///                         "body":{"shape":"box", "size":[1,1,1]},
+///                         "color":{"space":"srgb","v":[0.8,0.2,0.1]}}]}],
 ///  "locations":[{"id":"", "order":"", "name":"", "latlong":[37.5,127], "north":0, "zone":9}],
 ///  "scenes":[{"id":"", "order":"", "name":"", "number":"", "location":"", "sky":"color",
 ///             "skyColor":{"space":"p3","v":[0,0,0.2]}, "skyPhoto":null, "exposure":15,
@@ -44,7 +49,8 @@ use crate::problems::count;
 /// has keys. `moves` says whether there is a point with a moment on its path. `sky` is `day`, `hour`, `color`, or `null` when the scene does not say or
 /// only a newer version knows it.
 ///
-/// `body` has all its measures, also the usual ones that stand in no file. The others are
+/// `kind` is that of the first of its `parts`, or `empty`, and `color` that of its first shape.
+/// The parts are those that are something by themselves, `main` first. `body` has all its measures, also the usual ones that stand in no file. The others are
 /// `{"shape":"ball","radius":0.5}`, `{"shape":"plane","size":[1,1]}`,
 /// `{"shape":"sun","power":100000}` and for a camera `{"lens":35, "aperture":2.8, "shutter":180,
 /// "iso":800, "filter":0, "brighter":0, "sensor":[36,20.25], "keep":true}`. What changes with time is `null`, and so is all of a body that is not known. The colors are as
@@ -150,19 +156,50 @@ pub fn row(project: &Project, at: Place) -> Option<(&'static str, String, Option
 }
 
 fn entity(project: &Project, id: EntityId, entity: &Entity) -> Json {
+    let is_shape = |(_, part): &(&str, &Part)| part.body.origin().is_some();
+    let first = entity.bodies().find(is_shape);
+    let parts = entity.bodies().map(|(name, is)| part(entity, name, is));
     object([
         ("id", text(id)),
         ("order", text(entity.order.as_str())),
         ("name", called(&entity.name)),
-        ("kind", text(&entity.kind)),
+        ("kind", text(entity.kind())),
         ("category", text(&entity.category)),
         ("cruise", entity.cruise.write()),
         ("speed", project.usual.speed(Some(entity)).write()),
-        ("body", body(&entity.body)),
-        (
-            "color",
-            as_written(written(entity, "base_color").and_then(Value::fixed)),
-        ),
+        ("color", color(entity, first.map(|(_, part)| part))),
+        ("camera", or_nothing(entity.camera().map(|(name, _)| name))),
+        ("parts", Is::List(parts.collect()).into()),
+    ])
+}
+
+/// The color that is written for a part, when it is a shape.
+fn color(entity: &Entity, part: Option<&Part>) -> Json {
+    let part = part.filter(|part| part.body.origin().is_some());
+    let is = part.and_then(|part| written(entity, &part.material, "base_color"));
+    as_written(is.and_then(Value::fixed))
+}
+
+fn part(entity: &Entity, name: &str, part: &Part) -> Json {
+    let order = match part.at.q {
+        Turn::Angles(_, order) => order,
+        Turn::Quat(_) => AxisOrder::default(),
+    };
+    let e = part.at.q.angles(order);
+    let turn = object([("e", e.write()), ("order", order.write())]);
+    object([
+        ("part", text(name)),
+        ("name", text(&part.name)),
+        ("kind", text(&part.kind)),
+        ("on", part.on.write()),
+        ("parent", or_nothing(part.parent.as_ref())),
+        ("p", part.at.p.write()),
+        ("q", part.at.q.q().write()),
+        ("turn", turn),
+        ("s", part.at.s.write()),
+        ("material", text(&part.material)),
+        ("body", body(&part.body)),
+        ("color", color(entity, Some(part))),
     ])
 }
 

@@ -1,4 +1,6 @@
-use kino_document::{Body, Field, Is, LayerId, PlacementId, PointId, TakeId, View};
+use kino_document::{
+    CameraBody, Field, Is, LayerId, PlacementId, PointId, TakeId, View, way_to_body,
+};
 use kino_evaluate::{Kept, layer_of};
 use kino_math::{Quat, Time, add, length, subtract};
 
@@ -106,6 +108,7 @@ fn aim(work: &mut Work, args: Aim) -> Done {
 
 /// The same lens as before where the path comes from and where it goes next, and this one now.
 fn set_lens_along(work: &mut Work, now: &Now, lens: f64, ids: Ids) -> Done {
+    let (way, _) = lens_of(work, now.id)?;
     let when = When::own(work, now.id, Some(now.t), None)?;
     let motion = work.project.motions.get(&(now.scene, now.id));
     let path = motion.and_then(|motion| {
@@ -118,12 +121,23 @@ fn set_lens_along(work: &mut Work, now: &Now, lens: f64, ids: Ids) -> Done {
         times.filter(|t| !when.is(*t)).partition(|t| *t < when.t);
     let beside = [before.into_iter().max(), after.into_iter().min()];
     for t in beside.into_iter().flatten() {
-        keep_value(work, now.id, LENS, &When::at(None, t), ids)?;
+        keep_value(work, now.id, &way, &When::at(None, t), ids)?;
     }
-    say_value(work, now.id, LENS, &when, &lens.write(), ids)
+    say_value(work, now.id, &way, &when, &lens.write(), ids)
 }
 
-const LENS: &str = "body.lens";
+/// The way to the length of the lens of what films there, and that lens.
+fn lens_of<'a>(work: &'a Work, id: PlacementId) -> Done<(String, &'a CameraBody)> {
+    let (part, is) = its_camera(work, id)?;
+    Ok((format!("{}.lens", way_to_body(part)), is))
+}
+
+/// What films there, by the name of its part.
+pub(super) fn its_camera<'a>(work: &'a Work, id: PlacementId) -> Done<(&'a str, &'a CameraBody)> {
+    let entity = work.entity(work.placement(id)?.1.entity)?;
+    let is = entity.camera();
+    is.ok_or_else(|| Refusal::bad(format!("{id} is not a camera")))
+}
 
 /// From where the camera sees at that moment, in the shot on screen.
 fn sees(work: &Work, now: &Now) -> Done<View> {
@@ -150,16 +164,17 @@ fn way_of(turn: Quat) -> ([f64; 3], f64) {
 }
 
 fn set_lens(work: &mut Work, now: &Now, lens: f64, ids: Ids) -> Done {
-    if has_keys(work, now.id, LENS, ids.into)? {
+    let (way, is) = lens_of(work, now.id)?;
+    let is_fixed = is.lens.fixed().is_some();
+    let part = Some(its_camera(work, now.id)?.0.to_string());
+    if has_keys(work, now.id, &way, ids.into)? {
         let when = When::own(work, now.id, Some(now.t), None)?;
-        return say_value(work, now.id, LENS, &when, &lens.write(), ids);
+        return say_value(work, now.id, &way, &when, &lens.write(), ids);
+    }
+    if !is_fixed {
+        return Err(Refusal::bad("something else says how long its lens is"));
     }
     let entity = work.placement(now.id)?.1.entity;
-    let Body::Camera(is) = &work.entity(entity)?.body else {
-        return Err(Refusal::bad(format!("{} is not a camera", now.id)));
-    };
-    let why = || Refusal::bad("something else says how long its lens is");
-    is.lens.fixed().ok_or_else(why)?;
     let body = Is::Object(vec![("lens".into(), lens.write())]).into();
-    set_body(work, SetBody { entity, body })
+    set_body(work, SetBody { entity, part, body })
 }

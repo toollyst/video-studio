@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(
             answer(&mut project, &mut history, &mut drag, &command),
             format!(
-                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\",\"cruise\":null,\"speed\":1,\"body\":{{\"shape\":\"plane\",\"size\":[40,40],\"origin\":\"middle\"}},\"color\":null}}}}],\"undo\":true,\"redo\":false,\"problems\":0}}\n",
+                "{{\"changed\":[{{\"list\":\"entities\",\"id\":\"{0}\",\"row\":{{\"id\":\"{0}\",\"order\":\"a0\",\"name\":\"\\\"\",\"kind\":\"shape\",\"category\":\"background\",\"cruise\":null,\"speed\":1,\"color\":null,\"camera\":null,\"parts\":[{{\"part\":\"main\",\"name\":\"\",\"kind\":\"shape\",\"on\":true,\"parent\":null,\"p\":[0,0,0],\"q\":[0,0,0,1],\"turn\":{{\"e\":[0,0,0],\"order\":\"YXZ\"}},\"s\":[1,1,1],\"material\":\"main\",\"body\":{{\"shape\":\"plane\",\"size\":[40,40],\"origin\":\"middle\"}},\"color\":null}}]}}}}],\"undo\":true,\"redo\":false,\"problems\":0}}\n",
                 entity.id
             )
         );

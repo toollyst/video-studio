@@ -1,9 +1,10 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna00eg282081040g2081",
   "name": "문",
   "order": "a0",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"box"}
+  "parts": {
+    "main": {"kind":"shape","body":{"shape":"box"}}
+  }
 }

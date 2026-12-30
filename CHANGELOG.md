@@ -1,0 +1,42 @@
+# What is new
+
+Every change that somebody can see, the newest first, with where to try it. The [demo](https://toollyst.github.io/video-studio/) always has all of it. 새로 된 것을 맨 위부터 적습니다. 데모에는 늘 다 들어 있습니다.
+
+## 2026-12-30
+
+- **Anything can be made of several parts.** An entity can be empty and take in shapes, lights, cameras and points, which then move as one: a torch, a car with headlights, a camera with a lamp on it. *Try:* "+ Make", "Empty", then "+ Attach" next to its values. "Where it is in …" places, turns and detaches each part.
+  **무엇이든 여러 부품으로 조립합니다.** 빈 엔티티에 모양·조명·카메라·표시점을 붙이면 하나로 움직입니다. *해 보기:* "+ Make" → "Empty" → 값 칸의 "+ Attach". 부품마다 "Where it is in …"에서 옮기고 돌리고 뗍니다.
+- **Every number that we chose is yours to change.** *Try:* "Defaults" at the bottom left: qualities, brightness, marks, lights, and all of it can be saved as a file.
+  **우리가 정한 숫자를 모두 고칠 수 있습니다.** *해 보기:* 왼쪽 아래 "Defaults"에서 화질, 밝기, 표시, 빛을 고치고 파일로 간직합니다.
+- **Smooth edges and dark corners.** A picture also gets better while nothing moves. *Try:* "Quality" below the picture.
+  **매끈한 가장자리와 구석의 그늘.** 멈춰 있으면 그림이 점점 좋아집니다. *해 보기:* 그림 아래 "Quality".
+- **Fog**, with how far one sees, how high it lies, and the glow of the sun in it. It can change over time. *Try:* "Fog" at the values of a scene.
+  **안개.** 어디까지 보이는지, 얼마나 높이 깔리는지, 해가 번지는 빛까지. 시간에 따라 바뀝니다. *해 보기:* 씬의 값에서 "Fog".
+- **What could not be saved is saved again by itself**, and a value typed right before an export is in the film.
+  **저장이 안 됐던 것은 스스로 다시 저장합니다.** 내보내기 직전에 친 값도 영상에 들어갑니다.
+
+## 2026-12-29
+
+- **A sky at an hour of a day**, with the sun where it stands on that day at that place, and a day that passes within a shot. *Try:* choose the hour under "Behind everything".
+  **시각이 있는 하늘.** 그날 그곳의 해가 제자리에 뜨고, 샷 하나에서 하루가 지나갈 수 있습니다. *해 보기:* "Behind everything"에서 시각을 고릅니다.
+- **Photos of a sky** (.hdr, .exr) light the scene, and metal mirrors what is around it.
+  **하늘 사진**(.hdr, .exr)이 장면을 비추고, 금속에는 둘레가 비칩니다.
+- **The exposure follows the sky**, and a night takes one step. *Try:* find "Night of a film" with Ctrl+K.
+  **노출이 하늘을 따라가고** 밤은 한 번에 만듭니다. *해 보기:* Ctrl+K에서 "Night of a film".
+- **Lamps, spotlights and suns in real units**, as many as there should be, with shadows.
+  **실제 단위의 전등·집중 조명·해**, 몇 개든, 그림자까지.
+- **Aperture, shutter and ISO** as on a real camera, and lenses, sensors, guides and ratios of the picture.
+  **실제 카메라처럼 조리개·셔터·ISO**, 그리고 렌즈·센서·안내선·화면 비율.
+- **Ten thousand things that stand still cost almost nothing.**
+  **가만히 있는 것 1만 개는 거의 공짜입니다.**
+- **How fast is it on your computer?** [Measure it](https://toollyst.github.io/video-studio/speed.html).
+  **내 컴퓨터에서 얼마나 빠른지** [재 보기](https://toollyst.github.io/video-studio/speed.html).
+
+## 2026-12-28
+
+- **Shots in the timeline**: drag their ends, change their speed, show a moment again with another camera, play with J, K and L.
+  **타임라인의 샷**: 끝을 끌고, 빠르기를 바꾸고, 같은 순간을 다른 카메라로 다시 보고, J·K·L로 재생합니다.
+- **Sounds on tracks**: MP3, FLAC, M4A, OGG, Opus and WAV, in the film that is exported too.
+  **트랙 위의 소리**: MP3, FLAC, M4A, OGG, Opus, WAV. 내보낸 영상에도 들어갑니다.
+- **Look through every camera** in small pictures, and ask before a camera changes that other shots share.
+  **카메라마다 작은 그림으로 미리 봅니다.** 여러 샷이 같이 쓰는 카메라를 바꾸기 전에는 물어봅니다.

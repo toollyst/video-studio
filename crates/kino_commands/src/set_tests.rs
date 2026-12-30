@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use kino_document::{
-    Body, Field, Files, FilmId, Given, Is, Json, Place, PlacementId, Project, SceneId, SeedId,
-    Value, version_of,
+    Field, Files, FilmId, Given, Is, Json, Place, PlacementId, Project, SceneId, SeedId, Value,
+    version_of,
 };
 use kino_evaluate::by_hand;
 use kino_math::Time;
@@ -377,14 +377,15 @@ fn the_camera_that_is_there_goes_to_where_the_set_has_its_own() {
     let before = world.project.to_files();
     let cameras = |project: &Project| {
         let here = project.placements.values().filter(|(at, _)| *at == scene);
-        here.filter(|(_, one)| project.entities[&one.entity].kind == "camera")
+        here.filter(|(_, one)| project.entities[&one.entity].kind() == "camera")
             .count()
     };
-    let lens =
-        |project: &Project, id| match &project.entities[&project.placements[&id].1.entity].body {
-            Body::Camera(body) => *body.lens.fixed().unwrap(),
-            _ => 0.0,
-        };
+    let lens = |project: &Project, id| match project.entities[&project.placements[&id].1.entity]
+        .camera()
+    {
+        Some((_, body)) => *body.lens.fixed().unwrap(),
+        None => 0.0,
+    };
     let given = |id: PlacementId| format!(r#"{},"camera":"{id}""#, with(SEED));
 
     let evening = SMALL.replace(r#""kind":"color""#, r#""kind":"evening""#);
@@ -533,7 +534,24 @@ fn a_set_of_a_version_before_is_the_same_one() {
     let all = [is - 2, is - 1, is].map(|number| {
         let mut world = World::new();
         let scene = *world.project.scenes.keys().next().unwrap();
-        let set = SMALL.replace("set/1", &format!("set/{number}"));
+        let mut set = SMALL.replace("set/1", &format!("set/{number}"));
+        if number == is {
+            // An entity is empty by itself today, and what it was is a part of it.
+            for (kind, category, body, more) in [
+                ("shape", "prop", r#"{"shape":"ball"}"#, ""),
+                (
+                    "camera",
+                    "camera",
+                    r#"{"lens":85}"#,
+                    r#""forward":[0,0,-1],"#,
+                ),
+            ] {
+                let was = format!(r#""kind":"{kind}","category":"{category}","body":{body}"#);
+                let parts = format!(r#""parts":{{"main":{{"kind":"{kind}","body":{body}}}}}"#);
+                assert!(set.contains(&was));
+                set = set.replace(&was, &format!(r#""category":"{category}",{more}{parts}"#));
+            }
+        }
         put(&mut world, scene, &set, &with(SEED)).unwrap();
         world.project.to_files()
     });
@@ -581,7 +599,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/24"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/25"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();
@@ -625,7 +643,7 @@ fn a_new_project_can_be_filmed_at_once() {
         assert_eq!(project.settings.name, "\"새\" 1");
         let mut entities: Vec<_> = project.entities.values().collect();
         entities.sort_by_key(|entity| &entity.order);
-        let is: Vec<&str> = entities.iter().map(|entity| &*entity.kind).collect();
+        let is: Vec<&str> = entities.iter().map(|entity| entity.kind()).collect();
         assert_eq!(
             (is.join(" "), is.len()),
             (kinds.into(), project.placements.len())

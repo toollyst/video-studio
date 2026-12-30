@@ -25,7 +25,9 @@ type Props = {
   children: ReactNode;
 };
 
-type Row = Pick<Outline["entities"][number], "id" | "name" | "category" | "kind"> & {
+type Row = Pick<Outline["entities"][number], "id" | "name" | "category"> & {
+  /** Whether there is something to see. */
+  looks: boolean;
   /** With a number when another one is called the same. */
   shown: string;
   /** Above the first one of its category. */
@@ -50,7 +52,7 @@ const Rows = memo(function Rows({ rows, chosen, ...more }: RowsProps) {
 type LineProps = Omit<RowsProps, "rows" | "chosen"> & { row: Row; isChosen: boolean };
 
 const Line = memo(function Line({ engine, row, isChosen, disabled, remove, carry }: LineProps) {
-  const { id, name, shown, category, kind, head } = row;
+  const { id, name, shown, category, looks, head } = row;
   const [naming, setNaming] = useState(false);
   return (
     <li>
@@ -65,7 +67,7 @@ const Line = memo(function Line({ engine, row, isChosen, disabled, remove, carry
           onDoubleClick={() => setNaming(true)}
           onPointerDown={({ button, nativeEvent }) => button === 0 && carry(id, nativeEvent)}
         >
-          {kind === "shape" && <Look engine={engine} entity={id} />}
+          {looks && <Look engine={engine} entity={id} />}
           {shown} ({category})
         </Do>
       )}
@@ -135,8 +137,9 @@ export function Library({ engine, outline, quiet, chosen, disabled, carry, child
   const { entity } = chosenIn(outline, chosen);
   const shown = outline.entities.filter(({ id }) => id !== quiet);
   const names = numberedAlike(shown.map(({ name }) => name));
-  const all = shown.map(({ id, name, category, kind }, at) => {
-    return { id, name, category, kind, shown: names[at] ?? name };
+  const all = shown.map(({ id, name, category, parts }, at) => {
+    const looks = parts.some(({ kind }) => kind === "shape");
+    return { id, name, category, looks, shown: names[at] ?? name };
   });
   const groups = Map.groupBy(all, ({ category }) => category);
   useDefaults();

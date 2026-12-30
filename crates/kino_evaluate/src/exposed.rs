@@ -34,13 +34,11 @@ pub fn ev_at(project: &Project, id: SceneId, at: Time) -> f64 {
         return Camera::SUNNY;
     };
     let is_sun = |entity| {
-        matches!(
-            project.entities.get(entity),
-            Some(Entity {
-                body: Body::Sun(_),
-                ..
-            })
-        )
+        let entity: Option<&Entity> = project.entities.get(entity);
+        entity.is_some_and(|entity| {
+            let mut all = entity.bodies();
+            all.any(|(_, part)| part.on && matches!(part.body, Body::Sun(_)))
+        })
     };
     let mut all = project.placements.values();
     // One that stands there says itself how bright it is, and that can take a while to know.

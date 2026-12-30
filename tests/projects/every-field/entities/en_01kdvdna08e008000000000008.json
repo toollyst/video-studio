@@ -1,9 +1,14 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna08e008000000000008",
   "name": "Camera B",
   "order": "a4",
-  "kind": "camera",
   "category": "camera",
-  "body": {"sensor":[24,18],"lens":50,"exposure":{"aperture":4,"shutter":90,"iso":400,"filter":2,"brighter":0.5,"keep":false}}
+  "forward": [0,0,-1],
+  "parts": {
+    "main": {
+      "kind": "camera",
+      "body": {"sensor":[24,18],"lens":50,"exposure":{"aperture":4,"shutter":90,"iso":400,"filter":2,"brighter":0.5,"keep":false}}
+    }
+  }
 }

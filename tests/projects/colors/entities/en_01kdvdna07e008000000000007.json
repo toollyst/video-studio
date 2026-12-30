@@ -1,9 +1,14 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna07e008000000000007",
   "name": "Sun",
   "order": "a4",
-  "kind": "light",
   "category": "light",
-  "body": {"shape":"sun","params":{"power":900000}}
+  "forward": [0,0,-1],
+  "parts": {
+    "main": {
+      "kind": "light",
+      "body": {"shape":"sun","params":{"power":900000}}
+    }
+  }
 }

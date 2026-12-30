@@ -717,7 +717,7 @@ fn what_a_camera_sees_stays_when_it_goes_along_with_something_stretched() {
         let all: Vec<_> = world.project.placements.keys().copied().collect();
         let camera = all.iter().copied().find(|id| {
             let is = &world.project.placements[id].1;
-            world.project.entities[&is.entity].kind == "camera"
+            world.project.entities[&is.entity].kind() == "camera"
         });
         let (camera, on, t) = (camera.unwrap(), world.all()[1], Time::default());
         let was = frame(&world.project, camera, t);
@@ -738,7 +738,7 @@ fn a_camera_looks_where_it_did_when_what_it_stands_on_goes_along_with_something(
         let (mut world, _) = many(&mut dice, 2);
         let all = world.project.placements.values();
         let camera = all.map(|(_, is)| is);
-        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind == "camera");
+        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind() == "camera");
         let camera = camera.next().unwrap().id;
         let [on, under] = [1, 0].map(|n| world.all()[n]);
         world.attach(camera, Some(on), "");
@@ -778,7 +778,7 @@ fn what_a_camera_carries_stays_when_the_camera_goes_along_with_something() {
     for round in 0..200 {
         let (mut world, _) = many(&mut dice, 3);
         let camera = world.project.placements.values().map(|(_, is)| is);
-        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind == "camera");
+        let mut camera = camera.filter(|is| world.project.entities[&is.entity].kind() == "camera");
         let camera = camera.next().unwrap().id;
         let [load, base, below] = [0, 1, 2].map(|n| world.all()[n]);
         world.attach(load, Some(camera), "");

@@ -68,6 +68,8 @@ mod pace_tests;
 #[cfg(test)]
 mod parent_tests;
 #[cfg(test)]
+mod part_tests;
+#[cfg(test)]
 mod path_tests;
 #[cfg(test)]
 mod pin_tests;
@@ -117,6 +119,7 @@ pub use args::Args;
 pub use commands::early::early_of;
 pub use commands::facing::looking_at;
 pub use commands::merge::try_as;
+pub use commands::part::bodies;
 pub use commands::project::other_calc;
 pub use commands::set::{Set, calc_differs, set_of};
 pub use commands::spin::turning;

@@ -35,7 +35,15 @@ fn a_material_keeps_everything_that_is_written() {
     let all = all.replacen('{', r#"{"newer_weight":[1,{"a":1.50}],"#, 1);
     let files = with(&format!(r#""materials":{{"main":{{"base":{all}}}}}"#));
     let (project, _) = open(&files);
-    let base = &project.entities.values().next().unwrap().materials["main"].base;
+    let base = &project
+        .entities
+        .values()
+        .next()
+        .unwrap()
+        .materials
+        .get("main")
+        .unwrap()
+        .base;
     assert_eq!(base.len(), 42);
     assert!(OPENPBR.iter().all(|one| base.contains_key(one.name)));
     let written = project.to_files();
@@ -75,7 +83,16 @@ fn ten_thousand_parts_are_one_entity() {
     let back = project.apply(change.unwrap()).unwrap();
     assert!(size_of::<Change>() + back.heap() < 1024, "{back:?}");
     assert!(
-        project.entities.values().next().unwrap().parts["p00007"].size == Some([1.0, 2.0, 3.0])
+        project
+            .entities
+            .values()
+            .next()
+            .unwrap()
+            .parts
+            .get("p00007")
+            .unwrap()
+            .size
+            == Some([1.0, 2.0, 3.0])
     );
     project.apply(back).unwrap();
     assert!(project.to_files() == written);
@@ -219,7 +236,8 @@ fn a_light_from_before_shines_through_everything() {
         let text = text.replace("\"body\":{}", &format!("\"body\":{body}"));
         files.insert(JSON.into(), text.into());
         let (project, _) = open(&files);
-        match &project.entities.values().next().unwrap().body {
+        let entity = project.entities.values().next().unwrap();
+        match &entity.main().unwrap().body {
             Body::Sun(is) => is.params.shadows,
             Body::Bulb(is) => is.params.shadows,
             Body::Spot(is) => is.params.shadows,

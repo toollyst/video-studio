@@ -1,20 +1,47 @@
 //! What a shape is made of.
 
-use kino_commands::{Refusal, tidy};
+use kino_commands::{Refusal, bodies, tidy};
 use kino_document::{EntityId, Field, Is, Json, Project};
 use kino_evaluate::Shape;
 use kino_mesh::Model;
 
 use crate::answer::line;
+use crate::outline::{object, or_nothing, text};
 
 /// The answer to `entity.mesh`.
-pub fn answer_mesh(project: &Project, id: EntityId) -> Result<Json, Refusal> {
+pub fn answer_mesh(project: &Project, id: EntityId, part: Option<&str>) -> Result<Json, Refusal> {
     let entity = project.entities.get(&id);
     let entity = entity.ok_or_else(|| Refusal::unknown(format!("there is no entity {id}")))?;
-    let shape = Shape::written(&entity.body);
+    let mut all = entity.bodies();
+    let found = match part {
+        Some(name) => all.find(|(is, _)| *is == name),
+        None => all.find(|(_, part)| part.body.origin().is_some()),
+    };
+    let shape = found.and_then(|(_, part)| Shape::written(&part.body));
     let shape = shape.ok_or_else(|| Refusal::bad("it has no shape that can be read yet"))?;
     let all = counts(&shape.model()).map(|(name, json)| (name.into(), json));
     Ok(Is::Object(all.into()).into())
+}
+
+/// The answer to `entity.bodies`.
+///
+/// ```json
+/// {"all":[{"kind":"light", "shape":"sun",
+///          "values":[{"name":"params.power", "is":100000, "keys":true}]}]}
+/// ```
+pub fn answer_bodies() -> Json {
+    let value = |(name, is, keys): (String, Json, bool)| {
+        object([("name", text(name)), ("is", is), ("keys", keys.write())])
+    };
+    let all = bodies().into_iter().map(|(kind, shape, body)| {
+        let values = body.values().into_iter().map(value).collect();
+        object([
+            ("kind", text(kind)),
+            ("shape", or_nothing(shape)),
+            ("values", Is::List(values).into()),
+        ])
+    });
+    object([("all", Is::List(all.collect()).into())])
 }
 
 fn number(count: usize) -> Json {

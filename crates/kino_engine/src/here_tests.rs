@@ -618,9 +618,11 @@ fn a_material_is_seen_as_it_is_now_whatever_was_done() {
     look(&mut world);
     let file = world.project.to_files()[&format!("entities/{entity}.json")].clone();
     let file = line(&Json::read(&String::from_utf8(file).unwrap(), 1).unwrap());
-    let rest =
-        r#""kind":"shape","category":"prop","body":{"shape":"box","params":{"size":[2,1.4,4.2]}}"#;
-    let expected = format!(r#""name":"Box","order":"a1",{rest},"materials":{all}}}"#);
+    let body = r#"{"shape":"box","params":{"size":[2,1.4,4.2]}}"#;
+    let parts = format!(r#"{{"main":{{"kind":"shape","body":{body}}}}}"#);
+    let expected = format!(
+        r#""name":"Box","order":"a1","category":"prop","materials":{all},"parts":{parts}}}"#
+    );
     assert_eq!(
         file.trim_end()
             .split_once(&format!(r#""id":"{entity}","#))

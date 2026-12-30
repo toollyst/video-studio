@@ -10,7 +10,6 @@ import type { chosenOn } from "../move/path.ts";
 import { byId, chosenIn, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { Arrange } from "./Arrange.tsx";
-import { BodyOf } from "./BodyOf.tsx";
 import { Clock } from "./Clock.tsx";
 import { Exposure } from "./Exposure.tsx";
 import { Direction } from "./Facing.tsx";
@@ -19,13 +18,14 @@ import { Layers } from "./Layers.tsx";
 import { Lens } from "./Lens.tsx";
 import { Numbers } from "./Numbers.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
+import { Parts } from "./Parts.tsx";
 import { Points } from "./Points.tsx";
 import { Precisely } from "./Precisely.tsx";
 import { Rig } from "./Rig.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
-import { measuresOf, shapeOf } from "./table.ts";
+import { fieldOf, MAIN, measuresOf } from "./table.ts";
 import { ValueRows } from "./ValueRows.tsx";
 import { Whole } from "./Whole.tsx";
 
@@ -82,7 +82,7 @@ export function Values(props: ValuesProps) {
   const change = entity ? placement : filming;
   const [rows = []] = useOverTime(engine, change ? [change.id] : [], now, layer);
   // Where a value of the entity has no keys it is still what that says, so that counts there.
-  const its = keyedIn([rows]).filter((field) => /^(body|materials)\./.test(field));
+  const its = keyedIn([rows]).filter((field) => /^(body|materials|parts)\./.test(field));
   const others = outline.placements.filter(
     (one) => its.length > 0 && one.entity === entity?.id && one.id !== placement?.id,
   );
@@ -97,7 +97,8 @@ export function Values(props: ValuesProps) {
     <OverTime {...{ engine, scene, now, run }} placement={id} rows={rows} />
   );
   const lens = (placement: Outline["placements"][number]) => {
-    const value = rows.find(({ field }) => field === "body.lens")?.value;
+    const eye = byId(outline.entities, placement.entity)?.camera ?? MAIN;
+    const value = rows.find(({ field }) => field === fieldOf(eye, "body.lens"))?.value;
     return (
       <Fragment key={`${placement.id} lens`}>
         <Lens {...{ engine, outline, placement, value, now, run }} />
@@ -160,16 +161,10 @@ export function Values(props: ValuesProps) {
             </Do>
           )}
           <ValueRows kind="entity" of={{ id: entity.id, entity }} />
-          <BodyOf key={`${entity.id} body`} {...{ engine, entity, run }} />
-          <ValueRows
-            kind={shapeOf(entity)}
-            {...{ engine, now }}
-            of={{
-              id: entity.id,
-              entity,
-              placement,
-              rows: rows.filter((is) => changes.has(is.field)),
-            }}
+          <Parts
+            key={`${entity.id} parts`}
+            {...{ engine, entity, placement, now, run }}
+            rows={rows.filter((is) => changes.has(is.field))}
           />
           {placement && placements.length > 1 && (
             <p>
@@ -188,7 +183,7 @@ export function Values(props: ValuesProps) {
           {placement && (
             <div key={placement.id} data-placement={placement.id}>
               <Stands placement={placement} outline={outline} />
-              {entity.kind === "camera" && lens(placement)}
+              {entity.camera !== null && lens(placement)}
               {now.scene === placement.scene && <Arrange count={props.many} />}
               <Attached placement={placement} outline={outline} run={run} />
               <Direction {...{ engine, outline, entity, placement, layer, now, rows, run }} />
@@ -213,7 +208,7 @@ export function Values(props: ValuesProps) {
                 {...{ outline, placement, copied, copy, now, run }}
                 moves={placement.moves || rows.some(({ keyed }) => keyed)}
               />
-              {now.scene === placement.scene && entity.kind === "camera" && (
+              {now.scene === placement.scene && entity.camera !== null && (
                 <Rig {...{ engine, outline, placement, now, layer, run }} />
               )}
               {overTime(placement)}
@@ -232,13 +227,13 @@ export function Values(props: ValuesProps) {
               )}
             </div>
           )}
-          {measuresOf(entity) && (
+          {slotsOf(entity).map((slot) => (
             <Surface
-              key={`${entity.id} surface`}
-              {...{ engine, run, changes }}
+              key={`${entity.id} surface ${slot}`}
+              {...{ engine, run, changes, slot }}
               entity={entity.id}
             />
-          )}
+          ))}
           {undo}
         </fieldset>
       )}
@@ -247,6 +242,11 @@ export function Values(props: ValuesProps) {
     </Panel>
   );
 }
+
+/** The materials that its shapes look like. */
+const slotsOf = ({ parts }: Outline["entities"][number]) => [
+  ...new Set(parts.flatMap((part) => (measuresOf(part) ? [part.material] : []))),
+];
 
 /** The values that have keys in every one of these, whichever layer that is in. */
 function keyedIn(all: ReturnType<typeof useOverTime>): string[] {

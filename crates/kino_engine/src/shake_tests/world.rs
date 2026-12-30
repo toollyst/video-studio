@@ -485,7 +485,7 @@ impl World {
             let mut all = self.project.placements.iter();
             let camera = |(_, (at, one)): &(_, &(_, kino_document::Placement))| {
                 let entity = self.project.entities.get(&one.entity);
-                at == scene && entity.is_some_and(|entity| entity.kind == "camera")
+                at == scene && entity.is_some_and(|entity| entity.kind() == "camera")
             };
             let camera = all.find(camera).map(|(id, _)| *id);
             for t in [0, some, 9_007_199_254_740_993] {

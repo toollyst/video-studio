@@ -29,7 +29,7 @@ fn draw(engine: &mut Engine, project: &Project) -> Picture {
 
 fn camera_of(project: &Project) -> (SceneId, kino_engine::PlacementId) {
     let mut all = project.placements.iter();
-    let camera = all.find(|(_, (_, is))| project.entities[&is.entity].kind == "camera");
+    let camera = all.find(|(_, (_, is))| project.entities[&is.entity].kind() == "camera");
     let (id, (scene, _)) = camera.unwrap();
     (*scene, *id)
 }
@@ -57,7 +57,7 @@ fn all_shapes_look_right() {
     engine.set_quality(fine).unwrap();
     compare("shapes-fine", &draw(&mut engine, &project), 100);
     // Nor is any of them cut off on its small picture, and none is beside its middle.
-    for entity in project.entities.values().filter(|is| is.kind == "shape") {
+    for entity in project.entities.values().filter(|is| is.kind() == "shape") {
         let small = Small::Entity(entity.id);
         let drawn = pollster::block_on(engine.small_picture(small, None));
         let (_, picture) = drawn.unwrap().unwrap();

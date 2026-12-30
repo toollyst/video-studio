@@ -1,9 +1,11 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna08e008000000000008",
   "name": "Camera B",
   "order": "a4",
-  "kind": "camera",
   "category": "camera",
-  "body": {"lens":50}
+  "forward": [0,0,-1],
+  "parts": {
+    "main": {"kind":"camera","body":{"lens":50}}
+  }
 }

@@ -297,7 +297,7 @@ impl<'a> Work<'a> {
         let entity = self.project.entities.get(&placement.entity);
         if *stands_in != scene {
             Err(Refusal::bad(format!("{id} stands in another scene")))
-        } else if entity.is_none_or(|entity| entity.kind != "camera") {
+        } else if entity.is_none_or(|entity| entity.camera().is_none()) {
             Err(Refusal::bad(format!("{id} is not a camera")))
         } else {
             Ok(())
@@ -370,7 +370,7 @@ fn of_a_camera(project: &Project, at: Place) -> bool {
         _ => None,
     };
     let entity = entity.and_then(|id| project.entities.get(&id));
-    entity.is_some_and(|entity| entity.kind == "camera")
+    entity.is_some_and(|entity| entity.camera().is_some())
 }
 
 fn refused(one: Broken) -> Refusal {

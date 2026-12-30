@@ -3,11 +3,11 @@
 use std::cell::RefCell;
 
 use kino_commands::others::{
-    AmountRead, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf, FacingOf, FieldsOf,
-    FilmAt, FilmWhere, FogOf, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf,
-    LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SceneEnd,
-    SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under,
-    WhereIs, WordsMissing,
+    AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
+    FacingOf, FieldsOf, FilmAt, FilmWhere, FogOf, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf,
+    LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
+    PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc,
+    TurningOf, Under, WhereIs, WordsMissing,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -33,7 +33,7 @@ use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
 use crate::lens::{answer_exposure, answer_lens};
 use crate::material::{answer_not_drawn, answer_values};
-use crate::mesh::answer_mesh;
+use crate::mesh::{answer_bodies, answer_mesh};
 use crate::outline::{object, or_nothing, outline, text};
 use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
@@ -173,6 +173,7 @@ pub struct Around<'a> {
 /// {"name":"project.sleeping"}
 /// {"all":[{"of":"pl_…", "path":["states"], "name":"states", "film":null}]}
 ///
+/// {"name":"entity.bodies", "args":{}}
 /// {"name":"entity.mesh", "args":{"entity":"en_…"}}
 /// {"points":8, "faces":6, "triangles":12, "parts":0, "uvs":1, "size":[1,1,1]}
 ///
@@ -343,7 +344,14 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "material.values" => answer_values(project, around, MaterialValues::read(args)?),
         "material.notDrawn" => answer_not_drawn(project, around, MaterialNotDrawn::read(args)?),
-        "entity.mesh" => answer_mesh(project, MeshOf::read(args)?.entity),
+        "entity.bodies" => {
+            BodiesThere::read(args)?;
+            Ok(answer_bodies())
+        }
+        "entity.mesh" => {
+            let MeshOf { entity, part } = MeshOf::read(args)?;
+            answer_mesh(project, entity, part.as_deref())
+        }
         "play.state" => {
             args.end()?;
             Ok(play::state(around.play, None))
@@ -377,7 +385,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         _ => {
             let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
-                         material.values, material.notDrawn, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
+                         material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))
         }
@@ -831,8 +839,8 @@ mod tests {
         let ask = |question: &str| ask(&project, &History::default(), question);
         let outline = ask(r#"{"name":"project.outline"}"#);
         for part in [
-            r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","cruise":null,"speed":1,"body":{"shape":"plane","size":[40,40],"origin":"middle"},"color":null},"#,
-            r#""category":"camera","cruise":null,"speed":1,"body":{"lens":50,"aperture":2.8,"shutter":180,"iso":800,"filter":0,"brighter":0,"sensor":[36,20.25],"keep":true},"color":null}],"#,
+            r#"{"name":"Two shots","shotNumbers":"tens","entities":[{"id":"en_01kdvdna04e008000000000004","order":"a0","name":"Floor","kind":"shape","category":"background","cruise":null,"speed":1,"color":null,"camera":null,"parts":[{"part":"main","name":"","kind":"shape","on":true,"parent":null,"p":[0,0,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"s":[1,1,1],"material":"main","body":{"shape":"plane","size":[40,40],"origin":"middle"},"color":null}]},"#,
+            r#""category":"camera","cruise":null,"speed":1,"color":null,"camera":"main","parts":[{"part":"main","name":"","kind":"camera","on":true,"parent":null,"p":[0,0,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"s":[1,1,1],"material":"main","body":{"lens":50,"aperture":2.8,"shutter":180,"iso":800,"filter":0,"brighter":0,"sensor":[36,20.25],"keep":true},"color":null}]}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"compress":false}}]"#,
             r#""length":1058400000,"rate":[1,1],"name":"","note":"","off":false}],"placements":["#,
             r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true},"#,

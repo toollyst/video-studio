@@ -79,6 +79,15 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
             ));
         }
     }
+    if of.name == "entity.detach" && dice.below(4) > 0 {
+        let all = project.entities.values().flat_map(|entity| {
+            let names = entity.parts.keys();
+            names.map(|name| (entity.id, name.as_str()))
+        });
+        let all: Vec<_> = all.collect();
+        let (entity, part) = dice.pick(&all)?;
+        return Some(format!(r#"{{"entity":"{entity}","part":"{part}"}}"#));
+    }
     if of.name == "scene.deleteHour" && dice.below(4) > 0 {
         // Only what is there can be taken out.
         let scenes = project.scenes.values().flat_map(|scene| {
@@ -360,7 +369,7 @@ fn some_rig(project: &Project, dice: &mut Dice) -> Vec<(&'static str, String)> {
         project
             .entities
             .get(id)
-            .is_some_and(|is| is.kind == "camera")
+            .is_some_and(|is| is.kind() == "camera")
     };
     let cameras: Vec<_> = placed.filter(|one| is_camera(&one.entity)).collect();
     let (level, kind, name, value) = [

@@ -486,7 +486,7 @@ fn what_cannot_be_read_stays_in_its_file() {
             "{\"id\":\"pl_01kdvdna0b",
             "  {\"id\":\"pl_01kdvdna0b",
         ),
-        (&entity, "\"kind\"", "\"kid\""),
+        (&entity, "\"order\"", "\"odor\""),
         (&entity, "{", "[{"),
     ] {
         let mut files = fine.clone();

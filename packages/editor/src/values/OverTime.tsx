@@ -12,6 +12,7 @@ import { useWatch, useWatchEach } from "../use.ts";
 import { useClock } from "./Clock.tsx";
 import { Covered, isOn, say } from "./Covered.tsx";
 import { type As, Numbers, short } from "./Numbers.tsx";
+import { MAIN } from "./table.ts";
 import {
   BELOW,
   isColor,
@@ -70,6 +71,7 @@ const LABELS: Record<string, string> = {
   "at.s": "Size",
   "show.picture": "Seen",
   "show.shadow": "Shadow",
+  on: "There",
   "body.lens": "Lens",
   "body.exposure.aperture": "Aperture",
   "body.exposure.shutter": "Shutter",
@@ -96,11 +98,21 @@ const LABELS: Record<string, string> = {
   "materials.main.base.emission_luminance": "Glow",
   "materials.main.base.geometry_opacity": "Opacity",
 };
+/** A field, and which part of the entity or which of its materials it is about. */
+function named(field: string): [of: string | undefined, field: string] {
+  const [first, own = "", ...rest] = field.split(".");
+  if (own === MAIN) return [undefined, field];
+  if (first === "parts") return [own, rest.join(".")];
+  return first === "materials" ? [own, ["materials", MAIN, ...rest].join(".")] : [undefined, field];
+}
 /** The usual name, or else the last word of the way to it. */
-const labelOf = (field: string) =>
-  LABELS[field] ?? (field.split(".").at(-1) ?? field).replaceAll("_", " ");
+function labelOf(field: string): string {
+  const [of, its] = named(field);
+  const label = LABELS[its] ?? (its.split(".").at(-1) ?? its).replaceAll("_", " ");
+  return of === undefined ? label : `${label} of ${of}`;
+}
 const isFirst = ({ field, keys }: Row) =>
-  keys !== null || field in LABELS || !field.startsWith("materials.");
+  keys !== null || named(field)[1] in LABELS || !field.startsWith("materials.");
 
 const FROM: Record<Row["from"], string> = {
   moment: "only this moment",

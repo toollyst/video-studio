@@ -18,7 +18,7 @@ use crate::order::moved_with;
 use crate::place::places_at;
 use crate::scene::{Overlay, SceneMoment, Through, camera_of};
 use crate::stack::that_count;
-use crate::stand::Standing;
+use crate::stand::{Standing, has_no_size};
 use crate::way::points_of;
 
 /// Straight down, with the far side of the scene (-z) at the upper edge.
@@ -282,7 +282,7 @@ pub struct Unseen {
 pub fn unseen(kept: &mut Kept, project: &Project, (scene, t): (SceneId, Time)) -> Vec<Unseen> {
     let mut these = Vec::new();
     for entity in project.entities.values() {
-        if ["camera", "light"].contains(&&*entity.kind) {
+        if has_no_size(entity) {
             these.push(entity.id);
         }
     }

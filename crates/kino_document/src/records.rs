@@ -36,15 +36,15 @@ record! {
         has: BTreeSet<String> = BTreeSet::new(),
     }
 
-    /// Something that can be put into a scene: a shape, a camera, later a text or a sound.
-    /// Lengths are in meters, `cruise` in meters per second. `materials` go by the place on it
-    /// that they are for, `parts` by their short names, and `rigMap` says which part is what we
-    /// call an arm.
+    /// Something that can be put into a scene. It is empty, and what it is comes from its `parts`:
+    /// shapes, lights, cameras, as many as somebody wants, each with a short name. Lengths are in
+    /// meters, `cruise` in meters per second. `materials` go by names that its parts say, and
+    /// `rigMap` says which part is what we call an arm.
     Entity {
-        id: EntityId, name: String, order: Order, kind: String, category: String, body: Body,
+        id: EntityId, name: String, order: Order, category: String,
         forward: [f64; 3] = [0.0, 0.0, 1.0], pivot: [f64; 3] = [0.0; 3], scale: f64 = 1.0,
         cruise: Option<f64> = None, materials: Names<Material> = Names::default(),
-        parts: Names<Part> = Names::default() => asleep, edits: Vec<Edit> = vec![] => asleep,
+        parts: Names<Part> = Names::default(), edits: Vec<Edit> = vec![] => asleep,
         releases: Vec<Release> = vec![] => asleep,
         variants: Variants = Variants::default() => asleep, wearing: Vec<Wearing> = vec![] => asleep,
         rig_map as "rigMap": BTreeMap<String, String> = BTreeMap::new() => asleep,
@@ -389,7 +389,7 @@ impl Output {
     }
 }
 
-/// What an entity is made of. Its `kind`, and the `shape` in it, say which one it is.
+/// What a part of an entity is. Its `kind`, and the `shape` in it, say which one it is.
 #[derive(Clone, Debug, PartialEq)]
 #[allow(missing_docs)]
 pub enum Body {
@@ -692,7 +692,7 @@ impl Body {
         }
     }
 
-    /// Reads the body of an entity of this kind. One nobody here knows is [`Body::Other`].
+    /// Reads the body of a part of this kind. One nobody here knows is [`Body::Other`].
     ///
     /// # Errors
     /// When a value in it is wrong.
@@ -726,15 +726,26 @@ impl Body {
     }
 }
 
-impl Entity {
+impl Part {
     /// Reads the body, which is possible only when the kind is known.
     pub(crate) fn read_body(&mut self, notes: &mut Notes) -> Result<(), Problem> {
+        if !Self::BODIES.contains(&self.kind.as_str()) && self.body == Body::default() {
+            return Ok(());
+        }
         let mut own = Notes::new();
         self.body = Body::made(&self.kind, self.body.write(), &mut own)?;
         // The keys of a drawing do not count yet, and all others do.
         own.retain(|note| note.why != KEYS || matches!(self.body, Body::Drawing(_)));
         notes.extend(own);
         Ok(())
+    }
+}
+
+impl Entity {
+    /// Reads the bodies of all its parts.
+    pub(crate) fn read_bodies(&mut self, notes: &mut Notes) -> Result<(), Problem> {
+        let mut all = self.parts.values_mut();
+        all.try_for_each(|part| part.read_body(notes))
     }
 }
 

@@ -13,7 +13,7 @@ export default defineConfig({
     // Every browser that has WebGPU does this by itself.
     modulePreload: { polyfill: false },
     rolldownOptions: {
-      input: ["index", "speed"].map((name) => join(import.meta.dirname, `${name}.html`)),
+      input: ["index", "speed", "updates"].map((name) => join(import.meta.dirname, `${name}.html`)),
     },
   },
 });

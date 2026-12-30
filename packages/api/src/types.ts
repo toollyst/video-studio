@@ -23,8 +23,10 @@ export type CommandName =
   | "data.create"
   | "data.delete"
   | "data.swap"
+  | "entity.attach"
   | "entity.create"
   | "entity.delete"
+  | "entity.detach"
   | "entity.duplicate"
   | "entity.rename"
   | "entity.resetMaterial"
@@ -32,6 +34,7 @@ export type CommandName =
   | "entity.setCategory"
   | "entity.setCruise"
   | "entity.setMaterial"
+  | "entity.setPart"
   | "entity.setSourceInfo"
   | "film.create"
   | "film.setFormat"
@@ -147,6 +150,7 @@ export type QuestionName =
   | "engine.card"
   | "engine.passes"
   | "engine.views"
+  | "entity.bodies"
   | "entity.mesh"
   | "film.at"
   | "film.frames"
@@ -849,15 +853,44 @@ export type Args = {
   "engine.restart": Record<string, never>;
   /** The pictures that are on screen now, and which moment each of them shows. */
   "engine.views": Record<string, never>;
+  /** Puts something into an entity: a shape, a light, a camera or a point. An entity can have as many as somebody wants, and wherever it goes all of them go along. A camera or a light looks where the front of the entity is, unless this says something else. */
+  "entity.attach": {
+    /** The entity. */
+    entity: string;
+    /** What sort of thing it is. */
+    kind: "shape" | "point" | "camera" | "light";
+    /** What it is made of, as in `entity.create`. */
+    body?: unknown;
+    /** What it is called in there, in letters, digits, `-` and `_`. Without it `main` when that is free, and otherwise what it is. */
+    part?: string | null | undefined;
+    /** What it is called for people. */
+    name?: string | null | undefined;
+    /** Where it is in the entity, or in its `parent`, in meters. */
+    p?: [number, number, number] | null | undefined;
+    /** How it is turned there. */
+    q?: [number, number, number, number] | null | undefined;
+    /** The same in degrees around x, y and z. This is kept as it is given. */
+    e?: [number, number, number] | null | undefined;
+    /** In which order these turn it, the outermost axis first. Without it as before, or YXZ. */
+    order?: "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX" | null | undefined;
+    /** How many times as large it is there. */
+    s?: [number, number, number] | null | undefined;
+    /** The part that it goes along with. */
+    parent?: string | null | undefined;
+    /** The name of the material that a shape looks like. Without it the first shape looks like `main`, and every other one has its own, with the name of the part. */
+    material?: string | null | undefined;
+  };
+  /** Everything that `entity.attach` can put into an entity, each with all its values as they are when nobody says more, and which of them keys can change. */
+  "entity.bodies": Record<string, never>;
   /** Makes something that can be put into scenes. */
   "entity.create": {
     /** The new entity. */
     id: string;
     /** What it is called. */
     name: string;
-    /** What sort of thing it is. */
-    kind: "shape" | "point" | "camera" | "light";
-    /** What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. */
+    /** What it is from the start, as its part `main`. Without it the entity is empty, and `entity.attach` puts into it what somebody wants. */
+    kind?: "shape" | "point" | "camera" | "light" | null | undefined;
+    /** What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
@@ -870,6 +903,13 @@ export type Args = {
     t?: number | null | undefined;
     /** Instead of `t` the moment of the film, as the shot on screen shows it. In all other scenes it is the beginning. */
     T?: number | null | undefined;
+  };
+  /** Takes something out of an entity. What goes along with it stays where it is. Keys that changed it stay as well, and count again when something with its name is put there. */
+  "entity.detach": {
+    /** The entity. */
+    entity: string;
+    /** The name of the part. */
+    part: string;
   };
   /** Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. It stands nowhere yet. */
   "entity.duplicate": {
@@ -884,6 +924,8 @@ export type Args = {
   "entity.mesh": {
     /** The entity. */
     entity: string;
+    /** Which part of it. Without one its first shape. */
+    part?: string | null | undefined;
   };
   /** Gives an entity another name. */
   "entity.rename": {
@@ -896,13 +938,15 @@ export type Args = {
   "entity.resetMaterial": {
     /** The entity. */
     entity: string;
-    /** Which part of it. A basic shape has only `main`. */
+    /** The name of the material, as its shapes say it. Without one `main`. */
     slot?: string | null | undefined;
   };
-  /** Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that. */
+  /** Changes what a part of an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that. */
   "entity.setBody": {
     /** The entity. */
     entity: string;
+    /** Which part of it. Without one `main`, or the only one that it has. */
+    part?: string | null | undefined;
     /** The part of its body that changes. */
     body: unknown;
   };
@@ -924,12 +968,37 @@ export type Args = {
   "entity.setMaterial": {
     /** The entity. */
     entity: string;
-    /** Which part of it. A basic shape has only `main`. */
+    /** The name of the material, as its shapes say it. Without one `main`. */
     slot?: string | null | undefined;
     /** What changes. `material.values` has all names, and how far each number can go. */
     values?: unknown;
     /** The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out. */
     maps?: unknown;
+  };
+  /** Changes where a part of an entity is and what it is called. Only what is given changes. What it is made of changes with `entity.setBody`. */
+  "entity.setPart": {
+    /** The entity. */
+    entity: string;
+    /** The name of the part. Without one `main`, or the only one that it has. */
+    part?: string | null | undefined;
+    /** What it is called for people. */
+    name?: string | null | undefined;
+    /** Where it is in the entity, or in its `parent`, in meters. */
+    p?: [number, number, number] | null | undefined;
+    /** How it is turned there. */
+    q?: [number, number, number, number] | null | undefined;
+    /** The same in degrees around x, y and z. This is kept as it is given. */
+    e?: [number, number, number] | null | undefined;
+    /** In which order these turn it, the outermost axis first. Without it as before, or YXZ. */
+    order?: "XYZ" | "XZY" | "YXZ" | "YZX" | "ZXY" | "ZYX" | null | undefined;
+    /** How many times as large it is there. */
+    s?: [number, number, number] | null | undefined;
+    /** Whether it is there at all, with all that goes along with it. */
+    on?: boolean | null | undefined;
+    /** The part that it goes along with, or `null` for none. It stays where its numbers say. */
+    parent?: string | null | undefined;
+    /** The name of the material that a shape looks like. */
+    material?: string | null | undefined;
   };
   /** Writes down where an entity came from. Only what is given changes, and an empty text takes out what was there. */
   "entity.setSourceInfo": {
@@ -3052,8 +3121,13 @@ export type Answers = {
   "engine.passes": Pass[];
   "engine.restart": Record<string, never> | Refused;
   "engine.views": Views;
+  "entity.attach": Done | Refused;
+  "entity.bodies": {
+    all: BodyThere[];
+  };
   "entity.create": Done | Refused;
   "entity.delete": Done | Refused;
+  "entity.detach": Done | Refused;
   "entity.duplicate": Done | Refused;
   "entity.mesh": MeshCounts | Refused;
   "entity.rename": Done | Refused;
@@ -3062,6 +3136,7 @@ export type Answers = {
   "entity.setCategory": Done | Refused;
   "entity.setCruise": Done | Refused;
   "entity.setMaterial": Done | Refused;
+  "entity.setPart": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
   "export.how": Record<string, never> | Refused;
   "export.open": Record<string, never> | Refused;
@@ -3434,6 +3509,18 @@ export type Body = {
   keep: boolean;
 };
 
+export type BodyThere = {
+  kind: string;
+  /** `null` for what has only one. */
+  shape: string | null;
+  /** By the way to them in the `body`. */
+  values: {
+    name: string;
+    is: unknown;
+    keys: boolean;
+  }[];
+};
+
 export type Calc = {
   ways: {
     name: string;
@@ -3574,16 +3661,19 @@ export type EntityRow = {
   /** Where in its list a row stands. Equal ones stand by `id`. */
   order: string;
   name: string;
+  /** That of its first part, or `empty`. */
   kind: string;
   category: string;
   /** How many meters it usually goes in a second. `null` when nobody said so, and then it is as fast as its category. */
   cruise: number | null;
   /** The same, whoever says it. */
   speed: number;
-  /** `null` when only a newer version knows it. */
-  body: Body | null;
-  /** `null` when nobody gave it one. */
+  /** That of its first shape. `null` when nobody gave it one. */
   color: Color | null;
+  /** The part that it films with: the first camera that is there. */
+  camera: string | null;
+  /** What is in it, `main` first. */
+  parts: PartRow[];
 };
 
 export type Explained = {
@@ -4126,6 +4216,33 @@ export type Overlap = {
   worstAt: number | null;
   /** By how many degrees another order would turn it otherwise at most. */
   differs: number;
+};
+
+export type PartRow = {
+  /** What commands call it. */
+  part: string;
+  /** What it is called for people. Often nothing. */
+  name: string;
+  kind: string;
+  /** Whether it is there, with what goes along with it. */
+  on: boolean;
+  /** The part that it goes along with. */
+  parent: string | null;
+  /** Where it is in that, or else in the entity. */
+  p: Point;
+  q: number[];
+  /** The same direction in degrees, as somebody gave it. */
+  turn: {
+    e: Point;
+    order: string;
+  };
+  s: Point;
+  /** The name of the material that a shape looks like. */
+  material: string;
+  /** `null` when only a newer version knows it. */
+  body: Body | null;
+  /** `null` when nobody gave it one. */
+  color: Color | null;
 };
 
 export type Pass = {

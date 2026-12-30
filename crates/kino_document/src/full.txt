@@ -15,16 +15,11 @@
 }
 === entities/en_00000000000000000000000001.json
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_00000000000000000000000001",
   "name": "상자 \"A\"",
   "order": "a0",
-  "kind": "shape",
   "category": "prop",
-  "body": {
-    "shape": "box",
-    "params": {"size":[2,1.4,4.2]}
-  },
   "forward": [1,0,0],
   "pivot": [0,-0.5,0],
   "scale": 2,
@@ -38,24 +33,37 @@
       "maps": {"base_color":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","name":"a.jpg","way":2}}
     }
   },
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2,1.4,4.2]}
+      }
+    }
+  },
   "added": [1.0,true,null],
   "newer": {"b":1,"a":2}
 }
 === entities/en_00000000000000000000000002.json
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_00000000000000000000000002",
   "name": "Camera",
   "order": "a1",
-  "kind": "camera",
   "category": "camera",
-  "body": {
-    "sensor": [24,18],
-    "lens": {
-      "keys": [
-        {"t":0,"v":35},
-        {"t":705600000,"v":50,"ease":"slow"}
-      ]
+  "parts": {
+    "main": {
+      "kind": "camera",
+      "body": {
+        "sensor": [24,18],
+        "lens": {
+          "keys": [
+            {"t":0,"v":35},
+            {"t":705600000,"v":50,"ease":"slow"}
+          ]
+        }
+      }
     }
   }
 }

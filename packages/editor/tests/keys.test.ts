@@ -165,7 +165,7 @@ test("a camera is counted in its scene, and a frame is in the shot that begins l
   const outline = {
     entities: ["b", "c", "d"].map((id) => ({
       id,
-      kind: id === "b" ? "shape" : "camera",
+      camera: id === "b" ? null : "main",
       name: id,
     })),
     placements: [

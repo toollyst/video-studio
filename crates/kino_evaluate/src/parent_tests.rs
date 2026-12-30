@@ -96,11 +96,8 @@ fn six_that_were_multiplied_by_hand() {
 fn chain(count: usize) -> (Project, SceneId, Vec<PlacementId>) {
     let (mut project, scene) = (Project::default(), SceneId::default());
     project.scenes.insert(scene, Scene::default());
-    let mut entity = Entity {
-        kind: "shape".into(),
-        body: Body::of("shape", Json::read(r#"{"shape":"box"}"#, 1).unwrap()).unwrap(),
-        ..Entity::default()
-    };
+    let body = Json::read(r#"{"shape":"box"}"#, 1).unwrap();
+    let mut entity = Entity::made_of("shape", Body::of("shape", body).unwrap());
     entity.id = EntityId::new(1, [0; 10]);
     let ids: Vec<_> = (0..count as u64)
         .map(|n| PlacementId::new(n.wrapping_mul(7919) % 10_007, [1; 10]))

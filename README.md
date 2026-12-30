@@ -2,7 +2,7 @@
 
 **Film what's in your head.**
 
-**▶ [Try it in your browser](https://toollyst.github.io/video-studio/)**: the newest version, nothing to install. It draws with the graphics card, so use a recent Chrome or Edge. [How fast is it on your computer?](https://toollyst.github.io/video-studio/speed.html)
+**▶ [Try it in your browser](https://toollyst.github.io/video-studio/)**: the newest version, nothing to install. It draws with the graphics card, so use a recent Chrome or Edge. [How fast is it on your computer?](https://toollyst.github.io/video-studio/speed.html) [What is new?](CHANGELOG.md)
 
 [한국어](README.ko.md)
 

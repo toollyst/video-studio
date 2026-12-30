@@ -37,10 +37,8 @@ fn keys(field: &str, all: [&str; 2]) -> String {
 fn entity(id: EntityId, kind: &str, body: &str, materials: &str) -> Entity {
     Entity {
         id,
-        kind: kind.into(),
-        body: Body::of(kind, Json::read(body, 1).unwrap()).unwrap(),
         materials: json(materials),
-        ..Entity::default()
+        ..Entity::made_of(kind, Body::of(kind, Json::read(body, 1).unwrap()).unwrap())
     }
 }
 
@@ -165,7 +163,7 @@ pub fn some_change(project: &Project, scene: SceneId, dice: &mut Dice) -> (usize
             ];
             let size = size[dice.below(2) as usize];
             let body = format!(r#"{{"shape":"box","params":{{"size":{size}}}}}"#);
-            (made.kind, made.body) = ("shape".into(), Body::of("shape", json(&body)).unwrap());
+            made.parts = Entity::made_of("shape", Body::of("shape", json(&body)).unwrap()).parts;
             return (what, put(project, Place::Entity(kind), Some(made.write())));
         }
         9 => {

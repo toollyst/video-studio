@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use kino_document::{Json, Project, SceneId, WAYS, version_of};
+use kino_document::{Is, Json, Project, SceneId, WAYS, version_of};
 use kino_evaluate::{camera_at, end_of, evaluate_scene, whereabouts};
 use kino_frame::Camera;
 use kino_math::Time;
@@ -137,6 +137,31 @@ fn every_project_opens_and_everything_is_where_it_was() {
     }
 }
 
+/// An entity once was one thing. Now that is the first of its parts.
+fn with_its_only_part(text: &str) -> String {
+    let mut entity = Json::read(text, 1).unwrap();
+    let Is::Object(fields) = &mut entity.is else {
+        panic!("{text}");
+    };
+    let mut take = |name| {
+        let at = fields.iter().position(|(is, _)| is == name).unwrap();
+        fields.remove(at)
+    };
+    let (kind, body) = (take("kind"), take("body"));
+    if kind.1.is.text() == Some("camera") {
+        let ahead = Json::read("[0,0,-1]", 1).unwrap();
+        fields.push(("forward".into(), ahead));
+    }
+    let said = body.1.is != Is::Object(Vec::new());
+    let main = [Some(kind), said.then_some(body)];
+    let main = Is::Object(main.into_iter().flatten().collect()).into();
+    let parts = Is::Object(vec![("main".into(), main)]).into();
+    fields.push(("parts".into(), parts));
+    let mut out = String::new();
+    entity.write_file(&mut out);
+    out
+}
+
 #[test]
 fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-99")).unwrap();
@@ -150,11 +175,14 @@ fn what_a_newer_version_wrote_is_shown() {
     assert!(project.to_files()[&format!("scenes/{scene}/scene.json")].ends_with(b"}\n"));
     // It is all there, and what was older is as it would be written now.
     let mut now = files("format-99");
-    for is in now.values_mut() {
+    for (path, is) in &mut now {
         let mut text = String::from_utf8_lossy(is).into_owned();
+        if path.starts_with("entities/") {
+            text = with_its_only_part(&text);
+        }
         for (kind, is) in [
             ("motion", 12),
-            ("entity", 8),
+            ("entity", 9),
             ("film", 2),
             ("location", 3),
             ("placements", 6),
@@ -174,12 +202,16 @@ fn what_a_newer_version_wrote_is_shown() {
     has.for_each(|has| has.clear());
     let placements = same.placements.values_mut();
     placements.for_each(|(_, placement)| placement.moves = false);
-    assert!(same.to_files() == now);
+    for (path, is) in same.to_files() {
+        let text = |is: &[u8]| String::from_utf8_lossy(is).into_owned();
+        assert_eq!(text(&is), text(&now[&path]), "{path}");
+    }
+    assert_eq!(same.to_files().len(), now.len());
 
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/8","files":5},{"from":"film/1","to":"film/2","files":1},{"from":"location/1","to":"location/3","files":1},{"from":"motion/1","to":"motion/12","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/9","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/9","files":5},{"from":"film/1","to":"film/2","files":1},{"from":"location/1","to":"location/3","files":1},{"from":"motion/1","to":"motion/12","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/9","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 

@@ -86,6 +86,28 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                     say(way(&[], name, &[]), too_large());
                 }
             }
+            for (name, part) in is.parts.iter() {
+                let to = |field| {
+                    vec![
+                        Step::Field("parts"),
+                        Step::Name(name.as_str().into()),
+                        Step::Field("at"),
+                        Step::Field(field),
+                    ]
+                };
+                let at = &part.at;
+                if let Some(wrong) = turn(at.q) {
+                    say(to("q"), wrong);
+                }
+                for (field, all) in [("p", at.p), ("s", at.s)] {
+                    if all.into_iter().any(is_beyond) {
+                        say(to(field), too_large());
+                    }
+                }
+                if let Some(wrong) = size(at.s) {
+                    say(to("s"), wrong);
+                }
+            }
         }
         Place::Placement(..) | Place::Within(..) => {
             if let Some(is) = placed(project, at) {

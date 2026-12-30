@@ -1,14 +1,16 @@
 //! Where everything in a scene stands at a moment, and how it is turned.
 
 use kino_document::{
-    Along, Body, Entity, Facing, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement,
+    Along, Entity, Facing, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement,
     PlacementId, Project, Rig, Rule, SceneId, Turn, TurnAxes,
 };
 use kino_frame::{Camera, Place};
-use kino_math::{FLICKS_PER_SECOND, Mat3, Quat, Time, add, length, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, length, subtract, unit};
 
+use crate::bodies::{Shown, Stood, all_of};
 use crate::drawn::from_0;
 use crate::facing::{self, Axes, Looks, Still, apply};
+use crate::few::Few;
 use crate::fit::angles_at;
 use crate::follow::follows;
 use crate::frame::{Frame, shaped, swapped, times};
@@ -17,7 +19,7 @@ use crate::layers::{motion_of, own_at};
 use crate::order::{AROUND, Grain, Order, STEPS, Step};
 use crate::path::SAME;
 use crate::rig::{self, LevelNow, Stand};
-use crate::scene::{What, Whereabouts, all_across, fixed, measured, now, what};
+use crate::scene::{What, Whereabouts, all_across, fixed, measured, now};
 use crate::stack::{
     Angles, Laid, Now, On, adds, back, covered, laid_at, looks, on_top, places, stack, tells,
     that_weigh,
@@ -85,10 +87,19 @@ pub(crate) struct Turned {
     say: Vec<String>,
 }
 
-/// One placement at one moment.
-pub(crate) struct Stands {
+/// One thing that a placement shows, and where.
+pub(crate) struct Seen {
     pub what: What,
     pub place: Place,
+    pub q: [f64; 4],
+    /// Which way its front looks, with length 1.
+    pub facing: [f64; 3],
+}
+
+/// One placement at one moment.
+pub(crate) struct Stands {
+    /// All that there is to see of it.
+    pub all: Few<Seen>,
     pub q: [f64; 4],
     pub whereabouts: Whereabouts,
     /// Whether the camera sees it.
@@ -278,9 +289,11 @@ impl Kept {
             let (of, order) = ((project, *scene), (&order, &part));
             let all = Standing::new(self, of, order, time, &mut found);
             let stands = all.stands(number)?;
-            let What::Camera(camera) = stands.what else {
-                return Err("it is not a camera".into());
-            };
+            let camera = stands.all.iter().find_map(|one| match one.what {
+                What::Camera(camera) => Some(camera),
+                _ => None,
+            });
+            let camera = camera.ok_or("it is not a camera")?;
             let now = now.get_or_insert_with(|| {
                 let laid = all.all[number].stack.iter().rev();
                 let counts = laid
@@ -846,8 +859,12 @@ impl<'a> Standing<'a> {
                 }
                 Step::Shake => {
                     turn = known.rig.map_or(turn, |rig| {
+                        let sized = sized || known.is.as_ref().is_ok_and(|(_, is)| !measured(is));
                         let lens = || match self.what(number, sized) {
-                            Ok(What::Camera(lens)) => Some(lens),
+                            Ok((all, _)) => all.iter().find_map(|one| match one.what {
+                                What::Camera(lens) => Some(lens),
+                                _ => None,
+                            }),
                             _ => None,
                         };
                         rig.hand(turn, known.time, lens)
@@ -918,25 +935,28 @@ impl<'a> Standing<'a> {
         facing::on_path(calc.way("facing"), path, s, way, front, still?)
     }
 
-    /// What is seen of it. `sized` is whether keys say how large it is.
-    fn what(&self, number: usize, sized: bool) -> Result<What, String> {
+    /// What is seen of it, and what is not as it should be. `sized` is whether keys can say how
+    /// large it is.
+    fn what(&self, number: usize, sized: bool) -> Result<(Few<Shown>, Vec<String>), String> {
         let (_, entity) = self.is(number)?;
         let own = self.all[number].own.as_deref().map(|(own, _)| own);
-        let (body, materials) = own.map_or((&entity.body, &entity.materials), |own| {
-            (&*own.body, &*own.materials)
-        });
-        let mut what = what(entity, body, materials, self.all[number].time)?;
-        if let What::Camera(lens) = &mut what {
-            lens.all_across = all_across(self.project);
+        let (mut all, say) = all_of(entity, own, self.all[number].time)?;
+        if all.is_empty() && entity.bodies().next().is_none() {
+            all.push(Shown::nothing(self.project.usual.marks().empty.color));
         }
-        // Handles can lead below any lens and any light. What is written down like that stays.
-        match &mut what {
-            _ if !sized && measured(&entity.body) => {}
-            What::Camera(lens) => *lens = lens.with_some_lens(),
-            What::Light(lit, _) => lit.power = from_0(lit.power),
-            What::Shape(..) | What::Point(..) => {}
+        for one in all.iter_mut() {
+            if let What::Camera(lens) = &mut one.what {
+                lens.all_across = all_across(self.project);
+            }
+            // Handles can lead below any lens and any light. What is written down like that stays.
+            match &mut one.what {
+                _ if !sized => {}
+                What::Camera(lens) => *lens = lens.with_some_lens(),
+                What::Light(lit, _) => lit.power = from_0(lit.power),
+                What::Shape(..) | What::Point(..) => {}
+            }
         }
-        Ok(what)
+        Ok((all, say))
     }
 
     /// Where to look for what `at` is about, and what is not as it says, or why it looks nowhere.
@@ -972,25 +992,30 @@ impl<'a> Standing<'a> {
         let within = self.along(is)?.copied();
         let known = &self.all[number];
         let sized = known.turned.as_ref().is_ok_and(|turned| turned.sized);
-        let mut what = self.what(number, sized)?;
+        let sized = sized || !measured(entity);
+        let (mut all, what_say) = self.what(number, sized)?;
         let turned = known.turned.as_ref().map_err(Clone::clone)?;
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
         let (p, speed, turn) = (spot.p, spot.speed, &turned.frame.turn);
 
-        let sized = turned.sized || !measured(&entity.body);
         let mut say = turned.say.clone();
-        let all = known.stack.iter().chain(&known.on_top).rev();
-        let focus = all.map(|laid| &laid.layer.focus);
-        if let (What::Camera(lens), Some(focus)) =
-            (&mut what, focus.into_iter().find(|focus| !focus.is_empty()))
-        {
-            lens.focus_m = rig::focus(focus, known.time, &mut say);
+        say.extend(what_say);
+        let laid = known.stack.iter().chain(&known.on_top).rev();
+        let mut focus = laid.map(|laid| &laid.layer.focus);
+        let focus = focus.find(|focus| !focus.is_empty());
+        let mut far = None;
+        for one in all.iter_mut() {
+            if let (What::Camera(lens), Some(focus)) = (&mut one.what, focus) {
+                let far = far.get_or_insert_with(|| rig::focus(focus, known.time, &mut say));
+                lens.focus_m = *far;
+            }
         }
 
         let keyed = self.as_keyed(number)?;
         let front = front_of(entity);
         let mut facing = apply(turn, front);
-        let axes = if matches!(what, What::Shape(..)) {
+        let has_shape = all.iter().any(|one| matches!(one.what, What::Shape(..)));
+        let axes = if has_shape {
             let size = now(&keyed.at.s, "size", known.time)?.map(|x| x * entity.scale);
             let inherits = is.parent.as_ref().is_some_and(|it| it.inherit_scale);
             let stretch = within.filter(|_| inherits).and_then(|it| it.stretch);
@@ -1004,38 +1029,63 @@ impl<'a> Standing<'a> {
         } else {
             *turn
         };
-        let place = Place {
+        let on = Stood {
             at: subtract(p, apply(&axes, entity.pivot)),
-            turn: Mat3(axes.map(|axis| axis.map(|x| x as f32))),
+            axes,
+            turn: *turn,
+            q: turned.q,
         };
-        let middle = match &what {
-            What::Shape(shape, ..) => add(place.at, apply(&axes, shape.middle())),
-            _ => p,
-        };
-        let high = match &what {
-            What::Shape(shape, ..) => (axes.iter().zip(shape.size))
-                .map(|(axis, size)| (axis[1] * size).abs() / 2.0)
-                .sum(),
-            _ => 0.0,
-        };
-        let numbers = p.iter().chain(&place.at).chain(&facing).chain([&speed]);
-        let sizes = place.turn.0.as_flattened();
-        if !(numbers.into_iter().all(|x| x.is_finite()) && sizes.iter().all(|x| x.is_finite())) {
+        let (mut boxes, mut seen) = (Few::default(), Few::default());
+        for one in all {
+            let (place, axes, q) = one.place(&on);
+            let what = one.what;
+            if let What::Shape(shape, ..) = &what {
+                let middle = add(place.at, apply(&axes, shape.middle()));
+                let half = [0, 1, 2].map(|i| {
+                    let sizes = axes.iter().zip(shape.size);
+                    sizes.map(|(axis, size)| (axis[i] * size).abs() / 2.0).sum()
+                });
+                boxes.push((middle, half));
+            }
+            let facing = match &what {
+                What::Light(..) | What::Camera(..) => apply(&axes, [0.0, 0.0, -1.0]),
+                What::Point(..) if one.is_moved => unit(apply(&axes, front)).unwrap_or(facing),
+                _ => facing,
+            };
+            let sizes = place.turn.0.as_flattened();
+            if !(place.at.iter().chain(&facing).all(|x| x.is_finite())
+                && sizes.iter().all(|x| x.is_finite()))
+            {
+                return Err("a number in it is too large".into());
+            }
+            if let What::Camera(lens) = what
+                && (Camera { place, ..lens }).axes().is_none()
+            {
+                return Err("its lens or its sensor has no size".into());
+            }
+            seen.push(Seen {
+                what,
+                place,
+                q,
+                facing,
+            });
+        }
+        let (middle, top) = around(&boxes).unwrap_or((p, p[1]));
+        if !p
+            .iter()
+            .chain(&facing)
+            .chain([&speed])
+            .all(|x| x.is_finite())
+        {
             return Err("a number in it is too large".into());
         }
-        if let What::Camera(lens) = what
-            && (Camera { place, ..lens }).axes().is_none()
-        {
-            return Err("its lens or its sensor has no size".into());
-        }
         Ok(Stands {
-            what,
-            place,
+            all: seen,
             q: turned.q,
             whereabouts: Whereabouts {
                 p,
                 middle,
-                top: middle[1] + high,
+                top,
                 facing,
                 speed,
                 within,
@@ -1046,6 +1096,22 @@ impl<'a> Standing<'a> {
             say,
         })
     }
+}
+
+/// The middle of the box around all of these, each with its own middle and half its size, and how
+/// high that reaches. `None` when there are none.
+fn around(all: &Few<([f64; 3], [f64; 3])>) -> Option<([f64; 3], f64)> {
+    if let (Some((middle, half)), None) = (all.iter().next(), all.iter().nth(1)) {
+        return Some((*middle, middle[1] + half[1]));
+    }
+    let end = |i: usize, side: f64| {
+        let ends = all.iter().map(|(middle, half)| middle[i] + side * half[i]);
+        ends.reduce(|a, b| if side < 0.0 { a.min(b) } else { a.max(b) })
+    };
+    let ends = [0, 1, 2].map(|i| Some([end(i, -1.0)?, end(i, 1.0)?]));
+    let [x, y, z] = ends;
+    let middle = [x?, y?, z?].map(|[a, b]| (a + b) / 2.0);
+    Some((middle, y?[1]))
 }
 
 /// Where `motion` has something with what a camera stands on, in what it goes along with. `below`
@@ -1130,7 +1196,7 @@ fn rig_of<'a>(
         .entities
         .get(&project.placements.get(&id)?.1.entity)?;
     let stack = stack(motion, time, false, &mut Vec::new());
-    Stand::of(&stack, Rig::LEVELS.len()).filter(|_| entity.kind == "camera")
+    Stand::of(&stack, Rig::LEVELS.len()).filter(|_| entity.has_kind("camera"))
 }
 
 /// What is written about a placement.
@@ -1225,7 +1291,7 @@ fn known<'a>(
     }
     let mut rig = Stand::of(&stack, levels);
     if let (Some(on), Ok((_, entity))) = (rig, &is) {
-        if entity.kind == "camera" {
+        if entity.has_kind("camera") {
             on.say(&mut say);
         } else {
             say.push("only a camera stands on something".into());
@@ -1268,22 +1334,14 @@ fn whole<'a>(
     Ok((is, entity.ok_or("its entity is not there")?))
 }
 
-/// Whether only its place and its direction count, because it is a camera or a light.
+/// Whether only its place and its direction count, because it is nothing but cameras and lights.
 #[must_use]
 pub fn has_no_size(entity: &Entity) -> bool {
-    match &entity.body {
-        Body::Camera(_) | Body::Sun(_) | Body::Bulb(_) | Body::Spot(_) => true,
-        Body::Other(_) => ["camera", "light"].contains(&entity.kind.as_str()),
-        _ => false,
-    }
+    let mut all = entity.bodies().peekable();
+    all.peek().is_some() && all.all(|(_, part)| ["camera", "light"].contains(&&*part.kind))
 }
 
-/// Which way it looks before anything turns it. A camera always looks along its own -z, and
-/// light goes along it.
+/// Which way it looks before anything turns it.
 pub(crate) fn front_of(entity: &Entity) -> [f64; 3] {
-    if has_no_size(entity) {
-        [0.0, 0.0, -1.0]
-    } else {
-        unit(entity.forward).unwrap_or([0.0, 0.0, 1.0])
-    }
+    unit(entity.forward).unwrap_or([0.0, 0.0, 1.0])
 }

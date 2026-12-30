@@ -1,16 +1,20 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna08e008000000000008",
   "name": "Red ball",
   "order": "a4",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"ball","params":{"radius":0.8}},
   "materials": {
     "main": {
       "base": {
         "base_color": {"space":"srgb","v":[0.9,0.15,0.2]}
       }
+    }
+  },
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {"shape":"ball","params":{"radius":0.8}}
     }
   }
 }

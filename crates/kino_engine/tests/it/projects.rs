@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use kino_engine::{Engine, Files, Memory, Project, Write, about, look};
+use kino_engine::{Engine, Files, Is, Json, Memory, Project, Write, about, look};
 
 use crate::pictures::engine;
 
@@ -28,13 +28,53 @@ pub fn files_of(project: &str) -> Files {
     files
 }
 
+/// This as it was written when an entity had one body and no parts: an entity or a set of them.
+pub fn without_parts(text: &str) -> String {
+    let mut json = Json::read(text, 1).unwrap();
+    let Is::Object(fields) = &mut json.is else {
+        panic!("{text}");
+    };
+    match fields.iter_mut().find(|(name, _)| name == "entities") {
+        Some((_, all)) => {
+            let Is::List(all) = &mut all.is else {
+                panic!("{text}");
+            };
+            all.iter_mut().for_each(one_body);
+        }
+        None => one_body(&mut json),
+    }
+    let mut out = String::new();
+    json.write_file(&mut out);
+    out
+}
+
+fn one_body(entity: &mut Json) {
+    let main = entity.get("parts").and_then(|parts| parts.get("main"));
+    let Some(Is::Object(main)) = main.map(|main| main.is.clone()) else {
+        panic!("{entity:?}");
+    };
+    if let Is::Object(fields) = &mut entity.is {
+        fields.retain(|(name, _)| name != "parts" && name != "forward");
+        fields.extend(main);
+        if !fields.iter().any(|(name, _)| name == "body") {
+            fields.push(("body".into(), Is::Object(Vec::new()).into()));
+        }
+    }
+}
+
 #[test]
 fn two_shots_is_written_back_the_same() {
     let files = two_shots();
     let (project, remarks) = Project::open(&files).unwrap();
     assert_eq!(remarks, []);
     assert!(project.to_files() == files);
-    let count = |kind: &str| project.entities.values().filter(|e| e.kind == kind).count();
+    let count = |kind: &str| {
+        project
+            .entities
+            .values()
+            .filter(|e| e.kind() == kind)
+            .count()
+    };
     assert_eq!((count("shape"), count("camera")), (3, 2));
     assert_eq!((project.motions.len(), project.shots.len()), (1, 2));
 }

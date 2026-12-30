@@ -213,10 +213,13 @@ fn no_other_shot_changes_before_somebody_said_so() {
             own != camera && !was.placements.contains_key(&own),
             "{name} {args}"
         );
+        let entity = &world.project.entities[&world.project.placements[&own].1.entity];
+        let has_lamp = entity.bodies().any(|(_, part)| part.kind != "camera");
         if only_the_camera(&touched, &was, camera) {
             for id in &others {
                 let [then, now] = [&was, &world.project].map(|is| drawn(&pictures(is, *id)));
-                assert!(then == now, "{name} {args}");
+                // Two cameras with a lamp on them make more light than one.
+                assert!(has_lamp || then == now, "{name} {args}");
             }
             // Two cameras never shake alike, when nobody says how. And what goes along with the old
             // one makes that one larger, not the new one.
@@ -244,7 +247,7 @@ fn a_shot_gets_a_camera_of_its_own_in_the_same_step() {
     let scene = world.project.placements[&camera].0;
     let entity = world.project.placements[&camera].1.entity;
     let boxes = world.project.placements.iter();
-    let boxes = boxes.filter(|(_, (_, one))| world.project.entities[&one.entity].kind == "shape");
+    let boxes = boxes.filter(|(_, (_, one))| world.project.entities[&one.entity].kind() == "shape");
     let boxes: Vec<PlacementId> = boxes.map(|(id, _)| *id).collect();
     let args = format!(r#"{{"placement":"{}","parent":"{camera}"}}"#, boxes[0]);
     world.run("placement.setParent", &args).unwrap();

@@ -13,6 +13,7 @@ mod entity_4;
 mod entity_5;
 mod entity_6;
 mod entity_7;
+mod entity_8;
 mod film_1;
 mod lights;
 mod location_1;
@@ -60,6 +61,7 @@ mod set_20;
 mod set_21;
 mod set_22;
 mod set_23;
+mod set_24;
 mod set_3;
 mod set_4;
 mod set_5;
@@ -88,7 +90,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 63] = [
+const ALL: [Raise; 65] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -152,6 +154,8 @@ const ALL: [Raise; 63] = [
     scene_8::RAISE,
     motion_11::RAISE,
     set_23::RAISE,
+    entity_8::RAISE,
+    set_24::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {
@@ -171,22 +175,35 @@ pub fn fits(kind: &str, from: u32) -> bool {
 /// When a step cannot be done with it. Then it is only half done.
 pub fn raise(kind: &str, from: u32, line: bool, json: &mut Json) -> Result<(), Problem> {
     for (step, n) in steps(kind, from).zip(from..) {
+        let at = json.line;
         let wrong = |why: &str| {
             let why = format!("could not go from {kind}/{n} to {kind}/{}: {why}", n + 1);
-            Problem::new(json.line, why)
+            Problem::new(at, why)
         };
         let step = step.ok_or_else(|| wrong("nobody knows how"))?;
+        if (kind, n, line) == ("entity", 8, false) && from <= 6 {
+            lights::go_on(json)?;
+        }
         let change = if line { step.each } else { step.first };
         let mut now = json.clone();
         change(&mut now).map_err(|problem| wrong(&problem.to_string()))?;
         *json = now;
     }
     match kind {
-        "entity" if from <= 6 && !line => lights::go_on(json),
         "scene" if from <= 2 && !line => put(json, "sunShadows", Json::read("false", json.line)?),
         _ => Ok(()),
     }?;
     Ok(())
+}
+
+/// Where a value is now that was here when the format had this number. The first names of the
+/// way to it, instead of the first one.
+#[must_use]
+pub fn moved(kind: &str, from: u32, first: &str) -> Option<[&'static str; 3]> {
+    match (kind, first) {
+        ("entity", "body") if from <= 8 => Some(["parts", "main", "body"]),
+        _ => None,
+    }
 }
 
 /// Nothing is different.

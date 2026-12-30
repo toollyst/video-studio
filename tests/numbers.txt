@@ -26,6 +26,7 @@ crates/kino_commands/src/commands/audio.rs | * | fact | no time at all, and a mi
 crates/kino_commands/src/commands/copy.rs | MOST | budget | so many at once are answered in time
 crates/kino_commands/src/commands/draw.rs | FILM | agreement | how many frames a second has when no film says so
 crates/kino_commands/src/commands/draw.rs | MIDDLE | fact | where the middle of a cubic curve is
+crates/kino_commands/src/commands/entity.rs | AHEAD | fact | a camera looks and a light shines along -z
 crates/kino_commands/src/commands/merge.rs | * | precision | how often a value is looked at that is written anew, and room for two keys
 crates/kino_commands/src/commands/motion.rs | BRIEF | agreement | two moments of a path are a millisecond apart
 crates/kino_commands/src/commands/pace.rs | MOMENT | agreement | two moments of a path are a millisecond apart
@@ -70,6 +71,7 @@ crates/kino_engine/src/sounds.rs | PIECE | budget | how much sound is mixed at o
 crates/kino_engine/src/sounds.rs | QUIET | not yet | what counts as silent at the end of a film
 crates/kino_evaluate/src/alone.rs | SENSOR_MM | not yet | the camera for the picture of one thing
 crates/kino_evaluate/src/bake.rs | * | precision | how finely a movement is looked at that is written as keys
+crates/kino_evaluate/src/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
 crates/kino_evaluate/src/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up
 crates/kino_evaluate/src/differs.rs | MOST | budget | how often a scene is looked at
 crates/kino_evaluate/src/facing.rs | LEVEL AROUND | fact | not turned, and turned around

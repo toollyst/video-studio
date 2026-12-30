@@ -288,9 +288,9 @@ fn a_film_is_what_the_browser_exports() {
     // At its own height the horizon is in the middle of a row, where every card rounds differently.
     let lower = (PLACEMENTS, "[0,2.2,14]", "[0,2.18,14]");
     let ball = "entities/en_01kdvdna06e008000000000006.json";
-    let old = r#""params":{"radius":1}}"#;
+    let old = r#""category": "prop","#;
     let red = r#"{"main":{"base":{"base_color":{"space":"srgb","v":[1,0,0]}}}}"#;
-    let new = format!("{old},\"materials\":{red}");
+    let new = format!("{old}\"materials\":{red},");
     changed(&folder.join("film"), &[length, lower]);
     let red = [length, lower, (ball, old, &*new)];
     changed(&folder.join("red"), &red);

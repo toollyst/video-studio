@@ -1,7 +1,7 @@
 //! A scene is as bright as its sky says until somebody says it, and a night of a film is made of
 //! what anybody can change.
 
-use kino_document::{Body, Is, Json, SceneId, Value};
+use kino_document::{Is, Json, SceneId, Value};
 use kino_evaluate::{ev_at, evaluate_scene};
 use kino_math::Time;
 
@@ -129,7 +129,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
         }
         // It is a light like any other.
         let mine = world.project.placements.values().map(|(_, is)| is.entity);
-        let lights = mine.filter(|is| matches!(world.project.entities[is].body, Body::Sun(_)));
+        let lights = mine.filter(|is| world.project.entities[is].kind() == "light");
         assert_eq!(lights.count(), 2);
         world.run("history.undo", "{}").unwrap();
         assert!(world.project.to_files() == before, "{look}");

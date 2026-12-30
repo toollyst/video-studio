@@ -2,10 +2,12 @@
 
 use kino_document::{EntityId, PlacementId, Project};
 use kino_frame::{Camera, PaintKey, Place, Thing};
-use kino_math::{Mat3, Time, cross, sqrt, unit};
+use kino_math::{Mat3, Time, add, cross, length, sqrt, subtract, unit};
 
+use crate::bodies::{Stood, all_of};
 use crate::color::{chosen_finish, grey};
-use crate::scene::{SceneMoment, What, what};
+use crate::facing::apply;
+use crate::scene::{SceneMoment, What};
 use crate::shape::Form;
 
 const SENSOR_MM: [f64; 2] = [36.0, 20.25];
@@ -27,39 +29,66 @@ pub fn evaluate_entity(project: &Project, id: EntityId, aspect: f64) -> SceneMom
 
 fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Result<(), String> {
     let entity = project.entities.get(&id).ok_or("it is not there")?;
-    let what = what(entity, &entity.body, &entity.materials, Time::default())?;
-    let What::Shape(shape, surface, pictured, say) = what else {
+    let (all, say) = all_of(entity, None, Time::default())?;
+    let nowhere = PlacementId::default();
+    to.left_out
+        .extend(say.into_iter().map(|why| (nowhere, why)));
+    let on = Stood::at_the_origin(entity.scale);
+    let mut boxes = Vec::new();
+    for one in all {
+        let (place, axes, _) = one.place(&on);
+        let What::Shape(shape, surface, pictured, say) = one.what else {
+            continue;
+        };
+        to.left_out.extend(say.map(|(why, _)| (nowhere, why)));
+        if place.turn.0.as_flattened().iter().any(|x| !x.is_finite()) {
+            return Err("it is too large to be drawn".into());
+        }
+        let far = match shape.form {
+            Form::Ball => shape.size[0],
+            _ => sqrt(shape.size.iter().map(|x| x * x).sum()),
+        };
+        let large = axes.map(length).into_iter().fold(0.0, f64::max);
+        let middle = add(place.at, apply(&axes, shape.middle()));
+        boxes.push((middle, far / 2.0 * large));
+        to.shapes.insert(shape.key(), shape);
+        let maps = pictured.map(|pictured| to.need(pictured));
+        to.moment.things.push(Thing {
+            number: 0,
+            mesh: shape.key(),
+            place,
+            surface,
+            maps,
+            paint: PaintKey::default(),
+            seen: true,
+            shadow: true,
+        });
+    }
+    let Some((middle, radius)) = ball_around(&boxes) else {
         return Err("it has no shape".into());
     };
-    let nowhere = PlacementId::default();
-    to.left_out.extend(say.map(|(why, _)| (nowhere, why)));
-    let far = match shape.form {
-        Form::Ball => shape.size[0],
-        _ => sqrt(shape.size.iter().map(|x| x * x).sum()),
-    };
-    let camera = beside(far / 2.0 * entity.scale.abs(), aspect);
-    let mut camera = camera.ok_or("it has no size")?;
-    let up = shape.middle()[1] * entity.scale;
-    camera.place.at[1] += up;
-    let size = Some(entity.scale as f32).filter(|size| size.is_finite());
-    let size = size.ok_or("it is too large to be drawn")?;
+    let mut camera = beside(radius, aspect).ok_or("it has no size")?;
+    camera.place.at = add(camera.place.at, middle);
     to.moment.camera = camera;
-    to.shapes.insert(shape.key(), shape);
-    let maps = pictured.map(|pictured| to.need(pictured));
-    to.moment.things.push(Thing {
-        number: 0,
-        mesh: shape.key(),
-        place: Place {
-            at: [0.0; 3],
-            turn: Mat3(Mat3::IDENTITY.0.map(|axis| axis.map(|x| x * size))),
-        },
-        surface,
-        maps,
-        paint: PaintKey::default(),
-        seen: true,
-        shadow: true,
-    });
     Ok(())
+}
+
+/// A ball around all of these.
+fn ball_around(all: &[([f64; 3], f64)]) -> Option<([f64; 3], f64)> {
+    if let [one] = all {
+        return Some(*one);
+    }
+    let mut ends = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+    for (at, radius) in all {
+        for i in 0..3 {
+            ends[0][i] = ends[0][i].min(at[i] - radius);
+            ends[1][i] = ends[1][i].max(at[i] + radius);
+        }
+    }
+    let middle = [0, 1, 2].map(|i| (ends[0][i] + ends[1][i]) / 2.0);
+    let far = |(at, radius): &([f64; 3], f64)| length(subtract(*at, middle)) + radius;
+    let radius = all.iter().map(far).reduce(f64::max)?;
+    Some((middle, radius))
 }
 
 /// A camera that sees all of a ball of this radius around the origin, 20 degrees from above and
@@ -110,11 +139,12 @@ mod tests {
     #[test]
     fn an_entity_alone_fills_the_picture() {
         let mut project = two_shots();
-        let shape = |entity: &&kino_document::Entity| matches!(entity.body, Body::Box(_));
+        let shape =
+            |entity: &&kino_document::Entity| matches!(entity.main().unwrap().body, Body::Box(_));
         let id = project.entities.values().find(shape).unwrap().id;
         for size in [[1.0, 1.0, 1.0], [0.1, 3.0, 0.1]] {
             let entity = project.entities.get_mut(&id).unwrap();
-            let Body::Box(body) = &mut entity.body else {
+            let Body::Box(body) = &mut entity.parts.get_mut("main").unwrap().body else {
                 panic!()
             };
             body.params.size = Value::Fixed(size);
@@ -133,7 +163,9 @@ mod tests {
         project.entities.get_mut(&id).unwrap().scale = -1e300;
         let all = evaluate_entity(&project, id, 1.0);
         assert_eq!(all.left_out[0].1, "it is too large to be drawn");
-        let camera = |entity: &&kino_document::Entity| matches!(entity.body, Body::Camera(_));
+        let camera = |entity: &&kino_document::Entity| {
+            matches!(entity.main().unwrap().body, Body::Camera(_))
+        };
         let camera = project.entities.values().find(camera).unwrap().id;
         let all = evaluate_entity(&project, camera, 1.0);
         assert!(all.moment.things.is_empty());

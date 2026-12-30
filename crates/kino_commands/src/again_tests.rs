@@ -273,7 +273,7 @@ fn the_same_moment_is_seen_again_with_another_camera() {
     let shot = first(&world);
     let cameras = world.project.placements.iter();
     let cameras =
-        cameras.filter(|(_, (_, is))| world.project.entities[&is.entity].kind == "camera");
+        cameras.filter(|(_, (_, is))| world.project.entities[&is.entity].kind() == "camera");
     let ids: Vec<_> = cameras.map(|(id, _)| *id).collect();
     let is = world.project.shots[&shot].1.camera;
     let other = *ids.iter().find(|id| Some(**id) != is).unwrap();

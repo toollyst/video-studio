@@ -161,27 +161,29 @@ fn some_project(seed: u64, unknown: bool) -> Project {
     };
     for _ in 0..random.below(4) {
         let mut entity: Entity = random.any();
-        let (kind, shape) = match &mut entity.body {
-            Body::Box(body) => ("shape", Some((&mut body.shape, "box"))),
-            Body::Ball(body) => ("shape", Some((&mut body.shape, "ball"))),
-            Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
-            Body::Cylinder(body) => ("shape", Some((&mut body.shape, "cylinder"))),
-            Body::Cone(body) => ("shape", Some((&mut body.shape, "cone"))),
-            Body::Capsule(body) => ("shape", Some((&mut body.shape, "capsule"))),
-            Body::Stairs(body) => ("shape", Some((&mut body.shape, "stairs"))),
-            Body::Ramp(body) => ("shape", Some((&mut body.shape, "ramp"))),
-            Body::Point(_) => ("point", None),
-            Body::Camera(_) => ("camera", None),
-            Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
-            Body::Bulb(body) => ("light", Some((&mut body.shape, "point"))),
-            Body::Spot(body) => ("light", Some((&mut body.shape, "spot"))),
-            Body::Drawing(_) => ("drawing", None),
-            Body::Other(_) => (["shape", "smoke"][random.below(2)], None),
-        };
-        if let Some((shape, name)) = shape {
-            *shape = name.into();
+        for part in entity.parts.values_mut() {
+            let (kind, shape) = match &mut part.body {
+                Body::Box(body) => ("shape", Some((&mut body.shape, "box"))),
+                Body::Ball(body) => ("shape", Some((&mut body.shape, "ball"))),
+                Body::Plane(body) => ("shape", Some((&mut body.shape, "plane"))),
+                Body::Cylinder(body) => ("shape", Some((&mut body.shape, "cylinder"))),
+                Body::Cone(body) => ("shape", Some((&mut body.shape, "cone"))),
+                Body::Capsule(body) => ("shape", Some((&mut body.shape, "capsule"))),
+                Body::Stairs(body) => ("shape", Some((&mut body.shape, "stairs"))),
+                Body::Ramp(body) => ("shape", Some((&mut body.shape, "ramp"))),
+                Body::Point(_) => ("point", None),
+                Body::Camera(_) => ("camera", None),
+                Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
+                Body::Bulb(body) => ("light", Some((&mut body.shape, "point"))),
+                Body::Spot(body) => ("light", Some((&mut body.shape, "spot"))),
+                Body::Drawing(_) => ("drawing", None),
+                Body::Other(_) => (["shape", "smoke"][random.below(2)], None),
+            };
+            if let Some((shape, name)) = shape {
+                *shape = name.into();
+            }
+            part.kind = kind.into();
         }
-        entity.kind = kind.into();
         for code in &entity.code {
             all.codes.insert((entity.id, code.id), random.text());
         }
@@ -1050,6 +1052,7 @@ fn changes_that_are_easy_to_get_wrong() {
     let ids: Vec<PlacementId> = project.placements.keys().copied().collect();
     let moving = Place::Motion(scene, ids[0]);
     let field = Step::Field;
+    let main = || Step::Name("main".into());
     let json = |text: &str| read(text, 1).unwrap();
     // Groups on the way that are not there.
     check(
@@ -1080,7 +1083,7 @@ fn changes_that_are_easy_to_get_wrong() {
     let odd = r#"{"size":1.0,"shape":"torus"}"#;
     let set = |text: &str| Change::Set {
         at: Place::Entity(id),
-        path: vec![field("body")],
+        path: vec![field("parts"), main(), field("body")],
         to: Some(json(text)),
     };
     project.apply(set(odd)).unwrap();
@@ -1090,7 +1093,10 @@ fn changes_that_are_easy_to_get_wrong() {
     project.apply(Change::Create { at, is }).unwrap();
     let before = project.to_files();
     let back = project.apply(set(r#"{"shape":"ball"}"#)).unwrap();
-    assert!(matches!(project.entities[&id].body, Body::Ball(_)));
+    assert!(matches!(
+        project.entities[&id].main().unwrap().body,
+        Body::Ball(_)
+    ));
     project.apply(back).unwrap();
     assert!(project.to_files() == before);
 
@@ -1139,7 +1145,7 @@ fn changes_that_are_easy_to_get_wrong() {
         (
             Change::Set {
                 at,
-                path: vec![field("kind")],
+                path: vec![field("parts"), main(), field("kind")],
                 to: Some(json("\"camera\"")),
             },
             "cannot change",
@@ -1147,7 +1153,7 @@ fn changes_that_are_easy_to_get_wrong() {
         (
             Change::Set {
                 at,
-                path: vec![field("body"), field("shape")],
+                path: vec![field("parts"), main(), field("body"), field("shape")],
                 to: None,
             },
             "as a whole",
@@ -1585,7 +1591,8 @@ fn of_two_with_one_name_the_last_one_counts() {
     let json = Is::Object(all.into()).into();
     parts.read(json, &mut Notes::new()).unwrap();
     assert_eq!(parts.len(), 1);
-    assert_eq!((&*parts["a"].name, &*parts["a"].kind), ("B", "part"));
+    let a = parts.get("a").unwrap();
+    assert_eq!((&*a.name, &*a.kind), ("B", "part"));
 }
 
 #[test]

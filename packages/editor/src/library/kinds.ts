@@ -12,9 +12,13 @@ export const allCategories = (): Of[] =>
 
 /** What is given to make one of these out of that, which can be the usual thing for it. */
 export function madeOf(name: string, of?: Of): { [arg: string]: Json } {
-  const { kind = "shape", body } = kinds()[name] ?? {};
+  const { kind, body } = kinds()[name] ?? {};
   const its = (name === of?.as && of.body) || body;
-  return { kind, ...(its && { body: its as Json }), ...(of && { category: of.is }) };
+  return {
+    ...(kind && { kind }),
+    ...(its && { body: its as Json }),
+    ...(of && { category: of.is }),
+  };
 }
 
 /** What something can count as, and what it does, if only a newer version knows that. */

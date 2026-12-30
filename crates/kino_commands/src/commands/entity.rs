@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Body, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Place,
-    PlacementId, Project, Property, Step, Value, range,
+    Body, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Part, Place,
+    PlacementId, Project, Property, Step, Value, range, way_to_body,
 };
 use kino_math::Time;
 
@@ -25,9 +25,10 @@ define! {
         id: EntityId = new,
         /// What it is called.
         name: Called,
-        /// What sort of thing it is.
-        kind: String where ["shape", "point", "camera", "light"],
-        /// What it is made of, with its measures in meters. A shape needs one. `origin` says
+        /// What it is from the start, as its part `main`. Without it the entity is empty, and
+        /// `entity.attach` puts into it what somebody wants.
+        kind: Option<String> where ["shape", "point", "camera", "light"],
+        /// What that is made of, with its measures in meters. A shape needs one. `origin` says
         /// what of it is where it is put: its `middle`, or the `floor` that it stands on, which
         /// is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something
         /// else. The `length` of a capsule is the straight part between its two round ends. A
@@ -119,7 +120,7 @@ define! {
         film_t as "T": Option<Time>,
     }
 
-    /// Changes what an entity is made of. Only what is given changes. A new shape starts with
+    /// Changes what a part of an entity is made of. Only what is given changes. A new shape starts with
     /// its usual size, and stands where the old one did. A size that changes with time goes on
     /// doing that.
     Command "entity.setBody" => set_body, Edit, Quick,
@@ -127,6 +128,8 @@ define! {
     SetBody {
         /// The entity.
         entity: EntityId,
+        /// Which part of it. Without one `main`, or the only one that it has.
+        part: Option<String> => ["\"glow\""],
         /// The part of its body that changes.
         body: Json => [
             r#"{"shape":"box","params":{"size":[1,2,3]}}"#,
@@ -145,7 +148,7 @@ define! {
     SetMaterial {
         /// The entity.
         entity: EntityId,
-        /// Which part of it. A basic shape has only `main`.
+        /// The name of the material, as its shapes say it. Without one `main`.
         slot: Option<String>,
         /// What changes. `material.values` has all names, and how far each number can go.
         values: Option<Json> => [
@@ -167,7 +170,7 @@ define! {
     ResetMaterial {
         /// The entity.
         entity: EntityId,
-        /// Which part of it. A basic shape has only `main`.
+        /// The name of the material, as its shapes say it. Without one `main`.
         slot: Option<String>,
     }
 
@@ -199,7 +202,29 @@ fn create(work: &mut Work, args: Create) -> Done {
         body,
         category,
     } = args;
-    let (category_of_kind, body) = match kind.as_str() {
+    let kinds = kind.as_deref().unwrap_or("shape");
+    let usual = if ["camera", "light", "point"].contains(&kinds) {
+        kinds
+    } else {
+        "prop"
+    };
+    let category = category.unwrap_or_else(|| usual.into());
+    let name = name.some()?;
+    let Some(kind) = kind else {
+        if body.is_some() {
+            let why = "a \"body\" needs a \"kind\" that says what it is";
+            return Err(Refusal::bad(why));
+        }
+        return make(work, id, name, category, None);
+    };
+    let body = new_body(&kind, body)?;
+    make(work, id, name, category, Some((kind, body)))
+}
+
+/// What something new is made of, when somebody says no more than this about it.
+pub(super) fn new_body(kind: &str, body: Option<Json>) -> Done<Body> {
+    let empty = || Json::from(Is::Object(Vec::new()));
+    let body = match kind {
         "shape" => {
             let mut body = body.ok_or_else(|| missing("body"))?;
             let shape = body.get("shape").and_then(|shape| shape.is.text());
@@ -208,27 +233,18 @@ fn create(work: &mut Work, args: Create) -> Done {
             if let (Is::Object(all), false) = (&mut body.is, says) {
                 all.push(("origin".into(), Is::Text("floor".into()).into()));
             }
-            ("prop", body)
+            body
         }
-        "camera" | "point" => {
-            let empty = || Is::Object(Vec::new()).into();
-            (&*kind, body.unwrap_or_else(empty))
-        }
-        _ => {
-            let sun = || {
-                Json::from(Is::Object(vec![(
-                    "shape".into(),
-                    Is::Text("sun".into()).into(),
-                )]))
-            };
-            ("light", body.unwrap_or_else(sun))
-        }
+        "light" => body.unwrap_or_else(|| {
+            let sun = ("shape".into(), Is::Text("sun".into()).into());
+            Is::Object(vec![sun]).into()
+        }),
+        _ => body.unwrap_or_else(empty),
     };
-    let category = category.unwrap_or_else(|| category_of_kind.into());
-    let body = known(&kind, body)?;
-    add(work, id, name.some()?, kind, category, body)
+    known(kind, body)
 }
 
+/// Makes an entity with this as its only part.
 pub fn add(
     work: &mut Work,
     id: EntityId,
@@ -237,16 +253,59 @@ pub fn add(
     category: String,
     body: Body,
 ) -> Done {
-    let entity = Entity {
-        id,
-        name,
-        order: between(work.project.end(None), None)?,
-        kind,
-        category,
-        body,
-        ..Entity::default()
-    };
+    make(work, id, name, category, Some((kind, body)))
+}
+
+fn make(
+    work: &mut Work,
+    id: EntityId,
+    name: String,
+    category: String,
+    is: Option<(String, Body)>,
+) -> Done {
+    let mut entity = is.map_or_else(Entity::default, |(kind, body)| {
+        let entity = Entity::made_of(&kind, body);
+        let has_eyes = has_eyes(&kind);
+        let forward = if has_eyes { AHEAD } else { entity.forward };
+        Entity { forward, ..entity }
+    });
+    entity.id = id;
+    entity.name = name;
+    entity.order = between(work.project.end(None), None)?;
+    entity.category = category;
     work.create(Place::Entity(id), &entity)
+}
+
+/// Which way a camera looks and a light shines.
+pub(super) const AHEAD: [f64; 3] = [0.0, 0.0, -1.0];
+
+pub(super) fn has_eyes(kind: &str) -> bool {
+    ["camera", "light"].contains(&kind)
+}
+
+/// The part that somebody means: the one with this name, or else `main` or the only one there is.
+pub(super) fn part_of<'a>(entity: &'a Entity, name: Option<&'a str>) -> Done<(&'a str, &'a Part)> {
+    let mut all = entity.bodies();
+    let found = match name {
+        Some(name) => entity.parts.get(name).map(|part| (name, part)),
+        None => match (all.next(), all.next()) {
+            (Some(one), None) => Some(one),
+            (first, _) => first.filter(|(name, _)| *name == Part::MAIN),
+        },
+    };
+    found.ok_or_else(|| {
+        let names: Vec<&str> = entity.parts.keys().map(String::as_str).collect();
+        let why = match name {
+            Some(name) => format!("\"{}\" has no part \"{name}\"", entity.name),
+            None if names.is_empty() => format!("\"{}\" is empty", entity.name),
+            None => format!("\"{}\" has more than one part", entity.name),
+        };
+        let fix = match names[..] {
+            [] => "entity.attach puts something into it".to_string(),
+            _ => format!("its parts are {}", names.join(", ")),
+        };
+        Refusal::bad(why).fix(fix)
+    })
 }
 
 fn rename(work: &mut Work, Rename { entity: id, name }: Rename) -> Done {
@@ -358,15 +417,18 @@ pub fn set_body(
     work: &mut Work,
     SetBody {
         entity: id,
+        part,
         body: given,
     }: SetBody,
 ) -> Done {
     let entity = work.entity(id)?;
-    if matches!(entity.body, Body::Drawing(_) | Body::Other(_)) {
+    let (name, part) = part_of(entity, part.as_deref())?;
+    let (name, kind) = (name.to_string(), &*part.kind);
+    if matches!(part.body, Body::Drawing(_) | Body::Other(_)) {
         let why = "this version does not know what this entity is made of";
         return Err(Refusal::bad(why));
     }
-    let mut body = group(entity.body.write())?;
+    let mut body = group(part.body.write())?;
     let given = group(given)?;
     let shape = |group: &Group| group.iter().find(|(name, _)| name == "shape").cloned();
     let (old, new) = (shape(&body), shape(&given));
@@ -375,14 +437,14 @@ pub fn set_body(
     // knows, and that is fine.
     let mut alone = given.clone();
     alone.extend(old.clone().filter(|_| new.is_none()));
-    known(&entity.kind, Is::Object(alone).into())?;
+    known(kind, Is::Object(alone).into())?;
 
     if new.is_some() && new != old {
         let to = new.as_ref().and_then(|(_, shape)| shape.is.text());
         let from = old.as_ref().and_then(|(_, shape)| shape.is.text());
         // Another sort of light keeps what it has as well.
         let stays = match (from, to) {
-            _ if entity.kind != "light" => &[][..],
+            _ if kind != "light" => &[][..],
             (Some("sun"), _) | (_, Some("sun")) => &["temperature", "color", "shadows"],
             _ => &[
                 "temperature",
@@ -404,16 +466,21 @@ pub fn set_body(
     }
     put_over(&mut body, given);
     let body: Json = Is::Object(body).into();
-    work.set(Place::Entity(id), &[Step::Field("body")], &body)?;
-    sizes_fit(work, id)
+    let way = [
+        Step::Field("parts"),
+        Step::Name(name.as_str().into()),
+        Step::Field("body"),
+    ];
+    work.set(Place::Entity(id), &way, &body)?;
+    sizes_fit(work, id, &name)
 }
 
 /// The size of a plane is two numbers and that of a box three, so what changes it over time does
 /// not say anything of the other one. It keeps its width and its depth, and is as high as it is
 /// without it.
-fn sizes_fit(work: &mut Work, id: EntityId) -> Done {
-    const SIZE: &str = "body.params.size";
-    let usual = match &work.entity(id)?.body {
+fn sizes_fit(work: &mut Work, id: EntityId, part: &str) -> Done {
+    let way = format!("{}.params.size", way_to_body(part));
+    let usual = match &part_of(work.entity(id)?, Some(part))?.1.body {
         Body::Plane(_) => None,
         Body::Box(is) => is.params.size.fixed(),
         Body::Stairs(is) => is.params.size.fixed(),
@@ -439,7 +506,7 @@ fn sizes_fit(work: &mut Work, id: EntityId) -> Done {
         for (take, is) in motion.takes.iter().enumerate() {
             for (layer, is) in is.layers.iter().enumerate() {
                 let rows = is.channels.iter().enumerate();
-                for (row, channel) in rows.filter(|(_, row)| row.field == SIZE) {
+                for (row, channel) in rows.filter(|(_, row)| row.field == way) {
                     let mut keys = channel.keys.clone();
                     // One that adds to the size does not make it higher, and a handle says how
                     // much further it is than its key.
@@ -554,14 +621,22 @@ fn change_material(
     change: impl FnOnce(&mut Material) -> Done,
 ) -> Done {
     let entity = work.entity(id)?;
-    if entity.body.origin().is_none() {
-        let why = format!("a \"{}\" of this sort has no surface", entity.kind);
+    let shapes = entity.bodies().map(|(_, part)| part);
+    let shapes = shapes.filter(|part| part.body.origin().is_some());
+    let mut names: Vec<&str> = shapes.map(|part| &*part.material).collect();
+    names.dedup();
+    if names.is_empty() {
+        let why = format!("a \"{}\" of this sort has no surface", entity.kind());
         return Err(Refusal::bad(why));
     }
-    let slot = slot.unwrap_or_else(|| "main".to_string());
-    if slot != "main" {
-        let why = format!("a basic shape has no part \"{slot}\"");
-        return Err(Refusal::bad(why).fix("its only part is main"));
+    let slot = slot.unwrap_or_else(|| {
+        // Of only one it is clear which one is meant.
+        let only = names.first().filter(|_| names.len() == 1);
+        only.map_or(Part::MAIN, |name| name).to_string()
+    });
+    if !names.contains(&&*slot) {
+        let why = format!("no shape in it looks like a material \"{slot}\"");
+        return Err(Refusal::bad(why).fix(format!("they look like {}", names.join(", "))));
     }
     let mut materials = entity.materials.clone();
     let mut material = materials.get(&slot).cloned().unwrap_or_default();

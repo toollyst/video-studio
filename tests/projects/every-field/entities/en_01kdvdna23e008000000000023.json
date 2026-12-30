@@ -1,9 +1,13 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna23e008000000000023",
   "name": "Pillar",
   "order": "a9",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"cylinder","origin":"floor","params":{"radius":0.4,"height":3,"around":32}}
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {"shape":"cylinder","origin":"floor","params":{"radius":0.4,"height":3,"around":32}}
+    }
+  }
 }

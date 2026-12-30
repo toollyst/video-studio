@@ -29,8 +29,10 @@ record! {
     /// something covers goes from 0 to 1, and how wide it is, is in points of the picture.
     Showing {
         around: Around, paths: Paths, ghosts: Ghosts, lamps: Lamps, hand: Hand,
-        plan: Plan,
+        plan: Plan, empty: Empty,
     }
+    /// An entity in which there is nothing yet: where it stands is a cross.
+    Empty { color: [f64; 3], }
     /// The line around what is chosen, and how much of it is seen where something else is in
     /// front.
     Around { color: [f64; 3], wide: f64, behind: f64, }
@@ -157,6 +159,7 @@ impl Showing {
             &hand.unknown,
             &paths.shadow.unknown,
             &is.plan.unknown,
+            &is.empty.unknown,
         ])?;
         let colors = [
             around.color,
@@ -166,6 +169,7 @@ impl Showing {
             ghosts.after,
             lamps.color,
             paths.shadow.color,
+            is.empty.color,
         ];
         let covers = [
             around.behind,

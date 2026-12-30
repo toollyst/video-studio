@@ -1,5 +1,5 @@
 {
-  "format": "set/24",
+  "format": "set/25",
   "name": "Blocks",
   "calc": {"path":1,"progress":1,"facing":5,"layers":1,"evalOrder":1,"expr":1,"lens":2},
   "sky": {"kind":"day"},
@@ -9,63 +9,97 @@
       "id": "en_01kdvdna03e008000000000003",
       "name": "Ground",
       "order": "a0",
-      "kind": "shape",
       "category": "background",
-      "body": {
-        "shape": "plane",
-        "params": {"size":[200,200]}
+      "parts": {
+        "main": {
+          "kind": "shape",
+          "body": {
+            "shape": "plane",
+            "params": {"size":[200,200]}
+          }
+        }
       }
     },
     {
       "id": "en_01kdvdna04e008000000000004",
       "name": "Evening sun",
       "order": "a1",
-      "kind": "light",
       "category": "light",
-      "body": {"shape":"sun","params":{"power":60000}}
+      "forward": [0,0,-1],
+      "parts": {
+        "main": {
+          "kind": "light",
+          "body": {"shape":"sun","params":{"power":60000}}
+        }
+      }
     },
     {
       "id": "en_01kdvdna05e008000000000005",
       "name": "Tower",
       "order": "a2",
-      "kind": "shape",
       "category": "background",
-      "body": {
-        "shape": "box",
-        "params": {"size":[3,9,3]}
+      "parts": {
+        "main": {
+          "kind": "shape",
+          "body": {
+            "shape": "box",
+            "params": {"size":[3,9,3]}
+          }
+        }
       }
     },
     {
       "id": "en_01kdvdna06e008000000000006",
       "name": "Wall",
       "order": "a3",
-      "kind": "shape",
       "category": "background",
-      "body": {
-        "shape": "box",
-        "params": {"size":[10,2.5,0.5]}
+      "parts": {
+        "main": {
+          "kind": "shape",
+          "body": {
+            "shape": "box",
+            "params": {"size":[10,2.5,0.5]}
+          }
+        }
       }
     },
     {
       "id": "en_01kdvdna07e008000000000007",
       "name": "Step",
       "order": "a4",
-      "kind": "shape",
       "category": "prop",
-      "body": {
-        "shape": "box",
-        "params": {"size":[3,0.5,2]}
+      "parts": {
+        "main": {
+          "kind": "shape",
+          "body": {
+            "shape": "box",
+            "params": {"size":[3,0.5,2]}
+          }
+        }
       }
     },
     {
       "id": "en_01kdvdna08e008000000000008",
       "name": "Ball",
       "order": "a5",
-      "kind": "shape",
       "category": "prop",
-      "body": {"shape":"ball","params":{"radius":0.8}}
+      "parts": {
+        "main": {
+          "kind": "shape",
+          "body": {"shape":"ball","params":{"radius":0.8}}
+        }
+      }
     },
-    {"id":"en_01kdvdna09e008000000000009","name":"Blocks camera","order":"a6","kind":"camera","category":"camera","body":{"lens":28}}
+    {
+      "id": "en_01kdvdna09e008000000000009",
+      "name": "Blocks camera",
+      "order": "a6",
+      "category": "camera",
+      "forward": [0,0,-1],
+      "parts": {
+        "main": {"kind":"camera","body":{"lens":28}}
+      }
+    }
   ],
   "placements": [
     {"id":"pl_01kdvdna0ae00800000000000a","entity":"en_01kdvdna03e008000000000003","order":"a0"},

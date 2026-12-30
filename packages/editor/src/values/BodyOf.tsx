@@ -1,9 +1,10 @@
 import { Choice } from "@kopfkino/ui";
 import type { Engine } from "../bridge/engine.ts";
-import type { Color, Outline } from "../bridge/messages.ts";
+import type { Color } from "../bridge/messages.ts";
 import { ColorField } from "../ColorField.tsx";
 import { defaults } from "../defaults/defaults.ts";
 import { short } from "./Numbers.tsx";
+import { its, type Part } from "./table.ts";
 import type { Does } from "./Values.tsx";
 
 const SHAPES: [id: string, name: string][] = [
@@ -40,7 +41,8 @@ const DOES = "entity.setBody";
 
 type Props = {
   engine: Engine | undefined;
-  entity: Outline["entities"][number];
+  entity: string;
+  part: Part;
   run: Does["run"];
 };
 
@@ -51,8 +53,8 @@ export function sayCone(cone: number, soft: number): string {
 }
 
 /** What it is made of, beside its measures: which shape, or how a point is shown. */
-export function BodyOf({ engine, entity: { id, body }, run }: Props) {
-  const as = (body: object) => ({ entity: id, body });
+export function BodyOf({ engine, entity, part: { part, body }, run }: Props) {
+  const as = (body: object) => ({ entity, ...its(part), body });
   const set = (name: string) => (is: string) => {
     run({ name: DOES, args: as({ [name]: is }) } as Parameters<typeof run>[0]);
   };
@@ -68,7 +70,7 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
     );
   if (body && "shape" in body && "temperature" in body) {
     const params = (params: object) => ({ params });
-    const its = (name: string) => (is: unknown) => {
+    const set = (name: string) => (is: unknown) => {
       run({ name: DOES, args: as(params({ [name]: is })) } as Parameters<typeof run>[0]);
     };
     const { cone, soft } = "cone" in body ? body : { cone: null, soft: null };
@@ -82,7 +84,7 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
               value={body.unit}
               options={UNITS}
               does={DOES}
-              choose={its("unit")}
+              choose={set("unit")}
             />
           )}{" "}
           <ColorField
@@ -99,7 +101,7 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
                 type="checkbox"
                 data-do="entity.setBody"
                 checked={body.shadows}
-                onChange={({ target }) => its("shadows")(target.checked)}
+                onChange={({ target }) => set("shadows")(target.checked)}
               />{" "}
               Shadows
             </label>
@@ -111,7 +113,7 @@ export function BodyOf({ engine, entity: { id, body }, run }: Props) {
                 data-do="entity.setBody"
                 checked={body.reach !== null}
                 onChange={({ target }) =>
-                  its("reach")(target.checked ? defaults.value.editor.lampEnds : null)
+                  set("reach")(target.checked ? defaults.value.editor.lampEnds : null)
                 }
               />{" "}
               Lights only so far

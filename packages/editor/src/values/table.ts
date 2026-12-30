@@ -1,5 +1,17 @@
 import type { Lists, Name, ValueOverTime } from "../bridge/messages.ts";
+import { hasSize } from "../names.ts";
 import type { As } from "./Numbers.tsx";
+
+/** Something that an entity is made of. */
+export type Part = Lists["entities"][number]["parts"][number];
+
+/** The part that a value is about when nobody says which. */
+export const MAIN = "main";
+/** Where a value of a part is written. Those of the main part are found without its name. */
+export const fieldOf = (part: string, path: string) =>
+  part === MAIN ? path : `parts.${part}.${path}`;
+/** What says which part a command is about. */
+export const its = (part: string | undefined) => (part && part !== MAIN ? { part } : {});
 
 /** What is looked at, with all that the rows below can need. */
 export type Of = {
@@ -8,6 +20,8 @@ export type Of = {
   shot?: Lists["shots"][number] | undefined;
   scene?: Lists["scenes"][number] | undefined;
   entity?: Lists["entities"][number] | undefined;
+  /** What of the entity. */
+  part?: Part | undefined;
   placement?: Lists["placements"][number] | undefined;
   /** Whether turning it leaves its path as it is. */
   alone?: boolean;
@@ -38,8 +52,8 @@ export type ValueRow = {
   moves?: (of: Of) => boolean;
 };
 
-const shape = ({ entity }: Pick<Of, "entity">) =>
-  entity?.body && "shape" in entity.body ? entity.body : undefined;
+const shape = ({ part }: Pick<Of, "part">) =>
+  part?.body && "shape" in part.body ? part.body : undefined;
 /** One measure of a shape, as the engine calls it. */
 const measure = (
   name: string,
@@ -55,10 +69,11 @@ const measure = (
     const is = (shape(of) as Record<string, unknown> | undefined)?.[name];
     return typeof is === "number" ? [is] : (is as number[] | null | undefined);
   },
-  args: ({ id }, values) => {
+  args: ({ id, part }, values) => {
     // A hand and a calculation can end between two numbers of pieces.
     const all = as === "number" ? values.map((x) => Math.round(Number(x))) : values;
-    return { entity: id, body: { params: { [name]: typeof label === "string" ? all[0] : all } } };
+    const is = typeof label === "string" ? all[0] : all;
+    return { entity: id, ...its(part?.part), body: { params: { [name]: is } } };
   },
   ...(as === "number" && { step: 1 }),
 });
@@ -83,7 +98,11 @@ const light = (
     const is = (shape(of) as Record<string, unknown> | undefined)?.[name];
     return typeof is === "number" ? [is] : name === "reach" ? undefined : null;
   },
-  args: ({ id }, [is]) => ({ entity: id, body: { params: { [name]: is } } }),
+  args: ({ id, part }, [is]) => ({
+    entity: id,
+    ...its(part?.part),
+    body: { params: { [name]: is } },
+  }),
 });
 const KELVINS = light("temperature", "Temperature K", { min: 1000, max: 20000, step: 20 });
 const LAMP = [
@@ -128,6 +147,29 @@ export const TABLE: Record<string, ValueRow[]> = {
     light("cone", "Cone", { min: 1, max: 180, step: 0.25 }),
     light("soft", "Soft edge", { max: 1, step: 0.005 }),
   ],
+  part: [
+    {
+      label: ["part x", "part y", "part z"],
+      as: "length",
+      does: "entity.setPart",
+      read: ({ part }) => part?.p,
+      args: ({ id, part }, p) => ({ entity: id, part: part?.part, p }),
+    },
+    {
+      label: ["part turn x", "part turn y", "part turn z"],
+      as: "angle",
+      does: "entity.setPart",
+      read: ({ part }) => part?.turn.e,
+      args: ({ id, part }, e) => ({ entity: id, part: part?.part, e }),
+    },
+    {
+      label: ["part size x", "part size y", "part size z"],
+      as: "number",
+      does: "entity.setPart",
+      read: ({ part }) => (/^(camera|light)$/.test(part?.kind ?? "") ? undefined : part?.s),
+      args: ({ id, part }, s) => ({ entity: id, part: part?.part, s }),
+    },
+  ],
   placement: [
     {
       label: ["x", "y", "z"],
@@ -157,7 +199,7 @@ export const TABLE: Record<string, ValueRow[]> = {
       as: "number",
       does: "placement.scale",
       read: ({ entity, placement }) => {
-        if (!placement || /^(camera|light)$/.test(entity?.kind ?? "")) return undefined;
+        if (!placement || !hasSize(entity)) return undefined;
         const { s } = placement;
         return s?.every((x) => x === s[0]) ? s.slice(0, 1) : (s?.join(", ") ?? null);
       },
@@ -167,7 +209,7 @@ export const TABLE: Record<string, ValueRow[]> = {
 };
 
 /** The kind of a shape in `TABLE`. */
-export const shapeOf = (entity: Of["entity"]) => `shape.${shape({ entity })?.shape}`;
+export const shapeOf = (part: Part | undefined) => `shape.${shape({ part })?.shape}`;
 /** The measures of a shape. A light and whatever else is no shape has none. */
-export const measuresOf = (entity: Of["entity"]) =>
-  entity?.kind === "shape" ? TABLE[shapeOf(entity)] : undefined;
+export const measuresOf = (part: Part | undefined) =>
+  part?.kind === "shape" ? TABLE[shapeOf(part)] : undefined;

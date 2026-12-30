@@ -16,7 +16,8 @@ fn with(kind: &str, body: &str) -> World {
 }
 
 fn body_of(world: &World) -> &Body {
-    &world.project.entities[&EntityId::parse(NEW).unwrap()].body
+    let entity = &world.project.entities[&EntityId::parse(NEW).unwrap()];
+    &entity.main().unwrap().body
 }
 
 fn change(world: &mut World, body: &str) -> Result<Vec<Place>, crate::Refusal> {
@@ -58,9 +59,9 @@ fn those_that_stand_begin_on_their_floor_and_stay_as_they_were() {
 fn a_point_is_made_without_saying_anything_about_it() {
     let mut world = with("point", "");
     let is = &world.project.entities[&EntityId::parse(NEW).unwrap()];
-    assert_eq!((&*is.kind, &*is.category), ("point", "point"));
+    assert_eq!((is.kind(), &*is.category), ("point", "point"));
     assert_eq!(
-        (is.body.origin(), line(&is.body.write())),
+        (body_of(&world).origin(), line(&body_of(&world).write())),
         (None, "{}".into())
     );
     let color = r#""color":{"space":"srgb","v":[0,0.5,1]}"#;

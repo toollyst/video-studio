@@ -425,13 +425,34 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "The pictures that are on screen now, and which moment each of them shows.",
     args: {},
   },
+  "entity.attach": {
+    help: "Puts something into an entity: a shape, a light, a camera or a point. An entity can have as many as somebody wants, and wherever it goes all of them go along. A camera or a light looks where the front of the entity is, unless this says something else.",
+    args: {
+      entity: "The entity.",
+      kind: "What sort of thing it is.",
+      body: "What it is made of, as in `entity.create`.",
+      part: "What it is called in there, in letters, digits, `-` and `_`. Without it `main` when that is free, and otherwise what it is.",
+      name: "What it is called for people.",
+      p: "Where it is in the entity, or in its `parent`, in meters.",
+      q: "How it is turned there.",
+      e: "The same in degrees around x, y and z. This is kept as it is given.",
+      order: "In which order these turn it, the outermost axis first. Without it as before, or YXZ.",
+      s: "How many times as large it is there.",
+      parent: "The part that it goes along with.",
+      material: "The name of the material that a shape looks like. Without it the first shape looks like `main`, and every other one has its own, with the name of the part.",
+    },
+  },
+  "entity.bodies": {
+    help: "Everything that `entity.attach` can put into an entity, each with all its values as they are when nobody says more, and which of them keys can change.",
+    args: {},
+  },
   "entity.create": {
     help: "Makes something that can be put into scenes.",
     args: {
       id: "The new entity.",
       name: "What it is called.",
-      kind: "What sort of thing it is.",
-      body: "What it is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything.",
+      kind: "What it is from the start, as its part `main`. Without it the entity is empty, and `entity.attach` puts into it what somebody wants.",
+      body: "What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything.",
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
@@ -441,6 +462,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       entity: "What goes away.",
       t: "The moment of its scenes at which nothing else moves by this. Without one the beginning.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it. In all other scenes it is the beginning.",
+    },
+  },
+  "entity.detach": {
+    help: "Takes something out of an entity. What goes along with it stays where it is. Keys that changed it stay as well, and count again when something with its name is put there.",
+    args: {
+      entity: "The entity.",
+      part: "The name of the part.",
     },
   },
   "entity.duplicate": {
@@ -455,6 +483,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale.",
     args: {
       entity: "The entity.",
+      part: "Which part of it. Without one its first shape.",
     },
   },
   "entity.rename": {
@@ -468,13 +497,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Takes out what is written about the surface of an entity. It is grey plastic then.",
     args: {
       entity: "The entity.",
-      slot: "Which part of it. A basic shape has only `main`.",
+      slot: "The name of the material, as its shapes say it. Without one `main`.",
     },
   },
   "entity.setBody": {
-    help: "Changes what an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that.",
+    help: "Changes what a part of an entity is made of. Only what is given changes. A new shape starts with its usual size, and stands where the old one did. A size that changes with time goes on doing that.",
     args: {
       entity: "The entity.",
+      part: "Which part of it. Without one `main`, or the only one that it has.",
       body: "The part of its body that changes.",
     },
   },
@@ -496,9 +526,25 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Changes how the surface of an entity looks. Only what is given changes. The names are those of OpenPBR Surface 1.1.",
     args: {
       entity: "The entity.",
-      slot: "Which part of it. A basic shape has only `main`.",
+      slot: "The name of the material, as its shapes say it. Without one `main`.",
       values: "What changes. `material.values` has all names, and how far each number can go.",
       maps: "The pictures that values come from instead, by the same names. `picture.add` says what the `asset` of a file is. `null` takes one out.",
+    },
+  },
+  "entity.setPart": {
+    help: "Changes where a part of an entity is and what it is called. Only what is given changes. What it is made of changes with `entity.setBody`.",
+    args: {
+      entity: "The entity.",
+      part: "The name of the part. Without one `main`, or the only one that it has.",
+      name: "What it is called for people.",
+      p: "Where it is in the entity, or in its `parent`, in meters.",
+      q: "How it is turned there.",
+      e: "The same in degrees around x, y and z. This is kept as it is given.",
+      order: "In which order these turn it, the outermost axis first. Without it as before, or YXZ.",
+      s: "How many times as large it is there.",
+      on: "Whether it is there at all, with all that goes along with it.",
+      parent: "The part that it goes along with, or `null` for none. It stays where its numbers say.",
+      material: "The name of the material that a shape looks like.",
     },
   },
   "entity.setSourceInfo": {

@@ -947,7 +947,7 @@ fn fitted(
     let own = Own::of(is, &entity);
     let their_entity = work.entity(from.entity)?.clone();
     let theirs = Own::of(from, &their_entity);
-    let is_camera = entity.kind == "camera";
+    let is_camera = entity.camera().is_some();
     for layer in take.layers.iter_mut() {
         layer.channels.retain_mut(|row| {
             let on = row.on.as_mut().and_then(|on| on.placement.as_mut());

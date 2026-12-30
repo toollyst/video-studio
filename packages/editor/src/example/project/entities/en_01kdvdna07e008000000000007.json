@@ -1,18 +1,22 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna07e008000000000007",
   "name": "Car",
   "order": "a3",
-  "kind": "shape",
   "category": "prop",
-  "body": {
-    "shape": "box",
-    "params": {"size":[1.8,1.3,3.8]}
-  },
   "materials": {
     "main": {
       "base": {
         "base_color": {"space":"srgb","v":[0.88,0.2,0.1]}
+      }
+    }
+  },
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.8,1.3,3.8]}
       }
     }
   }

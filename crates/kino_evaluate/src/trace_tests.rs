@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use kino_document::{Body, Json, Layer, Parent, PlacementId, Speed, Value};
+use kino_document::{Body, Entity, Json, Layer, Parent, PlacementId, Speed, Value};
 use kino_math::{length, subtract};
 
 use crate::still_tests::json;
@@ -17,7 +17,8 @@ fn goes(points: &[([f64; 3], Option<f64>)], more: &str, body: &str) -> World {
     world.moves(BOX, points, None);
     let entity = world.0.placements.values().nth(BOX).unwrap().1.entity;
     let entity = world.0.entities.get_mut(&entity).unwrap();
-    entity.body = Body::of("shape", Json::read(body, 1).unwrap()).unwrap();
+    let body = Body::of("shape", Json::read(body, 1).unwrap()).unwrap();
+    entity.parts = Entity::made_of("shape", body).parts;
     let motion = world.0.motions.values_mut().last().unwrap();
     let layer = &mut motion.takes[0].layers[0];
     let other: Layer = json(&format!(

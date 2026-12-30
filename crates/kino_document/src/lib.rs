@@ -7,6 +7,7 @@
 extern crate self as kino_document;
 
 mod asleep;
+mod by_name;
 mod calc;
 mod change;
 mod change_json;
@@ -45,6 +46,7 @@ mod usual;
 mod value;
 
 pub use asleep::{Inner, Missing, idle, own_ids};
+pub use by_name::ByName;
 pub use calc::{Calc, WAYS, Way};
 pub use change::{Change, Place, Step};
 pub use data::{Data, Hash, Piece, Swap};
@@ -52,8 +54,8 @@ pub use date::day_of;
 pub use entity_records::{
     Axis, Calculated, CameFrom, Code, CodeText, Dot, Drawing, DrawingBody, DrawnLine, DrawnLook,
     Edit, Exposed, Input, Knob, LONGEST_CODE, LayerMask, Lines, Map, Mark, Material, MaterialLayer,
-    Part, Physics, Pick, Plate, PlateLens, SLOTS, Scope, Shade, Spot, Standin, Stroke, Tile,
-    VariantSet, Variants, Wearing, too_long,
+    Part, PartAt, Physics, Pick, Plate, PlateLens, SLOTS, Scope, Shade, Spot, Standin, Stroke,
+    Tile, VariantSet, Variants, Wearing, too_long,
 };
 pub use field::{During, Field, Names, Notes, Unknown};
 pub use files::{Files, Formats, Newer, Project, Remark, formats, kind_at, number_of, version_of};
@@ -66,7 +68,7 @@ pub use film_records::{
 pub use id::*;
 pub use json::{Is, Json, Problem};
 pub use kept::Kept;
-pub use keyable::{Keyed, NOT_KEYED, Own};
+pub use keyable::{Keyed, NOT_KEYED, Own, way_to_body};
 pub use old::{fits, raise};
 pub use openpbr::{OPENPBR, Property, Sort};
 pub use order::Order;

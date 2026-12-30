@@ -16,7 +16,7 @@ export function Make({ outline }: { outline: Outline }) {
   useDefaults();
   const all = Object.entries(kinds());
   // What stands for something is a shape. A light and a camera are what they are.
-  const shapes = all.filter(([, { kind }]) => kind === "shape" || kind === "point");
+  const shapes = all.filter(([, { kind }]) => !kind || kind === "shape" || kind === "point");
   const others = all.filter((one) => !shapes.includes(one)).map(([name]) => name);
   const first = [...allCategories().filter(({ as }) => as), ...others];
   const [typed, setTyped] = useState("");

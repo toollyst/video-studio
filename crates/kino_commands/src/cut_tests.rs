@@ -116,7 +116,7 @@ fn cut_and_join(films: usize, mut dice: Dice) {
     let keep = *like.placements.keys().nth(1).unwrap();
     let mut few = like.placements.clone();
     few.retain(|id, (_, placement)| {
-        *id == keep || like.entities[&placement.entity].kind == "camera"
+        *id == keep || like.entities[&placement.entity].kind() == "camera"
     });
     like.placements = few;
     // A straight way is enough to see at which moment it is.

@@ -1,9 +1,13 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna25e008000000000025",
   "name": "Post",
   "order": "aB",
-  "kind": "shape",
   "category": "prop",
-  "body": {"shape":"capsule","origin":"floor","params":{"radius":0.2,"length":0.8,"around":24,"up":6}}
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {"shape":"capsule","origin":"floor","params":{"radius":0.2,"length":0.8,"around":24,"up":6}}
+    }
+  }
 }

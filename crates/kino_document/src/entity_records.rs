@@ -16,19 +16,25 @@ use crate::id::{
 use crate::json::{Is, Json};
 use crate::kept::Kept;
 use crate::openpbr::Property;
-use crate::records::{Body, Entity, empty};
+use crate::records::{Body, CameraBody, Entity, Turn, empty};
 use crate::scene_records::{Override, Surface, Target};
 use crate::value::Value;
 
 type Any = Value<Json>;
 
 record! {
-    /// A piece of an entity, found by its short name there. `kind` is `part`, `bone`, `slot`,
-    /// `expression` or `control`, and `size` is in meters.
+    /// A piece of an entity, found by its short name there. `kind` says what it is: one of
+    /// [`Part::BODIES`], which have a `body`, a `part` that only holds others, or a `bone`, `slot`,
+    /// `expression` or `control`. It is where `at` says, seen from its `parent` or else from the
+    /// entity. One that is not `on` is as if it was not there. A shape looks as the material with
+    /// this name says. `size` is in meters.
     Part {
         name: String = String::new(), kind: String = "part".into(), parent: Option<String> = None,
-        size: Option<[f64; 3]> = None,
+        at: PartAt = PartAt::default(), on: bool = true, material: String = Part::MAIN.into(),
+        body: Body = Body::default(), size: Option<[f64; 3]> = None => asleep,
     }
+    /// Where a part is: its place in meters, how it is turned, and how many times as large.
+    PartAt { p: [f64; 3] = [0.0; 3], q: Turn = Turn::default(), s: [f64; 3] = [1.0; 3], }
     /// One thing that was done to an entity. `slot` is one of [`SLOTS`], and `map` an asset that
     /// says which point became which.
     Edit {
@@ -295,8 +301,12 @@ pub fn too_long(code: &str) -> Option<u32> {
     (code.len() > LONGEST_CODE).then_some(1 + lines)
 }
 
-impl Entity {
-    /// The kinds there are, of which most cannot be shown yet.
+impl Part {
+    /// The name of the part that `body.` means where nobody says which one.
+    pub const MAIN: &str = "main";
+    /// The kinds that have a body which is understood here.
+    pub const BODIES: [&str; 5] = ["shape", "light", "camera", "point", "drawing"];
+    /// The kinds that are something by themselves, of which most cannot be shown yet.
     pub const KINDS: [&str; 14] = [
         "model",
         "shape",
@@ -313,6 +323,75 @@ impl Entity {
         "data",
         "character",
     ];
+    /// The kinds that only hold or move others.
+    pub const HOLDS: [&str; 5] = ["part", "bone", "slot", "expression", "control"];
+
+    /// Whether it is something by itself, and not only a place that others hold on to.
+    #[must_use]
+    pub fn is_something(&self) -> bool {
+        !Self::HOLDS.contains(&self.kind.as_str())
+    }
+}
+
+impl Entity {
+    /// Nothing is in it.
+    pub const EMPTY: &str = "empty";
+
+    /// Its parts that are something by themselves, `main` first and then by their names.
+    pub fn bodies(&self) -> impl Iterator<Item = (&str, &Part)> {
+        let main = self.parts.get_key_value(Part::MAIN).into_iter();
+        let others = self.parts.iter().filter(|(name, _)| *name != Part::MAIN);
+        let all = main.chain(others).filter(|(_, part)| part.is_something());
+        all.map(|(name, part)| (name.as_str(), part))
+    }
+
+    /// One with only this in it.
+    #[must_use]
+    pub fn made_of(kind: &str, body: Body) -> Self {
+        let main = Part {
+            kind: kind.into(),
+            body,
+            ..Part::default()
+        };
+        let mut entity = Self::default();
+        entity.parts.insert(Part::MAIN.into(), main);
+        entity
+    }
+
+    /// What it is called for people: the kind of the first of those, or [`Entity::EMPTY`].
+    #[must_use]
+    pub fn kind(&self) -> &str {
+        let first = self.bodies().next();
+        first.map_or(Self::EMPTY, |(_, part)| &part.kind)
+    }
+
+    /// Whether something in it is of this kind.
+    #[must_use]
+    pub fn has_kind(&self, kind: &str) -> bool {
+        self.bodies().any(|(_, part)| part.kind == kind)
+    }
+
+    /// The camera that it films with: the first one that is on.
+    #[must_use]
+    pub fn camera(&self) -> Option<(&str, &CameraBody)> {
+        self.bodies().find_map(|(name, part)| match &part.body {
+            Body::Camera(body) if part.on => Some((name, body)),
+            _ => None,
+        })
+    }
+
+    /// The part that `body.` is about.
+    #[must_use]
+    pub fn main(&self) -> Option<&Part> {
+        self.parts.get(Part::MAIN)
+    }
+
+    /// Whether a shape in it looks like this material.
+    #[must_use]
+    pub fn is_seen_as(&self, material: &str) -> bool {
+        let mut all = self.parts.values();
+        all.any(|part| part.material == material && part.body.origin().is_some())
+    }
 
     /// An edit, and one before it that has to come later. Slots nobody knows can be anywhere.
     #[must_use]
@@ -336,16 +415,21 @@ impl Entity {
             names.map(Json::from).collect()
         };
         let mut all = Vec::new();
-        let nothing = self.body.write() == empty();
-        if !nothing && matches!(self.body, Body::Drawing(_) | Body::Other(_)) {
-            all.push(path(&["body"]));
+        for (name, part) in self.parts.iter() {
+            if !part.is_something() && part.kind != "part" {
+                all.push(path(&["parts", name, "kind"]));
+            }
+            let unread = matches!(part.body, Body::Drawing(_) | Body::Other(_));
+            if unread && part.body.write() != empty() {
+                all.push(path(&["parts", name, "body"]));
+            }
         }
         for (slot, material) in self.materials.iter() {
             for (name, value) in &material.base {
                 let drawn = Property::named(name).is_some_and(|known| known.drawn);
                 let counts = match value {
                     Value::Fixed(_) => true,
-                    Value::Keys(_) => slot == "main",
+                    Value::Keys(_) => self.is_seen_as(slot),
                     _ => false,
                 };
                 if !drawn || !counts {

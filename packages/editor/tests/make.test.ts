@@ -64,7 +64,7 @@ type Shape = Without<Body>;
 
 test("a new thing goes where one looks, and stands on the floor", () => {
   const entity = (kind: string, body: Body | null) =>
-    ({ kind, body }) as Outline["entities"][number];
+    ({ kind, parts: [{ kind, body }] }) as Outline["entities"][number];
   const cube: Shape = { shape: "box", size: [1, 3, 1], round: 0, roundSteps: 4 };
   const box = entity("shape", { ...cube, origin: "middle" } as Body);
   const from = (y: number, x: number): Eye => ({

@@ -62,18 +62,34 @@ const PLACED: Record<string, string> = {
 };
 
 function newProject(sky: "day" | "color"): Outline {
-  const entity = (id: string, kind: string, category = kind) => {
+  const entity = (id: string, kind: string, category = kind): Outline["entities"][number] => {
     return {
       id,
       order: id,
       name: id,
       kind,
       category,
-      body: null,
       cruise: null,
       speed: 1,
       color: null,
-    };
+      camera: kind === "camera" ? "main" : null,
+      parts: [
+        {
+          part: "main",
+          name: "",
+          kind,
+          on: true,
+          parent: null,
+          p: [0, 0, 0],
+          q: [0, 0, 0, 1],
+          turn: { e: [0, 0, 0], order: "YXZ" },
+          s: [1, 1, 1],
+          material: "main",
+          body: null,
+          color: null,
+        },
+      ],
+    } satisfies Outline["entities"][number];
   };
   const placed = (id: string) => {
     const at = {

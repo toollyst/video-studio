@@ -5,7 +5,7 @@ use std::fmt::Write;
 use kino_commands::Refusal;
 use kino_commands::others::{AmountRead, FramesAt, TimeRead};
 use kino_document::{
-    Body, Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, Shot, ShotId, View,
+    Field, Files, Film, FilmId, Is, Json, Placement, PlacementId, Project, Shot, ShotId, View,
 };
 use kino_evaluate::{
     FilmFrames, FilmMoment, Overlay, Parts, SceneMoment, first_film, longer, moves_until,
@@ -327,7 +327,7 @@ pub fn camera_of_shot(
 
 pub fn is_camera(project: &Project, placement: &Placement) -> bool {
     let entity = project.entities.get(&placement.entity);
-    entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_)))
+    entity.is_some_and(|entity| entity.camera().is_some())
 }
 
 /// What people call a placement: its label, or the name of its entity.

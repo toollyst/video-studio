@@ -508,7 +508,8 @@ mod tests {
         let entity = project.placements[&id].1.entity;
         let body = r#"{"shape":"box","origin":"floor","params":{"size":[1,3,1]}}"#;
         let body = kino_document::Body::of("shape", Json::read(body, 1).unwrap()).unwrap();
-        project.entities.get_mut(&entity).unwrap().body = body;
+        let entity = project.entities.get_mut(&entity).unwrap();
+        entity.parts.get_mut("main").unwrap().body = body;
         let points = points_of(&mut project).clone();
         let line = kino_evaluate::way_of(&project, id, None).curves;
         let view = View {

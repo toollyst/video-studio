@@ -1204,7 +1204,9 @@ fn what_cannot_be_read_stays_or_nothing_changes() {
         if let Some(own) = own {
             let entity = world.project.placements[&id].1.entity;
             let entity = world.project.entities.get_mut(&entity).unwrap();
-            let main = entity.materials.entry("main".into()).or_default();
+            let main = entity
+                .materials
+                .or_insert_with("main".into(), kino_document::Material::default);
             main.base.insert("base_color".into(), read(own));
         }
         let files = world.project.to_files();

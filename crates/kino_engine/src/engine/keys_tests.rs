@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use kino_document::{
-    Body, Channel, Clock, Color, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion, Own,
-    Place, Take, Value,
+    Body, Channel, Clock, Color, Entity, EntityId, Field, Handle, Is, Key, Keyed, Layer, Motion,
+    Own, Place, Take, Value,
 };
 use kino_evaluate::{evaluate_scene, said};
 use kino_frame::Light;
@@ -73,6 +73,8 @@ fn write(project: &mut Project, id: PlacementId, field: &str, to: Option<Json>) 
         true => Place::Placement(*scene, id),
         false => Place::Entity(placement.entity),
     };
+    let main = field.starts_with("body.").then_some("parts.main.");
+    let field = main.unwrap_or_default().to_string() + field;
     let path: Vec<_> = field.split('.').map(text).collect();
     let change = project.change_of(place, &path, to).unwrap();
     project.apply(change).unwrap();
@@ -88,7 +90,7 @@ fn fields(project: &Project, id: PlacementId) -> Vec<(String, Keyed)> {
 
 fn seen(project: &Project, id: PlacementId, t: i64) -> SceneMoment {
     let scene = project.placements[&id].0;
-    let camera = Some(id).filter(|id| fields(project, *id)[0].0.starts_with("body"));
+    let camera = Some(id).filter(|id| fields(project, *id)[0].0.contains("body"));
     evaluate_scene(project, scene, camera, Time::from_flicks(t))
 }
 
@@ -231,8 +233,8 @@ fn too_far() -> Project {
     let scene = project.placements[&placement(CAMERA)].0;
     let light = project.placements[&placement(BOX)].1.entity;
     let light = project.entities.get_mut(&light).unwrap();
-    light.kind = "light".into();
-    light.body = Body::of("light", json(r#"{"shape":"sun"}"#)).unwrap();
+    let sun = Body::of("light", json(r#"{"shape":"sun"}"#)).unwrap();
+    light.parts = Entity::made_of("light", sun).parts;
     for (id, field, usual, away) in TOO_FAR {
         let id = placement(id);
         let [usual, away] = [usual, away].map(|v| match field == COLOR {
@@ -464,7 +466,8 @@ fn what_is_hidden_has_no_grey_box() {
     let (mut project, id) = (project("two-shots"), placement(BALL));
     let entity = project.placements[&id].1.entity;
     let torus = Body::of("shape", json(r#"{"shape":"torus"}"#)).unwrap();
-    project.entities.get_mut(&entity).unwrap().body = torus;
+    let is = project.entities.get_mut(&entity).unwrap();
+    is.parts.get_mut("main").unwrap().body = torus;
     let row = [(0, true.write()), (SECOND, false.write())];
     keys(&mut project, id, "show.picture", "step", &row);
     let boxes = |t| seen(&project, id, t).boxes.contains_key(&id);

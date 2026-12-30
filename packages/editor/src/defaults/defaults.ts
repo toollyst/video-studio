@@ -21,7 +21,8 @@ const projects = Object.fromEntries(
 
 /** How large a file becomes. */
 export type FileSize = { bits: number; noise: number; coarse: number };
-export type Made = { ko: string; kind: string; body?: object };
+/** Something to make. One without a kind is empty, and gets what it is made of later. */
+export type Made = { ko: string; kind?: string; body?: object };
 export type Category = {
   one: string;
   /** What the group in the library is called. */

@@ -289,7 +289,7 @@ entity.setBody {"entity":"$b","body":{"lens":0}} | outOfRange | "lens" goes from
 entity.setMaterial {"entity":"$b","values":{}} | badValue | a "camera" of this sort has no surface
 entity.resetMaterial {"entity":"$b"} | badValue | a "camera" of this sort has no surface
 entity.resetMaterial {"entity":"en_00000000000000000000000000"} | unknownId | there is no entity en_00000000000000000000000000
-entity.setMaterial {"entity":"$box","slot":"lid","values":{}} | badValue | a basic shape has no part "lid"
+entity.setMaterial {"entity":"$box","slot":"lid","values":{}} | badValue | no shape in it looks like a material "lid"
 entity.setMaterial {"entity":"$box","maps":{"glow":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}}} | badValue | "glow" is not known in "maps"
 entity.setMaterial {"entity":"$box","maps":{"base_color":{"space":"srgb"}}} | badValue | "asset" should be the SHA-256 of a picture, 64 digits from 0 to f
 entity.setMaterial {"entity":"$box","maps":{"base_color":{"asset":"9F86"}}} | badValue | "asset" should be the SHA-256 of a picture, 64 digits from 0 to f
@@ -430,7 +430,8 @@ fn what_cannot_be_done_says_why_and_where() {
 #[test]
 fn a_picture_changes_one_field_at_a_time() {
     let mut world = World::new();
-    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let shape =
+        |(_, one): &(_, &kino_document::Entity)| matches!(one.main().unwrap().body, Body::Box(_));
     let entity = *world.project.entities.iter().find(shape).unwrap().0;
     let mut states = vec![world.project.to_files()];
     let fields = r#""name":"a.png"|"uv":1|"channel":"g"|"space":"p3"|"move":[0.5,-1]|"size":[-2,0.5]|"turn":90|"repeat":"mirror"|"lay":"sides"|"green":"down""#;
@@ -469,7 +470,8 @@ fn a_picture_changes_one_field_at_a_time() {
 #[test]
 fn only_a_new_file_stands_upright_by_itself() {
     let mut world = World::new();
-    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let shape =
+        |(_, one): &(_, &kino_document::Entity)| matches!(one.main().unwrap().body, Body::Box(_));
     let entity = *world.project.entities.iter().find(shape).unwrap().0;
     let [a, b] = ["0a", "0b"].map(|two| format!(r#""asset":"{}""#, two.repeat(32)));
     let args = |given: &str| format!(r#"{{"entity":"{entity}","maps":{{"base_color":{given}}}}}"#);
@@ -515,7 +517,8 @@ fn only_a_new_file_stands_upright_by_itself() {
 #[test]
 fn a_surface_takes_all_that_openpbr_has() {
     let mut world = World::new();
-    let shape = |(_, one): &(_, &kino_document::Entity)| matches!(one.body, Body::Box(_));
+    let shape =
+        |(_, one): &(_, &kino_document::Entity)| matches!(one.main().unwrap().body, Body::Box(_));
     let entity = *world.project.entities.iter().find(shape).unwrap().0;
     let before = world.project.to_files();
     let args = |more: &str| format!(r#"{{"entity":"{entity}"{more}}}"#);
@@ -577,7 +580,7 @@ fn what_a_hand_makes_keeps_everything_else() {
     );
     world.run("camera.createFromView", &args).unwrap();
     let (stands_in, camera) = world.project.placements.values().next().unwrap();
-    let Body::Camera(body) = &world.project.entities[&camera.entity].body else {
+    let Body::Camera(body) = &world.project.entities[&camera.entity].main().unwrap().body else {
         panic!()
     };
     assert_eq!((*stands_in, body.lens.fixed()), (scene, Some(&50.0)));
@@ -622,14 +625,14 @@ fn every_command_does_what_it_says() {
     let entities: Vec<_> = project.entities.values().collect();
     assert_eq!(entities[1].name, "# not a note");
     assert!(
-        matches!(&entities[1].body, Body::Box(it) if it.params.size == Value::Fixed([1.0, 1.0, 1.5]))
+        matches!(&entities[1].main().unwrap().body, Body::Box(it) if it.params.size == Value::Fixed([1.0, 1.0, 1.5]))
     );
     assert!(
-        matches!(&entities[2].body, Body::Plane(it) if it.params.size == Value::Fixed([1.0; 2])
+        matches!(&entities[2].main().unwrap().body, Body::Plane(it) if it.params.size == Value::Fixed([1.0; 2])
             // Nothing is left of the ball.
             && it.params.unknown.is_empty())
     );
-    let Body::Camera(camera) = &entities[4].body else {
+    let Body::Camera(camera) = &entities[4].main().unwrap().body else {
         panic!()
     };
     assert_eq!(
@@ -774,7 +777,8 @@ fn what_would_go_nowhere_or_was_calculated_is_refused() {
     assert!(said.code == Code::BadValue && said.say.contains("changes with time"));
     // A body of a shape that only a newer version knows.
     let ball = *world.project.entities.keys().nth(2).unwrap();
-    world.project.entities.get_mut(&ball).unwrap().body = Body::default();
+    let entity = world.project.entities.get_mut(&ball).unwrap();
+    entity.parts.get_mut("main").unwrap().body = Body::default();
     let args = format!(r#"{{"entity":"{ball}","body":{{"shape":"ball"}}}}"#);
     let said = world.run("entity.setBody", &args).unwrap_err();
     assert!(said.say.contains("does not know"), "{said:?}");

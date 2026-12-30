@@ -1,8 +1,9 @@
 use kino_document::range;
-use kino_document::{Body, Field, Is, LayerId, Place, PlacementId, SceneId, Step, TakeId};
+use kino_document::{Field, Is, LayerId, Place, PlacementId, SceneId, Step, TakeId, way_to_body};
 use kino_evaluate::exposed_at;
 use kino_math::Time;
 
+use super::aim::its_camera;
 use super::entity::{SetBody, set_body};
 use super::keys::{Ids, has_keys, say_value};
 use super::motion::When;
@@ -91,10 +92,9 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
     };
     let now = Now::of(work, id, args.t, args.film_t)?;
     let entity = work.placement(id)?.1.entity;
-    let Body::Camera(is) = &work.entity(entity)?.body else {
-        return Err(Refusal::bad(format!("{id} is not a camera")));
-    };
-    let is = is.exposure.clone();
+    let (part, is) = its_camera(work, id)?;
+    let (part, is) = (part.to_string(), is.exposure.clone());
+    let way = way_to_body(&part);
     if args.keep == Some(true) && args.filter.is_some() {
         let why = "a filter that is said cannot be the one that keeps the picture as bright";
         return Err(Refusal::bad(why).fix("leave out \"filter\" or \"keep\""));
@@ -121,7 +121,7 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
     let mut body = Vec::new();
     for (name, to, is) in all {
         let Some(to) = to else { continue };
-        let field = format!("body.exposure.{name}");
+        let field = format!("{way}.exposure.{name}");
         if has_keys(work, id, &field, ids.into)? {
             let when = When::own(work, id, Some(now.t), None)?;
             say_value(work, id, &field, &when, &to.write(), ids)?;
@@ -137,7 +137,8 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
         return Ok(());
     }
     let body = Is::Object(vec![("exposure".into(), Is::Object(body).into())]).into();
-    set_body(work, SetBody { entity, body })
+    let part = Some(part);
+    set_body(work, SetBody { entity, part, body })
 }
 
 fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {

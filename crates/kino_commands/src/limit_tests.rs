@@ -16,10 +16,10 @@ use limits::{TABLE, limits, named};
 
 /// Which commands keep to which limits.
 const WHO: &str = "
-entity.create entity.setBody: power size.box size.plane radius sensor lens exposure shutter filter
-entity.create entity.setBody: brighter height length round count
-entity.create entity.setBody: size.lamp unit temperature cone soft
-entity.create entity.setBody: value.color value.nits value.least value.most
+entity.create entity.attach entity.setBody: power size.box size.plane radius sensor lens exposure shutter filter
+entity.create entity.attach entity.setBody: brighter height length round count
+entity.create entity.attach entity.setBody: size.lamp unit temperature cone soft
+entity.create entity.attach entity.setBody: value.color value.nits value.least value.most
 camera.createFromView: sensor lens
 camera.setExposure: exposure shutter filter brighter
 scene.setExposure: ev
@@ -42,7 +42,7 @@ film.setFormat: timecode
 motion.setFacing: reach
 camera.follow: follow far
 motion.movePoints motion.insertPoint motion.setPointShape: far
-placement.move placement.rotate entity.create entity.setBody: far
+placement.move placement.rotate entity.create entity.attach entity.setBody: far
 motion.setStay: stay.least stay.most
 data.create: word item
 data.swap: item
@@ -190,9 +190,9 @@ fn beyond(project: &Project) -> Vec<&'static str> {
     all.map(|one| one.name).collect()
 }
 
-const POWER: &str = r#"{"of":"$sun","path":["body"],"to":{"shape":"sun","params":{"power":-1}}}"#;
-const SIZE: &str =
-    r#"{"of":"$box","path":["body"],"to":{"shape":"box","params":{"size":[0,0,1]}}}"#;
+const POWER: &str =
+    r#"{"of":"$sun","path":["parts","main","body"],"to":{"shape":"sun","params":{"power":-1}}}"#;
+const SIZE: &str = r#"{"of":"$box","path":["parts","main","body"],"to":{"shape":"box","params":{"size":[0,0,1]}}}"#;
 const VALUES: &str =
     r#"{"of":"$box","path":["materials","main","base"],"to":{"base_weight":2,"coat_weight":3}}"#;
 
@@ -201,14 +201,14 @@ fn what_is_wrong_already_can_be_corrected_one_after_another() {
     let files = written(&[POWER, SIZE, VALUES]);
     let mut world = world(&files);
     assert!(world.project.to_files() == files);
-    let every = ["size.box", "value.range", "value.range", "power"];
+    let every = ["value.range", "value.range", "size.box", "power"];
     assert_eq!(beyond(&world.project), every);
     let set = |of: &str, path: &str, to: &str| {
         named(&format!(r#"{{"of":"{of}","path":[{path}],"to":{to}}}"#))
     };
     let body = |of: &str, shape: &str, params: String| {
         let body = format!(r#"{{"shape":"{shape}","params":{{{params}}}}}"#);
-        set(of, r#""body""#, &body)
+        set(of, r#""parts","main","body""#, &body)
     };
     let power = |to: &str| body("$sun", "sun", format!(r#""power":{to}"#));
     let size = |to: &str| body("$box", "box", format!(r#""size":{to}"#));

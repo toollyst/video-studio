@@ -786,7 +786,7 @@ fn begin(work: &mut Work, ask: &Ask, spot: Option<Spot>, mut new: New) -> Done {
     let points = [both, there.to_vec(), late].concat();
     let entity = work.project.entities.get(&placement.entity);
     // A camera keeps looking where it looks.
-    let turns = alone && entity.is_none_or(|entity| entity.kind != "camera");
+    let turns = alone && entity.is_none_or(|entity| entity.kind() != "camera");
     if let Some(spot) = spot {
         // Up to now only its values changed, and nobody said which way it looks.
         let new = layer.is_some_and(|is| is.facing.is_none() && !is.channels.is_empty());

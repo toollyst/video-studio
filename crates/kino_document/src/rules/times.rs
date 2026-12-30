@@ -173,17 +173,23 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             own(&is.gain, project, at, vec![field("gain")], out);
         }
         Place::Entity(id) if let Some(entity) = project.entities.get(&id) => {
-            for (path, is) in entity.body.lengths().into_iter().flatten() {
-                let to = way(&[field("body")], path, &[]);
-                match is {
-                    Length::One(is) => own(is, project, at, to, out),
-                    Length::Two(is) => own(is, project, at, to, out),
-                    Length::Three(is) => own(is, project, at, to, out),
+            for (name, part) in entity.parts.iter() {
+                let its = [
+                    field("parts"),
+                    Step::Name(name.as_str().into()),
+                    field("body"),
+                ];
+                for (path, is) in part.body.lengths().into_iter().flatten() {
+                    let to = way(&its, path, &[]);
+                    match is {
+                        Length::One(is) => own(is, project, at, to, out),
+                        Length::Two(is) => own(is, project, at, to, out),
+                        Length::Three(is) => own(is, project, at, to, out),
+                    }
                 }
-            }
-            if let Some(is) = entity.body.tone() {
-                let to = way(&[field("body")], "params.color", &[]);
-                own(is, project, at, to, out);
+                if let Some(is) = part.body.tone() {
+                    own(is, project, at, way(&its, "params.color", &[]), out);
+                }
             }
             for (slot, material) in entity.materials.iter() {
                 for value in material.base.values() {

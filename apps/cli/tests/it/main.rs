@@ -205,7 +205,7 @@ fn what_nothing_can_be_changes_no_file() {
     for (of, path, to, why) in [
         (
             "en_01kdvdna12e008000000000012",
-            r#""body""#,
+            r#""parts","main","body""#,
             r#"{"shape":"sun","params":{"power":-1}}"#,
             "\"power\" cannot be below 0",
         ),
@@ -243,7 +243,7 @@ V-08 | films/FILM/shots.jsonl | "length":1764000000 | "length":0 | 2
 V-11 | films/FILM/shots.jsonl | "number":"001-0020" | "number":"001-0010" | 2
 V-12 | films/FILM/layers.jsonl | "of":"sh_01kdvdna0pe00800000000000p" | "of":"cp_00000000000000000000000001" | 2
 V-13 | scenes/SCENE/placements.jsonl | "release":2 | "release":7 | 3
-V-14 | entities/en_01kdvdna20e008000000000020.json | "slot": "shape" | "slot": "moment" | 110
+V-14 | entities/en_01kdvdna20e008000000000020.json | "slot": "shape" | "slot": "moment" | 127
 V-15 | scenes/SCENE/scene.json | "v":[1,0,0]} | "v":[1,0,0],"nits":0} | 11
 "#;
 
@@ -270,7 +270,7 @@ fn a_project_can_be_checked() {
         }
         let said = if project.ends_with("every-field") {
             // The picture that it names was never made.
-            "entities/en_01kdvdna20e008000000000020.json, line 38: V-01 the picture \"cd34\" is not \
+            "entities/en_01kdvdna20e008000000000020.json, line 36: V-01 the picture \"cd34\" is not \
              there: assets/cd/cd34.* is missing\n  fix: put the file back, or take the picture out \
              of the material\nproblems: 1\n"
         } else {
@@ -684,7 +684,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/24\",")
+            .starts_with(b"{\n  \"format\": \"set/25\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

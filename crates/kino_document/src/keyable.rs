@@ -2,9 +2,10 @@
 //! a number, a color or a switch that begins to do something is in it at once.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use crate::change::{Place, does_not_fit};
-use crate::entity_records::Material;
+use crate::entity_records::{Material, Part};
 use crate::field::{Field, Inside, Names, Notes, Record};
 use crate::files::Project;
 use crate::id::PlacementId;
@@ -72,9 +73,6 @@ pub const NOT_KEYED: [(&str, &str); 11] = [
 /// What a value made of keys says of itself where they do not count.
 pub(crate) const KEYS: &str = "is made of keys, which is not calculated yet";
 
-/// The way to the values of the only surface that is drawn.
-pub(crate) const SURFACE: &str = "materials.main.base.";
-
 /// All fields in `field` that keys can change, after the way to it.
 fn walk(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Keyed)>) {
     if let Some(keyed) = field.keyed() {
@@ -88,6 +86,29 @@ fn walk(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Keyed)>) {
                 walk(field, &format!("{path}{dot}{name}"), all);
             }
         }
+    }
+}
+
+impl Body {
+    /// Every value in it, also a usual one, by the way to it, and whether keys can change it.
+    #[must_use]
+    pub fn values(&self) -> Vec<(String, Json, bool)> {
+        fn look(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Json, bool)>) {
+            if let Inside::Record(record) = field.inside() {
+                for (name, _, asleep, field) in record.fields_mut().0 {
+                    if !asleep {
+                        let dot = if path.is_empty() { "" } else { "." };
+                        look(field, &format!("{path}{dot}{name}"), all);
+                    }
+                }
+            } else {
+                let keyed = field.keyed().is_some() && !is_never("body.", path);
+                all.push((path.into(), field.write(), keyed));
+            }
+        }
+        let mut all = Vec::new();
+        look(&mut self.clone(), "", &mut all);
+        all
     }
 }
 
@@ -113,8 +134,42 @@ impl Property {
 pub struct Own<'a> {
     pub placement: Cow<'a, Placement>,
     pub entity: &'a Entity,
-    pub body: Cow<'a, Body>,
+    /// Those of its parts that are different.
+    parts: BTreeMap<String, Part>,
     pub materials: Cow<'a, Names<Material>>,
+}
+
+/// What a way that starts at a part leads to.
+enum InPart<'b> {
+    On,
+    Body(&'b str),
+}
+
+/// The name of a part, and where the way goes on in it. The one called `main` is also what
+/// `body.` alone is about, and only that.
+fn in_part(path: &str) -> Option<(&str, InPart<'_>)> {
+    if let Some(rest) = path.strip_prefix("body.") {
+        return Some((Part::MAIN, InPart::Body(rest)));
+    }
+    let (name, rest) = path.strip_prefix("parts.")?.split_once('.')?;
+    match rest.strip_prefix("body.") {
+        Some(rest) if name != Part::MAIN => Some((name, InPart::Body(rest))),
+        _ if rest == "on" => Some((name, InPart::On)),
+        _ => None,
+    }
+}
+
+/// The way to the body of a part in fields that keys can change, as [`in_part`] reads it.
+#[must_use]
+pub fn way_to_body(name: &str) -> String {
+    match name {
+        Part::MAIN => "body".into(),
+        _ => format!("parts.{name}.body"),
+    }
+}
+
+fn is_read(part: &Part) -> bool {
+    !matches!(part.body, Body::Drawing(_) | Body::Other(_))
 }
 
 impl<'a> Own<'a> {
@@ -124,22 +179,27 @@ impl<'a> Own<'a> {
         Self {
             placement: Cow::Borrowed(placement),
             entity,
-            body: Cow::Borrowed(&entity.body),
+            parts: BTreeMap::new(),
             materials: Cow::Borrowed(&entity.materials),
         }
     }
 
-    fn has_surface(&self) -> bool {
-        self.entity.body.origin().is_some()
+    /// One of its parts as it is now.
+    #[must_use]
+    pub fn part(&self, name: &str) -> Option<&Part> {
+        let own = self.parts.get(name);
+        own.or_else(|| self.entity.parts.get(name))
     }
 
     /// Whether this field of the placement does something. Nobody sees a camera or a light itself,
     /// and they have no size, but a light that is not to be seen is off.
     fn has(&self, path: &str) -> bool {
-        match self.entity.kind.as_str() {
-            "camera" => false,
-            "light" => path == "show.picture",
-            _ => true,
+        let mut kinds = self.entity.bodies().map(|(_, part)| part.kind.as_str());
+        let is_empty = self.entity.bodies().next().is_none();
+        let mut is_only = |of: &[&str]| !is_empty && kinds.all(|kind| of.contains(&kind));
+        match path {
+            "show.picture" => !is_only(&["camera"]),
+            _ => !is_only(&["camera", "light"]),
         }
     }
 
@@ -149,36 +209,59 @@ impl<'a> Own<'a> {
         let mut all = Vec::new();
         walk(&mut self.placement.clone().into_owned(), "", &mut all);
         all.retain(|(path, _)| self.has(path));
-        if !matches!(self.entity.body, Body::Drawing(_) | Body::Other(_)) {
-            walk(&mut self.body.clone().into_owned(), "body", &mut all);
+        let mut slots = Vec::new();
+        for (name, part) in self.entity.bodies() {
+            if name.contains('.') {
+                continue;
+            }
+            if name != Part::MAIN {
+                all.push((format!("parts.{name}.on"), Keyed::Switch));
+            }
+            let part = self.part(name).unwrap_or(part);
+            if is_read(part) {
+                let (from, way) = (all.len(), way_to_body(name));
+                walk(&mut part.body.clone(), "body", &mut all);
+                for (path, _) in &mut all[from..] {
+                    path.replace_range(.."body".len(), &way);
+                }
+            }
+            if part.body.origin().is_some() && !slots.contains(&&part.material) {
+                slots.push(&part.material);
+            }
         }
-        if self.has_surface() {
+        for slot in slots {
             let drawn = OPENPBR.iter().filter_map(|one| Some((one, one.keyed()?)));
-            all.extend(drawn.map(|(one, keyed)| (format!("{SURFACE}{}", one.name), keyed)));
+            let way = |name| format!("materials.{slot}.base.{name}");
+            all.extend(drawn.map(|(one, keyed)| (way(one.name), keyed)));
         }
         all
     }
 
-    /// What a value of the surface is called there, when keys can change it.
-    fn on_surface<'b>(&self, path: &'b str) -> Option<(&'b str, Keyed)> {
-        let name = path.strip_prefix(SURFACE).filter(|_| self.has_surface())?;
-        Some((name, Property::named(name)?.keyed()?))
+    /// Which material and which value of it that is, when keys can change it.
+    fn on_surface<'b>(&self, path: &'b str) -> Option<(&'b str, &'static Property, Keyed)> {
+        let (slot, name) = surface_way(path)?;
+        let property = Property::named(name).filter(|_| self.entity.is_seen_as(slot))?;
+        Some((slot, property, property.keyed()?))
     }
 
     /// Any other field itself, in a copy. `None` when keys cannot change it.
     fn find(&mut self, path: &str) -> Option<(Keyed, &mut dyn Field)> {
-        if NOT_KEYED.iter().any(|(not, _)| *not == path) {
-            return None;
-        }
-        let is_body = path.starts_with("body.");
-        let plain = matches!(self.entity.body, Body::Drawing(_) | Body::Other(_));
-        let is_none = if is_body { plain } else { !self.has(path) };
-        if is_none {
-            return None;
-        }
-        let (mut field, rest): (&mut dyn Field, _) = match path.strip_prefix("body.") {
-            Some(rest) => (self.body.to_mut(), rest),
-            None => (self.placement.to_mut(), path),
+        let (mut field, rest): (&mut dyn Field, _) = if let Some((name, what)) = in_part(path) {
+            let part = self.entity.parts.get(name).filter(|is| is.is_something())?;
+            let new = || part.clone();
+            let part = self.parts.entry(name.into()).or_insert_with(new);
+            match what {
+                InPart::On => return Some((Keyed::Switch, &mut part.on)),
+                InPart::Body(rest) if is_read(part) && !is_never("body.", rest) => {
+                    (&mut part.body, rest)
+                }
+                InPart::Body(_) => return None,
+            }
+        } else {
+            if is_never("", path) || !self.has(path) {
+                return None;
+            }
+            (self.placement.to_mut(), path)
         };
         for name in rest.split('.') {
             let Inside::Record(record) = field.inside() else {
@@ -193,16 +276,17 @@ impl<'a> Own<'a> {
     /// What sort of value it is. `None` when keys cannot change it.
     #[must_use]
     pub fn keyed(&self, path: &str) -> Option<Keyed> {
-        let surface = self.on_surface(path).map(|(_, keyed)| keyed);
+        let surface = self.on_surface(path).map(|(.., keyed)| keyed);
         surface.or_else(|| Some(self.clone().find(path)?.0))
     }
 
     /// What is written there, and `None` when nothing is. Then it is [`Self::usual`].
     #[must_use]
     pub fn written(&self, path: &str) -> Option<Json> {
-        let (whole, rest) = match path.split_once('.') {
-            Some(("body", rest)) => (self.body.write(), rest),
-            Some(("materials", rest)) => (self.materials.write(), rest),
+        let (whole, rest) = match (in_part(path), path.strip_prefix("materials.")) {
+            (Some((name, InPart::Body(rest))), _) => (self.part(name)?.body.write(), rest),
+            (Some((name, InPart::On)), _) => (self.part(name)?.write(), "on"),
+            (None, Some(rest)) => (self.materials.write(), rest),
             _ => (self.placement.write(), path),
         };
         let mut names = rest.split('.');
@@ -212,7 +296,7 @@ impl<'a> Own<'a> {
     /// What it is when nobody says anything.
     #[must_use]
     pub fn usual(&self, path: &str) -> Option<Json> {
-        if let Some(name) = path.strip_prefix(SURFACE) {
+        if let Some((_, name)) = surface_way(path) {
             return Property::named(name).map(Property::usually);
         }
         Some(self.clone().find(path)?.1.write())
@@ -227,12 +311,15 @@ impl<'a> Own<'a> {
         path: &str,
         to: impl FnOnce(Keyed) -> Option<Json>,
     ) -> Result<(), &'static str> {
-        let made = if let Some((name, keyed)) = self.on_surface(path) {
+        let made = if let Some((slot, property, keyed)) = self.on_surface(path) {
             // Often nobody has written it, and an empty one would be a value that is wrong.
             to(keyed).map_or(Ok(()), |to| {
                 let value = to.to()?;
-                let main = self.materials.to_mut().entry("main".into()).or_default();
-                main.base.insert(name.into(), value);
+                let its = self
+                    .materials
+                    .to_mut()
+                    .or_insert_with(slot.into(), Material::default);
+                its.base.insert(property.name.into(), value);
                 Ok(())
             })
         } else {
@@ -245,6 +332,16 @@ impl<'a> Own<'a> {
         };
         made.map_err(|_: Problem| "what is written there cannot be read")
     }
+}
+
+/// The name of a material and that of a value of its surface.
+pub(crate) fn surface_way(path: &str) -> Option<(&str, &str)> {
+    path.strip_prefix("materials.")?.split_once(".base.")
+}
+
+fn is_never(before: &str, path: &str) -> bool {
+    let is = |not: &str| not.strip_prefix(before) == Some(path);
+    NOT_KEYED.iter().any(|(not, _)| is(not))
 }
 
 impl Channel {
@@ -270,7 +367,11 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
         .is_some_and(|one| one.name == "keys");
     let names = names.join(".");
     let counts = match at {
-        Place::Placement(..) | Place::Entity(_) => NOT_KEYED.iter().all(|(not, _)| *not != names),
+        Place::Entity(_) if let Some(rest) = names.strip_prefix("parts.") => {
+            let rest = rest.split_once('.').map_or("", |(_, rest)| rest);
+            rest.starts_with("body.") && !is_never("", rest)
+        }
+        Place::Placement(..) | Place::Entity(_) => !is_never("", &names),
         Place::Motion(..) => {
             ["takes.layers.weight", "takes.layers.focus.distance"].contains(&names.as_str())
         }
@@ -347,11 +448,7 @@ mod tests {
 
     fn list(kind: &str, body: &str) -> Vec<String> {
         let body = Json::read(body, 1).unwrap();
-        let entity = Entity {
-            kind: kind.into(),
-            body: Body::of(kind, body).unwrap(),
-            ..Entity::default()
-        };
+        let entity = Entity::made_of(kind, Body::of(kind, body).unwrap());
         let placement = Placement::default();
         let own = Own::of(&placement, &entity);
         let all = own.keyable();

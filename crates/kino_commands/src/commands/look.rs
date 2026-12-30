@@ -1,4 +1,6 @@
-use kino_document::{At, Body, EntityId, Json, Place, PlacementId, SceneId, Step, Turn, Value};
+use kino_document::{
+    At, Body, EntityId, Json, Place, Placement, PlacementId, SceneId, Step, Turn, Value,
+};
 use kino_math::{cos, sin};
 
 use super::entity::{add, known};
@@ -59,10 +61,16 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
     } = args;
     let moon = moon == Some(true);
     let mut sky = work.scene(id)?.sky.clone();
-    let suns = work.project.placements.values().filter(|(stands_in, is)| {
-        let body = work.project.entities.get(&is.entity).map(|is| &is.body);
-        *stands_in == id && is.show.picture && matches!(body, Some(Body::Sun(_)))
-    });
+    let has = |is: &Placement, what: &dyn Fn(&Body) -> bool| {
+        let entity = work.project.entities.get(&is.entity);
+        entity.is_some_and(|is| is.bodies().any(|(_, part)| what(&part.body)))
+    };
+    let is_sun = |body: &Body| matches!(body, Body::Sun(_));
+    let suns = work
+        .project
+        .placements
+        .values()
+        .filter(|(stands_in, is)| *stands_in == id && is.show.picture && has(is, &is_sun));
     let suns: Vec<PlacementId> = suns.map(|(_, is)| is.id).collect();
     let color = format!(r#"{{"space":"srgb","v":[{r},{g},{b}]}}"#);
     let body = format!(r#"{{"shape":"sun","params":{{"power":{power},"color":{color}}}}}"#);
@@ -74,8 +82,7 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
     // as it was made here, or nobody knows what it is for.
     let there = work.project.placements.values().filter(|(stands_in, is)| {
         let is_moon = moon && sky.moon == Some(is.id);
-        let its = work.project.entities.get(&is.entity).map(|is| &is.body);
-        *stands_in == id && (its == Some(&body) || is_moon && matches!(its, Some(Body::Sun(_))))
+        *stands_in == id && (has(is, &|its| *its == body) || is_moon && has(is, &is_sun))
     });
     let there = there.map(|(_, is)| (sky.moon != Some(is.id), is.id)).min();
     let there = there.map(|(_, light)| light);

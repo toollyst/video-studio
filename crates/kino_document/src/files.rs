@@ -64,9 +64,9 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 24,
+        "set" => 25,
         "motion" => 12,
-        "entity" => 8,
+        "entity" => 9,
         "placements" => 6,
         "scene" => 9,
         "project" => 4,
@@ -443,14 +443,15 @@ impl Project {
             }
             ["entities", name] if let Some((id, key)) = file_id(name, EntityId::parse) => {
                 let mut entity: Entity = made(one(bytes, found, "entity", id)?, notes)?;
-                let main = entity.materials.get("main").into_iter();
-                for (name, value) in main.flat_map(|material| &material.base) {
+                entity.read_bodies(notes)?;
+                let seen = entity.materials.iter();
+                let seen = seen.filter(|(slot, _)| entity.is_seen_as(slot));
+                for (name, value) in seen.flat_map(|(_, material)| &material.base) {
                     let drawn = Property::named(name).is_some_and(|known| known.drawn);
                     if drawn && matches!(value, Value::Keys(_)) {
                         calculated(notes, 0, name);
                     }
                 }
-                entity.read_body(notes)?;
                 self.entities.insert(key, entity);
             }
             ["entities", id, name]

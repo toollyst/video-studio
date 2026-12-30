@@ -485,8 +485,9 @@ fn a_hand_shakes_the_picture_as_much_with_every_lens() {
         let entity = world.0.placements[&world.id(CAMERA)].1.entity;
         let body = format!(r#"{{"lens":{lens}}}"#);
         let body = kino_document::Json::read(&body, 1).unwrap();
-        world.0.entities.get_mut(&entity).unwrap().body =
-            kino_document::Body::of("camera", body).unwrap();
+        let entity = world.0.entities.get_mut(&entity).unwrap();
+        let body = kino_document::Body::of("camera", body).unwrap();
+        entity.parts.get_mut("main").unwrap().body = body;
         let world = world.with(only("hand", vec![shake(7)]));
         sways(&world, (0..60 * 24).map(|n| f64::from(n) / 24.0)).map(|all| {
             let [low, high] = [f64::min, f64::max].map(|most| all.iter().copied().reduce(most));

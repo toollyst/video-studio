@@ -94,9 +94,10 @@ export function listed(
     const text = `${GROUPS[group]} ${its.length.toLocaleString("en")}`;
     const head: Listed = { id: headOf(group), depth: 0, text, isHead: true };
     const rows = inEachOther(its).map(([{ id, entity, shown }, depth]): Listed => {
-      const kind = byId(outline.entities, entity)?.kind;
-      const name = `${placementName(outline, id)}${kind === "camera" ? " (camera)" : ""}`;
-      const can = kind !== "camera" && group !== "sounds";
+      const { camera = null, parts = [] } = byId(outline.entities, entity) ?? {};
+      const name = `${placementName(outline, id)}${camera !== null ? " (camera)" : ""}`;
+      // Nobody sees a camera.
+      const can = (camera === null || parts.length > 1) && group !== "sounds";
       return { id, depth: depth + 1, text: name, ...(can && { seen: shown }) };
     });
     return [head, ...rows];

@@ -60,7 +60,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         .is_some_and(|scene| project.has(Place::Scene(scene)));
     let why = if there && Some(*stands_in) != shot.scene {
         "is taken with a camera that stands in another scene"
-    } else if entity.is_some_and(|entity| entity.kind != "camera") {
+    } else if entity.is_some_and(|entity| entity.camera().is_none()) {
         "is taken with something that is not a camera"
     } else {
         return;

@@ -1,10 +1,11 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna22e008000000000022",
   "name": "Pair",
   "order": "a8",
-  "kind": "group",
   "category": "prop",
-  "body": {"newer":1},
+  "parts": {
+    "main": {"kind":"group","body":{"newer":1}}
+  },
   "has": ["placements"]
 }

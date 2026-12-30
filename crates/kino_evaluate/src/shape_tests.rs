@@ -1,6 +1,8 @@
 //! Shapes that are only numbers, and points that only whoever makes the film sees.
 
-use kino_document::{Body, Entity, EntityId, Json, Material, Names, Parent, PlacementId, Value};
+use kino_document::{
+    Body, Entity, EntityId, Json, Material, Names, Parent, Part, PlacementId, Value,
+};
 use kino_frame::Camera;
 use kino_math::{Quat, add, dot, length, subtract};
 
@@ -13,11 +15,15 @@ fn body(kind: &str, text: &str) -> Body {
     Body::of(kind, Json::read(text, 1).unwrap()).unwrap()
 }
 
+fn made(kind: &str, text: &str) -> Names<Part> {
+    Entity::made_of(kind, body(kind, text)).parts
+}
+
 /// What stands at `number` is this from now on.
 fn becomes(world: &mut World, number: usize, kind: &str, text: &str) -> EntityId {
     let id = world.placement(number).entity;
     let entity = world.0.entities.get_mut(&id).unwrap();
-    (entity.kind, entity.body) = (kind.into(), body(kind, text));
+    entity.parts = made(kind, text);
     id
 }
 
@@ -83,9 +89,9 @@ fn those_that_are_the_same_are_made_once() {
     }
     assert_eq!(shapes(&world), 2);
     // Another entity with the same measures, and then with one step more.
-    world.0.entities.get_mut(&floor).unwrap().body = body("shape", &stairs(5));
+    world.0.entities.get_mut(&floor).unwrap().parts = made("shape", &stairs(5));
     assert_eq!(shapes(&world), 1);
-    world.0.entities.get_mut(&floor).unwrap().body = body("shape", &stairs(6));
+    world.0.entities.get_mut(&floor).unwrap().parts = made("shape", &stairs(6));
     assert_eq!(shapes(&world), 2);
 }
 
@@ -114,7 +120,7 @@ fn every_shape_alone_fills_the_picture() {
         for origin in Body::ORIGINS {
             let entity = project.entities.get_mut(&id).unwrap();
             let text = format!(r#"{{"shape":"{shape}","origin":"{origin}"}}"#);
-            (entity.body, entity.scale) = (body("shape", &text), [1.0, 3.0, -0.2][n % 3]);
+            (entity.parts, entity.scale) = (made("shape", &text), [1.0, 3.0, -0.2][n % 3]);
             let scale = entity.scale;
             for aspect in [16.0 / 9.0, 1.0, 0.5] {
                 let all = evaluate_entity(&project, id, aspect);
@@ -195,7 +201,7 @@ fn a_point_is_a_place_and_no_part_of_the_picture() {
     world.placement(BOX).show.picture = false;
     assert_eq!(world.at(None, at(0.0)).overlays, []);
     world.placement(BOX).show.picture = true;
-    world.0.entities.get_mut(&entity).unwrap().body = body("point", r#"{"form":"star"}"#);
+    world.0.entities.get_mut(&entity).unwrap().parts = made("point", r#"{"form":"star"}"#);
     let all = world.at(None, at(0.0));
     assert_eq!(all.overlays[0].1.form, "cross");
     let orange = all.overlays[0]
@@ -211,6 +217,31 @@ fn a_point_is_a_place_and_no_part_of_the_picture() {
         all.left_out[0].1,
         r#""star" is not known here, so it is a cross"#
     );
+}
+
+#[test]
+fn an_empty_entity_is_a_cross_over_the_picture_until_something_is_in_it() {
+    let mut world = World::new();
+    let whole = world.at(None, at(0.0));
+    let one = whole.moment.all().count() - 1;
+    // The box, and not the floor.
+    let full = std::mem::take(&mut world.entity(1).parts);
+    let all = world.at(None, at(0.0));
+    let [(_, cross)] = &all.overlays[..] else {
+        panic!("{:?}", all.overlays)
+    };
+    let expected = world.0.usual.marks().empty.color;
+    let color = cross.color.map(|x| kino_math::color::on_screen(x.into()));
+    assert!(
+        color
+            .iter()
+            .zip(expected)
+            .all(|(a, b)| (a - b).abs() < 1e-6)
+    );
+    assert_eq!((cross.form, all.moment.all().count()), ("cross", one));
+    assert!(all.left_out.is_empty(), "{:?}", all.left_out);
+    world.entity(1).parts = full;
+    assert!(world.at(None, at(0.0)) == whole);
 }
 
 #[test]

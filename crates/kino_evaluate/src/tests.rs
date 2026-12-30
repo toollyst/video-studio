@@ -4,7 +4,7 @@ use std::f64::consts::FRAC_PI_2;
 
 use kino_commands::run_file;
 use kino_document::{
-    Along, Body, Entity, Files, Is, Json, Keys, Layer, Motion, Order, Parent, Placement,
+    Along, Body, Entity, Files, Is, Json, Keys, Layer, Motion, Order, Parent, Part, Placement,
     PlacementId, Point, Project, SceneId, Take, Turn, Value,
 };
 use kino_frame::{Camera, Light};
@@ -47,7 +47,7 @@ fn numbers_that_are_far_too_large_can_still_be_drawn() {
         assert!((r, b) == (full, full) && g <= full, "{r} {g} {b}");
         let mut world = World::new();
         let sun = format!(r#"{{"shape":"sun","params":{{"power":{large}}}}}"#);
-        world.entity(BOX).body = Body::of("light", json(&sun)).unwrap();
+        world.part(BOX).body = Body::of("light", json(&sun)).unwrap();
         let map = format!(r#""size":[1e-300,-1e-300],"move":[1e308,{large}],"turn":45"#);
         let maps = format!(r#"{{"main":{{"maps":{{"base_color":{{"asset":"9f",{map}}}}}}}}}"#);
         world.entity(BALL).materials = json(&maps).to().unwrap();
@@ -94,8 +94,11 @@ impl World {
     pub fn placement(&mut self, number: usize) -> &mut Placement {
         &mut self.0.placements.values_mut().nth(number).unwrap().1
     }
-    fn entity(&mut self, number: usize) -> &mut Entity {
+    pub fn entity(&mut self, number: usize) -> &mut Entity {
         self.0.entities.values_mut().nth(number).unwrap()
+    }
+    fn part(&mut self, number: usize) -> &mut Part {
+        self.entity(number).parts.get_mut(Part::MAIN).unwrap()
     }
     /// Gives it this path in place of any other: places, and seconds where they have a time.
     pub fn moves(
@@ -413,8 +416,8 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
         ),
         (
             &|world| {
-                world.entity(BOX).body = Body::Other(Json::from(Is::Nothing));
-                world.entity(BOX).kind = "sound".into();
+                world.part(BOX).body = Body::Other(Json::from(Is::Nothing));
+                world.part(BOX).kind = "sound".into();
             },
             "of this sort",
         ),
@@ -433,7 +436,7 @@ fn what_cannot_be_calculated_is_left_out_and_says_why() {
         (Value::Fixed(0.0), "its lens or"),
     ] {
         let change = |world: &mut World| {
-            if let Body::Camera(body) = &mut world.entity(CAMERA).body {
+            if let Body::Camera(body) = &mut world.part(CAMERA).body {
                 body.lens = lens.clone();
             }
         };
@@ -534,7 +537,7 @@ fn the_numbers_say_which_placement_a_thing_is() {
         (keys(&same)[2], same.all_shapes().count()),
         (keys(&all)[1], 2)
     );
-    let Body::Box(body) = &mut world.entity(BOX).body else {
+    let Body::Box(body) = &mut world.part(BOX).body else {
         panic!()
     };
     body.params.size = Value::Fixed([2.0, 1.4, 4.3]);

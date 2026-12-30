@@ -8,6 +8,7 @@
     "Capsule": { "ko": "캡슐", "kind": "shape", "body": { "shape": "capsule" } },
     "Stairs": { "ko": "계단", "kind": "shape", "body": { "shape": "stairs" } },
     "Ramp": { "ko": "경사로", "kind": "shape", "body": { "shape": "ramp" } },
+    "Empty": { "ko": "빈 것" },
     "Point": { "ko": "표시점", "kind": "point" },
     "Lamp": { "ko": "전등", "kind": "light", "body": { "shape": "point" } },
     "Spotlight": { "ko": "스포트라이트", "kind": "light", "body": { "shape": "spot" } },

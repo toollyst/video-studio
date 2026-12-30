@@ -9,6 +9,7 @@ use crate::field::{Field, Inside, Notes, made};
 use crate::files::{Project, kind_at};
 use crate::id::{CodeId, DataId, EntityId, FilmId, LocationId, PlacementId, SceneId, ShotId};
 use crate::json::{Is, Json, Problem, is_number};
+use crate::old::moved;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Shot};
 use crate::scene_records::{Home, RowId};
 
@@ -103,18 +104,29 @@ static PARTS: [Step; 1] = [Step::Field("parts")];
 
 impl Change {
     /// Makes one that was written with these numbers of the formats what it is now. A format
-    /// that is not there had the first one. All others than those that create something are what
-    /// they were, see [`fits`].
+    /// that is not there had the first one. Of all others than those that create something only
+    /// the way to the value can be another one, see [`fits`].
     ///
     /// # Errors
     /// See [`crate::raise`].
     pub fn raise(&mut self, formats: &BTreeMap<String, u32>) -> Result<(), Problem> {
-        let Self::Create { at, is } = self else {
-            return Ok(());
-        };
-        let path = at.file();
+        let path = self.at().file();
         let kind = kind_at(&path);
         let from = formats.get(kind).copied().unwrap_or(1);
+        let Self::Create { is, .. } = self else {
+            if let Self::Set { path, .. } = self
+                && let Some(Step::Field(first)) = path.first()
+                && let Some([list, name, what]) = moved(kind, from, first)
+            {
+                let new = [
+                    Step::Field(list),
+                    Step::Name(name.into()),
+                    Step::Field(what),
+                ];
+                path.splice(..1, new);
+            }
+            return Ok(());
+        };
         crate::raise(kind, from, path.ends_with(".jsonl"), is)
     }
 
@@ -384,7 +396,7 @@ impl Project {
             Place::Project => self.settings = made(json, notes)?,
             Place::Entity(id) => {
                 let mut entity: Entity = made(json, notes)?;
-                entity.read_body(notes)?;
+                entity.read_bodies(notes)?;
                 same(entity.id == id)?;
                 self.entities.insert(id, entity);
             }
@@ -486,9 +498,14 @@ pub(crate) fn whole(at: &Place, path: &[Step], set: bool) -> Result<(), Problem>
     let alone = set && path.len() == 1;
     match (at, path.first()) {
         (_, None) => Err(does_not_fit()),
-        (Place::Entity(_), Some(Step::Field("kind"))) => Err(wrong("cannot change").named("kind")),
-        (Place::Entity(_), Some(Step::Field(name @ "body")))
-        | (Place::Film(_), Some(Step::Field(name @ "retiredNumbers")))
+        (Place::Entity(_), Some(Step::Field("parts"))) => match path {
+            [_, _, Step::Field("kind"), ..] => Err(wrong("cannot change").named("kind")),
+            [_, _, Step::Field(name @ "body"), rest @ ..] if !(set && rest.is_empty()) => {
+                Err(wrong("can only be set as a whole").named(name))
+            }
+            _ => Ok(()),
+        },
+        (Place::Film(_), Some(Step::Field(name @ "retiredNumbers")))
         | (_, Some(Step::Field(name @ "has")))
             if !alone =>
         {

@@ -91,9 +91,7 @@ export function nextName(kind: string, names: string[]): string {
  * counted from 1, and the first nine have a key.
  */
 export function camerasIn(outline: Outline, scene: string | null | undefined): Placement[] {
-  return outline.placements.filter(
-    (one) => one.scene === scene && kindOf(outline, one.entity) === "camera",
-  );
+  return outline.placements.filter((one) => one.scene === scene && films(outline, one.entity));
 }
 
 /** The cameras with their names. Those that are called the same get numbers. */
@@ -132,9 +130,18 @@ export function quietCamera(outline: Outline | undefined, scene: string | null |
   if (!outline || !scene || byId(outline.scenes, scene)?.sky !== "color") return undefined;
   const [camera, another] = camerasIn(outline, scene);
   if (!camera || another || !cameWith(scene, camera.id)) return undefined;
-  const deep = ({ entity }: Placement) => /^(shape|light)$/.test(kindOf(outline, entity) ?? "");
+  const deep = ({ entity }: Placement) =>
+    byId(outline.entities, entity)?.parts.some(({ kind }) => /^(shape|light)$/.test(kind));
   return outline.placements.some((one) => one.scene === scene && deep(one)) ? undefined : camera;
 }
+
+/** Whether it can be made larger. A camera, a light and a sound are as large as they are. */
+export const hasSize = (entity: Outline["entities"][number] | undefined) =>
+  !entity?.parts.length || entity.parts.some(({ kind }) => !/^(camera|light|sound)$/.test(kind));
+
+/** Whether there is a camera in it, whatever else is. */
+export const films = (outline: Outline, entity: string) =>
+  (byId(outline.entities, entity)?.camera ?? null) !== null;
 
 export function kindOf(outline: Outline, entity: string): string | undefined {
   return byId(outline.entities, entity)?.kind;

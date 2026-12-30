@@ -4,7 +4,9 @@ use std::sync::Arc;
 
 use std::borrow::Cow;
 
-use kino_document::{Color, Entity, Json, Map, Material, Names, OPENPBR, Property, Sort, Value};
+use kino_document::{
+    Color, Entity, Json, Map, Material, Names, OPENPBR, Part, Property, Sort, Value,
+};
 use kino_frame::{Maps, PictureKey, Repeat, Slot, Surface, Take};
 use kino_math::{Time, cos, sin};
 
@@ -12,13 +14,10 @@ use crate::drawn::slows;
 use crate::keys::surface_value;
 use crate::moves::material_moves;
 
-/// The part of a basic shape that has a material. There is no other.
-const MAIN: &str = "main";
-
-/// What is written about the surface of a basic shape. `None` when that is nothing.
+/// What is written about a surface. `None` when that is nothing.
 #[must_use]
-pub fn written<'a>(entity: &'a Entity, name: &str) -> Option<&'a Value<Json>> {
-    entity.materials.get(MAIN)?.base.get(name)
+pub fn written<'a>(entity: &'a Entity, slot: &str, name: &str) -> Option<&'a Value<Json>> {
+    entity.materials.get(slot)?.base.get(name)
 }
 
 /// A file of a project, and what it is for: `kino_assets::prepare` knows the words.
@@ -74,13 +73,21 @@ pub struct Pictured {
 /// range the nearest that is not: see [`not_drawn`].
 ///
 /// Every thing that moves asks for this in every picture.
-pub fn surface_of(materials: &Names<Material>, time: Time) -> (Surface, bool, Option<Pictured>) {
+pub fn surface_of(
+    materials: &Names<Material>,
+    slot: &str,
+    time: Time,
+) -> (Surface, bool, Option<Pictured>) {
     if materials.is_empty() {
         return usual();
     }
+    if slot != Part::MAIN {
+        let own = materials.get(slot);
+        return own.map_or_else(usual, |is| worked_out(is, time));
+    }
     let always = always(materials, |is| is.surface.clone());
     always.unwrap_or_else(|| {
-        let main = materials.get(MAIN);
+        let main = materials.get(Part::MAIN);
         main.map_or_else(usual, |is| worked_out(is, time))
     })
 }
@@ -105,7 +112,7 @@ struct Always {
 /// thousand things are ten thousand walks through memory.
 fn always<T>(materials: &Names<Material>, take: impl Fn(&Always) -> T) -> T {
     let work_out = || Always {
-        surface: match materials.get(MAIN) {
+        surface: match materials.get(Part::MAIN) {
             Some(main) if main.base.values().any(|is| matches!(is, Value::Keys(_))) => None,
             Some(main) => Some(worked_out(main, Time::default())),
             None => Some(usual()),
@@ -287,8 +294,9 @@ pub(crate) fn light_of(Color { space, v, .. }: Color, known: &Property) -> [f64;
 pub fn not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
     let mut all = Vec::new();
     for (slot, material) in entity.materials.iter() {
+        let is_used = slot == Part::MAIN || entity.is_seen_as(slot);
         for (name, value) in &material.base {
-            let known = Property::named(name).filter(|_| slot == MAIN);
+            let known = Property::named(name).filter(|_| is_used);
             let read = |known: &Property| match value {
                 Value::Keys(is) => is.keys.iter().all(|key| known.read(&key.v).is_some()),
                 _ => value.fixed().is_some_and(|json| known.read(json).is_some()),
@@ -313,9 +321,10 @@ pub fn maps_not_drawn(entity: &Entity) -> Vec<(&str, &str, &'static str)> {
     let mut all = Vec::new();
     for (slot, material) in entity.materials.iter() {
         let beyond = pictured(material, |_| [1.0; 3]).map_or(Vec::new(), |all| all.beyond);
+        let is_used = slot == Part::MAIN || entity.is_seen_as(slot);
         for (name, map) in &material.maps {
             let why = match map.not_drawn(name) {
-                _ if slot != MAIN => "unknown",
+                _ if !is_used => "unknown",
                 Some(why) => why,
                 None if beyond.contains(&name.as_str()) => "tooMany",
                 None => continue,
@@ -348,7 +357,10 @@ mod tests {
     #[test]
     fn a_value_is_read_kept_in_its_range_or_the_usual_one() {
         let usual = (Surface::default(), true, None);
-        assert_eq!(surface_of(&Names::default(), Time::default()), usual);
+        assert_eq!(
+            surface_of(&Names::default(), Part::MAIN, Time::default()),
+            usual
+        );
         let same = |x: &str| {
             let one = |known: &Property| match (known.sort, known.usual) {
                 (Sort::Color, [y, ..]) if x.is_empty() => {
@@ -361,10 +373,13 @@ mod tests {
             let all = OPENPBR.iter().filter(|known| !known.usual.is_empty());
             painted(&all.map(one).collect::<Vec<_>>().join(","))
         };
-        assert_eq!(surface_of(&same("").materials, Time::default()), usual);
+        assert_eq!(
+            surface_of(&same("").materials, Part::MAIN, Time::default()),
+            usual
+        );
         for x in [r#""x""#, "null", "1e999", r#"{"space":"srgb","v":"x"}"#] {
             assert_eq!(
-                surface_of(&same(x).materials, Time::default()),
+                surface_of(&same(x).materials, Part::MAIN, Time::default()),
                 (usual.0, false, None),
                 "{x}"
             );
@@ -385,7 +400,7 @@ mod tests {
             ..usual.0
         };
         assert_eq!(
-            surface_of(&far.materials, Time::default()),
+            surface_of(&far.materials, Part::MAIN, Time::default()),
             (near, true, None)
         );
     }
@@ -399,7 +414,7 @@ mod tests {
             r#""base_color":{"space":"srgb","v":[0.5,0.2,0.1]},"specular_roughness":0.4,
                "base_metalness":1,"coat_weight":1,"coat_roughness":0.1"#,
         );
-        let base = &all.materials[MAIN].base;
+        let base = &all.materials[Part::MAIN].base;
         let mut least = [f64::MAX; 2];
         for _ in 0..300 {
             let start = Instant::now();
@@ -415,7 +430,7 @@ mod tests {
             let start = Instant::now();
             for _ in 0..20 {
                 std::hint::black_box(worked_out(
-                    std::hint::black_box(&all.materials[MAIN]),
+                    std::hint::black_box(&all.materials[Part::MAIN]),
                     Time::default(),
                 ));
             }
@@ -436,25 +451,27 @@ mod tests {
             let name = names[dice.below(3) as usize].to_string();
             match dice.below(5) {
                 0 => {
-                    let main = entity.materials.entry(MAIN.into()).or_default();
+                    let main = entity
+                        .materials
+                        .or_insert_with(Part::MAIN.into(), Material::default);
                     main.base.insert(name, Value::Fixed(x));
                 }
                 1 => entity.materials = painted(&format!(r#""{name}":{}"#, dice.part())).materials,
-                2 => _ = entity.materials.remove(MAIN),
+                2 => _ = entity.materials.remove(Part::MAIN),
                 3 => entity = entity.clone(),
                 _ => {
-                    if let Some(main) = entity.materials.get_mut(MAIN) {
+                    if let Some(main) = entity.materials.get_mut(Part::MAIN) {
                         main.base.remove(&name);
                     }
                 }
             }
             let new = entity
                 .materials
-                .get(MAIN)
+                .get(Part::MAIN)
                 .map(|is| worked_out(is, Time::default()));
             let usual = (Surface::default(), true, None);
             assert_eq!(
-                surface_of(&entity.materials, Time::default()),
+                surface_of(&entity.materials, Part::MAIN, Time::default()),
                 new.unwrap_or(usual),
                 "{round}"
             );
@@ -482,13 +499,11 @@ mod tests {
                 let body = Json::read(r#"{"shape":"box"}"#, 1).unwrap();
                 let is = Entity {
                     id: entity,
-                    kind: "shape".into(),
-                    body: Body::of("shape", body).unwrap(),
                     materials: match base.as_str() {
                         "" => Default::default(),
                         base => painted(base).materials,
                     },
-                    ..Entity::default()
+                    ..Entity::made_of("shape", Body::of("shape", body).unwrap())
                 };
                 project.entities.insert(entity, is);
                 let stands = Placement {

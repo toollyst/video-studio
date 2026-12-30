@@ -14,7 +14,7 @@ use kino_math::Time;
 use crate::kept::Kept;
 use crate::moves::moves_itself;
 use crate::order::{Grain, Order};
-use crate::scene::{Seen, StillNeeds, shown};
+use crate::scene::{Given, StillNeeds, shown};
 use crate::stand::{Found, Standing, Turned};
 
 /// What is known of a placement before the others are calculated.
@@ -78,7 +78,7 @@ pub(crate) struct Stills {
     pub things: Arc<Vec<Thing>>,
     pub needs: Arc<StillNeeds>,
     /// All the rest that they give to a moment.
-    pub seen: Seen,
+    pub seen: Given,
     /// No thing is further from the origin along any axis.
     pub far: f64,
 }
@@ -106,7 +106,7 @@ impl Stills {
         let mut few: Vec<usize> = Vec::new();
         // Which ones are to be calculated again, and with them all that needs them.
         let mut again = Vec::new();
-        let mut seen = Seen::default();
+        let mut seen = Given::default();
         for (number, (id, needs)) in order.needs.iter().enumerate() {
             while old.next_if(|(one, ..)| one < id).is_some() {}
             let one = old.next_if(|(one, ..)| one == id);
@@ -220,7 +220,7 @@ fn keep(
     _kept: &mut Kept,
     standing: &mut Standing,
     numbers: &[usize],
-    seen: &mut Seen,
+    seen: &mut Given,
 ) -> Vec<Slot> {
     #[cfg(test)]
     (_kept.stills_made += numbers.len());

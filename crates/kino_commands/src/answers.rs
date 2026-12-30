@@ -226,6 +226,7 @@ const ENTITY: Shape = named!["EntityRow":
     /// Where in its list a row stands. Equal ones stand by `id`.
     order: Text,
     name: Text,
+    /// That of its first part, or `empty`.
     kind: Text,
     category: Text,
     /// How many meters it usually goes in a second. `null` when nobody said so, and then it is as
@@ -233,10 +234,53 @@ const ENTITY: Shape = named!["EntityRow":
     cruise: OrNull(&Number),
     /// The same, whoever says it.
     speed: Number,
+    /// That of its first shape. `null` when nobody gave it one.
+    color: OrNull(&COLOR),
+    /// The part that it films with: the first camera that is there.
+    camera: OrNull(&Text),
+    /// What is in it, `main` first.
+    parts: List(&PART),
+];
+
+/// Angles in degrees around x, y and z, and in which order they turn it.
+const DEGREES: Shape = Group(group![e: POINT, order: Text]);
+const PART: Shape = named!["PartRow":
+    /// What commands call it.
+    part: Text,
+    /// What it is called for people. Often nothing.
+    name: Text,
+    kind: Text,
+    /// Whether it is there, with what goes along with it.
+    on: Yes,
+    /// The part that it goes along with.
+    parent: OrNull(&Text),
+    /// Where it is in that, or else in the entity.
+    p: POINT,
+    q: List(&Number),
+    /// The same direction in degrees, as somebody gave it.
+    turn: DEGREES,
+    s: POINT,
+    /// The name of the material that a shape looks like.
+    material: Text,
     /// `null` when only a newer version knows it.
     body: OrNull(&BODY),
     /// `null` when nobody gave it one.
     color: OrNull(&COLOR),
+];
+
+/// The answer to `entity.bodies`.
+pub(crate) const BODIES: Shape = Group(group![all: List(&BODY_THERE)]);
+
+const BODY_THERE: Shape = named!["BodyThere":
+    kind: Text,
+    /// `null` for what has only one.
+    shape: OrNull(&Text),
+    /// By the way to them in the `body`.
+    values: List(&Group(group![
+        name: Text,
+        is: Any,
+        keys: Yes,
+    ])),
 ];
 
 const ORIGIN: Shape = Word(&["middle", "floor"]);
@@ -441,7 +485,7 @@ const PLACEMENT: Shape = named!["PlacementRow":
     /// The direction as a quaternion.
     q: OrNull(&TURN),
     /// The same as angles in degrees, as somebody gave them, and the order in which they turn it.
-    turn: OrNull(&Group(group![e: POINT, order: Text])),
+    turn: OrNull(&DEGREES),
     /// Whether one of these angles has keys.
     turns: Yes,
     /// How many times bigger it is.

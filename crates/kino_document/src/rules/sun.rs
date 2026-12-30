@@ -3,7 +3,12 @@
 use super::{Broken, Rule, field};
 use crate::change::Place;
 use crate::files::Project;
-use crate::records::Body;
+use crate::records::{Body, Entity};
+
+fn has_sun(entity: &Entity) -> bool {
+    let mut all = entity.parts.values();
+    all.any(|part| matches!(part.body, Body::Sun(_)))
+}
 
 pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
     let Place::Scene(scene) = at else { return };
@@ -16,7 +21,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         "stands in another scene"
     } else {
         match project.entities.get(&is.entity) {
-            Some(entity) if !matches!(entity.body, Body::Sun(_)) => "is not a sun",
+            Some(entity) if !has_sun(entity) => "is not a sun",
             _ => return,
         }
     };

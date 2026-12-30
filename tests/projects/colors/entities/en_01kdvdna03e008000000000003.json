@@ -1,12 +1,16 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna03e008000000000003",
   "name": "Floor",
   "order": "a0",
-  "kind": "shape",
   "category": "prop",
-  "body": {
-    "shape": "plane",
-    "params": {"size":[40,40]}
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {
+        "shape": "plane",
+        "params": {"size":[40,40]}
+      }
+    }
   }
 }

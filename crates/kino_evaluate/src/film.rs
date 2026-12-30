@@ -3,7 +3,7 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
-use kino_document::{Body, FilmId, Place, PlacementId, Project, SceneId, Shot, ShotId};
+use kino_document::{FilmId, Place, PlacementId, Project, SceneId, Shot, ShotId};
 use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
@@ -295,7 +295,7 @@ fn is_camera_in(project: &Project, scene: SceneId, camera: PlacementId) -> Resul
         return Err("the camera of this shot is in another scene");
     }
     let entity = project.entities.get(&placement.entity);
-    if !entity.is_some_and(|entity| matches!(entity.body, Body::Camera(_))) {
+    if !entity.is_some_and(|entity| entity.camera().is_some()) {
         return Err("the camera of this shot is not a camera");
     }
     Ok(())

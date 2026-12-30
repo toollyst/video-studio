@@ -537,7 +537,7 @@ fn nothing_looks_back_on_something_mirrored() {
                     let camera = moving.world.project.entities[&camera].clone();
                     front = camera.forward;
                     let entity = moving.world.project.entities.get_mut(&is).unwrap();
-                    (entity.kind, entity.body) = (camera.kind, camera.body);
+                    entity.parts = camera.parts;
                 }
                 moving.world.project.entities.get_mut(&is).unwrap().forward = front;
                 moving.did(r#"placement.rotate "e":[15,40,5]"#);

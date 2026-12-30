@@ -58,7 +58,7 @@ fn pin_others(work: &mut Work, PinOthers { keep }: PinOthers) -> Done {
     let free = |entity| {
         let entity = project.entities.get(entity);
         entity.is_some_and(|is| {
-            ["camera", "light"].contains(&&*is.kind)
+            ["camera", "light"].contains(&is.kind())
                 || ["camera", "light", "sound"].contains(&&*is.category)
         })
     };

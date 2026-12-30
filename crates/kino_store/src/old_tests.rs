@@ -175,7 +175,13 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let mut opened = states[0].clone();
     opened.insert("project.json".into(), states[1]["project.json"].clone());
     let (path, text) = OLD[0];
-    let text = text.replace("entity/1", "entity/8");
+    let text = text.replace("entity/1", "entity/9");
+    let text = text.replace("  \"kind\": \"shape\",\n", "").replace(
+        r#""body": {"shape":"box"}"#,
+        r#""parts": {
+    "main": {"kind":"shape","body":{"shape":"box"}}
+  }"#,
+    );
     opened.insert(path.into(), text.into_bytes());
     let mut dice = Dice(5);
     for point in 0..writes.len() {
@@ -372,7 +378,7 @@ fn a_number_that_nothing_can_have_in_a_journal_stops_nothing() {
     let body = r#""body":{"shape":"sun","params":{"power":5}}"#;
     let new = format!(r#"{{"id":"{sun}","name":"Sun","kind":"light",{body}}}"#);
     let power = format!(
-        r#"{{"of":"{sun}","path":["body"],"to":{{"shape":"sun","params":{{"power":4}}}}}}"#
+        r#"{{"of":"{sun}","path":["parts","main","body"],"to":{{"shape":"sun","params":{{"power":4}}}}}}"#
     );
     for (name, args) in [
         ("entity.create", &*new),

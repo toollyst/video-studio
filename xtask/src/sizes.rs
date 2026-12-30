@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// How the files begin that a page only gets when they are needed. All others come first.
-const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
+const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 
 /// What comes first, compressed, in thousands of bytes. The engine comes in one piece, so whatever
 /// can be done anew adds to it: whoever needs more raises this in the same change, by what it
@@ -25,7 +25,7 @@ const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1663;
+const FIRST_KB: usize = 1688;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -249,7 +249,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That a picture is asked for again when its file came while it was looked for took less than 1.
 // That names and numbers come out of files, which the engine reads and the page shows, so that each
 // can be another one, together with how a hand shakes, took 24: 15 of the engine and 9 of the page.
-const EVERYTHING_KB: usize = 2248;
+// That an entity is empty and whatever it is made of is put into it, so that one can be a shape, a
+// light and a camera at once, took 26: 22 of the engine and 4 of the page.
+// The list of what is new grows with every change, so there is room for a while.
+const EVERYTHING_KB: usize = 2285;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

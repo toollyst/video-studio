@@ -8,7 +8,8 @@ import { floorIn } from "./view/around.ts";
  * A lamp hangs above it, and a spotlight shines onto it from there.
  */
 export function placeOf(entity: Outline["entities"][number], now: Eye | null) {
-  const { kind, body } = entity;
+  // It is about the first thing that it is made of.
+  const { kind, body = null } = entity.parts[0] ?? {};
   if (kind === "camera") return { p: now?.p, q: now?.q };
   const shape = body && "shape" in body ? body.shape : undefined;
   const isLamp = shape === "point" || shape === "spot";

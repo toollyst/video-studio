@@ -2,8 +2,24 @@
 //! written, changed and read again.
 
 use crate::change::{Change, Place, Step, inside, spell, whole, written};
+use crate::entity_records::Part;
 use crate::field::{Field, Inside, Notes};
 use crate::files::Project;
+use crate::id::EntityId;
+use crate::json::Json;
+
+/// A part of an entity that becomes this, when `way` leads to one. Its body cannot be read without
+/// its kind, so it is made anew. The outer `None` is when it cannot be that.
+#[allow(clippy::option_option)]
+fn part_of(at: Place, way: &[Step], json: &Json) -> Option<Option<(EntityId, String, Part)>> {
+    let (Place::Entity(id), [Step::Field("parts"), Step::Name(name)]) = (at, way) else {
+        return Some(None);
+    };
+    let (mut part, notes) = (Part::default(), &mut Notes::new());
+    part.anew(json.clone(), notes).ok()?;
+    part.read_body(notes).ok()?;
+    Some(Some((id, name.to_string(), part)))
+}
 
 impl Project {
     /// Makes a change that is inside one entry of a list, or inside something that somebody gave
@@ -32,7 +48,13 @@ impl Project {
         }
         let mut back = inside(&mut json, rest, change.clone()).ok()?;
         written(&json).ok()?;
-        one.anew(json, &mut Notes::new()).ok()?;
+        let part = part_of(at, way, &json)?;
+        if part.is_none() {
+            one.anew(json, &mut Notes::new()).ok()?;
+        }
+        let now = part
+            .as_ref()
+            .map_or_else(|| one.write(), |(.., part)| part.write());
         if let Change::Set { path, .. }
         | Change::Insert { path, .. }
         | Change::Remove { path, .. }
@@ -40,7 +62,10 @@ impl Project {
         {
             *path = [way, path].concat();
         }
-        Some((back, one.write() != before))
+        if let Some((id, name, part)) = part {
+            self.entities.get_mut(&id)?.parts.insert(name, part);
+        }
+        Some((back, now != before))
     }
 
     /// The record itself, when all of it is one value that knows what is inside.

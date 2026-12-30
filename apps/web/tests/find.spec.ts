@@ -164,6 +164,7 @@ const inPhoto = async (page: Page) => {
 const runsOver = (page: Page) => field(page, "The hour changes over time").click();
 const ticksFog = (page: Page) => field(page, "Fog").click();
 const box = presses("Box (prop)");
+const inBox = both(box, (page) => page.getByText("Where it is in Box").click());
 const ball = (page: Page) => row(page, "Ball").click();
 const and = (name: string) => (page: Page) =>
   row(page, name).click({ modifiers: ["ControlOrMeta"] });
@@ -273,6 +274,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "entity.setBody": [box, types("width", "3"), ["3 1.4 4.2"]],
   "entity.setMaterial": [box, colors("entity.setMaterial"), sameColor],
   "entity.resetMaterial": [both(box, types("Roughness", "0.9")), presses("Reset")],
+  "entity.attach": [box, both(presses("+ Attach"), presses("Attach ball"))],
+  "entity.detach": [inBox, presses("Detach main"), ["main"]],
+  "entity.setPart": [inBox, types("part x", "3"), ["main", "3 0 0"]],
   "entity.setSourceInfo": [box, types("Made by", "A"), ["by", "A"]],
   "camera.createFromView": [clicks("[data-room=shoot]"), presses("Place a camera here")],
   "camera.forkForShot": [shared, presses("A camera of its own")],

@@ -10,6 +10,7 @@ import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
+import { shapeOf } from "../values/table.ts";
 import { Corners } from "./Corners.tsx";
 import { Fog } from "./Fog.tsx";
 
@@ -164,8 +165,8 @@ function Exposed({ engine, scene, now }: Omit<Props, "outline">) {
 /** Says that a sun of the scene comes before that of its sky, and takes it out. */
 function OwnSun({ outline, scene }: { outline: Outline; scene: string }) {
   const suns = outline.placements.filter(({ entity, ...is }) => {
-    const body = byId(outline.entities, entity)?.body;
-    return is.scene === scene && body && "shape" in body && body.shape === "sun";
+    const parts = byId(outline.entities, entity)?.parts ?? [];
+    return is.scene === scene && parts.some((part) => part.on && shapeOf(part) === "shape.sun");
   });
   return (
     <>

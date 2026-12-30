@@ -5,7 +5,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use kino_document::{
-    Body, Entity, Field, Material, Names, PlacementId, Project, SceneId, Value, View,
+    Body, Entity, Field, Material, Names, Part, PlacementId, Project, SceneId, Value, View,
 };
 use kino_frame::{
     Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
@@ -13,9 +13,11 @@ use kino_frame::{
 };
 use kino_math::{Quat, Time, subtract, unit};
 
+use crate::bodies::shapes_of;
 use crate::color::{chosen_finish, grey, shown as shown_color};
 use crate::corners::corners_at;
 use crate::exposed::{Daylight, ev_under, exposed};
+use crate::few::Few;
 use crate::fog::fog_at;
 use crate::frame::Frame;
 use crate::kept::Kept;
@@ -23,7 +25,7 @@ use crate::keys::value_at;
 use crate::lit::{Lit, lit};
 use crate::shape::Shape;
 use crate::sky::{Hour, Own, PhotoSky, hour_of};
-use crate::stand::{Standing, Stands};
+use crate::stand::{Seen, Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
 
@@ -194,12 +196,11 @@ impl PartialEq for SceneMoment {
 pub(crate) struct Shown {
     /// What is not as it should be.
     say: Vec<String>,
-    is: Shows,
+    all: Few<Shows>,
 }
 
 #[derive(Clone)]
 enum Shows {
-    Nothing,
     /// With what is behind its keys, and whether it only stands for something else. The number
     /// is not known yet.
     Thing(Thing, Shape, Vec<Picture>, bool),
@@ -210,7 +211,7 @@ enum Shows {
 
 /// What some placements give to a moment.
 #[derive(Default)]
-pub(crate) struct Seen {
+pub(crate) struct Given {
     pub things: Vec<Thing>,
     pub needs: StillNeeds,
     left_out: Vec<(PlacementId, String)>,
@@ -219,23 +220,25 @@ pub(crate) struct Seen {
     overlays: Vec<(PlacementId, Overlay)>,
 }
 
-impl Seen {
-    pub fn add(&mut self, number: usize, id: PlacementId, Shown { say, is }: Shown) {
+impl Given {
+    pub fn add(&mut self, number: usize, id: PlacementId, Shown { say, all }: Shown) {
         self.left_out.extend(say.into_iter().map(|why| (id, why)));
-        match is {
-            Shows::Thing(thing, shape, files, stands_for) => {
-                if stands_for {
-                    self.boxes.insert(id, thing.place.at);
+        for is in all {
+            match is {
+                Shows::Thing(thing, shape, files, stands_for) => {
+                    if stands_for {
+                        self.boxes.insert(id, thing.place.at);
+                    }
+                    self.needs.shapes.insert(thing.mesh, shape);
+                    let files = files.into_iter().map(|file| (file.key(), file));
+                    self.needs.pictures.extend(files);
+                    let number = number as u32;
+                    self.things.push(Thing { number, ..thing });
                 }
-                self.needs.shapes.insert(thing.mesh, shape);
-                let files = files.into_iter().map(|file| (file.key(), file));
-                self.needs.pictures.extend(files);
-                let number = number as u32;
-                self.things.push(Thing { number, ..thing });
+                Shows::Light(light) => self.lights.push((id, light)),
+                Shows::Overlay(is) => self.overlays.push((id, is)),
+                Shows::Camera(..) => {}
             }
-            Shows::Light(light) => self.lights.push((id, light)),
-            Shows::Overlay(is) => self.overlays.push((id, is)),
-            Shows::Nothing | Shows::Camera(..) => {}
         }
     }
 
@@ -362,10 +365,8 @@ impl Kept {
         let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
         there.ok_or("this camera is not in the scene")?;
         let stands = self.stands(project, id, time)?;
-        match stands.what {
-            What::Camera(lens) => Ok(seen_by(lens, &stands).0),
-            _ => Err("it is not a camera".into()),
-        }
+        let found = stands.all.iter().find_map(seen_by);
+        Ok(found.ok_or("it is not a camera")?.0)
     }
 
     /// The same as a view: from where it sees, how it is turned, and its lens.
@@ -382,75 +383,77 @@ impl Kept {
         let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
         there.ok_or("this camera is not in the scene")?;
         let stands = self.stands(project, id, time)?;
-        match stands.what {
-            What::Camera(lens) => Ok(seen_by(lens, &stands).1),
-            _ => Err("it is not a camera".into()),
-        }
+        let found = stands.all.iter().find_map(seen_by);
+        Ok(found.ok_or("it is not a camera")?.1)
     }
 }
 
 /// The last two steps, for one of those that a part calculates.
 pub(crate) fn shown(standing: &Standing, at: usize) -> Shown {
-    let stands = match standing.stands(at) {
+    let mut stands = match standing.stands(at) {
         Ok(stands) => stands,
         Err(why) => {
-            let (say, is) = (vec![why], Shows::Nothing);
-            return Shown { say, is };
+            let (say, all) = (vec![why], Few::default());
+            return Shown { say, all };
         }
     };
-    let mut say = stands.say.clone();
-    let is = match stands.what {
+    let mut say = std::mem::take(&mut stands.say);
+    let mut all = Few::default();
+    for one in std::mem::take(&mut stands.all) {
+        if let Some(is) = shows(&stands, one, &mut say) {
+            all.push(is);
+        }
+    }
+    Shown { say, all }
+}
+
+/// What there is to see of one part. `None` when that is nothing.
+fn shows(stands: &Stands, one: Seen, say: &mut Vec<String>) -> Option<Shows> {
+    if let Some((camera, view)) = seen_by(&one) {
+        return Some(Shows::Camera(camera, Some(view)));
+    }
+    let (place, facing, seen) = (one.place, one.facing, stands.seen);
+    match one.what {
         What::Shape(shape, surface, pictured, instead) => {
-            if let Some(why) = no_picture(shape, &stands.place) {
+            if let Some(why) = no_picture(shape, &place) {
                 // What keys make so small for a while is as somebody wants it.
-                say.extend((stands.seen && !stands.sized).then(|| why.into()));
-                let is = Shows::Nothing;
-                return Shown { say, is };
+                say.extend((seen && !stands.sized).then(|| why.into()));
+                return None;
             }
-            let instead = instead.filter(|(_, stands_for)| stands.seen || !stands_for);
+            let instead = instead.filter(|(_, stands_for)| seen || !stands_for);
             let stands_for = instead.as_ref().is_some_and(|(_, stands_for)| *stands_for);
             say.extend(instead.map(|(why, _)| why));
             let (maps, files) = pictured.map(|is| (is.maps, is.files)).unzip();
             let thing = Thing {
                 number: 0,
                 mesh: shape.key(),
-                place: stands.place,
+                place,
                 surface,
                 maps,
                 paint: PaintKey::default(),
-                seen: stands.seen,
+                seen,
                 shadow: stands.shadow,
             };
-            Shows::Thing(thing, shape, files.unwrap_or_default(), stands_for)
+            let files = files.unwrap_or_default();
+            Some(Shows::Thing(thing, shape, files, stands_for))
         }
-        What::Camera(lens) => {
-            let (camera, view) = seen_by(lens, &stands);
-            Shows::Camera(camera, Some(view))
-        }
+        // That was looked at before.
+        What::Camera(_) => None,
         What::Light(lit, why) => {
             say.extend(why);
             // Whoever hides a light turns it off.
-            match stands.seen {
-                true => Shows::Light(lit.at(stands.place.at, stands.whereabouts.facing)),
-                false => Shows::Nothing,
-            }
+            seen.then(|| Shows::Light(lit.at(place.at, facing)))
         }
         What::Point(form, color, why) => {
             say.extend(why);
-            let (place, facing) = (stands.place, stands.whereabouts.facing);
-            let is = Overlay {
+            seen.then_some(Shows::Overlay(Overlay {
                 form,
                 place,
                 facing,
                 color,
-            };
-            match stands.seen {
-                true => Shows::Overlay(is),
-                false => Shows::Nothing,
-            }
+            }))
         }
-    };
-    Shown { say, is }
+    }
 }
 
 /// Everything that moves, put together with what stands still.
@@ -480,11 +483,14 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     all.moment.still = Arc::clone(&stills.things);
     // A camera never counts as standing still.
     let mut seen_from = None;
-    let mut seen = Seen::default();
+    let mut seen = Given::default();
     for (at, (number, id)) in standing.ids().enumerate() {
         let shown = shown(standing, at);
         if camera == Some(id) {
-            seen_from = Some(shown.is.clone());
+            seen_from = shown.all.iter().find_map(|one| match one {
+                Shows::Camera(camera, view) => Some((*camera, view.clone())),
+                _ => None,
+            });
         }
         seen.add(number, id, shown);
     }
@@ -553,7 +559,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         .filter(|fog| fog.density > 0.0 && fog.max > 0.0);
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
-    if let Some(Shows::Camera(camera, view)) = seen_from {
+    if let Some((camera, view)) = seen_from {
         let camera = exposed(project, None, all.moment.ev, camera);
         (all.moment.camera, all.camera) = (camera, view);
     } else if let Some(id) = camera
@@ -599,17 +605,20 @@ impl SceneMoment {
     }
 }
 
-/// A camera where it stands, and the same as a view.
-fn seen_by(lens: Camera, stands: &Stands) -> (Camera, View) {
-    let place = stands.place;
+/// A camera where it stands, and the same as a view. `None` when it is none.
+fn seen_by(is: &Seen) -> Option<(Camera, View)> {
+    let What::Camera(lens) = is.what else {
+        return None;
+    };
+    let place = is.place;
     let view = View {
         p: place.at,
-        q: stands.q,
+        q: is.q,
         lens: lens.focal_mm,
         sensor: lens.sensor_mm,
         ..View::default()
     };
-    (Camera { place, ..lens }, view)
+    Some((Camera { place, ..lens }, view))
 }
 
 /// A camera of `scene` at `time`, without the rest of the scene.
@@ -707,8 +716,13 @@ pub(crate) enum What {
 /// How much light of a screen a point is without a color, or with one that cannot be read.
 const ORANGE: [f32; 3] = [1.0, 0.318_546_8, 0.0];
 
-/// Whether the measures of a shape, a lens or a light are written down as they are.
-pub(crate) fn measured(body: &Body) -> bool {
+/// Whether the measures of all shapes, lenses and lights in it are written down as they are.
+pub(crate) fn measured(entity: &Entity) -> bool {
+    entity.bodies().all(|(_, part)| is_measured(&part.body))
+}
+
+/// The same for one of them.
+pub(crate) fn is_measured(body: &Body) -> bool {
     let mut all = body.lengths().into_iter().flatten();
     let color = body.tone().is_none_or(|is| is.fixed().is_some());
     color && all.all(|(_, is)| is.fixed().is_some())
@@ -717,27 +731,18 @@ pub(crate) fn measured(body: &Body) -> bool {
 /// The keys of all shapes that the entities of a project have now.
 #[must_use]
 pub fn shapes_in(project: &Project) -> BTreeSet<MeshKey> {
-    let all = project.entities.values();
-    let what = |is: &Entity| what(is, &is.body, &is.materials, Time::default());
-    kino_math::set(all.filter_map(|entity| match what(entity) {
-        Ok(What::Shape(shape, ..)) => Some(shape.key()),
-        _ => None,
-    }))
+    let all = project.entities.values().flat_map(shapes_of);
+    kino_math::set(all.map(|(shape, _)| shape.key()))
 }
 
-/// What an entity is at `time` with this body and these materials.
-pub(crate) fn what(
-    entity: &Entity,
-    body: &Body,
-    materials: &Names<Material>,
-    time: Time,
-) -> Result<What, String> {
-    if let Some(shape) = Shape::of(body, time) {
-        let (surface, is_read, pictured) = surface_of(materials, time);
+/// What a part of an entity is at `time` with these materials.
+pub(crate) fn what(part: &Part, materials: &Names<Material>, time: Time) -> Result<What, String> {
+    if let Some(shape) = Shape::of(&part.body, time) {
+        let (surface, is_read, pictured) = surface_of(materials, &part.material, time);
         let say = (!is_read).then(|| ("its color cannot be read, so it is grey".into(), false));
         return Ok(What::Shape(shape?, surface, pictured, say));
     }
-    Ok(match body {
+    Ok(match &part.body {
         Body::Point(body) => {
             let form = Body::FORMS.into_iter().find(|form| *form == body.form);
             let color = body.color.as_ref();
@@ -752,13 +757,13 @@ pub(crate) fn what(
             exposure: exposure(&body.exposure, time)?,
             ..Camera::default()
         }),
-        Body::Sun(_) | Body::Bulb(_) | Body::Spot(_) => lit(body, time)?,
+        Body::Sun(_) | Body::Bulb(_) | Body::Spot(_) => lit(&part.body, time)?,
         _ => {
-            let kind = &entity.kind;
+            let kind = &part.kind;
             if NOTHING_TO_SEE.contains(&kind.as_str()) {
                 return Err(format!("a \"{kind}\" of this sort cannot be shown yet"));
             }
-            let why = match Entity::KINDS.contains(&kind.as_str()) {
+            let why = match Part::KINDS.contains(&kind.as_str()) {
                 true => format!("a \"{kind}\" cannot be shown yet, so it is a grey box"),
                 false => format!("\"{kind}\" is not known here, so it is a grey box"),
             };

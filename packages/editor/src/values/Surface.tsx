@@ -6,11 +6,14 @@ import { Do } from "../Do.tsx";
 import { useStillWhy, useWatch } from "../use.ts";
 import { Numbers } from "./Numbers.tsx";
 import { AddPicture, PictureOf } from "./Picture.tsx";
+import { MAIN } from "./table.ts";
 import { BELOW } from "./value.ts";
 
 type Props = {
   engine: Engine | undefined;
   entity: string;
+  /** Which of its materials. */
+  slot: string;
   run: (command: Command) => Promise<boolean>;
   /** What changes with time wherever it stands. */
   changes: Set<string>;
@@ -31,31 +34,32 @@ const DOES = "entity.setMaterial";
 const isDrawn = ({ drawn, picture, map }: SurfaceValue) => drawn || (picture && map !== undefined);
 
 /** What the surface of a shape is like. All names and how far they go come from the engine. */
-export function Surface({ engine, entity, run, changes }: Props) {
-  const said = useWatch(engine, "material.values", { entity });
+export function Surface({ engine, entity, slot, run, changes }: Props) {
+  const own = { entity, ...(slot !== MAIN && { slot }) };
+  const said = useWatch(engine, "material.values", own);
   const [open, setOpen] = useState(false);
   /** Why the picture that was chosen last could not be used. */
   const [bad, setBad] = useState("");
   const why = useStillWhy(engine, bad);
   if (!said || !("all" in said)) return null;
   const { all } = said;
-  const as = (name: string, value: unknown) => ({ entity, values: { [name]: value } });
+  const as = (name: string, value: unknown) => ({ ...own, values: { [name]: value } });
   /** It is over when the values above are the new ones. The engine answers in order. */
-  const after = async () => engine?.ask("material.values", { entity }).catch(() => {});
+  const after = async () => engine?.ask("material.values", own).catch(() => {});
   const change = async (args: Args[typeof DOES]) => {
     const done = await run({ name: DOES, args });
     if (done) await after();
     return done;
   };
   const picture = (one: SurfaceValue) => {
-    const as = (map: object | null) => ({ entity, maps: { [one.name]: map } });
+    const as = (map: object | null) => ({ ...own, maps: { [one.name]: map } });
     return { as, after, set: (map: object | null) => change(as(map)) };
   };
   const value = (one: SurfaceValue, label: string) =>
     // It is seen instead of all that changes.
     one.map ? (
       <PictureOf is={one} label={label} {...picture(one)} />
-    ) : changes.has(`materials.main.base.${one.name}`) ? (
+    ) : changes.has(`materials.${slot}.base.${one.name}`) ? (
       `${label}: ${BELOW}`
     ) : (
       written(one, label)
@@ -76,7 +80,7 @@ export function Surface({ engine, entity, run, changes }: Props) {
   );
   return (
     <fieldset>
-      <legend>Surface</legend>
+      <legend>{slot === MAIN ? "Surface" : `Surface ${slot}`}</legend>
       {why && <p role="alert">{why}</p>}
       {Object.entries(FIRST).map(([name, label]) => {
         const one = all.find((one) => one.name === name);
@@ -84,6 +88,7 @@ export function Surface({ engine, entity, run, changes }: Props) {
       })}
       <Do
         name="entity.resetMaterial"
+        given={own}
         off={all.some(({ set }) => set) ? undefined : "Nothing is written about it"}
       >
         Reset

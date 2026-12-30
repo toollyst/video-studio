@@ -1,11 +1,9 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna20e008000000000020",
   "name": "Truck",
   "order": "a6",
-  "kind": "model",
   "category": "vehicle",
-  "body": {"asset":"ab12"},
   "materials": {
     "main": {
       "base": {
@@ -80,8 +78,27 @@
     }
   },
   "parts": {
+    "main": {
+      "name": "All of it",
+      "kind": "model",
+      "parent": "name",
+      "at": {"p":[0,0.1,0],"q":[0,0.6,0,0.8],"s":[1,1,2]},
+      "on": false,
+      "material": "paint",
+      "body": {"asset":"ab12"},
+      "size": [2.1,1.4,5.2]
+    },
     "name": {"name":"Body_01","kind":"bone","size":[2.1,1.4,5.2]},
-    "size": {"name":"Door_L","kind":"slot","parent":"name","size":[0.1,1,1.1]}
+    "size": {
+      "name": "Door_L",
+      "kind": "slot",
+      "parent": "name",
+      "at": {"p":[1,0,0],"q":[0,0.6,0,0.8],"s":[1,2,1]},
+      "on": false,
+      "material": "glass",
+      "body": {"holds":"a door"},
+      "size": [0.1,1,1.1]
+    }
   },
   "edits": [
     {

@@ -9,6 +9,7 @@
 mod adding_tests;
 mod alone;
 mod bake;
+mod bodies;
 mod color;
 mod corners;
 mod differs;
@@ -17,6 +18,7 @@ mod exposed;
 mod facing;
 #[cfg(test)]
 mod facing_tests;
+mod few;
 mod film;
 mod film_time;
 #[cfg(test)]

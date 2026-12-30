@@ -94,7 +94,7 @@ fn a_new_project_shows_its_floor_below_the_sky() {
     let sun = project
         .entities
         .values()
-        .find(|entity| entity.kind == "light")
+        .find(|entity| entity.kind() == "light")
         .unwrap()
         .id;
     let sun = project

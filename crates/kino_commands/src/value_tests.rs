@@ -123,7 +123,7 @@ fn field_of(of: &str, path: &[Json]) -> String {
     let steps = steps.collect::<Vec<_>>().join(" ");
     // The first part has nothing that it belongs to.
     let steps = steps.replace("parts name", "parts size");
-    let record = if steps.starts_with("body") {
+    let record = if steps.starts_with("parts main body") {
         of
     } else {
         &of[..3]
@@ -235,6 +235,8 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
         let to = line(&other(is, &ids));
         let args = format!(r#"{begin},"to":{to}}}"#);
         // What is said in a language is changed as a whole.
+        let is_part = of.starts_with("en_") && first == Some("parts");
+        let fixed = fixed || is_part && last == Some("kind") && path.len() == 3;
         if fixed || last == Some("id") && first != Some("says") {
             let refusal = world.run("value.set", &args).expect_err(&args);
             assert_eq!(refusal.code, Code::BadValue, "{args}");
@@ -274,6 +276,8 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
                 let is = all.next().and_then(|one| one.is.as_ref()).map(line);
                 // An empty list is the usual value, so it is not written. Nor is `false`.
                 let to = to
+                    .replace(r#","keep":true"#, "")
+                    .replace(r#","shadows":true"#, "")
                     .replace(r#""points":[]"#, "")
                     .replace(r#","locked":false"#, "");
                 assert_eq!(is, (!out).then_some(to), "{args}");
@@ -299,7 +303,7 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
     let codes = ruled.iter().filter_map(|one| one.split(' ').next());
     let codes = codes.collect::<BTreeSet<_>>().into_iter();
     let wanted = match entities {
-        true => "cycle notTheSun outOfRange released unknownId",
+        true => "badNumber cycle notTheSun outOfRange released unknownId",
         false => {
             "anchorCycle badNumber cycle locked notTheSun outOfRange pinned released unknownId"
         }
@@ -433,7 +437,7 @@ const REFUSED: &str = r#"
 {"of":"PL","path":["id"],"to":"pl_00000000000000000000000000"} | badValue | "id" cannot change
 {"of":"PL/motion","path":["takes",0,"id"],"to":"tk_00000000000000000000000000"} | badValue | "id" cannot change
 {"of":"PL/motion","path":["placement"],"to":"pl_00000000000000000000000000"} | badValue | "placement" cannot change
-{"of":"en_01kdvdna05e008000000000005","path":["kind"],"to":"camera"} | badValue | "kind" cannot change
+{"of":"en_01kdvdna05e008000000000005","path":["parts","main","kind"],"to":"camera"} | badValue | "kind" cannot change
 {"of":"sh_01kdvdna0pe00800000000000p","path":["number"],"to":"9"} | badValue | "number" cannot change here
 {"of":"fi_01kdvdna01e008000000000001","path":["retiredNumbers"]} | badValue | "retiredNumbers" cannot change here
 {"of":"TRUCK","path":["wearing",0,"entity"],"to":"en_00000000000000000000000000"} | unknownId | points at en_0

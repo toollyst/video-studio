@@ -6,11 +6,11 @@ use std::rc::Rc;
 use kino_document::{LayerId, PlacementId, Project, ShotId};
 use kino_math::{Time, add, subtract};
 
+use crate::bodies::is_beside;
 use crate::facing::apply;
 use crate::frame::{Frame, undone};
 use crate::kept::Kept;
 use crate::order::Order;
-use crate::shape::Shape;
 use crate::stack::{Now, adds, laid_at};
 use crate::still::Part;
 use crate::way::{PIECES, Track, Way, layer_of, timed, way_of};
@@ -130,10 +130,10 @@ impl Kept {
         let motion = project.motions.get(&(*scene, id));
         let layer = motion.and_then(|motion| layer_of(motion, into));
         let moves = motion.filter(|_| layer.is_some_and(adds));
-        let is_beside = project.entities.get(&placement.entity).is_some_and(|it| {
-            let shape = Shape::of(&it.body, Time::default()).and_then(Result::ok);
-            shape.is_some_and(|shape| shape.on_floor || it.pivot != [0.0; 3])
-        });
+        let is_beside = project
+            .entities
+            .get(&placement.entity)
+            .is_some_and(is_beside);
         if points.is_empty() || !is_beside && moves.is_none() {
             return Vec::new();
         }

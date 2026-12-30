@@ -2,7 +2,7 @@
 
 **머릿속을 찍는다.**
 
-**▶ [브라우저에서 바로 써 보기](https://toollyst.github.io/video-studio/)**: 늘 가장 새 판이고, 설치할 것이 없습니다. 그래픽카드로 그리므로 최신 크롬이나 엣지에서 여세요.
+**▶ [브라우저에서 바로 써 보기](https://toollyst.github.io/video-studio/)**: 늘 가장 새 판이고, 설치할 것이 없습니다. 그래픽카드로 그리므로 최신 크롬이나 엣지에서 여세요. [새로 된 것](CHANGELOG.md)
 
 [English](README.md)
 

@@ -29,7 +29,7 @@ test("what an entity says is found inside it, and where it came from is kept", a
   await inside.getByText("Entities", { exact: true }).click();
   await page.getByText("Inside Truck").click();
   for (const [name, count] of [
-    ["Parts", 2],
+    ["Parts", 3],
     ["Edits", 2],
     ["Releases", 1],
     ["Materials", 1],
@@ -37,7 +37,11 @@ test("what an entity says is found inside it, and where it came from is kept", a
   ]) {
     await page.getByText(`${name} (${count})`).click();
   }
-  await expect(list(page, "Parts").getByRole("button")).toHaveText(["Body_01", "Door_L"]);
+  await expect(list(page, "Parts").getByRole("button")).toHaveText([
+    "All of it",
+    "Body_01",
+    "Door_L",
+  ]);
   await expect(list(page, "Edits").getByRole("button")).toHaveText(["Round", "hair "]);
   await expect(list(page, "Releases").getByRole("button")).toHaveText(["1 First"]);
   await expect(list(page, "Materials").getByRole("button")).toHaveText([
@@ -79,8 +83,8 @@ test("what nobody knows is a grey box with its name, and can be chosen", async (
   const names = ["Cloud", "Smoke", "Storm"];
   const lines = names.map((name, n) => {
     const id = `${n}`.padStart(26, "0");
-    const entity = { format: "entity/8", id: `en_${id}`, name, order: `a${n + 6}`, kind: "새것" };
-    const rest = { category: "prop", body: { newer: 1 } };
+    const entity = { format: "entity/9", id: `en_${id}`, name, order: `a${n + 6}` };
+    const rest = { category: "prop", parts: { main: { kind: "새것", body: { newer: 1 } } } };
     writeFileSync(join(folder, `entities/en_${id}.json`), JSON.stringify({ ...entity, ...rest }));
     const at = { p: [n * 4 - 4, 3.5, 2] };
     return JSON.stringify({ id: `pl_${id}`, entity: `en_${id}`, order: `a${n + 6}`, at });

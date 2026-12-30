@@ -8,6 +8,7 @@ use crate::hit::{Foot, Ground, Ray};
 use crate::kept::Kept;
 use crate::order::moved_with;
 use crate::scene::SceneMoment;
+use crate::stand::has_no_size;
 
 /// How somebody says where something has to go.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -89,7 +90,7 @@ impl Kept {
         let has_eyes = |id: &PlacementId| {
             let placement = project.placements.get(id);
             let entity = placement.and_then(|(_, is)| project.entities.get(&is.entity));
-            entity.is_some_and(|entity| ["camera", "light"].contains(&&*entity.kind))
+            entity.is_some_and(has_no_size)
         };
         let goes = |on: &PlacementId| *on != id && !has_eyes(on) && !its.contains(on);
         let mut hits = self.hits(is, ray, camera.begins(ray.1));

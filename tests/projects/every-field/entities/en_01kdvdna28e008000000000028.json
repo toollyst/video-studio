@@ -1,12 +1,16 @@
 {
-  "format": "entity/8",
+  "format": "entity/9",
   "id": "en_01kdvdna28e008000000000028",
   "name": "Goal",
   "order": "aE",
-  "kind": "point",
   "category": "point",
-  "body": {
-    "form": "arrow",
-    "color": {"space":"srgb","v":[0.2,0.8,1]}
+  "parts": {
+    "main": {
+      "kind": "point",
+      "body": {
+        "form": "arrow",
+        "color": {"space":"srgb","v":[0.2,0.8,1]}
+      }
+    }
   }
 }
