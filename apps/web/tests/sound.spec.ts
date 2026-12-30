@@ -48,6 +48,12 @@ const field = (page: Page, name: string) => page.getByLabel(name, { exact: true 
 const choice = (page: Page, name: string) => page.getByRole("combobox", { name, exact: true });
 const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 
+/** Draws the pictures of the next files as quickly as possible, where only what is heard matters. */
+async function plain(page: Page) {
+  await page.getByRole("spinbutton", { name: "Edges" }).last().fill("1");
+  await page.getByRole("spinbutton", { name: "Corners" }).last().fill("0");
+}
+
 /** Puts a file where frame `n` of the film is. */
 async function add(page: Page, name: string, buffer: Buffer, n = 0) {
   await field(page, "Frame").fill(`${n}`);
@@ -241,6 +247,7 @@ test("a film with pictures has its sounds in it, at the same moment", async ({ p
   writeFileSync(info.outputPath("page.wav"), await make(page));
   await page.locator('[data-do="export.open"]').click();
   await page.locator('[data-do="export.size"]').selectOption("720");
+  await plain(page);
   await page.getByRole("button", { name: "Jobs" }).click();
   await on(page).make.click();
   const film = await made(info, "Two shots.mp4", "film.mp4");
@@ -293,6 +300,7 @@ test("nothing is lost in a FLAC file, alone or with the pictures", async ({ page
     await page.locator(".export").getByRole("button", { name: button }).click();
     files.push(await file);
   }
+  await plain(page);
   await page.getByRole("combobox", { name: "Its sound", exact: true }).selectOption("FLAC");
   await page.getByRole("button", { name: "Jobs" }).click();
   const mp4 = made(info, `${name}.mp4`, "film.mp4");
@@ -322,6 +330,7 @@ test("a video is as large as was asked, and has the codec that was chosen", asyn
     page.getByRole("combobox", { name, exact: true }),
   );
   if (!file || !codec) throw new Error("there are two lists");
+  await plain(page);
   await expect(codec.locator("option")).toHaveText(["The first that works", "H.264", "VP9", "AV1"]);
   await page.getByRole("button", { name: "Jobs" }).click();
   /** How many bytes the pictures and the sounds of the next video have, and what they are. */

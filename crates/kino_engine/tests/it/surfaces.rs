@@ -215,6 +215,7 @@ fn forty_balls_look_right() {
     compare(
         "surfaces",
         &pollster::block_on(picture).unwrap().unwrap().0,
-        100,
+        // How much the surface turns within a point is up to the card, right at the edges.
+        150,
     );
 }

@@ -3,10 +3,10 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { howMany } from "./film.ts";
-import { inFull } from "./looks.ts";
+import { plainly } from "./looks.ts";
 
 // The picture has room for exactly 960 × 540 then.
-test.beforeEach(({ context }) => inFull(context));
+test.beforeEach(({ context }) => plainly(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 
 let errors: string[] = [];
