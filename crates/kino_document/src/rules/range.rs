@@ -17,7 +17,7 @@ use crate::json::{Is, Json};
 use crate::keyable::{Own, surface_way};
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
-use crate::scene_records::{Clock, Fog, Follow, Row};
+use crate::scene_records::{Clock, Fog, Follow, Row, World};
 use crate::value::{Color, Value};
 
 /// A value that nothing can have.
@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 70] = [
+pub const LIMITS: [&str; 82] = [
     "power",
     "size.box",
     "size.plane",
@@ -72,6 +72,18 @@ pub const LIMITS: [&str; 70] = [
     "sky.cover",
     "sky.turn",
     "sky.lux",
+    "world.suns",
+    "world.light",
+    "world.warm",
+    "world.size",
+    "world.angle",
+    "world.long",
+    "world.every",
+    "world.far",
+    "world.takes",
+    "world.ahead",
+    "world.part",
+    "world.darker",
     "fog.density",
     "fog.height",
     "fog.falloff",
@@ -132,7 +144,7 @@ const GRADES: [&str; 4] = [
 ];
 
 /// Nothing when nothing is `bad`. `path` is empty when it is all of what was looked at.
-fn limit(
+pub(crate) fn limit(
     name: &'static str,
     path: &'static str,
     at: usize,
@@ -307,7 +319,7 @@ fn of_camera(field: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
 }
 
 /// The numbers called `field` that are not from `least` to `most`.
-fn between(
+pub(crate) fn between(
     name: &'static str,
     path: &'static str,
     field: &str,
@@ -517,7 +529,7 @@ pub fn sky(json: Option<&Json>) -> Vec<Limit> {
 
 /// That of a `surface` only says how much of the light it sends back. `called` is what the
 /// color is called where it is written.
-fn color(
+pub(crate) fn color(
     [unread, nits, least, most]: [&'static str; 4],
     called: &str,
     json: Option<&Json>,
@@ -714,7 +726,7 @@ pub fn clock(clock: &Clock) -> Vec<Limit> {
 }
 
 /// Whether a color is of a space that is not known here, so that nobody can say more about it.
-fn is_newer(json: &Json) -> bool {
+pub(crate) fn is_newer(json: &Json) -> bool {
     let space = json.get("space").and_then(|space| space.is.text());
     space.is_some_and(|space| Space::named(space).is_none())
 }
@@ -803,6 +815,10 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 say(&[field("fog"), field("color")], self::sky(Some(color)));
             }
             say(&[field("sky"), field("date")], date(&sky.date));
+            for (to, wrong) in sky.world.iter().flat_map(World::wrong) {
+                let to = [&[field("sky"), field("world")][..], &to].concat();
+                say(&to, vec![wrong]);
+            }
             if let Some(photo) = &sky.photo {
                 let to = |name| [field("sky"), field("photo"), field(name)];
                 say(&to("turn"), sky_turn(photo.turn));

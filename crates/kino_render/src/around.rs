@@ -377,8 +377,11 @@ impl Maker {
         let Fine { open, ways } = fine;
         let scale = match from {
             Shines::Sky(sky) => {
-                let most = sky.table.as_flattened().iter();
-                most.fold(0.0, |most: f32, x| most.max(*x)).max(1e-9) / MOST
+                let most = sky.suns.iter().map(|sun| {
+                    let all = sun.table.as_flattened().iter();
+                    all.fold(0.0, |most: f32, x| most.max(*x))
+                });
+                most.sum::<f32>().max(1e-9) / MOST
             }
             // Its numbers are such that the brightest there can be is as much as fits in here.
             Shines::Photo(..) => PictureShape::SKY,

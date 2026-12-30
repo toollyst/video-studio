@@ -1,0 +1,141 @@
+AirBand
+  takes *[f64; 3]
+  middle *f64
+  wide *f64
+AirDust
+  scatters *[f64; 3]
+  takes *[f64; 3]
+  falloff *f64
+  ahead *[f64; 3]
+Anchor
+  to *text
+  of Option<text> null
+  spot Option<text> null
+  offset Time 0
+  lost bool false
+Calendar
+  each *f64
+  mean *[f64]
+  anomaly [f64] []
+  center [[f64]] []
+  node [f64] []
+  shift [f64; 2] [0,0]
+  tilt [f64] []
+  sway f64 0
+  bends Option<[f64; 3]> null
+Clouds
+  cover Value<f64> 0
+  height Value<f64> 2000
+Formula
+  f *text
+FromRule
+  from *text
+Handle<Color>
+  t *Time
+  v *Color
+Handle<f64>
+  t *Time
+  v *f64
+Key<Color>
+  t *Time
+  v *Color
+  in Option<Handle<Color>> null
+  out Option<Handle<Color>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Key<f64>
+  t *Time
+  v *f64
+  in Option<Handle<f64>> null
+  out Option<Handle<f64>> null
+  kind text "key"
+  shape text "auto"
+  pose Option<text> null
+  anchor Option<Anchor> null
+Keys<Color>
+  keys *[Key<Color>]
+Keys<f64>
+  keys *[Key<f64>]
+Location
+  id *Id (an id that begins with "lo_")
+  name *text
+  order *Order (a place in a row, such as "a0")
+  sky Sky {}
+  north f64 0
+  latlong Option<[f64; 2]> null
+  zone Option<f64> null
+  releases [Release] []
+Release
+  number *i64
+  hash *text
+  note text ""
+  by text ""
+  at text ""
+Sky
+  kind Option<text> null
+  color Option<Json> null
+  time Value<f64> 43200
+  date text "2026-06-21"
+  haze Value<f64> 1
+  sun Option<Id (an id that begins with "pl_")> null
+  moon Option<Id (an id that begins with "pl_")> null
+  clouds Option<Clouds> null
+  photo Option<SkyPhoto> null
+  world Option<World> null
+SkyPhoto
+  asset *text
+  name text ""
+  turn f64 0
+  lux f64 10000
+  shown bool true
+  sun bool true
+SunWay
+  kind text "still"
+  high Value<f64> 45
+  around Value<f64> 0
+  every f64 86400
+  highest f64 43200
+  pole f64 45
+  calendar Option<Calendar> null
+Value<Color>
+  Color, keys: Keys<Color>, f: Formula, from: FromRule
+Value<f64>
+  f64, keys: Keys<f64>, f: Formula, from: FromRule
+World
+  name text ""
+  suns {WorldSun} {}
+  air Option<WorldAir> null
+  ground *WorldGround
+  stars f64 1
+  spin [f64; 2] [0,0]
+  latlong [f64; 2] [0,0]
+  night WorldNight {}
+  through f64 0.2
+  exposure WorldExposure {}
+WorldAir
+  height *f64
+  scatters *[f64; 3]
+  falloff *f64
+  dust Option<AirDust> null
+  band Option<AirBand> null
+WorldExposure
+  sky f64 0.45
+  darker [[f64; 2]] []
+WorldGround
+  radius *f64
+  color [f64; 3] [0.2,0.2,0.2]
+  eyes f64 0.1
+WorldNight
+  lux f64 0
+  color [f64; 3] [1,1,1]
+WorldSun
+  name text ""
+  way SunWay {}
+  power Value<f64> 100000
+  temperature Value<f64> 6500
+  color Value<Color> {"space":"srgb","v":[1,1,1]}
+  size Value<f64> 0.5
+  rounds [f64] []
+  shadows bool true

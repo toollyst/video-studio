@@ -23,7 +23,7 @@ pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
 use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};
-pub use sky::{Photo, Sky};
+pub use sky::{Photo, Sky, SkySun};
 pub use sound::{Heard, Joined, Sounding};
 pub use surface::{PaintKey, Surface};
 
@@ -255,6 +255,8 @@ pub enum Light {
         lux: f32,
         /// Its colour.
         color: [f32; 3],
+        /// The tangent of half of what it takes up of the sky: edges of shadows are as soft.
+        size: f32,
         /// Whether things throw shadows in it.
         shadows: bool,
     },
@@ -289,6 +291,14 @@ pub struct Lamp {
     pub cone: Option<Cone>,
     /// Whether things throw shadows in its light.
     pub shadows: bool,
+}
+
+impl Light {
+    /// How large a sun is that is `wide` degrees from one side to the other.
+    #[must_use]
+    pub fn half(wide: f64) -> f32 {
+        kino_math::tan(wide * std::f64::consts::PI / 360.0) as f32
+    }
 }
 
 /// Part of all directions.

@@ -17,6 +17,8 @@ pub(crate) struct Lit {
     color: [f64; 3],
     /// Whether things throw a shadow in it.
     shadows: bool,
+    /// How much of the sky a sun takes up, in degrees.
+    wide: f64,
     lamp: Option<Bulb>,
 }
 
@@ -74,6 +76,10 @@ pub(crate) fn lit(body: &Body, time: Time) -> Result<What, String> {
             Body::Spot(is) => is.params.shadows,
             _ => true,
         },
+        wide: match body {
+            Body::Sun(is) => one(&is.params.size, "size")?.clamp(0.0, 90.0),
+            _ => 0.0,
+        },
         lamp: size.map(bulb).transpose()?,
     };
     Ok(What::Light(lit, why))
@@ -101,6 +107,7 @@ impl Lit {
                 toward: facing.map(|x| -x as f32),
                 lux: power as f32,
                 color,
+                size: Light::half(self.wide),
                 shadows: self.shadows,
             };
         };

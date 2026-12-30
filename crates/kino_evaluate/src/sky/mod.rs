@@ -1,48 +1,83 @@
-//! The sky at an hour of a day: what is seen there, and how much light comes from it.
+//! The sky at an hour of a day: what is seen there, and how much light comes from it. What it is
+//! made of is in the project, see [`kino_document::World`].
 
 mod air;
 mod bright;
 mod hour;
 mod photo;
-mod sun;
 #[cfg(test)]
 mod tests;
+mod way;
 
 use std::f64::consts::PI;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
+use kino_document::WorldExposure;
 use kino_frame::Sky;
 use kino_math::color::Space;
-use kino_math::{cos, sqrt};
+use kino_math::{Mat3, cos, sqrt};
 
-use air::{Air, RADIUS, Rgb, smooth};
-#[cfg(test)]
-pub(crate) use bright::on_floor;
+use air::{Air, AirIs, Rgb, smooth};
 pub(crate) use bright::{Own, ev_for, ev_of};
 pub(crate) use hour::hour_of;
-pub use hour::{SOMEWHERE, SkyAt, earth_of, hour_at};
+pub use hour::{SkyAt, SunSeen, hour_at, spot_of, suns_seen, world_of};
 pub use photo::PhotoSky;
-pub use sun::{Earth, Heaven};
+pub use way::Spot;
 
-/// The light of the sun outside of the air, in lux.
-const SUN: f64 = 122_000.0;
-/// What comes from a night with a moon, which is not seen itself, in lux. It is there at any hour.
-const NIGHT: f64 = 0.25;
-const NIGHT_COLOR: Rgb = [0.55, 0.95, 1.7];
-/// So much of the light of a clear day comes through clouds that cover everything.
-const THROUGH: f64 = 0.18;
-/// How many skies are kept: that of the scene, and of others that are shown beside it.
-const KEPT: usize = 4;
+/// How many skies are kept, and how many sorts of air: what is seen on several screens at once,
+/// and what several threads calculate.
+const KEPT: [usize; 2] = [16, 8];
+
+/// A sun at a moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SunAt {
+    /// The way to it in the scene, with length 1.
+    pub toward: [f64; 3],
+    /// Its light where no air is before it, in lux of red, green and blue.
+    pub light: [f64; 3],
+    /// The sine of half of what it takes up of the sky.
+    pub radius: f64,
+    /// Whether things throw shadows in it.
+    pub shadows: bool,
+}
 
 /// Everything that a sky depends on.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Hour {
-    /// Where the sun is, and how the stars are turned.
-    pub heaven: Heaven,
+    /// All that shine, the first one first.
+    pub suns: Vec<SunAt>,
+    /// Turns a way in the scene into one among the stars.
+    pub stars: Mat3,
+    /// How many times as bright as ours those are.
+    pub starlight: f64,
     /// How many times as much floats in the air as on a clear day.
     pub haze: f64,
-    /// How much of the sky is covered by clouds, up to 1.
+    /// How much of the sky is covered by clouds, up to 1, and how much of all light still comes
+    /// through where they cover everything.
     pub clouds: f64,
+    /// See `clouds`.
+    pub through: f64,
+    /// The air and the ground.
+    pub air: AirIs,
+    /// What is seen everywhere at any hour, in cd/m² of red, green and blue.
+    pub night: [f64; 3],
+    /// With which exposure a picture is taken under it.
+    pub exposure: WorldExposure,
+}
+
+/// The light of a sun on the ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SunLight {
+    /// The way to it.
+    pub toward: [f32; 3],
+    /// How much of it comes onto what faces it, in lux.
+    pub lux: f64,
+    /// Its color, as bright as white.
+    pub color: [f32; 3],
+    /// The tangent of half of what it takes up of the sky.
+    pub size: f32,
+    /// Whether things throw shadows in it.
+    pub shadows: bool,
 }
 
 /// The light of a sky. All colors are in the primaries that everything is calculated in.
@@ -50,38 +85,84 @@ pub struct Hour {
 pub struct Shines {
     /// What is seen of it.
     pub sky: Arc<Sky>,
-    /// How much light comes from the sun onto what faces it, in lux, and its color.
-    pub sun: (f64, [f32; 3]),
-    /// The same for what comes from the sky onto the ground.
+    /// The suns that send light, as they stand in [`Hour`].
+    pub suns: Vec<SunLight>,
+    /// How much light comes from the sky onto the ground, in lux, and its color.
     pub around: (f64, [f32; 3]),
+    /// How bright the sky is above the horizon, in cd/m², for whoever looks one way after the
+    /// other all around.
+    pub(crate) views: [f64; bright::VIEWS],
 }
 
-/// The skies that were needed last. That changes nothing but how long it takes.
-#[derive(Debug, Default)]
-pub struct Skies {
-    air: Option<(f64, Air)>,
+/// The skies that were needed last, and what they are made with. That changes nothing but how long
+/// it takes.
+struct Skies {
+    airs: Vec<(Made, Arc<Air>)>,
     last: Vec<(Hour, Shines)>,
 }
 
-impl Skies {
-    /// The light of a sky at an hour.
-    pub fn at(&mut self, hour: &Hour) -> Shines {
-        if let Some(at) = self.last.iter().position(|(is, _)| is == hour) {
-            let is = self.last.remove(at);
-            self.last.push(is);
-        } else {
-            let air = match self.air.take() {
-                Some((haze, air)) if haze == hour.haze => air,
-                _ => Air::new(hour.haze),
-            };
-            let shines = shines(&air, hour);
-            self.air = Some((hour.haze, air));
-            if self.last.len() == KEPT {
-                self.last.remove(0);
-            }
-            self.last.push((*hour, shines));
+/// Which air it is, how hazy that is, and for how large a sun.
+type Made = (AirIs, f64, f64);
+
+static SKIES: Mutex<Skies> = Mutex::new(Skies {
+    airs: Vec::new(),
+    last: Vec::new(),
+});
+
+/// What is kept of this, if anything. What was needed last stays the longest.
+fn kept<K: PartialEq, T: Clone>(all: &mut Vec<(K, T)>, what: &K) -> Option<T> {
+    let at = all.iter().position(|(is, _)| is == what)?;
+    let is = all.remove(at);
+    let found = is.1.clone();
+    all.push(is);
+    Some(found)
+}
+
+fn keep<K: PartialEq, T>(all: &mut Vec<(K, T)>, what: K, is: T, most: usize) {
+    if all.iter().any(|(is, _)| *is == what) {
+        return;
+    }
+    if all.len() >= most {
+        all.remove(0);
+    }
+    all.push((what, is));
+}
+
+impl Hour {
+    /// Suns that stand in the scene are where its own would be, one for the other, and the sky is
+    /// as bright as with those. What the sky has no sun for lights it as it is itself.
+    pub(crate) fn led_by(&mut self, suns: &[SunAt]) {
+        let all = suns.iter().enumerate().map(|(n, sun)| SunAt {
+            toward: sun.toward,
+            ..*self.suns.get(n).unwrap_or(sun)
+        });
+        self.suns = all.take(Sky::MOST).collect();
+    }
+
+    /// The light of this sky.
+    #[must_use]
+    pub fn shines(&self) -> Shines {
+        // Nobody waits here for what somebody else calculates.
+        let there = || SKIES.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(is) = kept(&mut there().last, self) {
+            return is;
         }
-        self.last[self.last.len() - 1].1.clone()
+        let is = shines(self, &|radius| {
+            let what = (self.air, self.haze, radius);
+            let (found, like) = {
+                let mut there = there();
+                let like = |(is, _): &&(Made, Arc<Air>)| (is.0, is.1) == (what.0, what.1);
+                let like = there.airs.iter().find(like).map(|(_, air)| Arc::clone(air));
+                (kept(&mut there.airs, &what), like)
+            };
+            found.unwrap_or_else(|| {
+                let air = Arc::new(Air::new(self.air, self.haze, radius, like.as_deref()));
+                keep(&mut there().airs, what, Arc::clone(&air), KEPT[1]);
+                air
+            })
+        });
+        keep(&mut there().last, self.clone(), is.clone(), KEPT[0]);
+        is
     }
 }
 
@@ -104,30 +185,91 @@ fn primaries(light: Rgb) -> [f32; 3] {
     Space::Linear.to_acescg(light).map(|x| x.max(0.0) as f32)
 }
 
-fn shines(air: &Air, hour: &Hour) -> Shines {
-    let high = hour.heaven.sun[1];
+fn shines(hour: &Hour, air_for: &dyn Fn(f64) -> Arc<Air>) -> Shines {
     let clouds = hour.clouds;
-    let direct = air.arrives(high).map(|x| x * SUN);
-    let mut clear = Vec::with_capacity((Sky::ABOVE + Sky::BELOW) * Sky::WIDE);
-    for row in 0..Sky::ABOVE + Sky::BELOW {
-        let [y, flat] = Sky::high(row);
-        let flat = flat * sqrt((1.0 - high * high).max(0.0));
-        let angles =
-            (0..Sky::WIDE).map(|at| (y * high + flat * cos(Sky::turn(at))).clamp(-1.0, 1.0));
-        air.seen(y, high, angles, &mut clear);
+    let dip = hour.air.dip();
+    let high: Vec<[f64; 2]> = (0..Sky::ROWS).map(|row| Sky::high(row, dip)).collect();
+    // Where there is no sun it is as if one were there that sends nothing.
+    let none = [SunAt {
+        toward: [0.0, 1.0, 0.0],
+        light: [0.0; 3],
+        radius: 1e-3,
+        shadows: false,
+    }];
+    let all = if hour.suns.is_empty() {
+        &none[..]
+    } else {
+        &hour.suns
+    };
+    let (mut suns, mut lights) = (Vec::new(), Vec::new());
+    let mut around = [0.0; 3];
+    for (n, sun) in all.iter().enumerate() {
+        let air = air_for(sun.radius);
+        let night = if n == 0 { hour.night } else { [0.0; 3] };
+        let (direct, seen) = under(&air, hour, sun, night, &high);
+        let its = onto(&seen, &high);
+        around = [0, 1, 2].map(|i| around[i] + its[i]);
+        let direct = direct.map(|x| x * (1.0 - clouds));
+        // What the sun sends comes from so small a part of the sky.
+        let disc = direct.map(|x| x / (PI * sun.radius * sun.radius));
+        let toward = sun.toward.map(|x| x as f32);
+        suns.push(kino_frame::SkySun {
+            toward,
+            disc: primaries(disc),
+            radius: sun.radius as f32,
+            table: seen.into_iter().map(primaries).collect(),
+        });
+        let (lux, color) = split(direct);
+        if lux > 0.0 {
+            lights.push(SunLight {
+                toward,
+                lux,
+                color,
+                size: (sun.radius / sqrt(1.0 - sun.radius * sun.radius)) as f32,
+                shadows: sun.shadows,
+            });
+        }
     }
-    let clear: Vec<Rgb> = clear.into_iter().map(|is| is.map(|x| x * SUN)).collect();
-    let night = NIGHT / PI / bright(NIGHT_COLOR);
-    let night = NIGHT_COLOR.map(|x| x * night);
-    let below = onto(&clear);
+    let views = bright::views(&suns);
+    Shines {
+        views,
+        suns: lights,
+        around: split(around),
+        sky: Arc::new(Sky {
+            suns,
+            stars: hour.stars,
+            starlight: hour.starlight as f32,
+            clear: (1.0 - clouds) as f32,
+            dip: dip as f32,
+        }),
+    }
+}
+
+/// What comes from a sun by itself, and what is seen of the sky in its light. Light only adds up,
+/// so with many suns each one has its own.
+fn under(air: &Air, hour: &Hour, sun: &SunAt, night: Rgb, high: &[[f64; 2]]) -> (Rgb, Vec<Rgb>) {
+    let y = sun.toward[1];
+    let clouds = hour.clouds;
+    let direct = air.arrives(y);
+    let direct = [0, 1, 2].map(|i| direct[i] * sun.light[i]);
+    let mut clear = Vec::with_capacity(Sky::ROWS * Sky::WIDE);
+    for [up, flat] in high {
+        let flat = flat * sqrt((1.0 - y * y).max(0.0));
+        let angles = (0..Sky::WIDE).map(|at| (up * y + flat * cos(Sky::turn(at))).clamp(-1.0, 1.0));
+        air.seen(*up, y, angles, &mut clear);
+    }
+    let clear: Vec<Rgb> = (clear.into_iter())
+        .map(|is| [0, 1, 2].map(|i| is[i] * sun.light[i]))
+        .collect();
+    let below = onto(&clear, high);
     // White clouds, of which the lower ones are darker (Moon and Spencer, 1942).
-    let all = (bright(direct) * high.max(0.0) + bright(below)) * THROUGH;
+    let all = (bright(direct) * y.max(0.0) + bright(below)) * hour.through;
     let cover = |y: f64| all * 9.0 / (7.0 * PI) * (1.0 + 2.0 * y.max(0.0)) / 3.0;
     let ground = all / PI;
-    let seen: Vec<Rgb> = (clear.iter().enumerate())
+    let seen = (clear.iter().enumerate())
         .map(|(at, is)| {
             let row = at / Sky::WIDE;
-            let [y, _] = Sky::high(row);
+            let [y, _] = high[row];
             let far = 1.0 - 0.8 * smooth(-y * 20.0);
             [0, 1, 2].map(|i| {
                 let gray = match row < Sky::ABOVE {
@@ -135,7 +277,7 @@ fn shines(air: &Air, hour: &Hour) -> Shines {
                     // Far away the ground is lost in what lies over it.
                     false => {
                         let near = smooth(-y * 8.0);
-                        cover(0.0) + (ground * air::EARTH[i] - cover(0.0)) * near
+                        cover(0.0) + (ground * hour.air.color[i] - cover(0.0)) * near
                     }
                 };
                 // So is it in clear air, only further away.
@@ -150,30 +292,16 @@ fn shines(air: &Air, hour: &Hour) -> Shines {
             })
         })
         .collect();
-    let direct = direct.map(|x| x * (1.0 - clouds));
-    // What the sun sends comes from so small a part of the sky.
-    let disc = direct.map(|x| x / (PI * RADIUS * RADIUS));
-    let [x, y, z] = hour.heaven.sun.map(|x| x as f32);
-    Shines {
-        sun: split(direct),
-        around: split(onto(&seen)),
-        sky: Arc::new(Sky {
-            sun: [x, y, z],
-            disc: primaries(disc),
-            stars: hour.heaven.stars,
-            clear: (1.0 - clouds) as f32,
-            table: seen.into_iter().map(primaries).collect(),
-        }),
-    }
+    (direct, seen)
 }
 
 /// How much light such a sky sends onto the ground, in lux.
-fn onto(table: &[Rgb]) -> Rgb {
+fn onto(table: &[Rgb], high: &[[f64; 2]]) -> Rgb {
     let mut all = [0.0; 3];
     // Each part between two rows and two columns with what is in its middle, more or less.
     for row in 0..Sky::ABOVE - 1 {
-        let [low, high] = [Sky::high(row)[0], Sky::high(row + 1)[0]];
-        let weight = (high * high - low * low) / 2.0;
+        let [low, up] = [high[row][0], high[row + 1][0]];
+        let weight = (up * up - low * low) / 2.0;
         for at in 0..Sky::WIDE - 1 {
             // Both halves of the sky are the same.
             let wide = 2.0 * (Sky::turn(at + 1) - Sky::turn(at));

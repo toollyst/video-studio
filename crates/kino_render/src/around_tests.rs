@@ -3,7 +3,7 @@
 use std::f64::consts::PI;
 use std::sync::Arc;
 
-use kino_frame::{Behind, Moment, Place, Sky, Surface};
+use kino_frame::{Behind, Moment, Place, Sky, SkySun, Surface};
 use kino_math::{Mat3, add, atan2, cos, cross, exp, log2, sin, sqrt, unit};
 
 use crate::Skipped;
@@ -15,26 +15,35 @@ fn scale(a: [f64; 3], by: f64) -> [f64; 3] {
     a.map(|x| x * by)
 }
 
+/// How far below the horizon the ground begins in these.
+const DIP: f64 = 0.0056;
+
 /// A sky with the sun so high, and light by the sine of the height of a way and the cosine
 /// between that and the sun.
 fn sky(sun: f64, light: impl Fn(f64, f64) -> f64) -> Sky {
     let (y, flat) = (sin(sun.to_radians()), cos(sun.to_radians()));
     let table = (0..Sky::ABOVE + Sky::BELOW).flat_map(|row| {
-        let [high, wide] = Sky::high(row);
+        let [high, wide] = Sky::high(row, DIP);
         let light = &light;
         (0..Sky::WIDE).map(move |at| {
             let angle = high * y + wide * flat * cos(Sky::turn(at));
             [light(high, angle) as f32; 3]
         })
     });
-    Sky {
+    let sun = SkySun {
         // Neither along an axis nor between two.
-        sun: [flat * 0.8, y, flat * 0.6].map(|x| x as f32),
+        toward: [flat * 0.8, y, flat * 0.6].map(|x| x as f32),
         // Nobody should find any of this on a surface.
         disc: [1e6; 3],
-        stars: Mat3::IDENTITY,
-        clear: 1.0,
+        radius: 0.004_65,
         table: table.collect(),
+    };
+    Sky {
+        suns: vec![sun],
+        stars: Mat3::IDENTITY,
+        starlight: 1.0,
+        clear: 1.0,
+        dip: DIP as f32,
     }
 }
 
@@ -64,7 +73,7 @@ pub(crate) fn skies() -> [Sky; 3] {
 
 /// What the table says about a way, as the shader reads it.
 fn light(sky: &Sky, [x, y, z]: [f64; 3]) -> f64 {
-    let [sx, _, sz] = sky.sun.map(f64::from);
+    let [sx, _, sz] = sky.suns[0].toward.map(f64::from);
     let turn = atan2(x * sz - z * sx, x * sx + z * sz).abs();
     let high = atan2(y, sqrt(x * x + z * z));
     let across = sqrt(turn / PI) * (Sky::WIDE - 1) as f64;
@@ -72,7 +81,7 @@ fn light(sky: &Sky, [x, y, z]: [f64; 3]) -> f64 {
     let (first, up, rows) = if high >= 0.0 {
         (0, sqrt(high / quarter), Sky::ABOVE)
     } else {
-        let below = ((-high - Sky::DIP) / (quarter - Sky::DIP)).max(0.0);
+        let below = ((-high - DIP) / (quarter - DIP)).max(0.0);
         (Sky::ABOVE, sqrt(below), Sky::BELOW)
     };
     let down = up.min(1.0) * (rows - 1) as f64;
@@ -81,7 +90,8 @@ fn light(sky: &Sky, [x, y, z]: [f64; 3]) -> f64 {
         (across as usize).min(Sky::WIDE - 2),
     );
     let (g, f) = (down - row as f64, across - at as f64);
-    let there = |row: usize, at: usize| f64::from(sky.table[(first + row) * Sky::WIDE + at][0]);
+    let there =
+        |row: usize, at: usize| f64::from(sky.suns[0].table[(first + row) * Sky::WIDE + at][0]);
     let mix = |a: f64, b: f64, part: f64| a + (b - a) * part;
     let line = |row| mix(there(row, at), there(row, at + 1), f);
     mix(line(row), line(row + 1), g)

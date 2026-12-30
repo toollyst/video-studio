@@ -5,6 +5,7 @@ import marks from "../../../../defaults/marks.json";
 import fresh from "../../../../defaults/new.json";
 import nights from "../../../../defaults/nights.json";
 import quality from "../../../../defaults/quality.json";
+import worlds from "../../../../defaults/worlds.json";
 import { NAMES } from "../bridge/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
@@ -46,6 +47,15 @@ export type Night = {
   haze: number;
   exposure?: number;
 };
+/**
+ * What the sky at an hour can be made of. The rest of it is as the command `sky.setWorld` takes it.
+ */
+export type World = {
+  label: string;
+  says: string;
+  suns: Record<string, object>;
+  air?: object;
+};
 
 /**
  * What is done where nobody says anything, and which numbers stand behind a name. The engine knows
@@ -73,6 +83,7 @@ export type Defaults = {
   marks: typeof marks;
   editor: typeof editor;
   nights: Record<string, Night>;
+  worlds: Record<string, World>;
   library: { kinds: Record<string, Made>; categories: Record<string, Category> };
   /** The commands that make a new project, as text. */
   projects: Record<string, string>;
@@ -92,6 +103,7 @@ export const APP = {
   marks,
   editor,
   nights,
+  worlds,
   library,
   projects,
 } as unknown as Defaults;
@@ -104,6 +116,7 @@ const OPEN = new Set([
   "marks/plan/colors",
   "editor/sensors",
   "nights",
+  "worlds",
   "library/kinds",
   "library/categories",
   "projects",
@@ -120,7 +133,7 @@ const LISTS = new Set([
   "editor/sizes",
 ]);
 /** What only the engine can say something about. */
-const ANY = /^library\/[^/]+\/[^/]+\/body$/;
+const ANY = /^(library\/[^/]+\/[^/]+\/body|worlds\/[^/]+)$/;
 
 export const isGroup = (is: unknown): is is Group =>
   typeof is === "object" && is !== null && !Array.isArray(is);
@@ -226,6 +239,7 @@ export function wrongDefaults(all: Defaults): string | undefined {
     [quality.screen, quality.sets, "quality/sets"],
     [quality.screenWithoutCard, quality.sets, "quality/sets"],
     [files.size, files.sizes, "files/sizes"],
+    [all.new.world, all.worlds, "worlds"],
     ...kinds.map((as): [string | undefined, object, string] => [
       as,
       library.kinds,

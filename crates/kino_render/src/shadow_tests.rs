@@ -46,6 +46,7 @@ fn sun(toward: [f64; 3]) -> Light {
         toward: toward.map(|x| x as f32),
         lux: (0.9 * PI * 1.2) as f32,
         color: [1.0; 3],
+        size: 0.004_65,
         shadows: true,
     }
 }

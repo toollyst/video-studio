@@ -132,10 +132,11 @@ const askOf = (name: string) =>
  * button wait. Nothing outside this folder knows how the two talk.
  */
 /** What somebody gave of all that the engine takes where nobody says anything. */
-type Taken = { new: object; marks: object; quality: { files: object } };
+type Taken = { new: object; marks: object; worlds: object; quality: { files: object } };
 const usualOf = (taken: Taken): Usual => ({
   usual: JSON.stringify(taken.new),
   marks: JSON.stringify(taken.marks),
+  worlds: JSON.stringify(taken.worlds),
   files: JSON.stringify(taken.quality.files),
 });
 

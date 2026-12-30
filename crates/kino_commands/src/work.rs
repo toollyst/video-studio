@@ -271,8 +271,12 @@ impl<'a> Work<'a> {
 
     /// Takes a value out, which makes it the usual one.
     pub fn clear(&mut self, at: Place, field: &'static str) -> Done {
-        let (path, to) = (vec![Step::Field(field)], None);
-        self.change(Change::Set { at, path, to })
+        self.clear_at(at, vec![Step::Field(field)])
+    }
+
+    /// The same for what is further in.
+    pub fn clear_at(&mut self, at: Place, path: Vec<Step>) -> Done {
+        self.change(Change::Set { at, path, to: None })
     }
 
     pub fn entity(&self, id: EntityId) -> Done<&Entity> {

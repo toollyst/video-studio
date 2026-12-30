@@ -1,5 +1,5 @@
 {
-  "format": "location/3",
+  "format": "location/4",
   "id": "lo_01kdvdna03e008000000000003",
   "name": "Stage",
   "order": "a0",
@@ -12,7 +12,63 @@
     "sun": "pl_01kdvdna0be00800000000000b",
     "moon": "pl_01kdvdna0ae00800000000000a",
     "clouds": {"cover":0.4,"height":1500},
-    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false}
+    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false},
+    "world": {
+      "name": "Ours",
+      "suns": {
+        "sun": {
+          "name": "Sun",
+          "way": {
+            "kind": "calendar",
+            "high": 30,
+            "around": 20,
+            "every": 144000,
+            "highest": 72000,
+            "pole": 60,
+            "calendar": {
+              "each": 36525,
+              "mean": [280.46646,36000.76983,0.0003032],
+              "anomaly": [357.52911,35999.05029,-0.0001537],
+              "center": [
+                [1.914602,-0.004817,-1.4e-5],
+                [0.019993]
+              ],
+              "node": [125.04,-1934.136],
+              "shift": [-0.00569,-0.00478],
+              "tilt": [23.439291,-0.0130042],
+              "sway": 0.00256,
+              "bends": [0.017,10.3,5.11]
+            }
+          },
+          "power": 122000,
+          "temperature": 5800,
+          "color": {"space":"srgb","v":[1,0.9,0.8]},
+          "size": 0.53,
+          "rounds": [1,0.35],
+          "shadows": false
+        }
+      },
+      "air": {
+        "height": 100,
+        "scatters": [0.0058,0.0136,0.0331],
+        "falloff": 8,
+        "dust": {"scatters":[0.004,0.004,0.004],"takes":[0.0044,0.0044,0.0044],"falloff":1.2,"ahead":[0.8,0.8,0.8]},
+        "band": {"takes":[0.00065,0.00188,9e-5],"middle":25,"wide":15}
+      },
+      "ground": {"radius":6360,"color":[0.24,0.26,0.2],"eyes":0.2},
+      "stars": 2,
+      "spin": [280.46,360.99],
+      "latlong": [37.5,127],
+      "night": {"lux":0.25,"color":[0.55,0.95,1.7]},
+      "through": 0.18,
+      "exposure": {
+        "sky": 0.4,
+        "darker": [
+          [0.4,2.7],
+          [16000,0]
+        ]
+      }
+    }
   },
   "north": 30,
   "latlong": [52.5,13.4],

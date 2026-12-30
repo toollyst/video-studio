@@ -10,8 +10,8 @@ use kino_gpu::{Gpu, wgpu};
 use crate::paints::{often, shader};
 use crate::scene_pass::{Axes, bytes};
 
-/// Eight times four numbers.
-const INPUT: u64 = 8 * 16;
+/// Seven times four numbers, and for each sun twice as many.
+const INPUT: u64 = (7 + 2 * Sky::MOST as u64) * 16;
 /// Above this, in cd/m², nobody sees the stars, which take the longest.
 const DARK: f32 = 200.0;
 
@@ -28,6 +28,8 @@ pub(crate) struct Drawn {
     /// Whether there is nothing else in the picture.
     alone: bool,
     on_card: Option<(wgpu::Buffer, wgpu::Texture, wgpu::BindGroup)>,
+    /// How many suns there is room for on it.
+    room: u32,
 }
 
 impl Drawn {
@@ -57,8 +59,9 @@ impl Drawn {
         sky: &Arc<Sky>,
         (axes, lens, point, more): (&Axes, [f32; 2], Option<f32>, f32),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
-        let has_stars = point.is_some() && sky.zenith() < DARK && sky.clear > 0.0;
-        let disc = point.map_or([0.0; 3], |_| sky.disc);
+        let bright = sky.clear * sky.starlight;
+        let has_stars = point.is_some() && bright > 0.0 && sky.zenith() < DARK * sky.starlight;
+        let suns = &sky.suns[..sky.suns.len().min(Sky::MOST)];
         let alone = self.alone;
         let which = usize::from(has_stars) + 2 * usize::from(samples > 1);
         let pipeline = self.pipelines.borrow_mut()[which]
@@ -66,8 +69,8 @@ impl Drawn {
                 let shader = shader(gpu, "sky", kino_shade::wgsl!("sky.wgsl").into());
                 let constants = [
                     ("kino_has_stars", f64::from(u8::from(has_stars))),
+                    ("kino_rows", Sky::ROWS as f64),
                     ("kino_above", Sky::ABOVE as f64),
-                    ("kino_dip", Sky::DIP),
                 ];
                 let target = (format.into(), alone, samples);
                 pipeline(
@@ -78,6 +81,11 @@ impl Drawn {
                 )
             })
             .clone();
+        if self.room != suns.len() as u32 {
+            (self.on_card, self.is) = (None, None);
+            self.room = suns.len() as u32;
+        }
+        let size = size(self.room);
         let (input, texture, group) = self.on_card.get_or_insert_with(|| {
             let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("sky"),
@@ -87,7 +95,7 @@ impl Drawn {
             });
             let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("sky"),
-                size: SIZE,
+                size,
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
@@ -115,41 +123,48 @@ impl Drawn {
             (input, texture, group)
         });
         if !self.is.as_ref().is_some_and(|is| Arc::ptr_eq(is, sky)) {
-            let texels = sky.table.iter().flat_map(|[r, g, b]| [*r, *g, *b, 1.0]);
+            let texels = suns.iter().flat_map(|sun| &sun.table);
+            let texels = texels.flat_map(|[r, g, b]| [*r, *g, *b, 1.0]);
             let layout = wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(SIZE.width * 16),
+                bytes_per_row: Some(size.width * 16),
                 rows_per_image: None,
             };
             let texels = bytes(&texels.collect::<Vec<_>>());
             let to = texture.as_image_copy();
-            gpu.queue.write_texture(to, &texels, layout, SIZE);
+            gpu.queue.write_texture(to, &texels, layout, size);
             self.is = Some(Arc::clone(sky));
         }
         let with = |[x, y, z]: [f32; 3], w: f32| [x, y, z, w];
         let [right, up, back] = axes.map(|axis| axis.map(|x| x as f32));
         let [x, y, z] = sky.stars.0;
-        let numbers = [
+        let mut numbers = vec![
             with(right, lens[0]),
             with(up, lens[1]),
             with(back, more),
-            with(sky.sun, point.unwrap_or(1e-3)),
-            with(disc, sky.clear),
-            with(x, 0.0),
+            [point.unwrap_or(1e-3), sky.clear, suns.len() as f32, sky.dip],
+            with(x, sky.starlight),
             with(y, 0.0),
             with(z, 0.0),
         ];
+        for sun in suns {
+            let disc = if point.is_some() { sun.disc } else { [0.0; 3] };
+            numbers.extend([with(sun.toward, sun.radius), with(disc, 0.0)]);
+        }
         gpu.queue
             .write_buffer(input, 0, &bytes(numbers.as_flattened()));
         (pipeline, group.clone())
     }
 }
 
-const SIZE: wgpu::Extent3d = wgpu::Extent3d {
-    width: Sky::WIDE as u32,
-    height: (Sky::ABOVE + Sky::BELOW) as u32,
-    depth_or_array_layers: 1,
-};
+/// How large the picture is that has the tables of so many suns.
+fn size(suns: u32) -> wgpu::Extent3d {
+    wgpu::Extent3d {
+        width: Sky::WIDE as u32,
+        height: Sky::ROWS as u32 * suns.max(1),
+        depth_or_array_layers: 1,
+    }
+}
 
 fn layout(gpu: &Gpu) -> wgpu::BindGroupLayout {
     let entry = |binding, ty| wgpu::BindGroupLayoutEntry {

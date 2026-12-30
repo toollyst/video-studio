@@ -113,6 +113,8 @@ mod value_tests;
 #[cfg(test)]
 mod whole_tests;
 mod work;
+#[cfg(test)]
+mod world_sky_tests;
 
 pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;

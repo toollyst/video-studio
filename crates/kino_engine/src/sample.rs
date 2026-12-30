@@ -72,6 +72,9 @@ pub fn sample(time: Time) -> Moment {
     moment
 }
 
+/// The tangent of half of what a sun takes up of a sky that says nothing about it.
+const SIZE: f32 = 0.004_625;
+
 /// Which sky a scene has.
 pub enum SkyIs<'a> {
     /// That of a sunny day.
@@ -100,17 +103,13 @@ pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
         return;
     }
     let has_sun = !moon && moment.lights.iter().any(is_sun);
-    let sun = |moment: &mut Moment, sun: Light| {
-        if moon
-            && moment
-                .lights
-                .iter()
-                .any(|moon| on_floor(moon) >= on_floor(&sun))
-        {
+    let shine = |moment: &mut Moment, suns: Vec<Light>| {
+        let most = suns.iter().map(on_floor).fold(0.0, f32::max);
+        if suns.is_empty() || moon && moment.lights.iter().any(|moon| on_floor(moon) >= most) {
             return;
         }
         moment.lights.retain(|light| !(moon && is_sun(light)));
-        moment.lights.push(sun);
+        moment.lights.extend(suns);
     };
     if let SkyIs::Photo(photo, found) = sky {
         let one = |picture: PictureKey| Photo {
@@ -121,17 +120,15 @@ pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
         let light = one(photo.light.key());
         if let Some(is_there) = found.filter(|_| photo.sun && !has_sun) {
             let (bright, color) = is_there.split();
-            sun(
-                moment,
-                Light::Sun {
-                    toward: light
-                        .in_world(is_there.toward.map(f64::from))
-                        .map(|x| x as f32),
-                    lux: bright * light.lux,
-                    color,
-                    shadows: is.shadows,
-                },
-            );
+            let toward = light.in_world(is_there.toward.map(f64::from));
+            let one = Light::Sun {
+                toward: toward.map(|x| x as f32),
+                lux: bright * light.lux,
+                color,
+                size: SIZE,
+                shadows: is.shadows,
+            };
+            shine(moment, vec![one]);
         }
         moment.lights.push(Light::Photo(light));
         let seen = photo.seen.as_ref().unwrap_or(&photo.light);
@@ -139,18 +136,18 @@ pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
         return;
     }
     if let SkyIs::Hour(shines) = sky {
-        let Shines { sky, around, .. } = shines;
-        let (lux, color) = shines.sun;
-        if !has_sun && lux > 0.0 {
-            sun(
-                moment,
-                Light::Sun {
-                    toward: sky.sun,
-                    lux: lux as f32 * much,
-                    color,
-                    shadows: is.shadows,
-                },
-            );
+        let Shines {
+            sky, around, suns, ..
+        } = shines;
+        if !has_sun {
+            let all = suns.into_iter().map(|sun| Light::Sun {
+                toward: sun.toward,
+                lux: sun.lux as f32 * much,
+                color: sun.color,
+                size: sun.size,
+                shadows: is.shadows && sun.shadows,
+            });
+            shine(moment, all.collect());
         }
         let (lux, color) = around;
         let lux = lux as f32 * much;
@@ -159,15 +156,14 @@ pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
         return;
     }
     if !has_sun {
-        sun(
-            moment,
-            Light::Sun {
-                toward: [0.5, 0.8, 0.6],
-                lux: 100_000.0 * much,
-                color: [1.0, 1.0, 1.0],
-                shadows: is.shadows,
-            },
-        );
+        let one = Light::Sun {
+            toward: [0.5, 0.8, 0.6],
+            lux: 100_000.0 * much,
+            color: [1.0, 1.0, 1.0],
+            size: SIZE,
+            shadows: is.shadows,
+        };
+        shine(moment, vec![one]);
     }
     moment.lights.push(Light::Around {
         lux: 15_000.0 * much,

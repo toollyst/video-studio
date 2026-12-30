@@ -101,7 +101,7 @@ fn attach(work: &mut Work, args: Attach) -> Done {
         Some(name) => name,
         None => free_name(entity, &args.kind),
     };
-    is_name(&name)?;
+    is_name(&name, "a part")?;
     if entity.parts.contains_key(&name) {
         let why = format!("\"{}\" has a part \"{name}\" already", entity.name);
         return Err(Refusal::bad(why).fix("give the new one another name, or none"));
@@ -180,12 +180,13 @@ fn way(name: &str) -> [Step; 2] {
     [Step::Field("parts"), Step::Name(name.into())]
 }
 
-fn is_name(name: &str) -> Done {
+/// Whether this can name `what`.
+pub fn is_name(name: &str, what: &str) -> Done {
     let fits = |c: char| c.is_alphanumeric() || ['-', '_'].contains(&c);
     if !name.is_empty() && name.chars().all(fits) {
         return Ok(());
     }
-    let why = format!("a part cannot be called \"{name}\"");
+    let why = format!("{what} cannot be called \"{name}\"");
     Err(Refusal::bad(why).fix("use letters, digits, - and _, and \"name\" for any other text"))
 }
 

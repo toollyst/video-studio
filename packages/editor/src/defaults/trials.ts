@@ -2,13 +2,17 @@ import type { Engine } from "../bridge/engine.ts";
 import { type Defaults, isGroup, type Json, lookOf } from "./defaults.ts";
 
 /** What is made of each of these, as commands, by the way to it. */
-function trials({ nights, library, projects }: Defaults): Map<string, string> {
+function trials({ nights, worlds, library, projects }: Defaults): Map<string, string> {
   const all = new Map<string, string>();
   const make = (name: string, args: object) => `one = ${name} ${JSON.stringify(args)}`;
   const scene = make("scene.create", { name: "Scene" });
   for (const [name, night] of Object.entries(nights)) {
     const look = `scene.applyLook ${JSON.stringify({ scene: "$one", ...lookOf(night) })}`;
     all.set(`nights/${name}`, `${scene}\n${look}`);
+  }
+  for (const [name, { label, says, ...world }] of Object.entries(worlds)) {
+    const sky = `sky.setWorld ${JSON.stringify({ scene: "$one", world })}`;
+    all.set(`worlds/${name}`, `${scene}\n${sky}`);
   }
   const { kinds, categories } = library;
   const entity = (name: string, is?: { kind?: Json; body?: Json }, more = {}) =>

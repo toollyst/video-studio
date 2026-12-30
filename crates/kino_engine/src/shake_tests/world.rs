@@ -620,9 +620,11 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         Behind::Light(color) | Behind::Screen(color) => all("the background", color)?,
         Behind::Photo(photo) => all("the photo of the sky", &[photo.lux, photo.turn as f32])?,
         Behind::Sky(sky, much) => {
-            all("the sky", sky.table.as_flattened())?;
-            all("the sun of the sky", &sky.sun)?;
-            all("the disc of the sun", &sky.disc)?;
+            for sun in &sky.suns {
+                all("the sky", sun.table.as_flattened())?;
+                all("the sun of the sky", &sun.toward)?;
+                all("the disc of the sun", &sun.disc)?;
+            }
             all("how much of the sky there is", &[*much])?;
         }
     }

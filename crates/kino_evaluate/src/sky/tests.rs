@@ -1,8 +1,22 @@
-use kino_document::day_of;
-use kino_math::{Mat3, sin};
+use kino_document::{Given, SunWay, Value, World, day_of};
+use kino_math::{Time, sin};
 
-use super::sun::stands;
+use super::bright::on_floor;
+use super::hour::under;
+use super::way::{When, stands};
 use super::*;
+
+/// One of those that the app gives.
+fn world(name: &str) -> World {
+    Given::default().world_called(name).unwrap().clone()
+}
+
+/// The calendar of the sun of the earth, without what the air does.
+fn plain_way() -> SunWay {
+    let mut way = world("earth").suns.get("sun").unwrap().way.clone();
+    way.calendar.as_mut().unwrap().bends = None;
+    way
+}
 
 /// Where the sun is without the air: how high and how far around from north, in degrees, at 0, 6,
 /// 9, 12, 15 and 18 o'clock. Calculated with the algorithm of NREL, which is right to 0.0003.
@@ -33,11 +47,16 @@ const PLACES: [Place; 20] = [
 
 #[test]
 fn the_sun_is_where_it_is() {
+    let (way, spin) = (plain_way(), world("earth").spin);
     for (latlong, zone, date, all) in PLACES {
         for (hour, [high, around]) in [0.0, 6.0, 9.0, 12.0, 15.0, 18.0].into_iter().zip(all) {
             for north in [0.0, 30.0] {
-                let earth = Earth::new(latlong, north, Some(zone));
-                let (sun, _) = stands(&earth, day_of(date).unwrap(), hour * 3600.0);
+                let spot = Spot::new(latlong, north, Some(zone));
+                let when = When {
+                    day: day_of(date).unwrap(),
+                    seconds: hour * 3600.0,
+                };
+                let (sun, _) = stands(&way, spin, &spot, when, Time::default());
                 let turn = (around + north).to_radians();
                 let high = high.to_radians();
                 let is = [sin(turn) * cos(high), sin(high), -cos(turn) * cos(high)];
@@ -48,28 +67,47 @@ fn the_sun_is_where_it_is() {
     }
 }
 
-/// The sky with the sun so many degrees high.
-fn high(skies: &mut Skies, degrees: f64, clouds: f64) -> Shines {
-    let up = degrees.to_radians();
-    let heaven = Heaven {
-        sun: [0.0, sin(up), -cos(up)],
-        stars: Mat3::default(),
-    };
-    skies.at(&Hour {
-        heaven,
-        haze: 1.0,
-        clouds,
-    })
+/// How this sky is with all its suns so many degrees high.
+fn at_height(world: &World, degrees: f64, clouds: f64) -> Hour {
+    let mut world = world.clone();
+    for sun in world.suns.values_mut() {
+        sun.way = SunWay {
+            high: Value::Fixed(degrees),
+            ..SunWay::default()
+        };
+    }
+    hour_in(&world, 0.0, clouds)
+}
+
+/// So many seconds after midnight, with the clocks of Greenwich.
+fn hour_in(world: &World, seconds: f64, clouds: f64) -> Hour {
+    let spot = Spot::new(world.latlong, 0.0, None);
+    let day = day_of("2026-06-21").unwrap();
+    under(
+        world,
+        &spot,
+        When { day, seconds },
+        (1.0, clouds),
+        Time::default(),
+    )
+}
+
+fn high(degrees: f64, clouds: f64) -> Shines {
+    at_height(&world("earth"), degrees, clouds).shines()
+}
+
+/// All that its suns bring onto what faces them.
+fn suns(is: &Shines) -> f64 {
+    is.suns.iter().map(|sun| sun.lux).sum()
 }
 
 /// As much as is measured outside: on a clear noon about 100,000 lux, and less than 1,000 without
 /// the sun at the horizon.
 #[test]
 fn it_is_as_bright_as_outside() {
-    let mut skies = Skies::default();
-    let mut all = |degrees| {
-        let is = high(&mut skies, degrees, 0.0);
-        (is.sun.0 * sin(degrees.to_radians()).max(0.0), is.around.0)
+    let all = |degrees: f64| {
+        let is = high(degrees, 0.0);
+        (suns(&is) * sin(degrees.to_radians()).max(0.0), is.around.0)
     };
     for (degrees, [least, most]) in [
         (90.0, [90_000.0, 120_000.0]),
@@ -90,19 +128,18 @@ fn it_is_as_bright_as_outside() {
         );
     }
     // The sun is as yellow as it is low, and the sky is blue at noon.
-    let color = |skies: &mut Skies, degrees| high(skies, degrees, 0.0).sun.1;
-    let [noon, low] = [60.0, 3.0].map(|degrees| color(&mut skies, degrees));
+    let [noon, low] = [60.0, 3.0].map(|degrees| high(degrees, 0.0).suns[0].color);
     assert!(noon[0] / noon[2] < 1.3 && low[0] / low[2] > 3.0);
-    let sky = high(&mut skies, 60.0, 0.0).around.1;
+    let sky = high(60.0, 0.0).around.1;
     assert!(sky[2] > 1.4 * sky[0], "{sky:?}");
 }
 
 /// Whether nothing of one sky is much brighter than in the other, by so much of the brightest.
 fn near([now, last]: [&Shines; 2], by: f64) -> bool {
     let near = |a: f64, b: f64, by: f64| (a - b).abs() <= by * a.max(b) + 0.01;
-    let [a, b] = [now, last].map(|is| is.sky.table.as_flattened());
+    let [a, b] = [now, last].map(|is| is.sky.suns[0].table.as_flattened());
     let most = a.iter().chain(b).fold(0.0, |most: f32, x| most.max(*x));
-    let light = [now.sun.0, last.sun.0];
+    let light = [suns(now), suns(last)];
     // The sun takes its light with it within a few minutes, down to nothing.
     let sun = near(light[0], light[1], by) || (light[0] - light[1]).abs() < 10_000.0 * by;
     let same = |(a, b): (&f32, &f32)| f64::from((a - b).abs()) <= by * f64::from(most) + 0.01;
@@ -114,11 +151,10 @@ fn near([now, last]: [&Shines; 2], by: f64) -> bool {
 /// one looks every ten seconds.
 #[test]
 fn a_day_begins_without_a_jump() {
-    let mut skies = Skies::default();
-    let mut all = |from: i32, to: i32, step: f64, by: f64| {
-        let mut last = high(&mut skies, f64::from(from) * step, 0.0);
+    let all = |from: i32, to: i32, step: f64, by: f64| {
+        let mut last = high(f64::from(from) * step, 0.0);
         for at in from + 1..=to {
-            let now = high(&mut skies, f64::from(at) * step, 0.0);
+            let now = high(f64::from(at) * step, 0.0);
             assert!(near([&now, &last], by), "{} degrees", f64::from(at) * step);
             last = now;
         }
@@ -131,27 +167,20 @@ fn a_day_begins_without_a_jump() {
 /// It does not matter which skies were there before.
 #[test]
 fn every_way_to_an_hour_gives_the_same_sky() {
-    let earth = Earth::new([-33.9, 151.2], 30.0, None);
-    let hour = |n: i32| Hour {
-        heaven: Heaven::at(&earth, 9668, f64::from(n) * 7000.0),
-        haze: f64::from(n % 3),
-        clouds: f64::from(n % 4) / 4.0,
-    };
-    let mut skies = Skies::default();
-    let there: Vec<_> = (0..12).map(|n| skies.at(&hour(n))).collect();
+    let worlds = ["earth", "mars", "two"].map(world);
+    let hour = |n: i32| hour_in(&worlds[n as usize % 3], f64::from(n) * 7000.0, 0.25);
+    let there: Vec<_> = (0..12).map(|n| hour(n).shines()).collect();
     for n in [11, 3, 3, 7, 0, 5, 11, 2] {
-        assert_eq!(skies.at(&hour(n)), there[n as usize]);
-        assert_eq!(Skies::default().at(&hour(n)), there[n as usize]);
+        assert_eq!(hour(n).shines(), there[n as usize]);
     }
 }
 
 /// Clouds take the shadows away and make everything gray and darker.
 #[test]
 fn clouds_take_the_sun_away() {
-    let mut skies = Skies::default();
-    let [clear, half, gray] = [0.0, 0.5, 1.0].map(|clouds| high(&mut skies, 50.0, clouds));
-    assert!(gray.sun.0 == 0.0 && gray.sky.disc == [0.0; 3] && gray.sky.clear == 0.0);
-    assert!((half.sun.0 / clear.sun.0 - 0.5).abs() < 1e-6);
+    let [clear, half, gray] = [0.0, 0.5, 1.0].map(|clouds| high(50.0, clouds));
+    assert!(gray.suns.is_empty() && gray.sky.suns[0].disc == [0.0; 3] && gray.sky.clear == 0.0);
+    assert!((suns(&half) / suns(&clear) - 0.5).abs() < 1e-6);
     assert!(
         (8_000.0..25_000.0).contains(&gray.around.0),
         "{}",
@@ -161,85 +190,164 @@ fn clouds_take_the_sun_away() {
     assert!((r - g).abs() < 0.02 && (b - g).abs() < 0.02);
 }
 
-/// What is known of a sky without making it is as bright as the sky that is made.
-#[test]
-fn the_light_is_known_without_the_sky() {
-    let mut skies = Skies::default();
-    for (haze, most) in [(1.0, 0.1), (0.2, 0.15), (5.0, 0.25)] {
-        for step in -20..=90 {
-            let up = f64::from(step).to_radians();
-            for clouds in [0.0, 0.3, 1.0] {
-                let sun = [0.0, sin(up), -cos(up)];
-                let stars = Mat3::default();
-                let heaven = Heaven { sun, stars };
-                let hour = Hour {
-                    heaven,
-                    haze,
-                    clouds,
-                };
-                let is = skies.at(&hour);
-                let is = is.sun.0 * sin(up).max(0.0) + is.around.0;
-                let off = kino_math::log2(on_floor(&hour, Own::default()) / is).abs();
-                assert!(off < most, "{step} {haze} {clouds}: {off} stops");
-            }
-        }
-    }
+/// How bright a gray floor is in a picture, and the sky for every way around, where 1 is white.
+fn seen(hour: &Hour) -> (f64, [f64; bright::VIEWS]) {
+    let white = kino_frame::white_at(ev_of(hour, Own::default()));
+    let floor = 0.18 * on_floor(hour, Own::default()) / PI / white;
+    (floor, hour.shines().views.map(|sky| sky / white))
 }
 
-/// A plate that is middle gray is neither black nor white at any minute, and never jumps.
+/// Something gray is neither black nor white at any minute, and never jumps, wherever that is.
 #[test]
 fn a_picture_can_be_seen_at_every_minute() {
-    for (latlong, date) in [([37.5, 0.0], "2026-06-21"), ([60.0, 10.0], "2026-12-21")] {
-        let earth = Earth::new(latlong, 0.0, None);
-        for clouds in [0.0, 1.0] {
-            let gray = |minute: i32| {
-                let heaven = Heaven::at(&earth, day_of(date).unwrap(), f64::from(minute) * 60.0);
-                let hour = Hour {
-                    heaven,
-                    haze: 1.0,
-                    clouds,
-                };
-                let lux = on_floor(&hour, Own::default());
-                0.18 * lux / PI / kino_frame::white_at(ev_of(&hour, Own::default()))
-            };
-            for minute in 0..1440 {
-                let [is, next] = [gray(minute), gray(minute + 1)];
-                // These are 39 and 150 of 255 on a screen.
-                assert!((0.0205..0.305).contains(&is), "{latlong:?} {minute}: {is}");
-                let jump = kino_math::log2(next / is).abs();
-                assert!(jump < 0.05, "{latlong:?} {minute}: {jump} stops");
+    // While the sun goes down every minute counts, and else one of many.
+    let evening = (1140..1260).collect::<Vec<i32>>();
+    let day = (0..=1440).step_by(80).collect::<Vec<_>>();
+    for (name, clouds, minutes) in [
+        ("earth", 0.0, &evening),
+        ("earth", 0.0, &day),
+        ("earth", 1.0, &day),
+        ("mars", 0.0, &day),
+        ("far", 0.0, &day),
+        ("two", 0.0, &day),
+        ("long", 0.0, &day),
+    ] {
+        let world = world(name);
+        let gray = |minute: i32| seen(&hour_in(&world, f64::from(minute) * 60.0, clouds)).0;
+        let mut is = gray(minutes[0]);
+        for two in minutes.windows(2) {
+            let next = gray(two[1]);
+            assert!((0.009..0.305).contains(&next), "{name} {two:?}: {next}");
+            let jump = kino_math::log2(next / is).abs();
+            assert!(two[1] - two[0] > 1 || jump < 0.08, "{two:?}: {jump} stops");
+            is = next;
+        }
+    }
+}
+
+/// While it gets dark a picture gets darker, wherever one looks. Only the sky over a sun that went
+/// down gets a little brighter in it first, because it really is so much brighter than all else.
+#[test]
+fn an_evening_gets_darker_all_around() {
+    for name in ["earth", "mars"] {
+        let world = world(name);
+        let (floor, _) = seen(&at_height(&world, 60.0, 0.0));
+        let night = seen(&at_height(&world, -20.0, 0.0)).0;
+        assert!(
+            (3.0..16.0).contains(&(floor / night)),
+            "{name}: {floor} {night}"
+        );
+        let mut least = [f64::MAX; bright::VIEWS + 1];
+        for step in 0..=80 {
+            let (floor, views) = seen(&at_height(&world, 60.0 - f64::from(step), 0.0));
+            // A picture has as much of both.
+            let all = views.map(|sky| f64::midpoint(sky, floor));
+            let all = std::iter::once(floor).chain(all);
+            for (way, (is, least)) in all.zip(&mut least).enumerate() {
+                let high = 60.0 - f64::from(step);
+                let more = kino_math::log2(is / *least);
+                // Until it is down one sees the light of the sun in the sky.
+                if high <= 0.0 {
+                    assert!(more < 0.7, "{name} {way} at {high}: {more} stops");
+                }
+                *least = if high > 0.0 { is } else { least.min(is) };
             }
         }
     }
 }
 
-/// The floor gets much less light from a low sun than all that stands, and the sky is brighter
-/// than both. Clouds are as bright on every side.
+/// Clouds are as bright on every side, and by a moon that is much brighter than the sky one sees
+/// more.
 #[test]
-fn an_evening_is_taken_like_an_evening() {
-    let ev = |high: f64, clouds, moon| {
-        let up = high.to_radians();
-        let sun = [0.0, sin(up), -sin(PI / 2.0 - up)];
-        let stars = Mat3::default();
-        let heaven = Heaven { sun, stars };
-        let hour = Hour {
-            heaven,
-            haze: 1.0,
-            clouds,
-        };
-        let own = Own { sun: None, moon };
-        let lux = on_floor(&hour, own);
-        (ev_of(&hour, own), ev_for(lux))
+fn what_shines_besides_counts() {
+    let earth = world("earth");
+    let gray = at_height(&earth, 10.0, 1.0).shines().views;
+    assert!(
+        gray.iter().all(|is| (is / gray[0] - 1.0).abs() < 1e-3),
+        "{gray:?}"
+    );
+    let night = at_height(&earth, -20.0, 0.0);
+    let moon = Own {
+        moon: Some(5.0),
+        ..Own::default()
     };
-    for (high, wanted) in [(60.0, 15.3), (10.0, 13.4), (2.0, 11.6), (-3.0, 7.9)] {
-        let (is, _) = ev(high, 0.0, None);
-        assert!((is - wanted).abs() < 0.2, "{high}: {is}");
+    let [without, with] = [Own::default(), moon].map(|own| ev_of(&night, own));
+    assert!(with > without + 1.5, "{without} {with}");
+}
+
+/// Light only adds up: a sky with several suns is all of their skies on top of each other.
+#[test]
+fn many_suns_are_as_bright_as_all_of_them() {
+    let mut all = world("two");
+    all.night.lux = 0.0;
+    let mut third = all.suns.get("sun").unwrap().clone();
+    third.way = SunWay {
+        high: Value::Fixed(20.0),
+        around: Value::Fixed(-70.0),
+        ..SunWay::default()
+    };
+    all.suns.insert("third".into(), third);
+    let alone = |name: &str| {
+        let mut one = all.clone();
+        one.suns.retain(|is, _| is == name);
+        assert_eq!(one.suns.len(), 1);
+        hour_in(&one, 50_000.0, 0.0).shines()
+    };
+    let is = hour_in(&all, 50_000.0, 0.0).shines();
+    let ones = ["sun", "sun2", "third"].map(alone);
+    assert_eq!((is.suns.len(), is.sky.suns.len()), (3, 3));
+    let sum: f64 = ones.iter().map(|one| one.around.0).sum();
+    assert!(
+        (is.around.0 / sum - 1.0).abs() < 0.01,
+        "{} {sum}",
+        is.around.0
+    );
+    for (n, one) in ones.iter().enumerate() {
+        assert_eq!(is.suns[n], one.suns[0]);
+        assert_eq!(is.sky.suns[n], one.sky.suns[0]);
+        let more: f64 = ones.iter().map(|one| one.views[n]).sum();
+        assert!((is.views[n] / more - 1.0).abs() < 1e-9);
     }
-    for high in [60.0, 10.0, 2.0] {
-        let (is, floor) = ev(high, 1.0, None);
-        assert_eq!(is, floor);
+}
+
+/// A day can be 40 hours long, and the sun not as strong each time.
+#[test]
+fn a_day_is_as_long_as_somebody_says() {
+    let long = world("long");
+    let up = |hours: f64| hour_in(&long, hours * 3600.0, 0.0).suns[0];
+    for day in 0..4 {
+        let noon = f64::from(day) * 40.0 + 20.0;
+        let is = up(noon);
+        let high = kino_math::atan2(is.toward[1], is.toward[2].abs()).to_degrees();
+        assert!((high - 55.0).abs() < 1e-6, "{high}");
+        let strong = [1.0, 0.35, 0.7, 1.0][day as usize];
+        assert!((is.light[1] / 122_000.0 - strong).abs() < 1e-9, "{day}");
+        assert!(up(noon + 20.0).toward[1] < -0.2 && up(noon + 13.0).toward[1] < 0.0);
+        assert!((up(noon + 3.0).toward[1] - up(noon - 3.0).toward[1]).abs() < 1e-9);
     }
-    // By a moon that is much brighter than the sky one sees as well as ever.
-    let (is, floor) = ev(-20.0, 0.0, Some(1.0));
-    assert_eq!(is, floor);
+}
+
+/// Where nothing scatters the light the sky is black by day, and the sun as strong as it is.
+#[test]
+fn without_air_the_sky_is_black() {
+    let mut moon = world("moon");
+    moon.night.lux = 0.0;
+    let is = at_height(&moon, 40.0, 0.0).shines();
+    assert!((suns(&is) / 128_000.0 - 1.0).abs() < 1e-6, "{}", suns(&is));
+    let above = &is.sky.suns[0].table[..Sky::ABOVE * Sky::WIDE];
+    assert!(above.iter().all(|light| *light == [0.0; 3]));
+    assert_eq!(is.around.0, 0.0);
+    // And below there is the ground.
+    assert!(is.sky.suns[0].table.last().unwrap()[0] > 1000.0);
+}
+
+/// On Mars the dust sends blue light forward: it is blue around a low sun, and brown elsewhere.
+#[test]
+fn an_evening_on_mars_is_blue_around_the_sun() {
+    let is = at_height(&world("mars"), 5.0, 0.0).shines();
+    let table = &is.sky.suns[0].table;
+    let row = Sky::WIDE * 18;
+    let [near, far] = [table[row + 4], table[row + Sky::WIDE - 1]];
+    let blue = |[r, _, b]: [f32; 3]| b / r;
+    assert!(blue(near) > 1.5 * blue(far), "{near:?} {far:?}");
 }

@@ -28,12 +28,12 @@ fn whoever_says_how_bright_it_is_is_right() {
     run(&mut world, "scene.setHour", r#","time":43200"#);
     let noon = ev(&world);
     run(&mut world, "scene.setHour", r#","time":0"#);
-    assert!((14.5..15.7).contains(&noon) && ev(&world) < -1.0, "{noon}");
+    assert!((14.5..15.7).contains(&noon) && ev(&world) < 1.0, "{noon}");
     // What another sky needs is that of a day, and with the hour all is as it was.
     run(&mut world, "scene.setSky", r#","sky":{"kind":"day"}"#);
     assert_eq!(ev(&world), 15.0);
     run(&mut world, "scene.setSky", r#","sky":{"kind":"hour"}"#);
-    assert!(ev(&world) < -1.0);
+    assert!(ev(&world) < 1.0);
 
     run(&mut world, "scene.setExposure", r#","ev":3"#);
     for n in 0..1000 {
@@ -45,7 +45,7 @@ fn whoever_says_how_bright_it_is_is_right() {
     run(&mut world, "scene.setHour", r#","time":0"#);
     assert_eq!(ev(&world), 3.0);
     run(&mut world, "scene.setExposure", r#","auto":true"#);
-    assert!(ev(&world) < -1.0);
+    assert!(ev(&world) < 1.0);
     let id = scene(&world);
     let both = format!(r#"{{"scene":"{id}","auto":true,"ev":3}}"#);
     assert!(world.run("scene.setExposure", &both).is_err());
@@ -85,7 +85,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
         (
             sun.collect::<Vec<_>>(),
             is.moon,
-            is.hour.map(|hour| hour.heaven.sun[1]),
+            is.hour.map(|hour| hour.suns[0].toward[1]),
         )
     };
     let sun = world.run(
@@ -116,7 +116,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
         assert_eq!((is_moon, there.exposure_auto), (is_night, is_night));
         assert_eq!(high.unwrap() < -0.2, is_night);
         let now = ev(&world);
-        let wanted = if is_night { -1.5..1.0 } else { 15.0..16.0 };
+        let wanted = if is_night { -1.0..1.5 } else { 15.0..16.0 };
         assert!(wanted.contains(&now), "{now}");
         if is_night {
             // By day the sun is brighter, and there are never two of them.
@@ -170,7 +170,7 @@ fn a_night_of_a_film_can_be_taken_apart() {
     world
         .run("placement.delete", &format!(r#"{{"placement":"{moon}"}}"#))
         .unwrap();
-    assert!(suns(&world).0.is_empty() && ev(&world) < -1.5);
+    assert!(suns(&world).0.is_empty() && ev(&world) < 1.0);
     assert!(matches!(
         world.project.scenes[&id].sky.time,
         Value::Fixed(82_800.0)

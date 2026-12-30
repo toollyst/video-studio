@@ -245,6 +245,16 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const label = "Hour of the day: 18.5 is half past six";
     return [{ arg: "time", label, type: "number", as }];
   },
+  "sky.setWorld": () => {
+    const all = Object.entries(defaults.value.worlds);
+    const given = all.map(([name, { label }]): [string, string] => [name, label]);
+    return [pick("given", "From where one looks", given)];
+  },
+  "sky.setSun": () => [
+    { arg: "sun", label: "Which one, like sun or sun2", type: "text" },
+    { arg: "power", label: "How many lux it has without air", type: "number" },
+  ],
+  "sky.deleteSun": () => [{ arg: "sun", label: "Which one, like sun or sun2", type: "text" }],
   "scene.setCorners": () => [
     { arg: "amount", label: "How dark corners are, from 0 to 10", type: "number" },
   ],

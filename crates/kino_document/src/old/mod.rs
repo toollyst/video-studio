@@ -14,10 +14,12 @@ mod entity_5;
 mod entity_6;
 mod entity_7;
 mod entity_8;
+mod entity_9;
 mod film_1;
 mod lights;
 mod location_1;
 mod location_2;
+mod location_3;
 mod motion_1;
 mod motion_10;
 mod motion_11;
@@ -45,6 +47,7 @@ mod scene_5;
 mod scene_6;
 mod scene_7;
 mod scene_8;
+mod scene_9;
 mod set_1;
 mod set_10;
 mod set_11;
@@ -62,6 +65,7 @@ mod set_21;
 mod set_22;
 mod set_23;
 mod set_24;
+mod set_25;
 mod set_3;
 mod set_4;
 mod set_5;
@@ -90,7 +94,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 65] = [
+const ALL: [Raise; 69] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -156,6 +160,10 @@ const ALL: [Raise; 65] = [
     set_23::RAISE,
     entity_8::RAISE,
     set_24::RAISE,
+    entity_9::RAISE,
+    scene_9::RAISE,
+    location_3::RAISE,
+    set_25::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {

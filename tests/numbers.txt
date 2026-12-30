@@ -52,6 +52,8 @@ crates/kino_document/src/rules/range.rs | RANGES | precision | where the formula
 crates/kino_document/src/rules/range.rs | RANGE_OF_CAMERA STOPS LOUDEST | precision | beyond that numbers of 32 bits get lost
 crates/kino_document/src/scene_records.rs | HAND | agreement | what the files of a project mean by a hand that says nothing else
 crates/kino_document/src/scene_records.rs | SIGHT | agreement | how far one sees in a fog, as those say it who measure it
+crates/kino_document/src/world.rs | FAR LIGHT ANGLE TAKES LONG | limit | numbers that can still be calculated with
+crates/kino_document/src/world.rs | MOST | budget | how many suns a card is told about
 crates/kino_engine/src/engine.rs | SMALL | not yet | how large the small pictures of things are
 crates/kino_engine/src/engine.rs | SWEEP | fact | the test card
 crates/kino_engine/src/engine/choose.rs | * | budget | how much is looked at in one go
@@ -93,14 +95,13 @@ crates/kino_evaluate/src/rig.rs | TURNS ARM SHAKES | agreement | what the files 
 crates/kino_evaluate/src/same.rs | FAR TURN | precision | what nobody sees
 crates/kino_evaluate/src/same.rs | MOST FEW | budget | how many moments are looked at
 crates/kino_evaluate/src/scene.rs | ORANGE | agreement | what is drawn where the files of a project say no color
-crates/kino_evaluate/src/sky/air.rs | GROUND TOP AIR DUST OZONE AHEAD EARTH EYE RADIUS | not yet | the air and the sun of the earth
 crates/kino_evaluate/src/sky/air.rs | REACH MORE STEPS WAYS | precision | how finely the light in the air is added up
-crates/kino_evaluate/src/sky/bright.rs | * | not yet | how bright a day on earth is, and how a camera takes that
-crates/kino_evaluate/src/sky/hour.rs | SOMEWHERE | not yet | where on earth a scene is that says nothing
+crates/kino_evaluate/src/sky/bright.rs | AT_0 GRAY | agreement | what an exposure value and a gray card are
+crates/kino_evaluate/src/sky/bright.rs | VIEWS UP ASIDE LOOKS | precision | where somebody looks who measures a sky all around
+crates/kino_evaluate/src/sky/hour.rs | LOOKS | precision | how a sun that comes up is looked for
 crates/kino_evaluate/src/sky/mod.rs | KEPT | budget | how many skies are kept
-crates/kino_evaluate/src/sky/mod.rs | SUN NIGHT NIGHT_COLOR THROUGH | not yet | the light of the sun and of a night on earth
-crates/kino_evaluate/src/sky/sun.rs | DAY | not yet | how long a day is
-crates/kino_evaluate/src/sky/sun.rs | DEGREE | fact | a degree
+crates/kino_evaluate/src/sky/way.rs | DAY | fact | a date has 86,400 seconds, and a world turns as often in them as somebody says
+crates/kino_evaluate/src/sky/way.rs | DEGREE | fact | a degree
 crates/kino_evaluate/src/snap.rs | FRAMES OTHERS POINTS | budget | how much is looked at while a hand moves
 crates/kino_evaluate/src/snap.rs | WORLD | fact | the axes
 crates/kino_evaluate/src/sounds.rs | * | precision | what is silent for sure, and how often a loudness is calculated anew
@@ -149,9 +150,8 @@ crates/kino_render/src/shadows.rs | BAND EDGE LEAST BRIGHT LARGEST SMALL SMALLES
 crates/kino_render/src/shadows.rs | INSIDE NEAR | precision | what is too near to be told apart
 crates/kino_render/src/shadows.rs | ROOM LAMPS MOST | budget | how much memory shadows have
 crates/kino_render/src/shadows.rs | SIDES APART | fact | the sides of a box, and where an input begins
-crates/kino_render/src/shadows.rs | SUN | not yet | how much of the sky the sun takes up
 crates/kino_render/src/sky.rs | DARK | not yet | in which light nobody sees stars
-crates/kino_render/src/sky.rs | INPUT SIZE | fact | how the input of a shader is written
+crates/kino_render/src/sky.rs | INPUT | fact | how the input of a shader is written
 crates/kino_session/src/clock.rs | * | precision | how the clock of a device with sound is understood that trembles
 crates/kino_session/src/play.rs | * | precision | how near a change of the screen a frame may come
 crates/kino_shade/src/* | * | precision | how finely the light that a surface sends back was added up

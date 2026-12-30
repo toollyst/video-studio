@@ -50,8 +50,6 @@ const USED: f64 = 0.75;
 const BRIGHT: f64 = 0.05;
 /// How wide the edge of a shadow is at least to each side, in points.
 const LEAST: f64 = 1.5;
-/// The tangent of how much of the sky a sun takes up, from its middle to its edge.
-const SUN: f64 = 0.004_625;
 
 /// What a sun sees of a part of what the camera sees, or what a lamp sees one way.
 pub(crate) struct Slice {
@@ -652,9 +650,9 @@ fn flat(rows: [[f32; 4]; 4]) -> [f32; 16] {
 impl Plan {
     /// What the row of a light says about its slices: the first, how many, and how wide the edge of
     /// a shadow gets for each metre in the light of a sun.
-    pub(crate) fn row_of(&self, light: usize) -> [f32; 4] {
+    pub(crate) fn row_of(&self, light: usize, size: f32) -> [f32; 4] {
         let [first, count] = self.of.get(light).copied().unwrap_or_default();
-        [first as f32, count as f32, SUN as f32, 0.0]
+        [first as f32, count as f32, size, 0.0]
     }
 }
 

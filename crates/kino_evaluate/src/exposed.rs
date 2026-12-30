@@ -5,7 +5,7 @@ use kino_frame::{Camera, possible};
 use kino_math::Time;
 
 use crate::color::film_of;
-use crate::sky::{Hour, Own, ev_for, ev_of, hour_of};
+use crate::sky::{Hour, Own, ev_for, ev_of, hour_of, world_of};
 use crate::{Kept, evaluate_scene};
 
 /// The exposure value that somebody said for a scene, or that of a sunny day.
@@ -16,13 +16,16 @@ pub fn ev_said(scene: &Scene) -> f64 {
 }
 
 /// The one that a scene is as bright as it should be with, under a sky with these lights.
-pub(crate) fn ev_under(scene: &Scene, hour: Option<&Hour>, own: Own) -> f64 {
+pub(crate) fn ev_under(project: &Project, scene: &Scene, hour: Option<&Hour>, own: Own) -> f64 {
     if !scene.exposure_auto {
         return ev_said(scene);
     }
     match (hour, scene.sky.kind.as_deref(), &scene.sky.photo) {
         (Some(hour), ..) => ev_of(hour, own),
-        (None, Some("photo"), Some(photo)) => ev_for(photo.lux),
+        (None, Some("photo"), Some(photo)) => {
+            let world = world_of(project, scene);
+            ev_for(photo.lux, world.map_or(&[], |world| &world.exposure.darker))
+        }
         _ => Camera::SUNNY,
     }
 }
@@ -45,7 +48,12 @@ pub fn ev_at(project: &Project, id: SceneId, at: Time) -> f64 {
     if scene.exposure_auto && all.any(|(stands_in, is)| *stands_in == id && is_sun(&is.entity)) {
         return evaluate_scene(project, id, None, at).moment.ev;
     }
-    ev_under(scene, hour_of(project, scene, at).as_ref(), Own::default())
+    ev_under(
+        project,
+        scene,
+        hour_of(project, scene, at).as_ref(),
+        Own::default(),
+    )
 }
 
 /// How much of the light of the day comes into a scene. 1 is all of it.

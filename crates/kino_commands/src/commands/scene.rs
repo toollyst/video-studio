@@ -87,6 +87,10 @@ fn create(work: &mut Work, args: Create) -> Done {
                 let why = "a new scene has no photo of a sky yet";
                 return Err(Refusal::bad(why).fix("scene.setSkyPhoto gives it one"));
             }
+            sky if sky.kind.as_deref() == Some("hour") => Sky {
+                world: work.project.usual.world().cloned(),
+                ..sky
+            },
             sky => sky,
         },
         None => Sky::default(),
@@ -130,11 +134,14 @@ pub fn put_sky(work: &mut Work, id: SceneId, sky: &Sky) -> Done {
     let scene = work.scene(id)?;
     let is_hour = |sky: &Sky| sky.kind.as_deref() == Some("hour");
     let first = scene.exposure.is_none() && !is_hour(&scene.sky) && is_hour(sky);
-    let at = Place::Scene(id);
-    if first && !scene.exposure_auto {
-        work.set(at, &[Step::Field("exposureAuto")], &true)?;
+    let mut sky = sky.clone();
+    if is_hour(&sky) && sky.world.is_none() {
+        sky.world = work.project.usual.world().cloned();
     }
-    work.set(at, &[Step::Field("sky")], sky)
+    if first && !scene.exposure_auto {
+        work.set(Place::Scene(id), &[Step::Field("exposureAuto")], &true)?;
+    }
+    super::sky::put_changed(work, id, &sky)
 }
 
 pub fn is_kind_of_sky(kind: Option<&str>) -> Done {

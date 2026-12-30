@@ -74,6 +74,10 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
             },
             light => light,
         };
+        let size = match light {
+            Light::Sun { size, .. } => size,
+            _ => 0.0,
+        };
         let row = match light {
             Light::Around { lux, color } if around.is_none() => {
                 around = sent(lux, color, seen.white);
@@ -105,7 +109,7 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
                 // Where its slices are is counted from behind the last light.
                 let mut whole = [0.0; 16];
                 whole[..12].copy_from_slice(&row);
-                whole[12..].copy_from_slice(&seen.shadows.row_of(at));
+                whole[12..].copy_from_slice(&seen.shadows.row_of(at, size));
                 all.rows.push(whole);
             }
             None => left_out += 1,

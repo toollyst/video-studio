@@ -343,6 +343,8 @@ const BODY: Shape = Named(
             power: OrNull(&Number),
             /// In kelvins.
             temperature: OrNull(&Number),
+            /// How much of the sky it takes up, in degrees.
+            size: OrNull(&Number),
             /// What gets through something in front of it.
             color: OrNull(&COLOR),
             /// Whether things throw a shadow in it.
@@ -1174,6 +1176,41 @@ pub(crate) const SKY_AT: Shape = named!["SkyNow":
         time: OrNull(&Number),
         haze: OrNull(&Number),
         clouds: OrNull(&Number),
+    ])),
+];
+
+pub(crate) const WORLD_AT: Shape = named!["WorldNow":
+    /// All of it, as `sky.setWorld` takes it.
+    world: Any,
+    /// Its suns, the first one first, as they are at this moment. There are none here as long as
+    /// the sky does not depend on the hour.
+    suns: List(&Group(group![
+        /// The name of the sun.
+        sun: Text,
+        /// How many degrees around from north to the east it is, and how high.
+        at: PAIR,
+        /// How much of its light comes onto a level floor, in lux.
+        lux: Number,
+        /// When it comes up next, and when it goes down, in seconds after midnight of the date.
+        /// `null` when it does not within one round.
+        rises: OrNull(&Number),
+        /// See `rises`.
+        sets: OrNull(&Number),
+        /// What of it can be another one at a moment, as it is now.
+        power: Number,
+        temperature: Number,
+        size: Number,
+        high: Number,
+        around: Number,
+        /// The moments of the scene for which something is said, and what.
+        keys: List(&Group(group![
+            t: Whole,
+            power: OrNull(&Number),
+            temperature: OrNull(&Number),
+            size: OrNull(&Number),
+            high: OrNull(&Number),
+            around: OrNull(&Number),
+        ])),
     ])),
 ];
 

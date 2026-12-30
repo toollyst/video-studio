@@ -126,6 +126,10 @@ export type CommandName =
   | "shot.setTimeMap"
   | "shot.split"
   | "shot.trim"
+  | "sky.addSun"
+  | "sky.deleteSun"
+  | "sky.setSun"
+  | "sky.setWorld"
   | "value.set";
 
 export type HistoryName =
@@ -179,6 +183,7 @@ export type QuestionName =
   | "scene.end"
   | "scene.fog"
   | "scene.sky"
+  | "scene.world"
   | "shot.seen"
   | "time.read"
   | "timeline.rows"
@@ -2406,6 +2411,13 @@ export type Args = {
     /** The moment of the scene. */
     t: number;
   };
+  /** What the sky at an hour is made of in a scene, where its suns are at a moment, and when they come up. As long as a scene has no such sky it is what it would be made of. */
+  "scene.world": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. */
+    t: number;
+  };
   /** Puts a shot into a film: at its end, or right after another one. */
   "shot.add": {
     /** The new shot. */
@@ -2554,6 +2566,92 @@ export type Args = {
     edge: "start" | "end";
     /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. */
     by: number;
+  };
+  /** Puts one more sun into the sky at an hour. A moon is a sun with little light. */
+  "sky.addSun": {
+    /** The scene. */
+    scene: string;
+    /** What it is called in there, in letters, digits, `-` and `_`. Without it `sun`, with a number when that is taken. */
+    sun?: string | null | undefined;
+    /** What it is, as in `sky.setWorld`. Without it it stands still, half as high as it could. */
+    body?: unknown;
+  };
+  /** Takes a sun out of the sky at an hour, or only what `sky.setSun` said about it for one moment. Of what nothing else is said then, it stays as it was at that moment. */
+  "sky.deleteSun": {
+    /** The scene. */
+    scene: string;
+    /** The name of the sun. */
+    sun: string;
+    /** The moment of the scene of which what is said goes. Without it the sun goes. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
+  /** Changes a sun of the sky at an hour: how bright and how large it is, and which way it goes. Only what is given changes. */
+  "sky.setSun": {
+    /** The scene. */
+    scene: string;
+    /** The name of the sun. Without one the first. */
+    sun?: string | null | undefined;
+    /** What it is called for people. */
+    name?: string | null | undefined;
+    /** How much light it has where no air is before it, in lux. Ours has 122000. */
+    power?: number | null | undefined;
+    /** The color of its light as the temperature of what glows so, in kelvins. 6500 is white. */
+    temperature?: number | null | undefined;
+    /** The color that it has besides that: red, green and blue in sRGB. */
+    color?: [number, number, number] | null | undefined;
+    /** How much of the sky it takes up from one side to the other, in degrees. Ours has 0.533. */
+    size?: number | null | undefined;
+    /** How high it is when it is `still`, or at most on its `circle`, in degrees. */
+    high?: number | null | undefined;
+    /** How far around from the north to the east it is, in degrees. For a `circle` that is where the pole is around which it goes. */
+    around?: number | null | undefined;
+    /** Which way it goes: it stands `still`, it goes around on a `circle`, or where a `calendar` has it. */
+    way?: "still" | "circle" | "calendar" | null | undefined;
+    /** How many seconds it takes to go around once on a `circle`. Below 0 it goes the other way. */
+    every?: number | null | undefined;
+    /** When it is highest on its `circle`, in seconds after midnight. */
+    highest?: number | null | undefined;
+    /** How many degrees high the pole is around which it goes on its `circle`. */
+    pole?: number | null | undefined;
+    /** How the world goes around it, for the way of that name. */
+    calendar?: unknown | null | undefined;
+    /** How many times as strong it is each time that it comes up, one after another and then from the beginning. */
+    rounds?: number[] | null | undefined;
+    /** Whether things throw shadows in its light. */
+    shadows?: boolean | null | undefined;
+    /** The moment of the scene at which `power`, `temperature`, `size`, `high` and `around` are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
+  /** Changes what the sky at an hour is made of: another world, or only some of it. Only what is given changes, also within a group. The suns have commands of their own. The scene gets a sky at an hour if it has another one. */
+  "sky.setWorld": {
+    /** The scene. */
+    scene: string;
+    /** One of those that are given, as `defaults/worlds.json` has them. All that was there before goes. */
+    given?: string | null | undefined;
+    /** Or all of one, as `scene.world` answers it. */
+    world?: unknown;
+    /** What it is called. */
+    name?: string | null | undefined;
+    /** The air, or `null` for none: how much `scatters` on a kilometer, for red, green and blue, `falloff`, the height at which there is half as much two thirds down, in kilometers, and `dust`. */
+    air?: unknown | null | undefined;
+    /** The ground: its `radius` in kilometers, how much of which `color` it gives back, and how many kilometers above it one stands. */
+    ground?: unknown;
+    /** What is seen everywhere, also when no sun is up: `lux` on a level floor, and its `color`. */
+    night?: unknown;
+    /** How many times as bright as ours the stars are. */
+    stars?: number | null | undefined;
+    /** How far the world had turned at noon in Greenwich on 2000-01-01, and how far it turns in 24 hours, in degrees. */
+    spin?: [number, number] | null | undefined;
+    /** Where on it a place is that does not say it, in degrees to the north and to the east. */
+    latlong?: [number, number] | null | undefined;
+    /** How much of all light comes through clouds that cover everything, up to 1. */
+    through?: number | null | undefined;
+    /** With which exposure a picture is taken when that follows the sky: how much the `sky` counts beside the light on a floor, up to 1, and how many stops `darker` a picture is for so much light, as pairs of lux and stops, each with more lux than the one before. */
+    exposure?: unknown;
   };
   /** Lets somebody choose a WAV, FLAC, MP3, M4A, AAC, OGG or OPUS file, keeps it with the project and lets it begin at the frame of the film that is on screen. An effect or somebody who speaks goes along with the shot there, and music and ambience with the film. */
   "sound.add": {
@@ -3316,6 +3414,7 @@ export type Answers = {
   "scene.setSky": Done | Refused;
   "scene.setSkyPhoto": Done | Refused;
   "scene.sky": SkyNow | Refused;
+  "scene.world": WorldNow | Refused;
   "shot.add": Done | Refused;
   "shot.again": Done | Refused;
   "shot.cutTo": Done | Refused;
@@ -3339,6 +3438,10 @@ export type Answers = {
   "shot.setTimeMap": Done | Refused;
   "shot.split": Done | Refused;
   "shot.trim": Done | Refused;
+  "sky.addSun": Done | Refused;
+  "sky.deleteSun": Done | Refused;
+  "sky.setSun": Done | Refused;
+  "sky.setWorld": Done | Refused;
   "sound.add": Record<string, never> | Refused;
   "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
@@ -3465,6 +3568,8 @@ export type Body = {
   power: number | null;
   /** In kelvins. */
   temperature: number | null;
+  /** How much of the sky it takes up, in degrees. */
+  size: number | null;
   /** What gets through something in front of it. */
   color: Color | null;
   /** Whether things throw a shadow in it. */
@@ -4907,4 +5012,37 @@ export type Where = {
   speed: number;
   /** What it goes along with. A place in that is at `p` and as many times each of its `axes` in the world. */
   in: Frame | null;
+};
+
+export type WorldNow = {
+  /** All of it, as `sky.setWorld` takes it. */
+  world: unknown;
+  /** Its suns, the first one first, as they are at this moment. There are none here as long as the sky does not depend on the hour. */
+  suns: {
+    /** The name of the sun. */
+    sun: string;
+    /** How many degrees around from north to the east it is, and how high. */
+    at: [number, number];
+    /** How much of its light comes onto a level floor, in lux. */
+    lux: number;
+    /** When it comes up next, and when it goes down, in seconds after midnight of the date. `null` when it does not within one round. */
+    rises: number | null;
+    /** See `rises`. */
+    sets: number | null;
+    /** What of it can be another one at a moment, as it is now. */
+    power: number;
+    temperature: number;
+    size: number;
+    high: number;
+    around: number;
+    /** The moments of the scene for which something is said, and what. */
+    keys: {
+      t: number;
+      power: number | null;
+      temperature: number | null;
+      size: number | null;
+      high: number | null;
+      around: number | null;
+    }[];
+  }[];
 };

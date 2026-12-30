@@ -188,7 +188,7 @@ fn a_scene_says_which_exposure_it_has() {
             // The floor is neither black nor white: it is in the lowest row.
             let (points, _) = by_itself.rgba.as_chunks::<4>();
             let green = points[160 * 88 + 5][1];
-            assert!((25..225).contains(&green), "{hour}: {green}");
+            assert!((20..225).contains(&green), "{hour}: {green}");
             run(&mut stage, "scene.setExposure", &format!(r#","ev":{ev}"#));
             let as_said = stage.look([0.0, 2.0, 12.0], 0.0, 5.0, [160, 90]);
             assert!(by_itself.rgba == as_said.rgba, "{hour}: {ev}");

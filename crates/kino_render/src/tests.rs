@@ -194,6 +194,7 @@ pub(crate) fn boxes() -> Moment {
                 toward: [0.3, 0.4, 0.8],
                 lux: 60_000.0,
                 color: [1.0; 3],
+                size: 0.004_65,
                 shadows: true,
             },
             Light::Around {
@@ -1126,6 +1127,7 @@ fn lamps_are_as_bright_as_they_say() {
         toward: [0.0, 0.0, 1.0],
         lux: 10.0,
         color: [1.0; 3],
+        size: 0.004_65,
         shadows: true,
     };
     let two = Light::Lamp(bulb([0.0, 0.0, -2.0]));

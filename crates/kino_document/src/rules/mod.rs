@@ -634,7 +634,7 @@ fn seconds(time: Time) -> String {
 /// A millisecond, in flicks. Moments on a path are at least so far apart.
 const MOMENT: i64 = 705_600;
 
-fn field(name: &'static str) -> Step {
+pub(crate) fn field(name: &'static str) -> Step {
     Step::Field(name)
 }
 

@@ -1,9 +1,11 @@
 //! What the sky of a scene is at a moment.
 
 use kino_commands::Refusal;
-use kino_commands::others::{CornersOf, FogOf, SkyOf};
-use kino_document::{Corners, Field, Fog, Is, Json, Project, Scene, Sky, Value};
-use kino_evaluate::{PhotoSky, SkyAt, corners_at, evaluate_scene, fog_at, hour_at};
+use kino_commands::others::{CornersOf, FogOf, SkyOf, WorldOf};
+use kino_document::{Corners, Field, Fog, Is, Json, Project, Scene, Sky, Value, WorldSun};
+use kino_evaluate::{
+    PhotoSky, SkyAt, corners_at, evaluate_scene, fog_at, hour_at, suns_seen, world_of,
+};
 use kino_frame::Light;
 use kino_math::atan2;
 
@@ -58,7 +60,7 @@ pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Js
     let stands = |light: &Light| matches!(light, Light::Sun { .. });
     let own = there.moment.lights.iter().any(stands) && !there.moon;
     let sun = there.hour.or_else(|| hour_at(project, id, t));
-    let sun = sun.map(|hour| hour.heaven.sun);
+    let sun = sun.and_then(|hour| hour.suns.first().map(|sun| sun.toward));
     let north = project.locations.get(&scene.location);
     let north = north.map_or(0.0, |location| location.north);
     let toward = sun.map(|way| {
@@ -96,6 +98,33 @@ pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Js
         ("photo", photo_of(around, sky).write()),
         ("keys", keys),
     ]))
+}
+
+/// The answer to `scene.world`.
+pub fn answer_world(project: &Project, args: &WorldOf) -> Result<Json, Refusal> {
+    let WorldOf { scene: id, t } = *args;
+    let scene = project.scenes.get(&id);
+    let scene = scene.ok_or_else(|| Refusal::unknown(format!("there is no scene {id}")))?;
+    let world = world_of(project, scene).cloned().unwrap_or_default();
+    let north = project.locations.get(&scene.location);
+    let north = north.map_or(0.0, |location| location.north);
+    let all = suns_seen(project, id, t).into_iter().filter_map(|seen| {
+        let is = world.suns.get(&seen.sun)?;
+        let [turn, high] = angles(seen.toward);
+        let mut all = vec![
+            ("sun", text(&seen.sun)),
+            ("at", [(turn - north).rem_euclid(360.0), high].write()),
+            ("lux", seen.lux.write()),
+            ("rises", seen.rises.write()),
+            ("sets", seen.sets.write()),
+        ];
+        let now = WorldSun::VALUES.into_iter().zip(seen.now);
+        all.extend(now.map(|(name, is)| (name, is.write())));
+        all.push(("keys", keys_of(is.values(), &WorldSun::VALUES)));
+        Some(grouped(all))
+    });
+    let suns = Is::List(all.collect()).into();
+    Ok(object([("world", world.write()), ("suns", suns)]))
 }
 
 /// The answer to `scene.fog`.

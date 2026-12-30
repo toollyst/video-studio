@@ -15,7 +15,7 @@
 }
 === entities/en_00000000000000000000000001.json
 {
-  "format": "entity/9",
+  "format": "entity/10",
   "id": "en_00000000000000000000000001",
   "name": "상자 \"A\"",
   "order": "a0",
@@ -47,7 +47,7 @@
 }
 === entities/en_00000000000000000000000002.json
 {
-  "format": "entity/9",
+  "format": "entity/10",
   "id": "en_00000000000000000000000002",
   "name": "Camera",
   "order": "a1",
@@ -88,7 +88,7 @@
 {"id":"xx_1", "of a kind": "nobody knows"}
 === locations/lo_00000000000000000000000001/location.json
 {
-  "format": "location/3",
+  "format": "location/4",
   "id": "lo_00000000000000000000000001",
   "name": "Stage",
   "order": "a0"
@@ -136,7 +136,7 @@
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json
 {
-  "format": "scene/9",
+  "format": "scene/10",
   "id": "sc_00000000000000000000000001",
   "name": "Scene",
   "number": "1",

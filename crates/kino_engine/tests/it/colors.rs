@@ -134,6 +134,7 @@ fn a_ball_in_blue_light_has_no_black_holes() {
             // White sends 1 back of this much.
             lux: (std::f64::consts::PI * 1.2 * 32768.0) as f32,
             color: blue.map(|x| 50.0 * x as f32),
+            size: 0.004_65,
             shadows: true,
         }],
         ..Moment::default()

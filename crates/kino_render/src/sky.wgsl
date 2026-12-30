@@ -7,15 +7,23 @@ struct kino_Input {
     right: vec4f,
     up: vec4f,
     back: vec4f,
-    // The way to the sun, and how wide a point of the picture is, as an angle.
-    sun: vec4f,
-    // How bright the sun is, and how much of the sky is clear.
-    disc: vec4f,
-    // What is right, up and back is so among the stars.
+    // How wide a point of the picture is, as an angle, how much of the sky is clear, how many
+    // suns there are, and where the rows of a table begin that go down.
+    point: vec4f,
+    // What is right, up and back is so among the stars. Then how bright those are.
     stars_x: vec4f,
     stars_y: vec4f,
     stars_z: vec4f,
+    suns: array<kino_Sun, kino_MOST>,
 }
+
+// The way to a sun, and half of what it takes up. Then how bright it is.
+struct kino_Sun {
+    toward: vec4f,
+    disc: vec4f,
+}
+
+const kino_MOST = 64;
 
 @group(0) @binding(0) var<uniform> kino_input: kino_Input;
 @group(0) @binding(1) var kino_light: texture_2d<f32>;
@@ -23,13 +31,12 @@ struct kino_Input {
 // Without them, what draws knows it from the start.
 override kino_has_stars = true;
 
-// How many rows of the table go up, and where those begin that go down.
+// How many rows of a table there are, and how many of them go up. Each sun has one, and they
+// lie one below the other.
+override kino_rows = 80.0;
 override kino_above = 64.0;
-override kino_dip = 0.0057;
 
 const kino_QUARTER = 1.5707964;
-// Half of what the sun takes up.
-const kino_RADIUS = 0.00465;
 
 struct kino_Point {
     @builtin(position) position: vec4f,
@@ -47,12 +54,14 @@ fn kino_load(x: i32, y: i32) -> vec3f {
     return textureLoad(kino_light, vec2i(x, y), 0).rgb;
 }
 
-// What the table says about a direction. Between its places it goes evenly.
-fn kino_sky(way: vec3f) -> vec3f {
-    let size = vec2f(textureDimensions(kino_light));
+// What the table of a sun says about a direction. Between its places it goes evenly.
+fn kino_sky(way: vec3f, n: u32) -> vec3f {
+    let size = vec2f(f32(textureDimensions(kino_light).x), kino_rows);
+    let sun = kino_input.suns[n].toward;
+    let kino_dip = kino_input.point.w;
     let flat = length(way.xz);
     // How far around from the sun. Straight above there is no such thing, and all is the same.
-    let across = vec2f(dot(way.xz, kino_input.sun.xz), way.x * kino_input.sun.z - way.z * kino_input.sun.x);
+    let across = vec2f(dot(way.xz, sun.xz), way.x * sun.z - way.z * sun.x);
     let turn = select(abs(atan2(across.y, across.x)), 0.0, dot(across, across) == 0.0);
     let high = atan2(way.y, flat);
     let x = sqrt(saturate(turn / (2.0 * kino_QUARTER))) * (size.x - 1.0);
@@ -64,7 +73,7 @@ fn kino_sky(way: vec3f) -> vec3f {
     let last = select(kino_above, size.y, high < 0.0) - 2.0;
     let corner = min(floor(vec2f(x, y)), vec2f(size.x - 2.0, last));
     let part = vec2f(x, y) - corner;
-    let at = vec2i(corner);
+    let at = vec2i(corner) + vec2i(0, i32(n) * i32(kino_rows));
     return mix(
         mix(kino_load(at.x, at.y), kino_load(at.x + 1, at.y), part.x),
         mix(kino_load(at.x, at.y + 1), kino_load(at.x + 1, at.y + 1), part.x),
@@ -117,7 +126,7 @@ fn kino_star(way: vec3f) -> f32 {
     // times as much as really comes from them: so they look in films, where nobody waits until
     // the eyes are used to the dark.
     let bright = 7.5e-6 * pow(10.0, -0.4 * max(6.0 + 2.0 * log2(max(is.z, 1e-5)) / log2(10.0), -1.0));
-    let wide = min(1.4 * kino_input.sun.w, 0.25 / CELLS);
+    let wide = min(1.4 * kino_input.point.x, 0.25 / CELLS);
     return bright * max(1.0 - far / wide, 0.0) * 3.0 / (kino_QUARTER * 2.0 * wide * wide);
 }
 
@@ -127,15 +136,23 @@ fn kino_seen(point: kino_Point) -> @location(0) vec4f {
     let way = normalize(
         kino_input.right.xyz * aside.x + kino_input.up.xyz * aside.y - kino_input.back.xyz,
     );
-    var light = kino_sky(way);
-    let open = saturate(way.y / kino_input.sun.w + 0.5);
-    let edge = 0.5 * kino_input.sun.w;
-    let far = distance(way, kino_input.sun.xyz);
-    light += kino_input.disc.rgb * open * (1.0 - smoothstep(kino_RADIUS - edge, kino_RADIUS + edge, far));
+    let wide = kino_input.point.x;
+    let suns = u32(kino_input.point.z);
+    var light = kino_sky(way, 0u);
+    for (var n = 1u; n < suns; n++) {
+        light += kino_sky(way, n);
+    }
+    let open = saturate(way.y / wide + 0.5);
+    let edge = 0.5 * wide;
+    for (var n = 0u; n < suns; n++) {
+        let sun = kino_input.suns[n];
+        let far = distance(way, sun.toward.xyz);
+        light += sun.disc.rgb * open * (1.0 - smoothstep(sun.toward.w - edge, sun.toward.w + edge, far));
+    }
     if kino_has_stars {
         let among = way.x * kino_input.stars_x.xyz + way.y * kino_input.stars_y.xyz
             + way.z * kino_input.stars_z.xyz;
-        light += kino_star(among) * open * kino_input.disc.w;
+        light += kino_star(among) * open * kino_input.point.y * kino_input.stars_x.w;
     }
     return vec4f(min(light * kino_input.back.w, vec3f(65504.0)), 1.0);
 }

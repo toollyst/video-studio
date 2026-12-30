@@ -1,0 +1,192 @@
+{
+  "earth": {
+    "label": "Earth",
+    "says": "The sun goes by the date and the place",
+    "suns": {
+      "sun": {
+        "name": "Sun",
+        "way": {
+          "kind": "calendar",
+          "calendar": {
+            "each": 36525,
+            "mean": [280.46646, 36000.76983, 0.0003032],
+            "anomaly": [357.52911, 35999.05029, -0.0001537],
+            "center": [[1.914602, -0.004817, -1.4e-5], [0.019993, -0.000101], [0.000289]],
+            "node": [125.04, -1934.136],
+            "shift": [-0.00569, -0.00478],
+            "tilt": [23.439291, -0.0130042, -1.6e-7, 5.04e-7],
+            "sway": 0.00256,
+            "bends": [0.017, 10.3, 5.11]
+          }
+        },
+        "power": 122000,
+        "size": 0.533
+      }
+    },
+    "air": {
+      "height": 100,
+      "scatters": [0.005802, 0.013558, 0.0331],
+      "falloff": 8,
+      "dust": {
+        "scatters": [0.003996, 0.003996, 0.003996],
+        "takes": [0.0044, 0.0044, 0.0044],
+        "falloff": 1.2,
+        "ahead": [0.8, 0.8, 0.8]
+      },
+      "band": { "takes": [0.00065, 0.001881, 8.5e-5], "middle": 25, "wide": 15 }
+    },
+    "ground": { "radius": 6360, "color": [0.24, 0.26, 0.2], "eyes": 0.1 },
+    "stars": 1,
+    "spin": [280.46061837, 360.98564736629],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.25, "color": [0.55, 0.95, 1.7] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  },
+  "mars": {
+    "label": "Mars",
+    "says": "Dust in thin air, and a blue glow around a small sun in the evening",
+    "suns": {
+      "sun": {
+        "name": "Sun",
+        "way": { "kind": "circle", "every": 88775.244, "highest": 43200, "high": 62, "pole": 20 },
+        "power": 52500,
+        "size": 0.35
+      }
+    },
+    "air": {
+      "height": 100,
+      "scatters": [0.0001, 0.00023, 0.00057],
+      "falloff": 11.1,
+      "dust": {
+        "scatters": [0.0437, 0.0405, 0.0325],
+        "takes": [0.045, 0.045, 0.045],
+        "falloff": 11,
+        "ahead": [0.62, 0.67, 0.8]
+      }
+    },
+    "ground": { "radius": 3389.5, "color": [0.32, 0.15, 0.07], "eyes": 0.1 },
+    "stars": 1,
+    "spin": [313.385, 350.891983],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.2, "color": [1.1, 1, 0.9] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  },
+  "far": {
+    "label": "As far as Jupiter",
+    "says": "No air, and a sun that is a fifth as large",
+    "suns": {
+      "sun": {
+        "name": "Sun",
+        "way": { "kind": "circle", "every": 306720, "highest": 43200, "high": 35, "pole": 50 },
+        "power": 4510,
+        "size": 0.102
+      }
+    },
+    "ground": { "radius": 1560, "color": [0.6, 0.58, 0.52], "eyes": 0.1 },
+    "stars": 60,
+    "spin": [0, 101.4],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.25, "color": [1, 1, 1] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  },
+  "moon": {
+    "label": "No air",
+    "says": "A black sky by day, and hard shadows, as on the moon",
+    "suns": {
+      "sun": {
+        "name": "Sun",
+        "way": { "kind": "circle", "every": 2551443, "highest": 43200, "high": 40, "pole": 50 },
+        "power": 128000,
+        "size": 0.533
+      }
+    },
+    "ground": { "radius": 1737.4, "color": [0.12, 0.12, 0.11], "eyes": 0.1 },
+    "stars": 2000,
+    "spin": [0, 13.176],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.25, "color": [1, 1, 1] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  },
+  "two": {
+    "label": "Two suns",
+    "says": "A white one, and an orange one that goes down after it",
+    "suns": {
+      "sun": {
+        "name": "White sun",
+        "way": { "kind": "circle", "every": 86400, "highest": 43200, "high": 55, "pole": 35 },
+        "power": 95000,
+        "temperature": 6200,
+        "size": 0.55
+      },
+      "sun2": {
+        "name": "Orange sun",
+        "way": {
+          "kind": "circle",
+          "every": 86400,
+          "highest": 47700,
+          "high": 47,
+          "pole": 35,
+          "around": 6
+        },
+        "power": 38000,
+        "temperature": 3600,
+        "size": 0.9
+      }
+    },
+    "air": {
+      "height": 100,
+      "scatters": [0.005802, 0.013558, 0.0331],
+      "falloff": 8,
+      "dust": {
+        "scatters": [0.003996, 0.003996, 0.003996],
+        "takes": [0.0044, 0.0044, 0.0044],
+        "falloff": 1.2,
+        "ahead": [0.8, 0.8, 0.8]
+      },
+      "band": { "takes": [0.00065, 0.001881, 8.5e-5], "middle": 25, "wide": 15 }
+    },
+    "ground": { "radius": 6360, "color": [0.3, 0.24, 0.16], "eyes": 0.1 },
+    "stars": 1,
+    "spin": [0, 361],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.25, "color": [0.55, 0.95, 1.7] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  },
+  "long": {
+    "label": "A day of 40 hours",
+    "says": "The sun is not as strong each time it comes up",
+    "suns": {
+      "sun": {
+        "name": "Sun",
+        "way": { "kind": "circle", "every": 144000, "highest": 72000, "high": 55, "pole": 35 },
+        "power": 122000,
+        "size": 0.533,
+        "rounds": [1, 0.35, 0.7]
+      }
+    },
+    "air": {
+      "height": 100,
+      "scatters": [0.005802, 0.013558, 0.0331],
+      "falloff": 8,
+      "dust": {
+        "scatters": [0.003996, 0.003996, 0.003996],
+        "takes": [0.0044, 0.0044, 0.0044],
+        "falloff": 1.2,
+        "ahead": [0.8, 0.8, 0.8]
+      },
+      "band": { "takes": [0.00065, 0.001881, 8.5e-5], "middle": 25, "wide": 15 }
+    },
+    "ground": { "radius": 6360, "color": [0.24, 0.26, 0.2], "eyes": 0.1 },
+    "stars": 1,
+    "spin": [0, 216],
+    "latlong": [37.5, 0],
+    "night": { "lux": 0.25, "color": [0.55, 0.95, 1.7] },
+    "through": 0.18,
+    "exposure": { "sky": 0.45, "darker": [[0.4, 2.7], [2, 2.3], [16000, 0]] }
+  }
+}

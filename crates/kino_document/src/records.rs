@@ -107,11 +107,13 @@ record! {
     /// straight one. It is no part of any file either.
     GoTo { p: [f64; 3], bend: Option<[f64; 3]> = None, }
     /// `power` is in lux. It shines along its own -z, the way a camera looks. `temperature` is in
-    /// kelvins, and `color` is what gets through something in front of it. Without `shadows` it
+    /// kelvins, and `color` is what gets through something in front of it. `size` is how much of
+    /// the sky it takes up from one side to the other, in degrees: edges of shadows are as soft. Without `shadows` it
     /// goes through everything.
     SunBody {
         power: Value<f64> = Value::Fixed(100_000.0), temperature: Value<f64> = Value::Fixed(6500.0),
-        color: Value<Tone> = Value::Fixed(Tone::default()), shadows: bool = true,
+        color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.53),
+        shadows: bool = true,
     }
     SunLight { shape: String, params: SunBody = SunBody::default(), }
     /// It shines all around. `power` is in what `unit` says, one of [`Body::UNITS`]. `size` is the
@@ -639,10 +641,17 @@ impl Body {
                 ]
                 .map(|(path, is)| Some((path, One(is))))
             }
-            Self::Sun(is) => two(
-                Some(("params.power", One(&is.params.power))),
-                Some(("params.temperature", One(&is.params.temperature))),
-            ),
+            Self::Sun(is) => {
+                let is = &is.params;
+                [
+                    Some(("params.power", One(&is.power))),
+                    Some(("params.temperature", One(&is.temperature))),
+                    Some(("params.size", One(&is.size))),
+                    None,
+                    None,
+                    None,
+                ]
+            }
             Self::Bulb(is) => {
                 let is = &is.params;
                 [

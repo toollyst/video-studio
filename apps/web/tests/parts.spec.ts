@@ -391,7 +391,8 @@ test.describe("what comes when it is needed", () => {
   test("a film that waits for it can be cancelled and holds up no other", async ({
     page,
   }, info) => {
-    await start(page, info, SECOND, SECOND);
+    // Short, so that all of it is made before nobody waits for the part any more.
+    await start(page, info, SECOND / 4, SECOND / 4);
     const { held, go } = await hold(page);
     const { make, pictures, jobs, stop } = on(page);
     await make.click();

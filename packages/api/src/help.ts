@@ -1813,6 +1813,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene.",
     },
   },
+  "scene.world": {
+    help: "What the sky at an hour is made of in a scene, where its suns are at a moment, and when they come up. As long as a scene has no such sky it is what it would be made of.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene.",
+    },
+  },
   "shot.add": {
     help: "Puts a shot into a film: at its end, or right after another one.",
     args: {
@@ -1945,6 +1952,63 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       shot: "The shot.",
       edge: "Which end of it.",
       by: "How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames.",
+    },
+  },
+  "sky.addSun": {
+    help: "Puts one more sun into the sky at an hour. A moon is a sun with little light.",
+    args: {
+      scene: "The scene.",
+      sun: "What it is called in there, in letters, digits, `-` and `_`. Without it `sun`, with a number when that is taken.",
+      body: "What it is, as in `sky.setWorld`. Without it it stands still, half as high as it could.",
+    },
+  },
+  "sky.deleteSun": {
+    help: "Takes a sun out of the sky at an hour, or only what `sky.setSun` said about it for one moment. Of what nothing else is said then, it stays as it was at that moment.",
+    args: {
+      scene: "The scene.",
+      sun: "The name of the sun.",
+      t: "The moment of the scene of which what is said goes. Without it the sun goes.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "sky.setSun": {
+    help: "Changes a sun of the sky at an hour: how bright and how large it is, and which way it goes. Only what is given changes.",
+    args: {
+      scene: "The scene.",
+      sun: "The name of the sun. Without one the first.",
+      name: "What it is called for people.",
+      power: "How much light it has where no air is before it, in lux. Ours has 122000.",
+      temperature: "The color of its light as the temperature of what glows so, in kelvins. 6500 is white.",
+      color: "The color that it has besides that: red, green and blue in sRGB.",
+      size: "How much of the sky it takes up from one side to the other, in degrees. Ours has 0.533.",
+      high: "How high it is when it is `still`, or at most on its `circle`, in degrees.",
+      around: "How far around from the north to the east it is, in degrees. For a `circle` that is where the pole is around which it goes.",
+      way: "Which way it goes: it stands `still`, it goes around on a `circle`, or where a `calendar` has it.",
+      every: "How many seconds it takes to go around once on a `circle`. Below 0 it goes the other way.",
+      highest: "When it is highest on its `circle`, in seconds after midnight.",
+      pole: "How many degrees high the pole is around which it goes on its `circle`.",
+      calendar: "How the world goes around it, for the way of that name.",
+      rounds: "How many times as strong it is each time that it comes up, one after another and then from the beginning.",
+      shadows: "Whether things throw shadows in its light.",
+      t: "The moment of the scene at which `power`, `temperature`, `size`, `high` and `around` are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "sky.setWorld": {
+    help: "Changes what the sky at an hour is made of: another world, or only some of it. Only what is given changes, also within a group. The suns have commands of their own. The scene gets a sky at an hour if it has another one.",
+    args: {
+      scene: "The scene.",
+      given: "One of those that are given, as `defaults/worlds.json` has them. All that was there before goes.",
+      world: "Or all of one, as `scene.world` answers it.",
+      name: "What it is called.",
+      air: "The air, or `null` for none: how much `scatters` on a kilometer, for red, green and blue, `falloff`, the height at which there is half as much two thirds down, in kilometers, and `dust`.",
+      ground: "The ground: its `radius` in kilometers, how much of which `color` it gives back, and how many kilometers above it one stands.",
+      night: "What is seen everywhere, also when no sun is up: `lux` on a level floor, and its `color`.",
+      stars: "How many times as bright as ours the stars are.",
+      spin: "How far the world had turned at noon in Greenwich on 2000-01-01, and how far it turns in 24 hours, in degrees.",
+      latlong: "Where on it a place is that does not say it, in degrees to the north and to the east.",
+      through: "How much of all light comes through clouds that cover everything, up to 1.",
+      exposure: "With which exposure a picture is taken when that follows the sky: how much the `sky` counts beside the light on a floor, up to 1, and how many stops `darker` a picture is for so much light, as pairs of lux and stops, each with more lux than the one before.",
     },
   },
   "sound.add": {

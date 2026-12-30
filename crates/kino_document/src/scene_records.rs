@@ -11,7 +11,7 @@ use kino_math::Time;
 
 use crate::change::Place;
 use crate::entity_records::{Calculated, Plate};
-use crate::field::{During, Field, Inside, Notes, Read, Said, made, record};
+use crate::field::{During, Field, Inside, Names, Notes, Read, Said, made, record};
 use crate::film_records::{
     Approval, Edition, Line, Marker, Note, Score, Sound, Task, Title, Transition,
 };
@@ -23,7 +23,7 @@ use crate::id::{
 use crate::json::{Is, Json, Problem};
 use crate::order::Order;
 use crate::records::{Along, Path, Point, Speed, Turn, empty};
-use crate::value::{Key, Keys, Value};
+use crate::value::{Key, Keys, Tone, Value};
 
 record! {
     /// What something is about. When nothing is said, it is the world. `inside` is what stands in
@@ -68,7 +68,77 @@ record! {
         haze: Value<f64> = Value::Fixed(1.0),
         sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None,
         clouds: Option<Clouds> = None, photo: Option<SkyPhoto> = None,
+        world: Option<World> = None,
     }
+    /// What the sky at an hour is made of: its `suns`, the `air` if there is any, the ground, and
+    /// what is seen at night. A moon is a sun with little light. `stars` is how many times as
+    /// bright as ours they are. The world has turned by the first number of `spin` in degrees at
+    /// noon in Greenwich on 2000-01-01, and turns by the second in each 24 hours. A place of which
+    /// nobody says where it is, is at `latlong`. So much of all
+    /// light comes `through` clouds that cover everything.
+    World {
+        name: String = String::new(), suns: Names<WorldSun> = Names::default(),
+        air: Option<WorldAir> = None, ground: WorldGround, stars: f64 = 1.0,
+        spin: [f64; 2] = [0.0, 0.0], latlong: [f64; 2] = [0.0, 0.0], night: WorldNight = WorldNight::default(),
+        through: f64 = 0.2, exposure: WorldExposure = WorldExposure::default(),
+    }
+    /// With which exposure a picture is taken when that follows the sky. The light on a level floor
+    /// says it, and so much of how bright the sky is beside what stands on that floor: with a
+    /// `sky` of 1 all of it, and with 0 nothing. `darker` says how many stops darker a picture
+    /// is for so much light: pairs of lux and stops.
+    WorldExposure { sky: f64 = 0.45, darker: Vec<[f64; 2]> = vec![], }
+    /// Its `power` is in lux where no air is before it. `size` is how much of the sky it takes up
+    /// from one side to the other, in degrees. Each time it comes up it is as many times as strong
+    /// as the next of its `rounds` says, and after the last one comes the first.
+    WorldSun {
+        name: String = String::new(), way: SunWay = SunWay::default(),
+        power: Value<f64> = Value::Fixed(100_000.0), temperature: Value<f64> = Value::Fixed(6500.0),
+        color: Value<Tone> = Value::Fixed(Tone::default()), size: Value<f64> = Value::Fixed(0.5),
+        rounds: Vec<f64> = vec![], shadows: bool = true,
+    }
+    /// Where a sun is. When it is `still` it is so many degrees `high`, and as many degrees
+    /// `around` from the north to the east. On a `circle` it takes `every` so many seconds to go
+    /// around, and at `highest`, in seconds after midnight, it is as high as `high` says. It goes
+    /// around a pole that is itself `pole` degrees high and `around` from the north. When `every`
+    /// is below 0 it goes the other way. With a `calendar` it is where that has it, as seen from
+    /// the place of the scene on its date.
+    SunWay {
+        kind: String = "still".into(), high: Value<f64> = Value::Fixed(45.0),
+        around: Value<f64> = Value::Fixed(0.0), every: f64 = 86_400.0, highest: f64 = 43_200.0,
+        pole: f64 = 45.0, calendar: Option<Calendar> = None,
+    }
+    /// How a world goes around its sun, in degrees. All but `center` are numbers to multiply with
+    /// 1, `t`, `t`² and so on, where `t` counts how many times as many days as `each` says went by
+    /// since noon in Greenwich on 2000-01-01. The `mean` longitude of the sun gets `center` added,
+    /// which has such numbers for the sine of the `anomaly`, for that of twice the anomaly and so
+    /// on, and then `shift`. That is one number, and one for the sine of the `node`. The `tilt` of
+    /// the axis gets as much for the cosine of the node as `sway` says. With `bends` a sun near the
+    /// horizon is seen higher than it is, as Sæmundsson has it.
+    Calendar {
+        each: f64, mean: Vec<f64>, anomaly: Vec<f64> = vec![], center: Vec<Vec<f64>> = vec![],
+        node: Vec<f64> = vec![], shift: [f64; 2] = [0.0; 2], tilt: Vec<f64> = vec![],
+        sway: f64 = 0.0, bends: Option<[f64; 3]> = None,
+    }
+    /// It ends so many kilometers up as `height` says. On each kilometer at the ground so much red,
+    /// green and blue is scattered as `scatters` says, and after each `falloff` kilometers
+    /// up a third as much is left. `dust` is what floats in it, and `band` is what only takes light away high up,
+    /// such as ozone.
+    WorldAir {
+        height: f64, scatters: [f64; 3], falloff: f64, dust: Option<AirDust> = None,
+        band: Option<AirBand> = None,
+    }
+    /// As the air itself, but of the light that meets it so much gets lost as `takes` says, which
+    /// counts what is scattered as well. The nearer `ahead` is to 1 the more of the light goes on
+    /// ahead, and with 0 it goes everywhere.
+    AirDust { scatters: [f64; 3], takes: [f64; 3], falloff: f64, ahead: [f64; 3], }
+    /// It takes most `middle` kilometers up, and nothing `wide` kilometers above and below that.
+    AirBand { takes: [f64; 3], middle: f64, wide: f64, }
+    /// How many kilometers it is to the middle of the world, which part of red, green and blue the
+    /// ground far away sends back, and how many kilometers above it the one stands who looks.
+    WorldGround { radius: f64, color: [f64; 3] = [0.2; 3], eyes: f64 = 0.1, }
+    /// A light from all around that is always there, in lux, and its color, red, green and blue.
+    /// Nobody would see anything at night without it.
+    WorldNight { lux: f64 = 0.0, color: [f64; 3] = [1.0; 3], }
     /// A photo of everything that is around: its middle is ahead, and its left and right edges are
     /// behind. It is turned to the right by `turn` degrees. All of its light is `lux` on a level
     /// floor. `shown` is whether it is seen behind everything, where the `color` of the sky is

@@ -12,7 +12,7 @@ use crate::id::PlacementId;
 use crate::json::{Is, Json, Problem};
 use crate::openpbr::{OPENPBR, Property, Sort};
 use crate::records::{Body, Entity, Placement};
-use crate::scene_records::{Channel, Corners, Fog, RowId, Target};
+use crate::scene_records::{Channel, Corners, Fog, RowId, Target, WorldSun};
 
 /// What sort of value it is, and so what can be between two keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -379,6 +379,10 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
         Place::Scene(_) => match names.split_once('.') {
             Some(("fog", name)) => Fog::VALUES.contains(&name),
             Some(("corners", name)) => Corners::VALUES.contains(&name),
+            Some(("sky", name)) if let Some(of) = name.strip_prefix("world.suns.") => {
+                let of = of.split_once('.').map_or("", |(_, rest)| rest);
+                WorldSun::VALUES.contains(&of.strip_prefix("way.").unwrap_or(of))
+            }
             _ => ["sky.time", "sky.haze", "sky.clouds.cover"].contains(&names.as_str()),
         },
         _ => false,
@@ -533,7 +537,7 @@ mod tests {
             assert_eq!(is[0], here[1]);
             assert_eq!(is[1..], own.collect::<Vec<_>>());
         };
-        light("sun", &["shadows switch"]);
+        light("sun", &["size number", "shadows switch"]);
         light("point", &["size number", "reach number", "shadows switch"]);
         let all = [
             "size number",

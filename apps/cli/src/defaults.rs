@@ -12,6 +12,7 @@ use crate::args::cannot_be;
 
 const NEW: &str = include_str!("../../../defaults/new.json");
 const MARKS: &str = include_str!("../../../defaults/marks.json");
+const WORLDS: &str = include_str!("../../../defaults/worlds.json");
 const QUALITY: &str = include_str!("../../../defaults/quality.json");
 const FILES: &str = include_str!("../../../defaults/files.json");
 
@@ -56,9 +57,12 @@ fn number(json: &Json, path: &[&str]) -> Result<f64, String> {
 /// What commands take where they say nothing, and how what is drawn over a picture looks.
 pub fn usual() -> Result<Given, Stop> {
     let marks = read("marks.json", MARKS, |text| {
-        Given::of(NEW, text).map(|_| text.to_owned())
+        Given::of(NEW, text, WORLDS).map(|_| text.to_owned())
     })?;
-    read("new.json", NEW, |text| Given::of(text, &marks))
+    let worlds = read("worlds.json", WORLDS, |text| {
+        Given::worlds_in(text).map(|_| text.to_owned())
+    })?;
+    read("new.json", NEW, |text| Given::of(text, &marks, &worlds))
 }
 
 /// How often edges are looked at in the pictures of files, and along how many lines corners are.

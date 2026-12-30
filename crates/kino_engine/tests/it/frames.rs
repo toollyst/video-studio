@@ -409,6 +409,7 @@ fn check_light(engine: &mut Engine, size: [f64; 3], wanted: usize) -> usize {
                 toward: toward.map(|x| x as f32),
                 lux: sun_lux as f32,
                 color: sun_color.map(|x| x as f32),
+                size: 0.004_65,
                 shadows: false,
             },
             Light::Around {
@@ -501,6 +502,7 @@ fn sun(toward: [f32; 3], lux: f32) -> Light {
         toward,
         lux,
         color: [1.0; 3],
+        size: 0.004_65,
         shadows: true,
     }
 }

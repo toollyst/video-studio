@@ -224,9 +224,9 @@ impl Engine {
     /// # Errors
     /// What is wrong with it.
     #[wasm_bindgen(js_name = setUsual)]
-    pub fn set_usual(&mut self, new: &str, marks: &str) -> Result<(), JsError> {
+    pub fn set_usual(&mut self, new: &str, marks: &str, worlds: &str) -> Result<(), JsError> {
         self.engine
-            .set_usual(new, marks)
+            .set_usual(new, marks, worlds)
             .map_err(|why| JsError::new(&why))
     }
 

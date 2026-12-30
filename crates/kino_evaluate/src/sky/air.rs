@@ -3,39 +3,88 @@
 //! so that a sky has the same bits everywhere. Lengths are in kilometers.
 
 use std::f64::consts::PI;
+use std::sync::Arc;
 
-use kino_math::{exp, sqrt};
+use kino_document::World;
+use kino_math::{atan2, exp, sqrt};
 
 pub(super) type Rgb = [f64; 3];
 
-/// From the middle of the earth to the ground, and to where the air ends.
-const GROUND: f64 = 6360.0;
-const TOP: f64 = 6460.0;
-/// What one kilometer of air at the ground scatters: the air itself, what floats in it, and how
-/// much of that is lost altogether. Then what ozone takes at most.
-const AIR: Rgb = [0.005_802, 0.013_558, 0.033_1];
-const DUST: [f64; 2] = [0.003_996, 0.0044];
-const OZONE: Rgb = [0.000_650, 0.001_881, 0.000_085];
-/// How much more of the light goes on ahead that meets something that floats in the air.
-const AHEAD: f64 = 0.8;
-/// How much of the light the ground far away sends back.
-pub(super) const EARTH: Rgb = [0.24, 0.26, 0.2];
-/// How high the one stands who looks.
-const EYE: f64 = 0.1;
-/// The sine of half of what the sun takes up of the sky.
-pub(super) const RADIUS: f64 = 0.004_65;
+/// What air there is, and what is below it. Without any all is 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AirIs {
+    /// From the middle of the world to the ground, and to where the air ends.
+    ground: f64,
+    top: f64,
+    /// What one kilometer of air at the ground scatters: the air itself, what floats in it, and
+    /// how much of that is lost altogether. Then what a band high up, such as ozone, takes at most.
+    air: Rgb,
+    dust: [Rgb; 2],
+    band: Rgb,
+    /// After how many kilometers up there is a third as much, of the air and of what floats in it.
+    less: [f64; 2],
+    /// Where the band is, and how far up and down it goes.
+    middle: f64,
+    wide: f64,
+    /// How much more of the light goes on ahead that meets something that floats in the air.
+    ahead: Rgb,
+    /// How much of the light the ground far away sends back.
+    pub color: Rgb,
+    /// How high the one stands who looks.
+    eyes: f64,
+}
+
+impl AirIs {
+    /// Numbers with which nothing can be calculated are what is nearest to them.
+    pub fn of(world: &World) -> Self {
+        let fine = |x: f64, least: f64| if x.is_finite() { x.max(least) } else { least };
+        let some = |all: [f64; 3]| all.map(|x| fine(x, 0.0));
+        let ground = fine(world.ground.radius, 1.0).min(1e6);
+        let air = world.air.as_ref();
+        let height = air.map_or(1.0, |is| fine(is.height, 0.1).min(1e6));
+        let dust = air.and_then(|is| is.dust.as_ref());
+        let band = air.and_then(|is| is.band.as_ref());
+        Self {
+            ground,
+            top: ground + height,
+            air: air.map_or([0.0; 3], |is| some(is.scatters)),
+            dust: dust.map_or([[0.0; 3]; 2], |is| [some(is.scatters), some(is.takes)]),
+            band: band.map_or([0.0; 3], |is| some(is.takes)),
+            less: [
+                air.map_or(1.0, |is| fine(is.falloff, 1e-3)),
+                dust.map_or(1.0, |is| fine(is.falloff, 1e-3)),
+            ],
+            middle: band.map_or(0.0, |is| fine(is.middle, 0.0)),
+            wide: band.map_or(1.0, |is| fine(is.wide, 1e-3)),
+            ahead: dust.map_or([0.0; 3], |is| is.ahead.map(|x| fine(x, -0.99).min(0.99))),
+            color: some(world.ground.color),
+            eyes: fine(world.ground.eyes, 1e-4).min(height * 0.5),
+        }
+    }
+
+    /// How far below the horizon the first of all ways is that surely ends on the ground, as an
+    /// angle. In between nothing is calculated, because there the world is round.
+    pub fn dip(&self) -> f64 {
+        let is = self.ground / (self.ground + self.eyes);
+        let angle = atan2(sqrt((1.0 - is * is).max(0.0)), is);
+        (angle * 1e4).ceil() / 1e4
+    }
+}
 
 /// How many ways, and how many heights.
 const REACH: [usize; 2] = [128, 32];
 const MORE: [usize; 2] = [32, 16];
 
-/// The air, and all about it that does not depend on where the sun is.
+/// The air, and all about it that does not depend on where a sun is.
 #[derive(Debug)]
 pub(super) struct Air {
+    is: AirIs,
+    /// The sine of half of what a sun takes up of the sky.
+    sun: f64,
     /// How many times as much floats in it as on a clear day.
     haze: f64,
     /// How much light comes in from without, by how high something is and where it comes from.
-    reach: Vec<Rgb>,
+    reach: Arc<Vec<Rgb>>,
     /// How much of the light of the sun is there after it was scattered more than once.
     more: Vec<Rgb>,
 }
@@ -43,11 +92,11 @@ pub(super) struct Air {
 /// What a kilometer does at a height.
 struct Here {
     air: Rgb,
-    dust: f64,
+    dust: Rgb,
     lost: Rgb,
 }
 
-/// How far something is from the middle of the earth, and what follows from it.
+/// How far something is from the middle of the world, and what follows from it.
 struct Height {
     r: f64,
     /// The sine of how low the ground ends there.
@@ -60,13 +109,14 @@ struct Height {
 }
 
 impl Height {
-    fn of(r: f64) -> Self {
-        let whole = sqrt(TOP * TOP - GROUND * GROUND);
-        let rho = sqrt((r * r - GROUND * GROUND).max(0.0));
+    fn of(is: &AirIs, r: f64) -> Self {
+        let AirIs { ground, top, .. } = *is;
+        let whole = sqrt(top * top - ground * ground);
+        let rho = sqrt((r * r - ground * ground).max(0.0));
         Self {
             r,
-            horizon: -sqrt((1.0 - (GROUND / r) * (GROUND / r)).max(0.0)),
-            least: TOP - r,
+            horizon: -sqrt((1.0 - (ground / r) * (ground / r)).max(0.0)),
+            least: top - r,
             most: rho + whole,
             up: rho / whole,
         }
@@ -91,46 +141,60 @@ struct Way {
 }
 
 impl Air {
-    pub fn new(haze: f64) -> Self {
+    /// `sun` is how large the sun is. `before` is the same air for a sun of another size: only
+    /// what is scattered more than once depends on that.
+    pub fn new(of: AirIs, haze: f64, sun: f64, before: Option<&Self>) -> Self {
         let mut is = Self {
+            is: of,
+            sun,
             haze,
-            reach: Vec::new(),
+            reach: Arc::default(),
             more: Vec::new(),
         };
-        let [wide, high] = REACH;
-        for at in 0..wide * high {
-            let (r, mu) = is.at_reach(at % wide, at / wide);
-            is.reach.push(is.reached(r, mu));
-        }
+        is.reach = match before {
+            Some(before) => Arc::clone(&before.reach),
+            None => {
+                let [wide, high] = REACH;
+                let all = (0..wide * high).map(|at| {
+                    let (r, mu) = is.at_reach(at % wide, at / wide);
+                    is.reached(r, mu)
+                });
+                Arc::new(all.collect())
+            }
+        };
+        let AirIs { ground, top, .. } = of;
         let [wide, high] = MORE;
         for at in 0..wide * high {
             // Most changes while the sun goes down.
             let mu = part(at % wide, wide) * 2.0 - 1.0;
             let mu = mu * mu.abs();
-            let r = GROUND + 0.001 + part(at / wide, high) * (TOP - GROUND - 0.002);
+            let r = ground + 0.001 + part(at / wide, high) * (top - ground - 0.002);
             is.more.push(is.scattered(r, mu));
         }
         is
     }
 
     fn here(&self, r: f64) -> Here {
-        let h = (r - GROUND).max(0.0);
-        let air = exp(-h / 8.0);
-        let dust = exp(-h / 1.2) * self.haze;
-        let ozone = (1.0 - (h - 25.0).abs() / 15.0).max(0.0);
+        let is = &self.is;
+        let h = (r - is.ground).max(0.0);
+        let air = exp(-h / is.less[0]);
+        let dust = exp(-h / is.less[1]) * self.haze;
+        let band = (1.0 - (h - is.middle).abs() / is.wide).max(0.0);
+        let [scatters, takes] = is.dust;
         Here {
-            air: AIR.map(|x| x * air),
-            dust: DUST[0] * dust,
-            lost: [0, 1, 2].map(|i| AIR[i] * air + DUST[1] * dust + OZONE[i] * ozone),
+            air: is.air.map(|x| x * air),
+            dust: scatters.map(|x| x * dust),
+            lost: [0, 1, 2].map(|i| is.air[i] * air + takes[i] * dust + is.band[i] * band),
         }
     }
 
     /// The height and the way of a place in the table (Bruneton, 2008).
     fn at_reach(&self, x: usize, y: usize) -> (f64, f64) {
-        let whole = sqrt(TOP * TOP - GROUND * GROUND);
+        let AirIs { ground, top, .. } = self.is;
+        let whole = sqrt(top * top - ground * ground);
         let rho = whole * part(y, REACH[1]);
-        let r = sqrt(rho * rho + GROUND * GROUND);
-        let [least, most] = [TOP - r, rho + whole];
+        let r = sqrt(rho * rho + ground * ground);
+        let [least, most] = [top - r, rho + whole];
         let d = least + part(x, REACH[0]) * (most - least);
         let mu = if d == 0.0 {
             1.0
@@ -142,11 +206,11 @@ impl Air {
 
     fn reached(&self, r: f64, mu: f64) -> Rgb {
         const STEPS: usize = 40;
-        let long = to_top(r, mu);
+        let long = self.to_top(r, mu);
         let mut lost = [0.0; 3];
         for n in 0..STEPS {
             let d = long * (n as f64 + 0.5) / STEPS as f64;
-            let here = self.here(further(r, mu, d));
+            let here = self.here(self.further(r, mu, d));
             lost = [0, 1, 2].map(|i| lost[i] + here.lost[i]);
         }
         lost.map(|x| exp(-x * long / STEPS as f64))
@@ -155,16 +219,16 @@ impl Air {
     /// How much of the light of a sun arrives at a height that is seen in this way. The ground
     /// covers it little by little.
     fn of_sun(&self, at: &Height, mu: f64) -> Rgb {
-        let seen = smooth((mu - at.horizon) / RADIUS * 0.5 + 0.5);
+        let seen = smooth((mu - at.horizon) / self.sun * 0.5 + 0.5);
         if seen == 0.0 {
             return [0.0; 3];
         }
-        let x = (to_top(at.r, mu.max(at.horizon)) - at.least) / (at.most - at.least);
+        let x = (self.to_top(at.r, mu.max(at.horizon)) - at.least) / (at.most - at.least);
         look_up(&self.reach, REACH, [x, at.up]).map(|x| x * seen)
     }
 
     fn scattered_more(&self, r: f64, mu: f64) -> Rgb {
-        let y = (r - GROUND) / (TOP - GROUND);
+        let y = (r - self.is.ground) / (self.is.top - self.is.ground);
         let x = sqrt(mu.abs()) * mu.signum();
         look_up(&self.more, MORE, [x * 0.5 + 0.5, y])
     }
@@ -193,8 +257,8 @@ impl Air {
     /// What is on the way of somebody who looks from a height to where `mu` is the sine of. It is
     /// the same wherever the sun is.
     fn way(&self, r: f64, mu: f64, steps: usize) -> Way {
-        let ground = to_ground(r, mu);
-        let long = ground.unwrap_or_else(|| to_top(r, mu));
+        let ground = self.to_ground(r, mu);
+        let long = ground.unwrap_or_else(|| self.to_top(r, mu));
         let mut through = [1.0; 3];
         let mut from = 0.0;
         let mut all = Vec::with_capacity(steps);
@@ -204,7 +268,7 @@ impl Air {
             let to = long * to * to;
             let step = to - from;
             let d = from + step * 0.5;
-            let at = Height::of(further(r, mu, d));
+            let at = Height::of(&self.is, self.further(r, mu, d));
             let here = self.here(at.r);
             let mut part = [0.0; 3];
             for i in 0..3 {
@@ -231,7 +295,10 @@ impl Air {
             true => 0.25 / PI,
             false => 3.0 / (16.0 * PI) * (1.0 + angle * angle),
         };
-        let dust = if even { air } else { ahead(angle) };
+        let dust = match even {
+            true => [air; 3],
+            false => self.is.ahead.map(|g| ahead(g, angle)),
+        };
         let (mut light, mut again) = ([0.0; 3], [0.0; 3]);
         for Step { d, at, here, part } in &way.steps {
             let high = (way.r * sun + d * angle) / at.r;
@@ -241,17 +308,18 @@ impl Air {
                 false => self.scattered_more(at.r, high),
             };
             for i in 0..3 {
-                let all = here.air[i] + here.dust;
-                let sends = arrives[i] * (here.air[i] * air + here.dust * dust) + all * more[i];
+                let all = here.air[i] + here.dust[i];
+                let sent = here.air[i] * air + here.dust[i] * dust[i];
+                let sends = arrives[i] * sent + all * more[i];
                 light[i] += part[i] * sends;
                 again[i] += part[i] * all;
             }
         }
         if let Some((d, through)) = way.ground {
-            let high = (way.r * sun + d * angle) / GROUND;
-            let arrives = self.of_sun(&Height::of(GROUND), high);
+            let high = (way.r * sun + d * angle) / self.is.ground;
+            let arrives = self.of_sun(&Height::of(&self.is, self.is.ground), high);
             for i in 0..3 {
-                light[i] += through[i] * arrives[i] * high.max(0.0) * EARTH[i] / PI;
+                light[i] += through[i] * arrives[i] * high.max(0.0) * self.is.color[i] / PI;
             }
         }
         (light, again)
@@ -260,7 +328,7 @@ impl Air {
     /// The same for somebody who stands on the ground and looks up by an angle with this sine,
     /// for each of the cosines between that and the sun.
     pub fn seen(&self, high: f64, sun: f64, angles: impl Iterator<Item = f64>, to: &mut Vec<Rgb>) {
-        let way = self.way(GROUND + EYE, high, 24);
+        let way = self.way(self.is.ground + self.is.eyes, high, 24);
         for angle in angles {
             to.push(self.along(&way, sun, angle, false).0);
         }
@@ -268,29 +336,28 @@ impl Air {
 
     /// How much of the sun arrives at the ground.
     pub fn arrives(&self, sun: f64) -> Rgb {
-        self.of_sun(&Height::of(GROUND + 0.001), sun)
+        self.of_sun(&Height::of(&self.is, self.is.ground + 0.001), sun)
+    }
+
+    fn further(&self, r: f64, mu: f64, d: f64) -> f64 {
+        sqrt((d * d + 2.0 * r * mu * d + r * r).max(self.is.ground * self.is.ground))
+    }
+
+    fn to_top(&self, r: f64, mu: f64) -> f64 {
+        let is = r * r * (mu * mu - 1.0) + self.is.top * self.is.top;
+        (-r * mu + sqrt(is.max(0.0))).max(0.0)
+    }
+
+    fn to_ground(&self, r: f64, mu: f64) -> Option<f64> {
+        let is = r * r * (mu * mu - 1.0) + self.is.ground * self.is.ground;
+        (mu < 0.0 && is >= 0.0).then(|| (-r * mu - sqrt(is)).max(0.0))
     }
 }
 
 /// How much is scattered to an angle by what floats in the air (Cornette and Shanks, 1992).
-fn ahead(angle: f64) -> f64 {
-    let g = AHEAD;
+fn ahead(g: f64, angle: f64) -> f64 {
     let under = 1.0 + g * g - 2.0 * g * angle;
     3.0 / (8.0 * PI) * (1.0 - g * g) * (1.0 + angle * angle) / ((2.0 + g * g) * under * sqrt(under))
-}
-
-fn further(r: f64, mu: f64, d: f64) -> f64 {
-    sqrt((d * d + 2.0 * r * mu * d + r * r).max(GROUND * GROUND))
-}
-
-fn to_top(r: f64, mu: f64) -> f64 {
-    let is = r * r * (mu * mu - 1.0) + TOP * TOP;
-    (-r * mu + sqrt(is.max(0.0))).max(0.0)
-}
-
-fn to_ground(r: f64, mu: f64) -> Option<f64> {
-    let is = r * r * (mu * mu - 1.0) + GROUND * GROUND;
-    (mu < 0.0 && is >= 0.0).then(|| (-r * mu - sqrt(is)).max(0.0))
 }
 
 /// How far the `n`th of so many is from the first to the last.

@@ -16,6 +16,10 @@ scene.setHour {"scene":"$plain","time":21630,"date":"2026-09-22","haze":2,"cloud
 scene.setHour {"scene":"$plain","time":22320.0,"date":"2026-09-22","haze":2.6,"clouds":0,"t":13406400000}
 scene.setHour {"scene":"$plain","time":22746.0,"date":"2026-09-22","haze":3,"clouds":0,"t":15170400000}
 scene.setHour {"scene":"$plain","time":22794.0,"date":"2026-09-22","haze":3,"clouds":0,"t":16228800000}
+# The sky is made of whatever somebody puts into it: a larger sun than ours, and a moon that is
+# twenty times as wide as ours and pales while the day begins.
+sky.setSun {"scene":"$plain","sun":"sun","size":2.2}
+sky.addSun {"scene":"$plain","sun":"moon","body":{"name":"Moon","way":{"kind":"still","high":11.5,"around":76.5},"size":11,"power":11,"temperature":4900,"shadows":false}}
 scene.setFog {"scene":"$plain","sight":1300,"height":3,"falloff":14,"start":3,"sunGlow":0.85}
 # The ground, the hills behind it and the stones on both sides of the way.
 ground = entity.create {"name":"Ground","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[6000,6000]}}}

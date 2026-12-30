@@ -7,7 +7,7 @@ use kino_commands::others::{
     FacingOf, FieldsOf, FilmAt, FilmWhere, FogOf, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf,
     LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
     PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc,
-    TurningOf, Under, WhereIs, WordsMissing,
+    TurningOf, Under, WhereIs, WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -39,7 +39,7 @@ use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
 use crate::rows;
-use crate::sky::{answer_corners, answer_fog, answer_sky};
+use crate::sky::{answer_corners, answer_fog, answer_sky, answer_world};
 use crate::sounds::answer_sounds;
 
 /// What is not in a picture because it could not be calculated, and why.
@@ -150,6 +150,7 @@ pub struct Around<'a> {
 ///  "ev100":5.556, "scene":15, "ev":15}
 ///
 /// {"name":"scene.sky", "args":{"scene":"sc_…", "t":0}}
+/// {"name":"scene.world", "args":{"scene":"sc_…", "t":0}}
 /// {"time":64800, "date":"2026-06-21", "haze":1, "clouds":0, "sun":[277.4,17.1], "own":false,
 ///  "keys":[{"t":0, "time":64800, "haze":null, "clouds":null}]}
 ///
@@ -276,6 +277,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "camera.lens" => answer_lens(project, LensOf::read(args)?),
         "scene.sky" => answer_sky(project, around, &SkyOf::read(args)?),
+        "scene.world" => answer_world(project, &WorldOf::read(args)?),
         "scene.corners" => answer_corners(project, &CornersOf::read(args)?),
         "scene.fog" => answer_fog(project, &FogOf::read(args)?),
         "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
@@ -383,7 +385,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(Is::List(all.collect()).into())
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

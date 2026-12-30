@@ -140,7 +140,11 @@ export const TABLE: Record<string, ValueRow[]> = {
   "shape.capsule": [RADIUS, measure("length", "straight part"), AROUND, UP],
   "shape.stairs": [SIZE, measure("steps", "steps", "number")],
   "shape.ramp": [SIZE],
-  "shape.sun": [light("power", "Lux", { step: 200 }), KELVINS],
+  "shape.sun": [
+    light("power", "Lux", { step: 200 }),
+    KELVINS,
+    light("size", "Degrees wide", { max: 90, step: 0.01 }),
+  ],
   "shape.point": LAMP,
   "shape.spot": [
     ...LAMP,

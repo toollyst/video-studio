@@ -102,8 +102,8 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
     sky.haze = Value::Fixed(haze);
     sky.clouds = None;
     sky.moon = moon.then_some(there.unwrap_or(placement));
+    super::scene::put_sky(work, id, &sky)?;
     let at = Place::Scene(id);
-    work.set(at, &[Step::Field("sky")], &sky)?;
     work.set(at, &[Step::Field("exposureAuto")], &exposure.is_none())?;
     match exposure {
         Some(_) => work.set(at, &[Step::Field("exposure")], &exposure),

@@ -11,7 +11,8 @@ use kino_frame::{
     Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
     Thing,
 };
-use kino_math::{Quat, Time, subtract, unit};
+use kino_math::color::Space;
+use kino_math::{Quat, Time, sqrt, subtract, unit};
 
 use crate::bodies::shapes_of;
 use crate::color::{chosen_finish, grey, shown as shown_color};
@@ -24,7 +25,7 @@ use crate::kept::Kept;
 use crate::keys::value_at;
 use crate::lit::{Lit, lit};
 use crate::shape::Shape;
-use crate::sky::{Hour, Own, PhotoSky, hour_of};
+use crate::sky::{Hour, Own, PhotoSky, SunAt, hour_of};
 use crate::stand::{Seen, Standing, Stands};
 use crate::still::Stills;
 use crate::surface::{Picture, Pictured, surface_of};
@@ -518,10 +519,14 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     // A sun that stands there says itself where it is. A moon does not.
     let moon = of.and_then(|scene| scene.sky.moon);
     let mut own = Own::default();
-    let mut toward = None;
+    let mut suns = Vec::new();
     for (id, light) in &lights {
         let Light::Sun {
-            toward: way, lux, ..
+            toward: way,
+            lux,
+            color,
+            size,
+            shadows,
         } = light
         else {
             continue;
@@ -530,12 +535,22 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         if moon == Some(*id) {
             own.moon = Some(floor);
         } else {
-            own.sun = Some(own.sun.unwrap_or(0.0).max(floor));
-            toward = toward.or_else(|| unit(way.map(f64::from)));
+            own.sun = Some(own.sun.unwrap_or(0.0) + floor);
+            if let Some(toward) = unit(way.map(f64::from)) {
+                let size = f64::from(*size);
+                suns.push(SunAt {
+                    toward,
+                    light: Space::Linear
+                        .from_acescg(color.map(f64::from))
+                        .map(|x| x.max(0.0) * f64::from(*lux)),
+                    radius: size / sqrt(1.0 + size * size),
+                    shadows: *shadows,
+                });
+            }
         }
     }
-    if let (Some(hour), Some(toward)) = (&mut all.hour, toward) {
-        hour.heaven.sun = toward;
+    if let (Some(hour), false) = (&mut all.hour, suns.is_empty()) {
+        hour.led_by(&suns);
     }
     // Only the brighter one of both shines.
     if let (Some(by_day), Some(by_night)) = (own.sun, own.moon) {
@@ -550,7 +565,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     let lights = lights.into_iter().map(|(_, light)| light);
     all.moment.lights.extend(lights);
     all.moment.ev = of.map_or(Camera::SUNNY, |scene| {
-        ev_under(scene, all.hour.as_ref(), own)
+        ev_under(project, scene, all.hour.as_ref(), own)
     });
     all.moment.camera.ev = all.moment.ev;
     all.moment.corners = corners_at(of, standing.time());

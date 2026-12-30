@@ -616,15 +616,16 @@ fn what_is_usual_is_not_written() {
     assert!(Project::open(&short).unwrap().0 == project);
     // Two origins and parents, two paths, one `along` with its `facing`, and the usual time
     // of a shot. Everything else that may be missing is missing.
-    let there = format!("{project:?}").matches("Some(").count();
-    assert_eq!(there, 9);
+    let some = |text: String| text.matches("Some(").count();
+    let given = some(format!("{:?}", project.usual));
+    assert_eq!(some(format!("{project:?}")) - given, 9);
 }
 
 /// The file, what is changed in it and to what, the line, and what is said.
 const REFUSED: &str = r#"
 scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
 scene.json       | "1"              | NaN              | 5 | expected value
-scene.json       | scene/9          | film/1           | 2 | this should be "scene/9", not "film/1"
+scene.json       | scene/10          | film/1           | 2 | this should be "scene/10", not "film/1"
 scene.json       | "format"         | "form"           | 1 | "format" is missing
 scene.json       | "number"         | "name"           | 5 | "name" is there twice
 scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different

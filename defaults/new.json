@@ -6,6 +6,7 @@
   "lastShot": { "after": 3 },
   "eyes": 1.6,
   "ahead": 10,
+  "world": "earth",
   "light": { "down": 45, "aside": 40 },
   "speeds": { "person": 1.4, "vehicle": 13.9, "others": 1 }
 }

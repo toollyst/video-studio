@@ -300,6 +300,55 @@ fn no_corner_of_a_scene_from_before_gets_dark() {
     assert_eq!(amount("9\",\"corners\":{\"amount\":3}"), Value::Fixed(3.0));
 }
 
+/// The exposure of an older film goes by the light on its floor alone, as it did then.
+#[test]
+fn a_sky_of_before_keeps_its_exposure() {
+    let mut files = Project::open(&with("\"locked\":false"))
+        .unwrap()
+        .0
+        .to_files();
+    let mut exposure = |sky: &str| {
+        let text = format!(
+            "{{\"format\":\"scene/9\",\"id\":\"sc_00000000000000000000000001\",\"name\":\"\",\
+             \"number\":\"1\",\"order\":\"a0\",\"location\":\"lo_00000000000000000000000001\",\
+             \"sky\":{{{sky}}}}}"
+        );
+        let path = "scenes/sc_00000000000000000000000001/scene.json";
+        files.insert(path.into(), text.into());
+        let project = Project::open(&files).unwrap().0;
+        assert_eq!(Project::open(&project.to_files()).unwrap().0, project);
+        let world = project.scenes.values().next().unwrap().sky.world.clone();
+        assert!(world.iter().all(|world| world.wrong().is_empty()), "{sky}");
+        world.map(|world| (world.exposure.sky, world.exposure.darker))
+    };
+    // How many stops darker than for so much light it was with the sun a little below the horizon.
+    let near = |(sky, darker): (f64, Vec<[f64; 2]>), lux: f64| {
+        assert_eq!(sky, 0.0);
+        let far = |pair: &&[f64; 2]| kino_math::log2(pair[0] / lux).abs();
+        darker
+            .iter()
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap()[1]
+    };
+    let hour = r#""kind":"hour""#;
+    let clear = exposure(hour).unwrap();
+    assert!((near(clear.clone(), 594.0) - 1.965).abs() < 0.01);
+    let clouds = format!(r#"{hour},"clouds":{{"cover":1}}"#);
+    let clouded = exposure(&clouds).unwrap();
+    assert!((near(clouded.clone(), 107.1) - 1.014).abs() < 0.01);
+    let some =
+        format!(r#"{hour},"clouds":{{"cover":{{"keys":[{{"t":0,"v":0.5}},{{"t":9,"v":1}}]}}}}"#);
+    let some = exposure(&some).unwrap();
+    assert!(some != clear && some != clouded);
+    // By a moon it is as bright as that says.
+    let moon = format!(r#"{hour},"moon":"pl_00000000000000000000000009""#);
+    assert_eq!(near(exposure(&moon).unwrap(), 1.25), 1.3);
+    let photo = r#""kind":"photo","photo":{"asset":"a","name":"","lux":300}"#;
+    assert_eq!(exposure(photo).unwrap().1.len(), 4);
+    // What does not go by the sky needs none.
+    assert_eq!(exposure(r#""kind":"day""#), None);
+}
+
 #[test]
 fn every_value_of_a_material_has_one_name() {
     let names: BTreeSet<&str> = OPENPBR.iter().map(|one| one.name).collect();

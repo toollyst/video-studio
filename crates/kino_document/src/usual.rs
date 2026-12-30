@@ -1,8 +1,9 @@
 //! What is taken where nobody says anything: how thick a new fog is, or how fast people walk. And
 //! how what is drawn over a picture looks, such as the line around what is chosen.
 //!
-//! None of that is known here. It is in `defaults/new.json` and `defaults/marks.json`, and whoever
-//! uses the engine can give it others. A project does not have these numbers: what was made with them has its own.
+//! None of that is known here. It is in the files `new.json`, `marks.json` and `worlds.json` of
+//! `defaults`, and whoever uses the engine can give it others. A project does not have these
+//! numbers: what was made with them has its own.
 
 use std::collections::BTreeMap;
 use std::ops::Deref;
@@ -11,20 +12,22 @@ use std::sync::{Arc, LazyLock};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use crate::field::{Field, Notes, Unknown, record};
-use crate::json::Json;
+use crate::json::{Is, Json};
 use crate::records::Entity;
 use crate::rules::range;
 #[cfg(doc)]
 use crate::scene_records::RigPart;
+use crate::scene_records::World;
 
 record! {
     /// See the module. `eyes` is how high a camera is above the ground, and `ahead` how far one
     /// looks when there is nothing at all, in meters. `speeds` are in meters per second, by the
-    /// category of an entity, and `others` is for all without one.
+    /// category of an entity, and `others` is for all without one. `world` is the name of what a
+    /// sky is made of.
     Usual {
         fog: UsualFog, follow: UsualFollow, rig: UsualRig, shake: UsualShake,
         last_shot as "lastShot": UsualEnd, eyes: f64, ahead: f64, light: UsualLight,
-        speeds: BTreeMap<String, f64>,
+        speeds: BTreeMap<String, f64>, world: String,
     }
     /// How what is drawn over a picture looks. A color is red, green and blue in sRGB, how much
     /// something covers goes from 0 to 1, and how wide it is, is in points of the picture.
@@ -77,15 +80,19 @@ record! {
 
 /// Those that somebody gave, or else what the app does. Every project has them at hand.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Given(Arc<(Usual, Showing)>);
+pub struct Given(Arc<(Usual, Showing, Worlds)>);
+
+/// What skies can be made of, by what they are called.
+type Worlds = BTreeMap<String, World>;
 
 /// What the app gives.
 static APP: LazyLock<Given> = LazyLock::new(|| {
-    let [new, marks] = [
+    let [new, marks, worlds] = [
         include_str!("../../../defaults/new.json"),
         include_str!("../../../defaults/marks.json"),
+        include_str!("../../../defaults/worlds.json"),
     ];
-    Given::of(new, marks).unwrap_or_else(|_| Given(Arc::default()))
+    Given::of(new, marks, worlds).unwrap_or_else(|_| Given(Arc::default()))
 });
 
 impl Default for Given {
@@ -102,14 +109,52 @@ impl Deref for Given {
 }
 
 impl Given {
-    /// Those in these two files, which look like `defaults/new.json` and `defaults/marks.json`.
+    /// Those in these files, which look like `defaults/new.json`, `defaults/marks.json` and
+    /// `defaults/worlds.json`.
     ///
     /// # Errors
     /// What is wrong with them.
-    pub fn of(new: &str, marks: &str) -> Result<Self, String> {
+    pub fn of(new: &str, marks: &str, worlds: &str) -> Result<Self, String> {
         let new = Usual::of(new).map_err(|why| format!("new: {why}"))?;
         let marks = Showing::of(marks).map_err(|why| format!("marks: {why}"))?;
-        Ok(Self(Arc::new((new, marks))))
+        let worlds = Self::worlds_in(worlds).map_err(|why| format!("worlds: {why}"))?;
+        if !worlds.contains_key(&new.world) {
+            return Err(format!("new: there is no world \"{}\"", new.world));
+        }
+        Ok(Self(Arc::new((new, marks, worlds))))
+    }
+
+    /// Those in a file that looks like `defaults/worlds.json`, by what they are called there.
+    ///
+    /// # Errors
+    /// What is wrong with it.
+    pub fn worlds_in(text: &str) -> Result<BTreeMap<String, World>, String> {
+        let json = Json::read(text, 1).map_err(|why| why.to_string())?;
+        let Is::Object(all) = json.is else {
+            return Err("each has its name, in one group in { }".into());
+        };
+        let one = |(name, json): (String, Json)| match World::listed(json) {
+            Ok(is) => Ok((name, is)),
+            Err(why) => Err(format!("{name}: {why}")),
+        };
+        all.into_iter().map(one).collect()
+    }
+
+    /// What a sky is made of where nobody says it.
+    #[must_use]
+    pub fn world(&self) -> Option<&World> {
+        self.world_called(&self.world)
+    }
+
+    /// The one of this name.
+    #[must_use]
+    pub fn world_called(&self, name: &str) -> Option<&World> {
+        self.0.2.get(name)
+    }
+
+    /// What all of them are called.
+    pub fn worlds(&self) -> impl Iterator<Item = &str> {
+        self.0.2.keys().map(String::as_str)
     }
 
     /// How what is drawn over a picture looks.
@@ -295,7 +340,8 @@ mod tests {
     fn all_of_it_has_to_be_there_and_right() {
         let text = include_str!("../../../defaults/new.json");
         let marks = include_str!("../../../defaults/marks.json");
-        let is = Given::of(text, marks).unwrap();
+        let worlds = include_str!("../../../defaults/worlds.json");
+        let is = Given::of(text, marks, worlds).unwrap();
         assert_eq!(Given::default(), is);
         assert_eq!(is.speed(None), is.speeds["others"]);
         let mut entity = Entity::default();
@@ -316,7 +362,7 @@ mod tests {
             (r#""falloff": 20"#, r#""falloff": 0"#, "0.01"),
             ("{", "", ""),
         ] {
-            let said = Given::of(&text.replacen(from, to, 1), marks).unwrap_err();
+            let said = Given::of(&text.replacen(from, to, 1), marks, worlds).unwrap_err();
             assert!(said.starts_with("new: ") && said.contains(wanted), "{said}");
         }
         for (from, to, wanted) in [
@@ -329,7 +375,7 @@ mod tests {
             (r#""reach": 0.012"#, r#""reech": 0.012"#, "reach"),
         ] {
             assert!(marks.contains(from), "{from}");
-            let said = Given::of(text, &marks.replacen(from, to, 1)).unwrap_err();
+            let said = Given::of(text, &marks.replacen(from, to, 1), worlds).unwrap_err();
             assert!(
                 said.starts_with("marks: ") && said.contains(wanted),
                 "{said}"

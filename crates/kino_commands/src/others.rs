@@ -14,7 +14,7 @@ use crate::answers::{
     FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING,
     NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
     PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP,
-    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE,
+    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -588,6 +588,17 @@ define! {
     Question "scene.sky" -> Either(&[SKY_AT, REFUSED]), See, Quick,
         ["씬의 하늘", "The sky of a scene"],
     SkyOf {
+        /// The scene.
+        scene: SceneId,
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// What the sky at an hour is made of in a scene, where its suns are at a moment, and when they
+    /// come up. As long as a scene has no such sky it is what it would be made of.
+    Question "scene.world" -> Either(&[WORLD_AT, REFUSED]), See, Quick,
+        ["씬의 하늘의 세계", "What the sky of a scene is made of"],
+    WorldOf {
         /// The scene.
         scene: SceneId,
         /// The moment of the scene.

@@ -214,6 +214,7 @@ impl SceneMoment {
                     toward,
                     lux: (0.7 * full) as f32,
                     color: [1.0; 3],
+                    size: 0.0,
                     shadows: false,
                 },
                 Light::Around {

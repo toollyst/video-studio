@@ -129,9 +129,9 @@ async function begin(): Promise<Engine> {
 /** How much is done for the pictures of files when nobody says anything. */
 let forFiles = "{}";
 
-function setUsual(engine: Engine, { usual, marks, files }: Usual): string {
+function setUsual(engine: Engine, { usual, marks, worlds, files }: Usual): string {
   try {
-    engine.setUsual(usual, marks);
+    engine.setUsual(usual, marks, worlds);
     engine.setQuality(`{"files":${files}}`);
     forFiles = files;
     return "";

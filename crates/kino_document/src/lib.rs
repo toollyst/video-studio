@@ -44,6 +44,7 @@ mod shape;
 mod tests;
 mod usual;
 mod value;
+mod world;
 
 pub use asleep::{Inner, Missing, idle, own_ids};
 pub use by_name::ByName;
@@ -75,10 +76,12 @@ pub use order::Order;
 pub use records::*;
 pub use rules::{Breaks, Broken, FAR, Held, Rule, Was, lines_of, range, wrong_asset};
 pub use scene_records::{
-    Act, ActStart, Anchor, Axes, Beat, Channel, Clip, Clock, Clouds, Contact, Continuity, Corners,
-    Crowd, Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold, Home, LookAt, Override,
-    PositionSpan, Raw, Release, Rig, RigPart, Row, RowId, Show, Sky, SkyPhoto, Stepped, StoryAt,
-    StoryScene, Surface, Target, Weather, Wind, Words,
+    Act, ActStart, AirBand, AirDust, Anchor, Axes, Beat, Calendar, Channel, Clip, Clock, Clouds,
+    Contact, Continuity, Corners, Crowd, Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold,
+    Home, LookAt, Override, PositionSpan, Raw, Release, Rig, RigPart, Row, RowId, Show, Sky,
+    SkyPhoto, Stepped, StoryAt, StoryScene, SunWay, Surface, Target, Weather, Wind, Words, World,
+    WorldAir, WorldExposure, WorldGround, WorldNight, WorldSun,
 };
 pub use usual::{Ghosts, Given, Hand, Lamps, Shadow, Showing, Usual};
 pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Tone, Value};
+pub use world::of_sun;

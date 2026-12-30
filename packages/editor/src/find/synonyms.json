@@ -57,6 +57,12 @@
   "sunrise sunset dusk dawn golden hour time of day stars clouds 해돋이 노을 새벽 저녁 아침 별 구름": [
     "scene.setHour"
   ],
+  "planet moon mars two suns atmosphere air day length binary star eclipse 행성 달 화성 해 둘 쌍성 대기 하루 길이 외계": [
+    "sky.setWorld",
+    "sky.addSun",
+    "sky.setSun",
+    "sky.deleteSun"
+  ],
   "ambient occlusion ao corners 구석 모서리 음영 접촉그림자": [
     "scene.setCorners",
     "scene.resetCorners"

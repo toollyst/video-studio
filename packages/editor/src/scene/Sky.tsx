@@ -13,6 +13,7 @@ import type { Now } from "../values/OverTime.tsx";
 import { shapeOf } from "../values/table.ts";
 import { Corners } from "./Corners.tsx";
 import { Fog } from "./Fog.tsx";
+import { World } from "./World.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -104,6 +105,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
       )}
       {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
+      {scene.sky === "hour" && <World key={`world ${scene.id}`} {...{ engine, scene, now }} />}
       <p>
         {Object.entries(nights).map(([name, night]) => (
           <Do key={name} name="scene.applyLook" given={{ scene: scene.id, ...lookOf(night) }}>

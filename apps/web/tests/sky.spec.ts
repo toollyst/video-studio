@@ -113,7 +113,8 @@ test("a sun that stands in the scene says where it is", async ({ page }) => {
   await press(page, "New: 3D");
   await behind(page).selectOption("hour");
   const sun = page.locator("p[data-sun]");
-  await expect(sun).toContainText("A sun stands in the scene, and that one says where it is.");
+  // For a moment it can still be what was said about the day before.
+  await expect(sun).toContainText(/^The sun is .* A sun stands in the scene, and that one says/);
   const said = await sun.innerText();
   await types(page, "Hour", "20");
   await expect(field(page, "Hour")).toHaveValue("20");
@@ -182,16 +183,17 @@ test("a scene is as bright as its sky says until somebody says it", async ({ pag
   await expect(said).toHaveCount(0);
   await expect(exposed).toContainText("Now it is 15.");
   await types(page, "Hour", "23");
-  await expect(exposed).toContainText("Now it is -1.5 EV.");
+  await expect(exposed).toContainText(/Now it is 0\.\d EV\./);
   const night = await another(page, day);
   await page.screenshot({ path: info.outputPath("night.png") });
 
   // Without it stays as it is now, whatever the hour is then.
   await follows.click();
-  await expect(said).toHaveValue("-1.52");
+  await expect(said).toHaveValue(/^0\.\d+$/);
+  const by = await said.inputValue();
   await another(page, day);
   await types(page, "Hour", "12");
-  await expect(said).toHaveValue("-1.52");
+  await expect(said).toHaveValue(by);
   const white = await another(page, day, night);
   await press(page, "Fit to this picture");
   await expect.poll(async () => Number(await said.inputValue())).toBeGreaterThan(10);
@@ -209,4 +211,59 @@ test("a scene is as bright as its sky says until somebody says it", async ({ pag
   await expect(said).toHaveValue("15.5");
   await another(page, film, fitted);
   await page.screenshot({ path: info.outputPath("day-for-night.png") });
+});
+
+test("a sky is made of any suns, any air and any day", async ({ page }, info) => {
+  test.setTimeout(100_000);
+  await open(page);
+  await behind(page).selectOption("hour");
+  const made = page.getByText(/^Made of: /);
+  await made.click();
+  await expect(made).toHaveText("Made of: Earth, 1 sun");
+  const earth = await another(page, "");
+  await press(page, "Two suns");
+  await expect(made).toHaveText("Made of: Two suns, 2 suns");
+  const two = await another(page, earth);
+  await page.screenshot({ path: info.outputPath("two.png") });
+
+  // Each has its own way, which is said in the words of a day.
+  const white = page.getByRole("group", { name: "White sun" });
+  await expect(white).toContainText("55° high now");
+  await expect(white).toContainText("down at ");
+  const every = white.getByLabel("Once around in");
+  await every.fill("40");
+  await every.press("Enter");
+  await expect(white).not.toContainText("55° high now, down at 18");
+  await white.getByRole("button", { name: "Take out White sun" }).click();
+  await expect(made).toHaveText("Made of: Two suns, 1 sun");
+  await another(page, earth, two);
+
+  // One more, which goes up while the scene runs.
+  await press(page, "One more sun");
+  const mine = page.getByRole("group", { name: "sun", exact: true });
+  await mine.getByLabel("High", { exact: true }).fill("10");
+  await mine.getByLabel("High", { exact: true }).press("Enter");
+  await expect(mine).toContainText("10° high now");
+  await mine.getByLabel("It changes over time").click();
+  await expect(mine.getByRole("list")).toContainText("10° high");
+  await mine.getByRole("button", { name: "Take out", exact: true }).click();
+  await expect(mine.getByRole("list")).toHaveCount(0);
+
+  // Without air there is nothing that is bright beside the suns.
+  const air = page.getByLabel("There is air");
+  await air.click();
+  await expect(page.getByLabel("Air gets thinner every")).toHaveCount(0);
+  const black = await another(page, earth, two);
+  await page.screenshot({ path: info.outputPath("no-air.png") });
+  await air.click();
+  await another(page, black);
+
+  // It can be kept, and taken in any other scene.
+  await field(page, "What to call this sky").fill("Mine");
+  await press(page, "Keep as one to take");
+  await press(page, "Earth");
+  await expect(made).toHaveText("Made of: Earth, 1 sun");
+  await expect.poll(() => looks(page)).toBe(earth);
+  await press(page, "Mine");
+  await expect(made).toHaveText("Made of: Mine, 2 suns");
 });

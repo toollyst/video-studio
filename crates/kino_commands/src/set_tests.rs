@@ -535,7 +535,7 @@ fn a_set_of_a_version_before_is_the_same_one() {
         let mut world = World::new();
         let scene = *world.project.scenes.keys().next().unwrap();
         let mut set = SMALL.replace("set/1", &format!("set/{number}"));
-        if number == is {
+        if number >= 25 {
             // An entity is empty by itself today, and what it was is a part of it.
             for (kind, category, body, more) in [
                 ("shape", "prop", r#"{"shape":"ball"}"#, ""),
@@ -599,7 +599,7 @@ fn a_scene_becomes_the_same_set_every_time() {
     assert_eq!((set.placed, set.entities, set.left_out), (305, 45, 0));
     assert_eq!(set_of(&world.project, scene).unwrap(), set);
     let json = Json::read(&set.text, 1).unwrap();
-    assert_eq!(json.get("format").unwrap().is.text(), Some("set/25"));
+    assert_eq!(json.get("format").unwrap().is.text(), Some("set/26"));
     assert!(json.get("sky").is_none());
     let first = world.project.shots.values().next().unwrap().1.camera;
     let camera = json.get("camera").unwrap().is.text();

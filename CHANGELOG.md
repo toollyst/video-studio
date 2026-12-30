@@ -4,6 +4,12 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **The sky is made of whatever you put into it.** As many suns and moons as you want, each with its own light, color, size and way; days of any length; a sun that is not as strong each time; the air, the dust in it, or none at all. Earth, Mars, a sun as far as Jupiter has it, a place without air, two suns and a day of 40 hours are there to begin with, made of the same numbers. *Try:* the example has a new moon and a larger sun. Then "Behind everything": "The sky at an hour", open "Made of:", press "Two suns" or "Mars", or "One more sun". Any number under "It changes over time" can be another one at each moment.
+  **하늘을 마음대로 만듭니다.** 해와 달을 몇 개든, 저마다 다른 밝기·색·크기·길로. 하루의 길이도, 뜰 때마다 달라지는 세기도, 공기와 먼지도 정하고 공기를 없앨 수도 있습니다. 지구, 화성, 목성만큼 먼 해, 공기 없는 곳, 해 둘, 40시간 하루는 같은 숫자들로 만든 본보기입니다. *해 보기:* 예제에 큰 달과 더 큰 해가 떴습니다. "Behind everything"을 "The sky at an hour"로 두고 "Made of:"를 열어 "Two suns"나 "Mars", "One more sun"을 누릅니다.
+- **An evening gets darker all the way.** The exposure that follows the sky now looks at the sky itself, all around, so a picture does not get brighter again after the sun went down. Older films keep the exposure they had; take "Earth" anew there for the new one.
+  **저녁이 끝까지 어두워집니다.** 하늘을 따르는 노출이 이제 하늘 자체를 빙 둘러 재서, 해가 진 뒤 그림이 다시 밝아지지 않습니다. 앞 판에서 만든 영화는 그때의 노출 그대로이고, 거기서 "Earth"를 다시 누르면 새것이 됩니다.
+- **A sun that stands in a scene has a size**, and the edges of its shadows are as soft. *Try:* choose a sun, "Degrees wide".
+  **씬에 세운 해에도 크기가 있습니다.** 클수록 그림자 가장자리가 부드럽습니다. *해 보기:* 해를 고르고 "Degrees wide".
 - **An older film looks as it did.** Dark corners are off in projects from before there were any. Files have smooth edges now also for those: "Edges" 1 at the export is as before.
   **앞 판에서 만든 영화는 그때 모습 그대로입니다.** 구석의 그늘이 없던 때의 프로젝트에서는 꺼져 있습니다. 가장자리는 이제 매끈하게 나오고, 내보낼 때 "Edges"를 1로 하면 예전과 같습니다.
 - **The light meter measures the film, not the screen.** "Quality" of the view no longer changes what "Fit to this picture" finds.

@@ -7,7 +7,7 @@ use kino_document::{
     View,
 };
 use kino_evaluate::{
-    DOWN, FilmFrames, FilmMoment, Kept, SceneMoment, Skies, Through, above, chosen_finish,
+    DOWN, FilmFrames, FilmMoment, Hour, Kept, SceneMoment, Through, above, chosen_finish,
     evaluate_entity, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT};
@@ -101,7 +101,6 @@ pub struct Engine {
     album: RefCell<Album>,
     /// What does not have to be calculated again for every picture and every answer.
     kept: RefCell<Kept>,
-    skies: Skies,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
     /// What has a line around it on screen, in its order, and the layer whose paths are seen.
@@ -237,7 +236,6 @@ impl Engine {
             meshes: Meshes::default(),
             album: RefCell::default(),
             kept: RefCell::default(),
-            skies: Skies::default(),
             away: None,
             marks: Default::default(),
             all_paths: false,
@@ -266,14 +264,14 @@ impl Engine {
         Ok(())
     }
 
-    /// What is taken from now on where nobody says anything, as in `defaults/new.json`, and how
-    /// what is drawn over a picture looks, as in `defaults/marks.json`. What was made before stays
-    /// as it is.
+    /// What is taken from now on where nobody says anything, as in `defaults/new.json`, how
+    /// what is drawn over a picture looks, as in `defaults/marks.json`, and what skies can be made
+    /// of, as in `defaults/worlds.json`. What was made before stays as it is.
     ///
     /// # Errors
     /// What is wrong with it. Then all of it stays as it was.
-    pub fn set_usual(&mut self, new: &str, marks: &str) -> Result<(), String> {
-        Arc::make_mut(&mut self.project).usual = Given::of(new, marks)?;
+    pub fn set_usual(&mut self, new: &str, marks: &str, worlds: &str) -> Result<(), String> {
+        Arc::make_mut(&mut self.project).usual = Given::of(new, marks, worlds)?;
         self.still = None;
         Ok(())
     }
@@ -795,7 +793,7 @@ impl Engine {
             self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
         }
         if is_scene {
-            let shines = all.hour.as_ref().map(|hour| self.skies.at(hour));
+            let shines = all.hour.as_ref().map(Hour::shines);
             let is = all.daylight.unwrap_or_default();
             let sky = match (shines, &all.photo) {
                 (Some(shines), _) => SkyIs::Hour(shines),
