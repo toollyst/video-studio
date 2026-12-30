@@ -21,6 +21,7 @@ mod film_time;
 #[cfg(test)]
 mod film_time_tests;
 mod fit;
+mod fog;
 mod follow;
 #[cfg(test)]
 mod follow_tests;
@@ -100,6 +101,7 @@ pub use film::{
 };
 pub use film_time::{Beside, Shown, Shows, goes_until, seen_at, seen_by};
 pub use fit::{Turning, angles_at, apart_at_most, fit, gimbal};
+pub use fog::fog_at;
 pub use follow::{FollowNow, Heard, SIDES, WHENS, follows, heard, limit_of, offset_for, said_at};
 pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};
 pub use hit::{Foot, Ground, Hit, Ray, boxes, side_of};

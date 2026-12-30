@@ -126,7 +126,7 @@ impl Tools {
         // The light of things comes from a few points, and a sun can lie between them.
         let often = if alone { 2.0 } else { 1.0 };
         let shader = wgpu::include_wgsl!("photo.wgsl");
-        let how = (format, alone, &[("kino_often", often)][..]);
+        let how = (format.into(), alone, &[("kino_often", often)][..]);
         Self {
             pipeline: pipeline(gpu, shader, &layout, how),
             layout,

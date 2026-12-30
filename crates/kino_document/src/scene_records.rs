@@ -81,10 +81,19 @@ record! {
     Clouds {
         cover: Value<f64> = Value::Fixed(0.0), height: Value<f64> = Value::Fixed(2000.0) => asleep,
     }
-    /// How much gets lost on each meter.
+    /// What makes things fade the further away they are. Of all light the part `density` gets lost
+    /// on each meter, so that one sees about `3.9 / density` meters far. It is as thick as that up
+    /// to the `height`, and above it half as thick after each `falloff` meters. Without a
+    /// `falloff` it is the same everywhere. It begins `start` meters in front of the camera, and
+    /// `max` is the largest part of anything that it hides. It has the color of the sky there, and
+    /// the light of the sun: with a `sun_glow` of 0 that comes from everywhere, with 1 mostly from
+    /// where the sun is. With a `color` it has just that one.
     Fog {
         density: Value<f64> = Value::Fixed(0.0), color: Option<Json> = None,
-        height: Option<Value<f64>> = None,
+        height: Value<f64> = Value::Fixed(0.0), falloff: Option<Value<f64>> = None,
+        start: Value<f64> = Value::Fixed(0.0),
+        sun_glow as "sunGlow": Value<f64> = Value::Fixed(0.5),
+        max: Value<f64> = Value::Fixed(1.0),
     }
     /// From `t` on it is like this. `over` is how long it takes to become so.
     Weather { t: Time, kind: String, over: Time = Time::default(), }
@@ -229,6 +238,48 @@ record! {
         until: Option<StoryAt> = None,
     }
     StoryAt { story_scene as "storyScene": StorySceneId, t: Option<Time> = None, }
+}
+
+impl Fog {
+    /// What of it can change with time.
+    pub const VALUES: [&'static str; 6] =
+        ["density", "height", "start", "sunGlow", "max", "falloff"];
+
+    /// All of those that it has, with what they are called.
+    pub fn values(&self) -> impl Iterator<Item = (&'static str, &Value<f64>)> {
+        let Self {
+            density,
+            color: _,
+            height,
+            falloff,
+            start,
+            sun_glow,
+            max,
+            unknown: _,
+        } = self;
+        let all = [density, height, start, sun_glow, max]
+            .into_iter()
+            .chain(falloff);
+        Self::VALUES.into_iter().zip(all)
+    }
+
+    /// The same, to change them.
+    pub fn values_mut(&mut self) -> impl Iterator<Item = (&'static str, &mut Value<f64>)> {
+        let Self {
+            density,
+            color: _,
+            height,
+            falloff,
+            start,
+            sun_glow,
+            max,
+            unknown: _,
+        } = self;
+        let all = [density, height, start, sun_glow, max]
+            .into_iter()
+            .chain(falloff);
+        Self::VALUES.into_iter().zip(all)
+    }
 }
 
 impl Rig {

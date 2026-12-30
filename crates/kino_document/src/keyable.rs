@@ -11,7 +11,7 @@ use crate::id::PlacementId;
 use crate::json::{Is, Json, Problem};
 use crate::openpbr::{OPENPBR, Property, Sort};
 use crate::records::{Body, Entity, Placement};
-use crate::scene_records::{Channel, RowId, Target};
+use crate::scene_records::{Channel, Fog, RowId, Target};
 
 /// What sort of value it is, and so what can be between two keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,7 +275,10 @@ pub(crate) fn counts(at: Place, path: &[Json], keyed: Option<Keyed>, inside: &dy
             ["takes.layers.weight", "takes.layers.focus.distance"].contains(&names.as_str())
         }
         Place::Row(_, RowId::Sound(_)) => names == "gain",
-        Place::Scene(_) => ["sky.time", "sky.haze", "sky.clouds.cover"].contains(&names.as_str()),
+        Place::Scene(_) => match names.strip_prefix("fog.") {
+            Some(name) => Fog::VALUES.contains(&name),
+            None => ["sky.time", "sky.haze", "sky.clouds.cover"].contains(&names.as_str()),
+        },
         _ => false,
     };
     counts && is_keys && keyed.is_some()

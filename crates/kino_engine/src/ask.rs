@@ -4,7 +4,7 @@ use std::cell::RefCell;
 
 use kino_commands::others::{
     AmountRead, ClockOf, Convert, Explain, ExplainRig, ExposureOf, FacingOf, FieldsOf, FilmAt,
-    FilmWhere, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf,
+    FilmWhere, FogOf, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf, LayersOf, LegsOf, LensOf,
     MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf,
     SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
     WordsMissing,
@@ -38,7 +38,7 @@ use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
 use crate::rows;
-use crate::sky::answer_sky;
+use crate::sky::{answer_fog, answer_sky};
 use crate::sounds::answer_sounds;
 
 /// What is not in a picture because it could not be calculated, and why.
@@ -272,6 +272,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "camera.lens" => answer_lens(project, LensOf::read(args)?),
         "scene.sky" => answer_sky(project, around, &SkyOf::read(args)?),
+        "scene.fog" => answer_fog(project, &FogOf::read(args)?),
         "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {

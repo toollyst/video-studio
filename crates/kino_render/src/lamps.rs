@@ -139,7 +139,7 @@ fn mark(cell: &mut [u32], number: usize) {
 }
 
 /// What a white surface that faces the light sends to the camera, where 1 is white.
-fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
+pub(crate) fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
     let fine = lux.is_finite() && color.iter().all(|x| x.is_finite());
     fine.then(|| {
         color.map(|x| {

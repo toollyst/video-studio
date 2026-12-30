@@ -45,6 +45,8 @@ pub struct Moment {
     /// The exposure value of a camera that sees the light of `background` as it is said. One with
     /// another sees it brighter or darker, but not the color of a screen.
     pub ev: f64,
+    /// What lies between everything and the camera.
+    pub fog: Option<Fog>,
     /// How the light becomes a picture.
     pub finish: Finish,
 }
@@ -58,6 +60,7 @@ impl Default for Moment {
             camera: Camera::default(),
             background: Behind::default(),
             ev: Camera::SUNNY,
+            fog: None,
             finish: Finish::default(),
         }
     }
@@ -99,6 +102,7 @@ impl fmt::Debug for Moment {
             camera,
             background,
             ev,
+            fog,
             finish,
         } = self;
         f.debug_struct("Moment")
@@ -107,6 +111,7 @@ impl fmt::Debug for Moment {
             .field("camera", camera)
             .field("background", background)
             .field("ev", ev)
+            .field("fog", fog)
             .field("finish", finish)
             .finish()
     }
@@ -121,6 +126,7 @@ impl PartialEq for Moment {
             camera,
             background,
             ev,
+            fog,
             finish,
         } = self;
         let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
@@ -129,8 +135,29 @@ impl PartialEq for Moment {
             && *camera == other.camera
             && *background == other.background
             && *ev == other.ev
+            && *fog == other.fog
             && *finish == other.finish
     }
+}
+
+/// What makes everything fade the further away it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fog {
+    /// Which part of the light gets lost on each metre.
+    pub density: f64,
+    /// Up to where it is as thick as that.
+    pub height: f64,
+    /// After how many metres above that it is half as thick, when it gets less at all.
+    pub falloff: Option<f64>,
+    /// How many metres in front of the camera it begins.
+    pub start: f64,
+    /// How much of the light of the sun goes straight on in it, from 0 to 1.
+    pub sun_glow: f64,
+    /// The largest part of anything that it hides.
+    pub max: f64,
+    /// The light that it has, as that of [`Behind::Light`]. Without this it has that of the sky and
+    /// of the sun, and in front of a color of the screen what fades becomes that.
+    pub color: Option<[f32; 3]>,
 }
 
 /// What is behind everything.

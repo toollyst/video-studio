@@ -45,7 +45,7 @@ fn haze(cos: f64) -> f64 {
 }
 
 /// Like a noon, an evening and a gray day.
-fn skies() -> [Sky; 3] {
+pub(crate) fn skies() -> [Sky; 3] {
     [
         sky(70.0, |high, angle| match high < 0.0 {
             true => 0.4,

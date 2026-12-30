@@ -1,15 +1,15 @@
 //! What the sky of a scene is at a moment.
 
 use kino_commands::Refusal;
-use kino_commands::others::SkyOf;
-use kino_document::{Field, Is, Json, Project, Sky, Value};
-use kino_evaluate::{PhotoSky, SkyAt, evaluate_scene, hour_at};
+use kino_commands::others::{FogOf, SkyOf};
+use kino_document::{Field, Fog, Is, Json, Project, Scene, Sky, Value};
+use kino_evaluate::{PhotoSky, SkyAt, evaluate_scene, fog_at, hour_at};
 use kino_frame::Light;
 use kino_math::atan2;
 
 use crate::ask::Around;
 use crate::material::grouped;
-use crate::outline::{object, text};
+use crate::outline::{as_written, object, text};
 
 /// How many degrees around from the far side to the right this way is, and how high.
 fn angles([x, y, z]: [f64; 3]) -> [f64; 2] {
@@ -94,6 +94,53 @@ pub fn answer_sky(project: &Project, around: &Around, args: &SkyOf) -> Result<Js
         ("own", own.write()),
         ("ev", there.moment.ev.write()),
         ("photo", photo_of(around, sky).write()),
+        ("keys", keys),
+    ]))
+}
+
+/// The answer to `scene.fog`.
+pub fn answer_fog(project: &Project, args: &FogOf) -> Result<Json, Refusal> {
+    let FogOf { scene: id, t } = *args;
+    let scene = project.scenes.get(&id);
+    let scene = scene.ok_or_else(|| Refusal::unknown(format!("there is no scene {id}")))?;
+    let usual = Scene {
+        fog: Some(Fog::default()),
+        ..Scene::default()
+    };
+    let now = fog_at(scene, t).or_else(|| fog_at(&usual, t));
+    let now = now.ok_or_else(|| Refusal::unknown("nothing is known of this fog"))?;
+    // So far away black and white are only 2% apart (Koschmieder, 1924).
+    let sight = (now.density > 0.0).then(|| 3.912 / now.density);
+    let all = scene.fog.iter().flat_map(Fog::values);
+    let all: Vec<_> = all
+        .filter_map(|(name, is)| match is {
+            Value::Keys(is) => Some((name, &is.keys[..])),
+            _ => None,
+        })
+        .collect();
+    let moments = all.iter().flat_map(|(_, keys)| *keys).map(|key| key.t);
+    let keys = kino_math::set(moments).into_iter().map(|t| {
+        let mut row = vec![("t", t.write())];
+        row.extend(Fog::VALUES.map(|name| {
+            let mut there = all.iter().filter(|(is, _)| *is == name);
+            let keys = there.next().map_or(&[][..], |(_, keys)| *keys);
+            let key = keys.iter().find(|key| key.t == t);
+            (name, key.map(|key| key.v).write())
+        }));
+        grouped(row)
+    });
+    let keys = Is::List(keys.collect()).into();
+    let color = scene.fog.as_ref().and_then(|fog| fog.color.as_ref());
+    Ok(object([
+        ("is", scene.fog.is_some().write()),
+        ("density", now.density.write()),
+        ("sight", sight.write()),
+        ("height", now.height.write()),
+        ("falloff", now.falloff.write()),
+        ("start", now.start.write()),
+        ("sunGlow", now.sun_glow.write()),
+        ("max", now.max.write()),
+        ("color", as_written(color)),
         ("keys", keys),
     ]))
 }

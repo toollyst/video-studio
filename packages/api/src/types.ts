@@ -96,9 +96,11 @@ export type CommandName =
   | "scene.applyLook"
   | "scene.applySet"
   | "scene.create"
+  | "scene.deleteFog"
   | "scene.deleteHour"
   | "scene.setDaylight"
   | "scene.setExposure"
+  | "scene.setFog"
   | "scene.setHour"
   | "scene.setNumber"
   | "scene.setSky"
@@ -167,6 +169,7 @@ export type QuestionName =
   | "project.sleeping"
   | "project.tryCalc"
   | "scene.end"
+  | "scene.fog"
   | "scene.sky"
   | "shot.seen"
   | "time.read"
@@ -2111,6 +2114,15 @@ export type Args = {
     /** What is behind everything. */
     sky?: unknown;
   };
+  /** Takes the fog out of a scene, or only what `scene.setFog` said for one moment. When nothing else is said about it then, it stays as it was at that moment. */
+  "scene.deleteFog": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. Without it all of the fog goes. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Takes out what `scene.setHour` said for a moment. When nothing else is said about the sky it stays as it was then. */
   "scene.deleteHour": {
     /** The scene. */
@@ -2124,6 +2136,13 @@ export type Args = {
   "scene.end": {
     /** The scene. */
     scene: string;
+  };
+  /** The fog of a scene at a moment, and what is said about it. */
+  "scene.fog": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. */
+    t: number;
   };
   /** Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before. */
   "scene.setDaylight": {
@@ -2142,6 +2161,29 @@ export type Args = {
     ev?: number | null | undefined;
     /** Whether it follows the light of the sky from now on: the hour and the clouds, or how bright the photo is. A night is a little darker than a day then. Not together with `ev`, which is only for as long as it does not follow anything. */
     auto?: boolean | null | undefined;
+  };
+  /** Puts a fog into a scene, or changes the one that is there: things fade the further away they are, and what is behind everything fades most. Only what is given changes. A new one lets one see about 400 meters far, and is half as thick after each 20 meters higher up. */
+  "scene.setFog": {
+    /** The scene. */
+    scene: string;
+    /** Which part of the light gets lost on each meter. One sees about `3.9 / density` meters far, and with 0 there is no fog. */
+    density?: number | null | undefined;
+    /** Up to how many meters above 0 it is as thick as that. */
+    height?: number | null | undefined;
+    /** After how many meters above that it is half as thick. With `null` it is the same everywhere. */
+    falloff?: number | null | undefined;
+    /** How many meters in front of the camera it begins. */
+    start?: number | null | undefined;
+    /** How the light of the sun comes from it: with 0 from everywhere, with 1 mostly from where the sun is. */
+    sunGlow?: number | null | undefined;
+    /** The largest part of anything that it hides, up to 1. */
+    max?: number | null | undefined;
+    /** Its own color. With `null` it has the light of the sky and of the sun, and in front of one color things fade into that. This is the same all the time. */
+    color?: unknown | null | undefined;
+    /** The moment of the scene at which the numbers are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
   };
   /** Says which hour of which day it is in a scene, and how clear. From that follows where the sun stands, and how much light of which color comes from it and from the sky. Only what is given changes. The scene gets a sky at an hour if it has another one. */
   "scene.setHour": {
@@ -3073,10 +3115,13 @@ export type Answers = {
   "scene.applyLook": Done | Refused;
   "scene.applySet": Done | Refused;
   "scene.create": Done | Refused;
+  "scene.deleteFog": Done | Refused;
   "scene.deleteHour": Done | Refused;
   "scene.end": SceneEnds | Refused;
+  "scene.fog": FogNow | Refused;
   "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
+  "scene.setFog": Done | Refused;
   "scene.setHour": Done | Refused;
   "scene.setNumber": Done | Refused;
   "scene.setSky": Done | Refused;
@@ -3610,6 +3655,32 @@ export type FilmWhere = {
       /** The moment of the film if that shot began earlier or went on. `null` when it would never come there. */
       T: number | null;
     } | null;
+  }[];
+};
+
+export type FogNow = {
+  /** Whether there is one, however thin it is at this moment. */
+  is: boolean;
+  density: number;
+  /** How many meters far one sees, and `null` when that has no end. */
+  sight: number | null;
+  height: number;
+  /** `null` when it is the same everywhere. */
+  falloff: number | null;
+  start: number;
+  sunGlow: number;
+  max: number;
+  /** `null` when that comes from the sky and the sun. */
+  color: unknown | null;
+  /** The moments of the scene for which something is said, and what. */
+  keys: {
+    t: number;
+    density: number | null;
+    height: number | null;
+    falloff: number | null;
+    start: number | null;
+    sunGlow: number | null;
+    max: number | null;
   }[];
 };
 

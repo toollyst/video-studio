@@ -1,5 +1,5 @@
 {
-  "format": "scene/7",
+  "format": "scene/8",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -20,7 +20,11 @@
   "fog": {
     "density": 0.01,
     "color": {"space":"srgb","v":[1,0,0]},
-    "height": 3
+    "height": 3,
+    "falloff": 8,
+    "start": 1,
+    "sunGlow": 0.8,
+    "max": 0.95
   },
   "exposure": 12,
   "daylight": 0.8,

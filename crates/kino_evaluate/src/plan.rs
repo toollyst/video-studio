@@ -231,6 +231,7 @@ impl SceneMoment {
             ],
             camera,
             background: Behind::Screen([0.03; 3]),
+            fog: None,
             ev: Camera::SUNNY,
             finish: Finish::default(),
         }

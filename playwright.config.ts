@@ -76,6 +76,7 @@ export default defineConfig({
         "shadows",
         "sky",
         "sky-photo",
+        "fog",
         "list",
         "make",
         "mesh",

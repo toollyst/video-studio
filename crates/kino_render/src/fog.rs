@@ -1,0 +1,209 @@
+//! Draws the fog over a picture, once everything else is there.
+
+use std::cell::RefCell;
+use std::f64::consts::LN_2;
+use std::rc::Rc;
+
+use kino_frame::{Behind, Fog, Light, Moment};
+use kino_gpu::{Gpu, wgpu};
+use kino_math::{cos, sin, unit};
+
+use crate::around::{self, Around};
+use crate::lamps::sent;
+use crate::scene_pass::{Axes, bytes};
+use crate::sky::pipeline;
+
+const INPUT: u64 = 8 * 16;
+
+struct Tools {
+    layout: wgpu::BindGroupLayout,
+    /// One that has a color, and one that lets what is behind everything through.
+    pipelines: [wgpu::RenderPipeline; 2],
+    /// Where nothing is known of where the light comes from.
+    none: wgpu::TextureView,
+    sampler: wgpu::Sampler,
+}
+
+/// The fog of one picture.
+#[derive(Default)]
+pub(crate) struct Drawn {
+    /// What draws it. It is there as soon as there is a fog.
+    tools: Rc<RefCell<Option<Tools>>>,
+    input: Option<wgpu::Buffer>,
+}
+
+/// The light that a fog has when nobody said its color.
+pub(crate) struct Lit<'a> {
+    /// Where it comes from, when that is not the same everywhere.
+    pub sky: Option<&'a Around>,
+    /// How much it is, where 1 is white, and by how many degrees it is turned to the right.
+    pub much: [f32; 3],
+    pub turn: f64,
+}
+
+/// The fog that a picture of this moment has, when it has one.
+pub(crate) fn fog_of(moment: &Moment) -> Option<&Fog> {
+    let fog = moment.fog.as_ref()?;
+    // In a plan it would only be in the way.
+    (moment.camera.flat.is_none() && fog.density > 0.0 && fog.max > 0.0).then_some(fog)
+}
+
+/// What the light of the fog is where nothing is, when it has a color of its own.
+pub(crate) fn color_of(moment: &Moment) -> Option<[f64; 3]> {
+    let color = fog_of(moment)?.color?;
+    Some(color.map(|x| f64::from(x) * moment.brighter()))
+}
+
+/// The brightest sun: the way to it, and what a white surface sends of its light.
+fn sun_of(moment: &Moment) -> Option<([f64; 3], [f32; 3])> {
+    let mut best: Option<(f32, _)> = None;
+    for light in &moment.lights {
+        if let Light::Sun {
+            toward, lux, color, ..
+        } = light
+            && best.as_ref().is_none_or(|(most, _)| lux > most)
+            && let Some(way) = unit(toward.map(f64::from))
+            && let Some(sent) = sent(*lux, *color, moment.camera.white())
+        {
+            best = Some((*lux, (way, sent)));
+        }
+    }
+    best.map(|(_, is)| is)
+}
+
+impl Drawn {
+    /// One for other pictures of the same format.
+    pub fn another(&self) -> Self {
+        Self {
+            tools: Rc::clone(&self.tools),
+            ..Self::default()
+        }
+    }
+
+    /// Gets everything ready. `axes` are those of the camera, and `lens` is what one metre takes up
+    /// of half the picture one metre ahead, and the nearest distance.
+    pub fn ready(
+        &mut self,
+        gpu: &Gpu,
+        format: wgpu::TextureFormat,
+        (moment, fog): (&Moment, &Fog),
+        (axes, lens): (&Axes, [f32; 3]),
+        (depth, lit): (&wgpu::TextureView, Lit<'_>),
+    ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
+        let mut tools = self.tools.borrow_mut();
+        let tools = tools.get_or_insert_with(|| Tools::new(gpu, format));
+        let input = self.input.get_or_insert_with(|| {
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("fog"),
+                size: INPUT,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        let own = color_of(moment).map(|color| color.map(|x| x as f32));
+        let sun = sun_of(moment).filter(|_| own.is_none());
+        let (toward, [r, g, b]) = sun.unwrap_or(([0.0, 1.0, 0.0], [0.0; 3]));
+        let glow = fog.sun_glow.clamp(0.0, 1.0);
+        let [x, y, z] = own.unwrap_or(lit.much);
+        let falloff = fog.falloff.map_or(0.0, |half| LN_2 / half.max(1e-6));
+        let turn = lit.turn.to_radians();
+        let high = fog.height - moment.camera.place.at[1];
+        let mut numbers = Vec::new();
+        for (axis, more) in axes.iter().zip(lens) {
+            numbers.extend(axis.map(|x| x as f32));
+            numbers.push(more);
+        }
+        numbers.extend([fog.density, high, falloff, fog.start].map(|x| x as f32));
+        numbers.extend([x, y, z, fog.max as f32]);
+        numbers.extend(toward.map(|x| x as f32));
+        numbers.extend([glow as f32, r, g, b, 0.0]);
+        let around = lit.sky.filter(|_| own.is_none());
+        let has_sky = f32::from(u8::from(around.is_some()));
+        numbers.extend([cos(turn) as f32, sin(turn) as f32, has_sky, 0.0]);
+        gpu.queue.write_buffer(input, 0, &bytes(&numbers));
+        let around = around.map_or(&tools.none, |is| &is.mirrored);
+        let view = wgpu::BindingResource::TextureView;
+        let all = [
+            input.as_entire_binding(),
+            view(depth),
+            view(around),
+            wgpu::BindingResource::Sampler(&tools.sampler),
+        ];
+        let entry = |(binding, resource)| wgpu::BindGroupEntry { binding, resource };
+        let entries: Vec<_> = (0..).zip(all).map(entry).collect();
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("fog"),
+            layout: &tools.layout,
+            entries: &entries,
+        });
+        // What fades away in front of a color of the screen becomes that color.
+        let fades = own.is_none() && matches!(moment.background, Behind::Screen(_));
+        (tools.pipelines[usize::from(fades)].clone(), group)
+    }
+}
+
+impl Tools {
+    fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+        let all = [
+            wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Depth,
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            around::CUBE,
+            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+        ];
+        let entry = |(binding, ty)| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty,
+            count: None,
+        };
+        let entries: Vec<_> = (0..).zip(all).map(entry).collect();
+        let layout = gpu
+            .device
+            .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("fog"),
+                entries: &entries,
+            });
+        let less = |src_factor| wgpu::BlendComponent {
+            src_factor,
+            dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+            operation: wgpu::BlendOperation::Add,
+        };
+        let stays = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::Zero,
+            ..wgpu::BlendComponent::REPLACE
+        };
+        let over = wgpu::BlendState {
+            color: less(wgpu::BlendFactor::One),
+            alpha: less(wgpu::BlendFactor::One),
+        };
+        let fades = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                dst_factor: wgpu::BlendFactor::One,
+                ..stays
+            },
+            alpha: less(wgpu::BlendFactor::Zero),
+        };
+        let pipelines = [over, fades].map(|blend| {
+            let target = wgpu::ColorTargetState {
+                blend: Some(blend),
+                ..format.into()
+            };
+            let shader = wgpu::include_wgsl!("fog.wgsl");
+            pipeline(gpu, shader, &layout, (target, true, &[]))
+        });
+        Self {
+            layout,
+            pipelines,
+            none: around::none(gpu),
+            sampler: around::evenly(gpu),
+        }
+    }
+}

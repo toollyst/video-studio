@@ -1131,6 +1131,32 @@ pub(crate) const SKY_AT: Shape = named!["SkyNow":
     ])),
 ];
 
+pub(crate) const FOG_AT: Shape = named!["FogNow":
+    /// Whether there is one, however thin it is at this moment.
+    is: Yes,
+    density: Number,
+    /// How many meters far one sees, and `null` when that has no end.
+    sight: OrNull(&Number),
+    height: Number,
+    /// `null` when it is the same everywhere.
+    falloff: OrNull(&Number),
+    start: Number,
+    sunGlow: Number,
+    max: Number,
+    /// `null` when that comes from the sky and the sun.
+    color: OrNull(&Any),
+    /// The moments of the scene for which something is said, and what.
+    keys: List(&Group(group![
+        t: Whole,
+        density: OrNull(&Number),
+        height: OrNull(&Number),
+        falloff: OrNull(&Number),
+        start: OrNull(&Number),
+        sunGlow: OrNull(&Number),
+        max: OrNull(&Number),
+    ])),
+];
+
 pub(crate) const METER: Shape = named!["Metered":
     /// How much light comes on average from what is there, where 1 is white.
     average: OrNull(&Number),

@@ -162,6 +162,7 @@ const inPhoto = async (page: Page) => {
   await expect(field(page, "Turned")).toBeVisible();
 };
 const runsOver = (page: Page) => field(page, "The hour changes over time").click();
+const ticksFog = (page: Page) => field(page, "Fog").click();
 const box = presses("Box (prop)");
 const ball = (page: Page) => row(page, "Ball").click();
 const and = (name: string) => (page: Page) =>
@@ -299,6 +300,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
   "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
   "scene.applyLook": [null, presses("Night of a film"), ["night"]],
+  "scene.setFog": [ticksFog, types("One sees", "100"), ["100"]],
+  "scene.deleteFog": [ticksFog, ticksFog, []],
   "scene.setSkyPhoto": [inPhoto, types("Turned", "90"), ["90"]],
   "scene.deleteHour": [both(atHour, runsOver), clicks('button[data-do="scene.deleteHour"]'), ["0"]],
   "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],

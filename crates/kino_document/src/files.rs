@@ -19,7 +19,7 @@ use crate::old;
 use crate::openpbr::Property;
 use crate::records::{Entity, Film, Location, Motion, Placement, Scene, Settings, Shot};
 use crate::rules::{Breaks, Held};
-use crate::scene_records::{Home, Kind, Row, RowId};
+use crate::scene_records::{Fog, Home, Kind, Row, RowId};
 use crate::value::Value;
 
 /// The files of a project: the path inside its folder, with `/` between the parts, and the bytes.
@@ -67,7 +67,7 @@ pub fn version_of(kind: &str) -> u32 {
         "motion" => 11,
         "entity" => 8,
         "placements" => 6,
-        "scene" => 7,
+        "scene" => 8,
         "project" => 4,
         "audio" | "location" => 3,
         "film" | "shots" => 2,
@@ -498,7 +498,11 @@ impl Project {
                     (Some(&sky.haze), "haze"),
                     (cover, "cover"),
                 ];
-                for (is, name) in all {
+                let fog = scene.fog.iter().flat_map(Fog::values);
+                for (is, name) in all
+                    .into_iter()
+                    .chain(fog.map(|(name, is)| (Some(is), name)))
+                {
                     if matches!(is, Some(Value::Keys(_))) {
                         calculated(notes, noted, name);
                     }

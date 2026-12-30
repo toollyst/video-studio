@@ -8,6 +8,9 @@ mod around_tests;
 #[cfg(test)]
 #[path = "../../kino_shade/src/by_hand.rs"]
 mod by_hand;
+mod fog;
+#[cfg(test)]
+mod fog_tests;
 mod lamps;
 mod marks;
 mod meshes;

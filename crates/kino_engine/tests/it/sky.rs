@@ -195,3 +195,52 @@ fn a_scene_says_which_exposure_it_has() {
         }
     }
 }
+
+/// A fog in the morning and one that lies low in the evening. How thick it is at a moment is what
+/// is said about it.
+#[test]
+fn a_fog_looks_as_it_did() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let card = stage.engine.card_name().to_owned();
+    let scene = stage.scene;
+    let from = [0.0, 2.0, 12.0];
+    for (name, ev, time, around, args) in [
+        (
+            "morning",
+            13.0,
+            25_200,
+            0.0,
+            r#""density":0.04,"falloff":6"#,
+        ),
+        (
+            "evening",
+            11.0,
+            68_400,
+            0.0,
+            r#""density":0.4,"height":0.2,"falloff":0.4"#,
+        ),
+    ] {
+        stage.set(ev, &format!(r#""time":{time}"#));
+        let clear = stage.look(from, around, 5.0, [160, 90]);
+        let line = format!("scene.setFog {{\"scene\":\"{scene}\",{args}}}\n");
+        stage.files = run_file(&stage.files, &line).unwrap().files;
+        stage.engine.open(&stage.files).unwrap();
+        let picture = stage.look(from, around, 5.0, [160, 90]);
+        assert!(picture.rgba != clear.rgba);
+        compare_filtered(&format!("fog-{name}"), &picture, 0, &card);
+    }
+    let line = format!(
+        "scene.setFog {{\"scene\":\"{scene}\",\"density\":0,\"t\":0}}\n\
+         scene.setFog {{\"scene\":\"{scene}\",\"density\":0.1,\"t\":705600000}}\n"
+    );
+    stage.files = run_file(&stage.files, &line).unwrap().files;
+    stage.engine.open(&stage.files).unwrap();
+    let ask = format!(r#"{{"name":"scene.fog","args":{{"scene":"{scene}","t":352800000}}}}"#);
+    let said = stage.engine.ask(&ask);
+    assert!(
+        said.contains(r#""is":true,"density":0.05,"sight":78.2"#),
+        "{said}"
+    );
+}

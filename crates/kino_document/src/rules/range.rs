@@ -17,7 +17,7 @@ use crate::json::{Is, Json};
 use crate::keyable::{Own, SURFACE};
 use crate::openpbr::{Property, Sort};
 use crate::records::{Body, Point};
-use crate::scene_records::{Clock, Follow, Row};
+use crate::scene_records::{Clock, Fog, Follow, Row};
 use crate::value::{Color, Value};
 
 /// A value that nothing can have.
@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 62] = [
+pub const LIMITS: [&str; 68] = [
     "power",
     "size.box",
     "size.plane",
@@ -72,6 +72,12 @@ pub const LIMITS: [&str; 62] = [
     "sky.cover",
     "sky.turn",
     "sky.lux",
+    "fog.density",
+    "fog.height",
+    "fog.falloff",
+    "fog.start",
+    "fog.glow",
+    "fog.max",
     "earth.lat",
     "earth.long",
     "earth.north",
@@ -351,6 +357,21 @@ pub fn haze(is: f64) -> Vec<Limit> {
 #[must_use]
 pub fn cover(is: f64) -> Vec<Limit> {
     between("sky.cover", "", "clouds", &[is], [0.0, 1.0])
+}
+
+/// One of [`Fog::VALUES`].
+#[must_use]
+pub fn fog(name: &str, is: f64) -> Vec<Limit> {
+    let far = 100_000.0;
+    let (limit, range) = match name {
+        "density" => ("fog.density", [0.0, 10.0]),
+        "height" => ("fog.height", [-far, far]),
+        "falloff" => ("fog.falloff", [0.01, far]),
+        "start" => ("fog.start", [0.0, far]),
+        "sunGlow" => ("fog.glow", [0.0, 1.0]),
+        _ => ("fog.max", [0.0, 1.0]),
+    };
+    between(limit, "", name, &[is], range)
 }
 
 /// How far the photo of a sky is turned, in degrees.
@@ -728,7 +749,8 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 say(&[field("daylight")], daylight(is));
             }
             let sky = &scene.sky;
-            let mut each = |to: &[Step], is: &Value<f64>, look: fn(f64) -> Vec<Limit>| match is {
+            let mut each = |to: &[Step], is: &Value<f64>, look: &dyn Fn(f64) -> Vec<Limit>| match is
+            {
                 Value::Fixed(is) => say(to, look(*is)),
                 Value::Keys(is) => {
                     for (at, key) in is.keys.iter().enumerate() {
@@ -738,11 +760,17 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 }
                 _ => {}
             };
-            each(&[field("sky"), field("time")], &sky.time, hour);
-            each(&[field("sky"), field("haze")], &sky.haze, haze);
+            each(&[field("sky"), field("time")], &sky.time, &hour);
+            each(&[field("sky"), field("haze")], &sky.haze, &haze);
             if let Some(clouds) = &sky.clouds {
                 let to = [field("sky"), field("clouds"), field("cover")];
-                each(&to, &clouds.cover, cover);
+                each(&to, &clouds.cover, &cover);
+            }
+            for (name, is) in scene.fog.iter().flat_map(Fog::values) {
+                each(&[field("fog"), field(name)], is, &|is| fog(name, is));
+            }
+            if let Some(color) = scene.fog.as_ref().and_then(|fog| fog.color.as_ref()) {
+                say(&[field("fog"), field("color")], self::sky(Some(color)));
             }
             say(&[field("sky"), field("date")], date(&sky.date));
             if let Some(photo) = &sky.photo {

@@ -1583,6 +1583,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       sky: "What is behind everything.",
     },
   },
+  "scene.deleteFog": {
+    help: "Takes the fog out of a scene, or only what `scene.setFog` said for one moment. When nothing else is said about it then, it stays as it was at that moment.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene. Without it all of the fog goes.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "scene.deleteHour": {
     help: "Takes out what `scene.setHour` said for a moment. When nothing else is said about the sky it stays as it was then.",
     args: {
@@ -1595,6 +1603,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "The last moment at which anything in a scene is said to happen, or that a shot shows. The last shot of a film goes on for 3 seconds after that as long as it gets longer by itself.",
     args: {
       scene: "The scene.",
+    },
+  },
+  "scene.fog": {
+    help: "The fog of a scene at a moment, and what is said about it.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene.",
     },
   },
   "scene.setDaylight": {
@@ -1611,6 +1626,21 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       scene: "The scene.",
       ev: "The exposure value. One less is twice as bright. Without it it is that of a sunny day.",
       auto: "Whether it follows the light of the sky from now on: the hour and the clouds, or how bright the photo is. A night is a little darker than a day then. Not together with `ev`, which is only for as long as it does not follow anything.",
+    },
+  },
+  "scene.setFog": {
+    help: "Puts a fog into a scene, or changes the one that is there: things fade the further away they are, and what is behind everything fades most. Only what is given changes. A new one lets one see about 400 meters far, and is half as thick after each 20 meters higher up.",
+    args: {
+      scene: "The scene.",
+      density: "Which part of the light gets lost on each meter. One sees about `3.9 / density` meters far, and with 0 there is no fog.",
+      height: "Up to how many meters above 0 it is as thick as that.",
+      falloff: "After how many meters above that it is half as thick. With `null` it is the same everywhere.",
+      start: "How many meters in front of the camera it begins.",
+      sunGlow: "How the light of the sun comes from it: with 0 from everywhere, with 1 mostly from where the sun is.",
+      max: "The largest part of anything that it hides, up to 1.",
+      color: "Its own color. With `null` it has the light of the sky and of the sun, and in front of one color things fade into that. This is the same all the time.",
+      t: "The moment of the scene at which the numbers are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
   "scene.setHour": {

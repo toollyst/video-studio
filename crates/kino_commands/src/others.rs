@@ -10,11 +10,11 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS,
-    FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
-    LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
-    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER,
-    VIEWS, WHERE,
+    FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE,
+    IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS,
+    SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING,
+    UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -587,6 +587,16 @@ define! {
     Question "scene.sky" -> Either(&[SKY_AT, REFUSED]), See, Quick,
         ["씬의 하늘", "The sky of a scene"],
     SkyOf {
+        /// The scene.
+        scene: SceneId,
+        /// The moment of the scene.
+        t: Time,
+    }
+
+    /// The fog of a scene at a moment, and what is said about it.
+    Question "scene.fog" -> Either(&[FOG_AT, REFUSED]), See, Quick,
+        ["씬의 안개", "The fog of a scene"],
+    FogOf {
         /// The scene.
         scene: SceneId,
         /// The moment of the scene.

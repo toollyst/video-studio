@@ -15,6 +15,7 @@ use kino_math::{Quat, Time, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
 use crate::exposed::{Daylight, ev_under, exposed};
+use crate::fog::fog_at;
 use crate::frame::Frame;
 use crate::kept::Kept;
 use crate::keys::value_at;
@@ -545,6 +546,9 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         ev_under(scene, all.hour.as_ref(), own)
     });
     all.moment.camera.ev = all.moment.ev;
+    all.moment.fog = of
+        .and_then(|scene| fog_at(scene, standing.time()))
+        .filter(|fog| fog.density > 0.0 && fog.max > 0.0);
     kino_math::sort_by(&mut all.left_out, |(a, _), (b, _)| a.cmp(b));
 
     if let Some(Shows::Camera(camera, view)) = seen_from {

@@ -66,7 +66,12 @@ impl Drawn {
                     ("kino_above", Sky::ABOVE as f64),
                     ("kino_dip", Sky::DIP),
                 ];
-                pipeline(gpu, shader, &layout(gpu), (format, alone, &constants))
+                pipeline(
+                    gpu,
+                    shader,
+                    &layout(gpu),
+                    (format.into(), alone, &constants),
+                )
             })
             .clone();
         let (input, texture, group) = self.on_card.get_or_insert_with(|| {
@@ -179,7 +184,7 @@ pub(crate) fn pipeline(
     gpu: &Gpu,
     shader: wgpu::ShaderModuleDescriptor<'_>,
     layout: &wgpu::BindGroupLayout,
-    (format, alone, constants): (wgpu::TextureFormat, bool, &[(&str, f64)]),
+    (target, alone, constants): (wgpu::ColorTargetState, bool, &[(&str, f64)]),
 ) -> wgpu::RenderPipeline {
     let shader = gpu.device.create_shader_module(shader);
     let layout = gpu
@@ -217,7 +222,7 @@ pub(crate) fn pipeline(
                 module: &shader,
                 entry_point: Some("kino_seen"),
                 compilation_options: options,
-                targets: &[Some(format.into())],
+                targets: &[Some(target)],
             }),
             multiview_mask: None,
             cache: None,

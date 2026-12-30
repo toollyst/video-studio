@@ -17,6 +17,7 @@ mod entity;
 mod expose;
 pub(crate) mod facing;
 mod film;
+mod fog;
 pub mod follow;
 mod ground;
 mod hour;
@@ -61,7 +62,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim expose hour look sky_photo scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
+    film project entity camera aim expose hour fog look sky_photo scene set placement parent ground line_up pin arrange copy motion facing turning spin keys layer merge rig follow clock pace points draw whole shot cut trim again audio data batch value
 }
 
 const _: () = all_different(ABOUT);

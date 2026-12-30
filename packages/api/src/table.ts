@@ -2205,6 +2205,17 @@ export const TABLE = [
     example: "{\"id\":\"sc_…\",\"name\":\"A\",\"newLocation\":\"lo_…\",\"sky\":{\"kind\":\"day\"}}",
   },
   {
+    name: "scene.deleteFog", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "안개 지우기", en: "Take out the fog" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
+  },
+  {
     name: "scene.deleteHour", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬의 시각 하나 지우기", en: "Take out an hour of a scene" },
     args: [
@@ -2223,6 +2234,16 @@ export const TABLE = [
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\"}",
+  },
+  {
+    name: "scene.fog", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬의 안개", en: "The fog of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
   },
   {
     name: "scene.setDaylight", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2245,6 +2266,24 @@ export const TABLE = [
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"ev\":12,\"auto\":true}",
+  },
+  {
+    name: "scene.setFog", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "안개 바꾸기", en: "Change the fog" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "density", is: "a number", needed: false },
+      { name: "height", is: "a number", needed: false },
+      { name: "falloff", is: "a number or null", needed: false },
+      { name: "start", is: "a number", needed: false },
+      { name: "sunGlow", is: "a number", needed: false },
+      { name: "max", is: "a number", needed: false },
+      { name: "color", is: "as in the example or null", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"density\":0.02,\"height\":2,\"falloff\":10,\"start\":5,\"sunGlow\":0.8,\"max\":0.9,\"color\":{\"space\":\"srgb\",\"v\":[0.8,0.85,0.9]},\"t\":705600000}",
   },
   {
     name: "scene.setHour", kind: "command", permission: "edit", cost: "quick", cancel: false,

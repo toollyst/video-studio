@@ -62,6 +62,12 @@ sky.haze | scene.setHour {"scene":"$scene","haze":21} | {"of":"$scene","path":["
 sky.cover | scene.setHour {"scene":"$scene","clouds":1.1} | {"of":"$scene","path":["sky","clouds"],"to":{"cover":1.1}}
 sky.turn | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361}}
 sky.lux | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1}}
+fog.density | scene.setFog {"scene":"$scene","density":11} | {"of":"$scene","path":["fog"],"to":{"density":11}}
+fog.height | scene.setFog {"scene":"$scene","height":100001} | {"of":"$scene","path":["fog"],"to":{"height":100001}}
+fog.falloff | scene.setFog {"scene":"$scene","falloff":0} | {"of":"$scene","path":["fog"],"to":{"falloff":0}}
+fog.start | scene.setFog {"scene":"$scene","start":-1} | {"of":"$scene","path":["fog"],"to":{"start":-1}}
+fog.glow | scene.setFog {"scene":"$scene","sunGlow":2} | {"of":"$scene","path":["fog"],"to":{"sunGlow":2}}
+fog.max | scene.setFog {"scene":"$scene","max":1.5} | {"of":"$scene","path":["fog"],"to":{"max":1.5}}
 earth.lat | location.setEarth {"location":"$place","latlong":[91,0]} | {"of":"$place","path":["latlong"],"to":[91,0]}
 earth.long | location.setEarth {"location":"$place","latlong":[0,181]} | {"of":"$place","path":["latlong"],"to":[0,181]}
 earth.north | location.setEarth {"location":"$place","north":361} | {"of":"$place","path":["north"],"to":361}
@@ -69,15 +75,19 @@ earth.zone | location.setEarth {"location":"$place","zone":15} | {"of":"$place",
 sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0]}}}
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.color | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[1,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
+sky.color | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[1,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[1,0]}}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
 sky.nits | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
 sky.nits | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
+sky.nits | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[1,0,0],"nits":0}}}
 sky.least | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}}
 sky.least | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"linear","v":[1,-1,0]}}
 sky.least | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"linear","v":[1,-1,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"linear","v":[1,-1,0]}}
+sky.least | scene.setFog {"scene":"$scene","color":{"space":"linear","v":[1,-1,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"linear","v":[1,-1,0]}}}
 sky.most | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}}
 sky.most | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[2,0,0]}}
 sky.most | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[2,0,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[2,0,0]}}
+sky.most | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[2,0,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[2,0,0]}}}
 value.color | entity.create {"id":"$new_en","name":"New","kind":"point","body":{"color":"red"}} | {"of":"$goal","path":["body"],"to":{"color":"red"}}
 value.color | entity.setBody {"entity":"$goal","body":{"color":"red"}} | {"of":"$goal","path":["body"],"to":{"color":"red"}}
 value.nits | entity.create {"id":"$new_en","name":"New","kind":"point","body":{"color":{"space":"srgb","v":[1,0,0],"nits":-3}}} | {"of":"$goal","path":["body"],"to":{"color":{"space":"srgb","v":[1,0,0],"nits":-3}}}
@@ -196,6 +206,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applyLook | it takes only names
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.deleteFog | what it leaves behind is a value that was there
 - | scene.deleteHour | what it leaves behind is a value that was there
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"

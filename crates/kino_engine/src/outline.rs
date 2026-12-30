@@ -219,7 +219,7 @@ fn body(body: &Body) -> Json {
     Is::Object(all).into()
 }
 
-fn as_written(color: Option<&Json>) -> Json {
+pub fn as_written(color: Option<&Json>) -> Json {
     let color = color.filter(|color| Color::of(color).is_some());
     color.map_or(Is::Nothing.into(), Field::write)
 }

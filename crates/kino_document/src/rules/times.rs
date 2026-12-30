@@ -8,7 +8,7 @@ use crate::change::{Place, Step};
 use crate::field::During;
 use crate::files::Project;
 use crate::records::{Length, Motion, Point, TurnAxes};
-use crate::scene_records::{Axes, Row};
+use crate::scene_records::{Axes, Fog, Row};
 use crate::value::{Key, Value};
 
 /// Keys that come too early are left out, so nothing stops because of them.
@@ -67,6 +67,9 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         if let Some(clouds) = &sky.clouds {
             let to = [&to("clouds")[..], &[field("cover")]].concat();
             own(&clouds.cover, project, at, to, out);
+        }
+        for (name, is) in scene.fog.iter().flat_map(Fog::values) {
+            own(is, project, at, vec![field("fog"), field(name)], out);
         }
     }
     for (_, to, layer) in motion(project, at).into_iter().flat_map(layers) {

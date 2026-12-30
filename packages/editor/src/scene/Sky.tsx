@@ -9,6 +9,7 @@ import { useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
+import { Fog } from "./Fog.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -108,6 +109,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
         </Do>
       </p>
       <Exposed key={`exposed ${scene.id}`} {...{ engine, scene, now }} />
+      <Fog key={`fog ${scene.id}`} {...{ engine, scene, now }} />
     </div>
   );
 }
@@ -258,7 +260,11 @@ function Hour({ engine, outline, scene, now }: Props) {
   const timeText = useTimeText();
   const isHere = now.scene === scene.id && now.moment !== undefined;
   const t = isHere ? (now.t ?? 0) : 0;
-  const said = useWatch(engine, "scene.sky", { scene: scene.id, t });
+  const next = useWatch(engine, "scene.sky", { scene: scene.id, t });
+  // Until the answer for another moment is there, the fields stay with what somebody types.
+  const [last, setLast] = useState(next);
+  if (next && next !== last) setLast(next);
+  const said = next ?? last;
   const place = byId(outline.locations, scene.location);
   if (!said || "refused" in said) return null;
 

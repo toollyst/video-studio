@@ -104,7 +104,7 @@ fn set_hour(work: &mut Work, args: SetHour) -> Done {
 }
 
 /// Says what a value is, at one moment or all the time.
-fn put(is: &mut Value<f64>, when: Option<&When>, to: f64) -> Done {
+pub fn put(is: &mut Value<f64>, when: Option<&When>, to: f64) -> Done {
     let Some(when) = when else {
         *is = Value::Fixed(to);
         return Ok(());
@@ -147,8 +147,18 @@ fn delete_hour(work: &mut Work, args: DeleteHour) -> Done {
     let id = args.scene;
     let mut sky = work.scene(id)?.sky.clone();
     let when = When::of(work, args.t, args.film_t)?;
+    if !take(&mut values(&mut sky), &when) {
+        let why = "nothing is said about the sky at this moment";
+        return Err(Refusal::unknown(why));
+    }
+    super::scene::put_sky(work, id, &sky)
+}
+
+/// Takes out what is said about these for one moment, and says whether there was something. The
+/// last one of all stays as it was then.
+pub fn take(all: &mut dyn Iterator<Item = &mut Value<f64>>, when: &When) -> bool {
     let mut found = false;
-    for is in values(&mut sky) {
+    for is in all {
         let Value::Keys(Keys { keys, .. }) = is else {
             continue;
         };
@@ -161,12 +171,7 @@ fn delete_hour(work: &mut Work, args: DeleteHour) -> Done {
             *is = Value::Fixed(was.v);
         }
     }
-    if !found {
-        return Err(Refusal::unknown(
-            "nothing is said about the sky at this moment",
-        ));
-    }
-    super::scene::put_sky(work, id, &sky)
+    found
 }
 
 /// All of a sky that can change with time.
