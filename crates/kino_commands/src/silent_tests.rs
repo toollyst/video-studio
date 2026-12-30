@@ -62,9 +62,10 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
     // Only where it points matters, and not how far.
     let points = ["q.#", "along.#", "around.#"].contains(&way);
     // With nothing to do it for, nothing is done.
-    let none = args
-        .get("placements")
-        .is_some_and(|all| matches!(&all.is, Is::List(all) if all.is_empty()));
+    let none = ["placements", "points"].iter().any(|of| {
+        let all = args.get(of);
+        all.is_some_and(|all| matches!(&all.is, Is::List(all) if all.is_empty()))
+    });
     moment
         || points
         || none

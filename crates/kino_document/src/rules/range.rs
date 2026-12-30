@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 68] = [
+pub const LIMITS: [&str; 70] = [
     "power",
     "size.box",
     "size.plane",
@@ -78,6 +78,8 @@ pub const LIMITS: [&str; 68] = [
     "fog.start",
     "fog.glow",
     "fog.max",
+    "corners.reach",
+    "corners.amount",
     "earth.lat",
     "earth.long",
     "earth.north",
@@ -357,6 +359,16 @@ pub fn haze(is: f64) -> Vec<Limit> {
 #[must_use]
 pub fn cover(is: f64) -> Vec<Limit> {
     between("sky.cover", "", "clouds", &[is], [0.0, 1.0])
+}
+
+/// One of [`Corners::VALUES`].
+#[must_use]
+pub fn corners(name: &str, is: f64) -> Vec<Limit> {
+    let (limit, range) = match name {
+        "reach" => ("corners.reach", [0.0, 100_000.0]),
+        _ => ("corners.amount", [0.0, 10.0]),
+    };
+    between(limit, "", name, &[is], range)
 }
 
 /// One of [`Fog::VALUES`].
@@ -768,6 +780,11 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             }
             for (name, is) in scene.fog.iter().flat_map(Fog::values) {
                 each(&[field("fog"), field(name)], is, &|is| fog(name, is));
+            }
+            for (name, is) in scene.corners.values() {
+                each(&[field("corners"), field(name)], is, &|is| {
+                    corners(name, is)
+                });
             }
             if let Some(color) = scene.fog.as_ref().and_then(|fog| fog.color.as_ref()) {
                 say(&[field("fog"), field("color")], self::sky(Some(color)));

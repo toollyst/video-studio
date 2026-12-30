@@ -125,7 +125,8 @@ impl Engine {
             strokes: paths.over(&all.moment.camera, [width, height], self.all_paths),
             ghosts: self.ghosts(&all, (scene, time), None),
         };
-        self.picture_with(&Who::Away, &all.moment, marked, [width, height])
+        let who = (&Who::Away, self.off.files);
+        self.picture_with(who, &all.moment, marked, [width, height])
     }
 
     /// Answers `view.inBox`, for which a picture has to be drawn that nobody sees: the question

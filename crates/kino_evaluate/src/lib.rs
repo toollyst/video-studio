@@ -10,6 +10,7 @@ mod adding_tests;
 mod alone;
 mod bake;
 mod color;
+mod corners;
 mod differs;
 mod drawn;
 mod exposed;
@@ -91,6 +92,7 @@ pub use bake::{
     mapped, mapped_axes, mapped_path, new_point, path_in,
 };
 pub use color::{aspect_of, chosen_finish, finish_of, first_film};
+pub use corners::corners_at;
 pub use differs::{Differs, Where, differs, end_of, marks_of, moments_of, says_a_moment};
 pub use drawn::as_drawn;
 pub use exposed::{Daylight, daylight_of, ev_at, ev_said, exposed, exposed_at};

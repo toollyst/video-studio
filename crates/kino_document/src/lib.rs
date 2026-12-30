@@ -72,9 +72,9 @@ pub use order::Order;
 pub use records::*;
 pub use rules::{Breaks, Broken, FAR, Held, Rule, Was, lines_of, range, wrong_asset};
 pub use scene_records::{
-    Act, ActStart, Anchor, Axes, Beat, Channel, Clip, Clock, Clouds, Contact, Continuity, Crowd,
-    Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold, Home, LookAt, Override, PositionSpan,
-    Raw, Release, Rig, RigPart, Row, RowId, Show, Sky, SkyPhoto, Stepped, StoryAt, StoryScene,
-    Surface, Target, Weather, Wind, Words,
+    Act, ActStart, Anchor, Axes, Beat, Channel, Clip, Clock, Clouds, Contact, Continuity, Corners,
+    Crowd, Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold, Home, LookAt, Override,
+    PositionSpan, Raw, Release, Rig, RigPart, Row, RowId, Show, Sky, SkyPhoto, Stepped, StoryAt,
+    StoryScene, Surface, Target, Weather, Wind, Words,
 };
 pub use value::{Color, Formula, FromRule, Handle, Key, Keys, Tone, Value};

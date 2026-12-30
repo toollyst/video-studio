@@ -39,6 +39,7 @@ export default defineConfig({
       name: "webgpu",
       testMatch: [
         "axes",
+        "quality",
         "covered",
         "numbers",
         "scene",

@@ -10,6 +10,7 @@ use kino_math::{cos, sin, unit};
 
 use crate::around::{self, Around};
 use crate::lamps::sent;
+use crate::paints::shader;
 use crate::scene_pass::{Axes, bytes};
 use crate::sky::pipeline;
 
@@ -27,8 +28,9 @@ struct Tools {
 /// The fog of one picture.
 #[derive(Default)]
 pub(crate) struct Drawn {
-    /// What draws it. It is there as soon as there is a fog.
-    tools: Rc<RefCell<Option<Tools>>>,
+    /// What draws it, for pictures with one sample at every point and with more. It is there as
+    /// soon as there is a fog.
+    tools: Rc<RefCell<[Option<Tools>; 2]>>,
     input: Option<wgpu::Buffer>,
 }
 
@@ -85,13 +87,13 @@ impl Drawn {
     pub fn ready(
         &mut self,
         gpu: &Gpu,
-        format: wgpu::TextureFormat,
+        how: (wgpu::TextureFormat, u32),
         (moment, fog): (&Moment, &Fog),
         (axes, lens): (&Axes, [f32; 3]),
         (depth, lit): (&wgpu::TextureView, Lit<'_>),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
         let mut tools = self.tools.borrow_mut();
-        let tools = tools.get_or_insert_with(|| Tools::new(gpu, format));
+        let tools = tools[usize::from(how.1 > 1)].get_or_insert_with(|| Tools::new(gpu, how));
         let input = self.input.get_or_insert_with(|| {
             gpu.device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("fog"),
@@ -143,7 +145,7 @@ impl Drawn {
 }
 
 impl Tools {
-    fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Self {
+    fn new(gpu: &Gpu, (format, samples): (wgpu::TextureFormat, u32)) -> Self {
         let all = [
             wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
@@ -153,7 +155,7 @@ impl Tools {
             wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Depth,
                 view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
+                multisampled: samples > 1,
             },
             around::CUBE,
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
@@ -191,13 +193,23 @@ impl Tools {
             },
             alpha: less(wgpu::BlendFactor::Zero),
         };
+        // Of a point where two things meet, each part is as far away as what is there. Without
+        // that there would be a bright line around what stands in front of the fog.
+        let text: &str = kino_shade::wgsl!("fog.wgsl");
+        let (text, point) = match samples {
+            1 => (text.into(), "kino_seen"),
+            _ => (
+                text.replace("depth_2d", "depth_multisampled_2d"),
+                "kino_seen_often",
+            ),
+        };
+        let shader = shader(gpu, "fog", text);
         let pipelines = [over, fades].map(|blend| {
             let target = wgpu::ColorTargetState {
                 blend: Some(blend),
                 ..format.into()
             };
-            let shader = wgpu::include_wgsl!("fog.wgsl");
-            pipeline(gpu, shader, &layout, (target, true, &[]))
+            pipeline(gpu, &shader, &layout, (point, (target, true, samples), &[]))
         });
         Self {
             layout,

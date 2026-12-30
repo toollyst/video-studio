@@ -47,6 +47,12 @@ fn agx(@builtin(position) at: vec4f) -> @location(0) vec4f {
     return shown(at, agx_of(graded(is.rgb)), is.a);
 }
 
+// Nothing is done to it, so that it can become a part of a mean.
+@fragment
+fn same(@builtin(position) at: vec4f) -> @location(0) vec4f {
+    return textureLoad(light, vec2u(at.xy), 0);
+}
+
 // How much light there is, as eyes see it, before anything is done to it.
 @fragment
 fn meter(@builtin(position) at: vec4f) -> @location(0) vec4f {

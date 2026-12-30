@@ -1,5 +1,5 @@
 {
-  "format": "scene/8",
+  "format": "scene/9",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -26,6 +26,7 @@
     "sunGlow": 0.8,
     "max": 0.95
   },
+  "corners": {"reach":1.5,"amount":0.7},
   "exposure": 12,
   "daylight": 0.8,
   "sunShadows": false,

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
@@ -14,7 +14,7 @@ use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 use kino_mesh::Mesh;
-use kino_render::{Levels, Marked, Meshes, Needs, Pictures, ScenePass, Skipped, TestCard};
+use kino_render::{Levels, Marked, Meshes, Needs, Pictures, Quality, ScenePass, Skipped, TestCard};
 use kino_session::{Clock, Drag, Play};
 use kino_store::{Kind, Memory, Store, Trouble, Write};
 
@@ -26,6 +26,8 @@ use crate::sample::{SkyIs, daylight};
 
 #[cfg(test)]
 pub(crate) mod answer_tests;
+#[cfg(test)]
+mod better_tests;
 #[cfg(test)]
 mod card_tests;
 mod choose;
@@ -63,7 +65,7 @@ pub mod views;
 use pictures::Album;
 pub use room::Ledger;
 use room::Who;
-use views::{OnScreen, Views};
+use views::{Off, OnScreen, Views};
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
@@ -107,6 +109,12 @@ pub struct Engine {
     all_paths: bool,
     /// What is seen of the moments before and after.
     onion: Option<Onion>,
+    /// Whether what is shown next is only what is there already, but better.
+    better: bool,
+    /// How much is done for what is not on screen.
+    off: Off,
+    /// Whether somebody wants to know what the next picture takes.
+    passes: Cell<bool>,
 }
 
 /// All that is done to get from a moment to a picture.
@@ -137,17 +145,19 @@ impl Drawing {
         [shadows, own + self.finishing.bytes()]
     }
 
-    /// What is marked gets its lines over all that a picture is.
+    /// What is marked gets its lines over all that a picture is. With an `n` it is the mean of so
+    /// many pictures of the same moment and this one.
     fn draw(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
-        (moment, marked): (&Moment, Marked),
+        (moment, marked, n): (&Moment, Marked, Option<u32>),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Skipped {
         self.scene.mark(marked);
-        let skipped = self.finishing.draw(gpu, view, moment, |light| {
+        self.scene.set_nth(n.unwrap_or(0));
+        let skipped = self.finishing.draw(gpu, view, moment, n, |light| {
             self.scene.draw(gpu, light, moment, meshes, pictures)
         });
         self.scene.draw_marks(gpu, view);
@@ -231,6 +241,9 @@ impl Engine {
             marks: Default::default(),
             all_paths: false,
             onion: None,
+            better: false,
+            off: Off::default(),
+            passes: Cell::new(false),
         })
     }
 
@@ -436,6 +449,10 @@ impl Engine {
                 self.views
                     .answer(OnScreen::is, self.meshes.size(), ledger, pictures)
             },
+            passes: &|| {
+                self.passes.set(true);
+                self.gpu.passes()
+            },
             picture: &|file| self.album.borrow_mut().look(&self.gpu, file).clone(),
             kept: &self.kept,
         };
@@ -584,7 +601,7 @@ impl Engine {
                 let mut kept = self.kept.borrow_mut();
                 kept.evaluate_film_by(project, frames, n, 0.0, camera)
             });
-        self.picture_of_moment(&Who::Away, is, width, height)
+        self.picture_of_moment((&Who::Away, self.off.files), is, width, height)
     }
 
     /// The scene of that frame as a plan: all of it from above, or from `view`. Every kind of
@@ -625,7 +642,7 @@ impl Engine {
 
     fn picture_of_moment(
         &mut self,
-        who: &Who,
+        (who, quality): (&Who, Quality),
         is: Option<FilmMoment>,
         width: u32,
         height: u32,
@@ -633,6 +650,7 @@ impl Engine {
         let coming = is.map(|mut is| {
             self.ready(&mut is.at, is.scene.is_some());
             let marked = Marked::default();
+            let who = (who, quality);
             let coming = self.picture_with(who, &is.at.moment, marked, [width, height]);
             (coming, is)
         });
@@ -708,8 +726,16 @@ impl Engine {
             return None;
         }
         // The moment is the same whether its pictures can be drawn or not.
-        let print = at.moment.fingerprint(size) ^ self.not_drawn(at.all_pictures());
-        (known != Some(print)).then(|| (print, self.picture_of(&at.moment, size[0], size[1])))
+        let Quality { samples, ways } = self.off.small;
+        let how = u64::from(samples - 1) << 32 | u64::from(ways);
+        let how = how.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let print = at.moment.fingerprint(size) ^ self.not_drawn(at.all_pictures()) ^ how;
+        (known != Some(print)).then(|| {
+            (print, {
+                let who = (&Who::Away, self.off.small);
+                self.picture_with(who, &at.moment, Marked::default(), size)
+            })
+        })
     }
 
     fn moment(&mut self, scene: SceneId, through: Through, time: Time) -> SceneMoment {
@@ -791,13 +817,14 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
-        self.picture_with(&Who::Away, moment, Marked::default(), [width, height])
+        let who = (&Who::Away, self.off.files);
+        self.picture_with(who, moment, Marked::default(), [width, height])
     }
 
     /// The same for somebody, with a line around what has these numbers.
     fn picture_with(
         &mut self,
-        who: &Who,
+        (who, quality): (&Who, Quality),
         moment: &Moment,
         marked: Marked,
         [width, height]: [u32; 2],
@@ -813,10 +840,12 @@ impl Engine {
         // would hold up a film that begins to play.
         let away = self.away.take().unwrap_or_else(|| self.drawing());
         let drawing = self.away.insert(away);
+        drawing.scene.set_quality(quality);
         let mut skipped = Skipped::default();
         let picture = self.gpu.picture(width, height, |view| {
             let pictures = &self.album.borrow().on_card;
-            skipped = drawing.draw(&self.gpu, view, (moment, marked), &self.meshes, pictures);
+            let is = (moment, marked, None);
+            skipped = drawing.draw(&self.gpu, view, is, &self.meshes, pictures);
         });
         async move { Ok((picture.await?, skipped)) }
     }

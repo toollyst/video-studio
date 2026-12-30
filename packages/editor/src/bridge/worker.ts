@@ -261,6 +261,10 @@ async function handle(ask: Ask): Promise<Handled> {
     wait();
     return { value };
   }
+  if (ask.do === "drawSmall") {
+    engine.setQuality(JSON.stringify({ small: ask.draws }));
+    return { value: "" };
+  }
   if (ask.do === "wantSmall") {
     wantSmall(engine, ask.all);
     return { value: "" };
@@ -270,9 +274,10 @@ async function handle(ask: Ask): Promise<Handled> {
     return { value: refused ? JSON.stringify(refused) : "" };
   }
 
-  if (ask.views?.some(({ size }) => size)) await finish(engine);
+  if (ask.better || ask.views?.some(({ size }) => size)) await finish(engine);
   // Another size empties the canvas. Nobody sees that when the picture follows at once.
   if (ask.views) engine.setViews(JSON.stringify(ask.views));
+  if (ask.better) engine.showBetter();
   let value = "";
   if (ask.do === "look") value = look(engine, ask);
   else if (ask.do === "lookFilm") value = lookFilm(engine, ask, ask.views !== undefined);
@@ -618,6 +623,7 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   }
   // Now it can come again.
   readAgain();
+  engine.setQuality(JSON.stringify({ files: ask.draws }));
   const kept = engine.export(film, shots, from, to);
   const { frames, tape, title: called } = kept;
   const cannot = (refused: Refused) => {

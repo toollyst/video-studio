@@ -182,23 +182,36 @@ export type What = "filmed" | "above" | { entity: string };
 
 /**
  * One place on screen, in any window. All of them show the same moment. `from` is a camera of
- * the scene, or anywhere, and with `null` it depends on `what`. With a `quality` of 0.5 it has
- * half as many points on every side. One that is `hidden` is not drawn.
+ * the scene, or anywhere, and with `null` it depends on `what`. One that is `hidden` is not drawn.
  */
 export type View = {
   id: string;
   what: What;
   from: string | Eye | null;
   size: Size;
-  quality: number;
+  quality: Level;
   hidden: boolean;
   /** Whether there are stripes where all is white. */
   stripes: boolean;
 };
+
+/**
+ * How much is done for a picture. With `points` of 0.5 it has half as many of them on every side.
+ * The edges in each are looked at `samples` times, and it looks for dark corners along `ways`
+ * lines. While nothing moves it becomes the mean of so many `pictures`.
+ */
+export type Level = Draws & { points: number; pictures: number };
+/** The same for a picture that is not on screen. */
+export type Draws = { samples: number; ways: number };
+
 export type ViewChange = Partial<Omit<View, "id">>;
 
 /** The asks for a picture. Each brings what is to be changed about the views by then. */
-export type Picture = { views?: ({ id: string } & ViewChange)[] } & (
+export type Picture = {
+  views?: ({ id: string } & ViewChange)[];
+  /** Whether it is the same moment once more, for what gets better while nothing moves. */
+  better?: true;
+} & (
   | ({ do: "look" } & SceneView)
   | ({ do: "lookFilm" } & FilmView)
   | { do: "show"; flicks: number }
@@ -225,6 +238,8 @@ export type Seen = PartOfFilm & {
   width: number;
   height: number;
   as: "video" | "pictures";
+  /** How much is done for every picture. */
+  draws: Draws;
   /** Without it a video is normal, and has the first codec that works. */
   how?: How;
 };
@@ -311,6 +326,8 @@ export type Ask =
   | { do: "play"; command: string }
   /** From here on these are wanted and no others. */
   | { do: "wantSmall"; all: Wanted[] }
+  /** How much is done for them from now on. */
+  | { do: "drawSmall"; draws: Draws }
   /** Puts a film as it is now into the row of jobs. */
   | ({ do: "addJob"; id: string; title: string } & Export)
   | { do: "job"; ask: JobAsk }

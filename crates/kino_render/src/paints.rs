@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -10,6 +10,7 @@ use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
 use crate::around::{self, Around};
+use crate::open;
 use crate::pictures::{Blank, Pictures, primaries};
 use crate::scene_pass::{INPUT, POINT, THING};
 use crate::shadows;
@@ -34,7 +35,7 @@ type Answer = Pin<Box<dyn Future<Output = Option<Wrong>>>>;
 /// How far a paint is.
 enum State {
     /// The card reads it, and will say whether it is good.
-    Waiting(Answer, wgpu::RenderPipeline),
+    Waiting(Answer, u32, wgpu::RenderPipeline),
     Ready(Ready),
     Wrong(Wrong),
 }
@@ -59,6 +60,8 @@ pub(crate) struct Way {
     pub(crate) pictured: bool,
     /// Whether there can be holes in it.
     pub(crate) holes: bool,
+    /// How many samples each point of the picture has.
+    pub(crate) samples: u32,
 }
 
 /// What draws surfaces with a paint. Each is only made once somebody needs it, because a card can
@@ -98,13 +101,18 @@ struct Shared {
     unshaded: (wgpu::TextureView, wgpu::Sampler),
     /// What is looked up where there is no sky, and how all of them are.
     no_sky: (wgpu::TextureView, wgpu::Sampler),
+    /// And where nobody looked how open the points are.
+    all_open: wgpu::TextureView,
     /// For a program without pictures, where the card would find none, and for one with them.
     bare: wgpu::PipelineLayout,
     pictured: wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     /// What is drawn while the card still reads a paint, and what when that is wrong, without
-    /// shadows and with them, and each without a sky and with one. These are always good.
-    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 4]; 2]>,
+    /// shadows and with them, each without a sky and with one, and all of them for one sample at
+    /// every point and for more. These are always good.
+    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 8]; 2]>,
+    /// How many samples most pictures have.
+    samples: Cell<u32>,
     places: RefCell<Vec<Place>>,
     all: RefCell<All>,
     bell: Arc<Bell>,
@@ -172,6 +180,7 @@ impl Paints {
             around::CUBE,
             around::CUBE,
             wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            table,
         ];
         let entries: Vec<_> = (0..)
             .zip(entries)
@@ -209,7 +218,9 @@ impl Paints {
                 gpu.device.create_sampler(&Default::default()),
             ),
             no_sky: (around::none(gpu), around::evenly(gpu)),
+            all_open: open::all_open(gpu),
             fixed: RefCell::default(),
+            samples: Cell::new(1),
             places: RefCell::default(),
             bindings,
             blank,
@@ -240,6 +251,11 @@ impl Paints {
         true
     }
 
+    /// From now on most pictures have so many samples at every point.
+    pub(crate) fn usually(&self, samples: u32) {
+        self.0.samples.set(samples);
+    }
+
     fn make(&self, gpu: &Gpu, paint: &Paint) -> State {
         let programs = match paint.programs(LIGHT, &REST, false) {
             Ok(programs) => programs,
@@ -253,9 +269,11 @@ impl Paints {
         let whole = shader(gpu, name, programs.whole.clone());
         let point = Some((point(paint.cuts()), Some(self.0.format)));
         let sides = first([paint.pushes(), paint.cuts()]);
-        let pipeline = pipeline(gpu, &self.0.bare, point, (&whole, [false; 2], sides));
-        let failed = scope.pop();
-        State::Waiting(Box::pin(answer(programs, [alone, whole], failed)), pipeline)
+        let samples = self.0.samples.get();
+        let how = (&whole, [false; 2], sides, samples);
+        let pipeline = pipeline(gpu, &self.0.bare, point, how);
+        let answer = answer(programs, [alone, whole], scope.pop());
+        State::Waiting(Box::pin(answer), samples, pipeline)
     }
 
     /// Hears what the card said since the last time. Gives how many it still reads. When that is
@@ -263,7 +281,7 @@ impl Paints {
     pub(crate) fn look(&self) -> usize {
         let (mut waiting, waker) = (0, Waker::from(self.0.bell.clone()));
         for (_, state, does) in &mut self.0.all.borrow_mut().made {
-            if let State::Waiting(answer, pipeline) = state {
+            if let State::Waiting(answer, samples, pipeline) = state {
                 *state = match answer.as_mut().poll(&mut Context::from_waker(&waker)) {
                     Poll::Pending => {
                         waiting += 1;
@@ -276,6 +294,7 @@ impl Paints {
                             sides: first(*does),
                             pictured: false,
                             holes: does[1],
+                            samples: *samples,
                         };
                         State::Ready(vec![(way, pipeline.clone())])
                     }
@@ -308,7 +327,7 @@ impl Paints {
     /// One that was never put here is wrong too.
     pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, way: Way) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
-        let light = [way.shaded, way.under_sky];
+        let light = ([way.shaded, way.under_sky], way.samples);
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
             Now::Wrong(self.fixed(gpu, true, light), WrongPaint { name, line, why })
@@ -333,16 +352,27 @@ impl Paints {
     }
 
     /// Grey, or squares when something is wrong.
-    fn fixed(&self, gpu: &Gpu, is_wrong: bool, light: [bool; 2]) -> wgpu::RenderPipeline {
+    fn fixed(
+        &self,
+        gpu: &Gpu,
+        is_wrong: bool,
+        (light, samples): ([bool; 2], u32),
+    ) -> wgpu::RenderPipeline {
         let there = &mut self.0.fixed.borrow_mut()[usize::from(is_wrong)];
-        let there = &mut there[usize::from(light[0]) + 2 * usize::from(light[1])];
+        let which = [light[0], light[1], samples > 1].map(usize::from);
+        let there = &mut there[which[0] + 2 * which[1] + 4 * which[2]];
         let make = || {
             let how = if is_wrong { CHECKS } else { PLAIN };
             let programs = Paint::default().programs(how, &REST, false);
             let whole = programs.map(|programs| programs.whole).unwrap_or_default();
             let point = Some((point(false), Some(self.0.format)));
             let shader = shader(gpu, "fixed", whole);
-            pipeline(gpu, &self.0.bare, point, (&shader, light, Sides::Both))
+            pipeline(
+                gpu,
+                &self.0.bare,
+                point,
+                (&shader, light, Sides::Both, samples),
+            )
         };
         there.get_or_insert_with(make).clone()
     }
@@ -363,7 +393,7 @@ impl Paints {
             gpu,
             layout,
             point,
-            (&shader, [way.shaded, way.under_sky], way.sides),
+            (&shader, [way.shaded, way.under_sky], way.sides, way.samples),
         )
     }
 
@@ -402,7 +432,7 @@ impl Paints {
             false => &self.0.bare,
         };
         let shader = shader(gpu, "places", whole);
-        let pipeline = pipeline(gpu, layout, point, (&shader, [true, false], Sides::Both));
+        let pipeline = pipeline(gpu, layout, point, (&shader, [true, false], Sides::Both, 1));
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)
     }
@@ -442,7 +472,7 @@ impl Paints {
         (input, offset): (&wgpu::Buffer, u64),
         [things, takes, lamps, cells, zones]: [&wgpu::Buffer; 5],
         shadows: Option<&wgpu::TextureView>,
-        around: Option<&Around>,
+        (around, open): (Option<&Around>, Option<&wgpu::TextureView>),
     ) -> wgpu::BindGroup {
         let (none, sampler) = &self.0.unshaded;
         let (no_sky, evenly) = &self.0.no_sky;
@@ -464,6 +494,7 @@ impl Paints {
             wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.mirrored)),
             wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.even)),
             wgpu::BindingResource::Sampler(evenly),
+            wgpu::BindingResource::TextureView(open.unwrap_or(&self.0.all_open)),
         ];
         let entries: Vec<_> = (0..)
             .zip(resources)
@@ -500,7 +531,7 @@ impl Paints {
     /// Puts off what the card says about the paint that was put here last, until `hold` is over.
     #[cfg(test)]
     pub(crate) fn hold(&self, hold: impl Future<Output = ()> + 'static) {
-        if let Some((_, State::Waiting(answer, _), _)) = self.0.all.borrow_mut().made.last_mut() {
+        if let Some((_, State::Waiting(answer, ..), _)) = self.0.all.borrow_mut().made.last_mut() {
             let theirs = std::mem::replace(answer, Box::pin(async { None }));
             *answer = Box::pin(async move {
                 hold.await;
@@ -559,7 +590,7 @@ fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     point: Option<(&str, Option<wgpu::TextureFormat>)>,
-    (shader, [shaded, under_sky], sides): (&wgpu::ShaderModule, [bool; 2], Sides),
+    (shader, [shaded, under_sky], sides, samples): (&wgpu::ShaderModule, [bool; 2], Sides, u32),
 ) -> wgpu::RenderPipeline {
     let constants = [
         ("kino_has_shadows", f64::from(u8::from(shaded))),
@@ -603,7 +634,7 @@ fn pipeline(
             stencil: Default::default(),
             bias: Default::default(),
         }),
-        multisample: Default::default(),
+        multisample: often(samples),
         fragment: point.map(|(name, _)| wgpu::FragmentState {
             module: shader,
             entry_point: Some(name),
@@ -621,6 +652,14 @@ fn pipeline(
         cache: None,
     };
     gpu.device.create_render_pipeline(&pipeline)
+}
+
+/// Pictures with so many samples at every point.
+pub(crate) fn often(samples: u32) -> wgpu::MultisampleState {
+    wgpu::MultisampleState {
+        count: samples,
+        ..Default::default()
+    }
 }
 
 /// The table that the light is calculated with, on the card. Numbers of 16 bits are nothing that

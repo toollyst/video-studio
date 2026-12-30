@@ -25,7 +25,7 @@ const LATER: [&str; 4] = ["media_bg", "png-", "later-", "speed"];
 /// It has 55 % of the size, so on a slow line of 10 Mbit/s the first picture is there 0.4 seconds
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
-const FIRST_KB: usize = 1622;
+const FIRST_KB: usize = 1642;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -243,7 +243,10 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // A fog took 9 of the engine, half of it the shader and how its values change with time, and 2 of
 // the page.
 // That every command refuses the words it does not know took 3 of the engine.
-const EVERYTHING_KB: usize = 2202;
+// Smooth edges, dark corners, pictures that get better while nothing moves, and what each part of a
+// picture took, together with all that says how much of that is done, took 21: 17 of the engine and
+// 4 of the page.
+const EVERYTHING_KB: usize = 2223;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

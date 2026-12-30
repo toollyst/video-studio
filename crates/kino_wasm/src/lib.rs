@@ -193,6 +193,22 @@ impl Engine {
         self.engine.show_onion(Some(Onion { count, every }));
     }
 
+    /// See `kino_engine::Engine::set_quality`.
+    ///
+    /// # Errors
+    /// When no card can do that.
+    #[wasm_bindgen(js_name = setQuality)]
+    pub fn set_quality(&mut self, quality: &str) -> Result<(), JsError> {
+        let set = self.engine.set_quality(quality);
+        set.map_err(|why| JsError::new(&why))
+    }
+
+    /// See `kino_engine::Engine::show_better`.
+    #[wasm_bindgen(js_name = showBetter)]
+    pub fn show_better(&mut self) {
+        self.engine.show_better();
+    }
+
     /// See `kino_engine::Engine::files`.
     #[must_use]
     pub fn files(&self) -> String {

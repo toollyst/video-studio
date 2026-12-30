@@ -53,6 +53,9 @@ fn all_shapes_look_right() {
     engine.open(&files).unwrap();
     let project = Project::open(&files).unwrap().0;
     compare("shapes", &draw(&mut engine, &project), 100);
+    let fine = r#"{"files":{"samples":4,"ways":2}}"#;
+    engine.set_quality(fine).unwrap();
+    compare("shapes-fine", &draw(&mut engine, &project), 100);
     // Nor is any of them cut off on its small picture, and none is beside its middle.
     for entity in project.entities.values().filter(|is| is.kind == "shape") {
         let small = Small::Entity(entity.id);

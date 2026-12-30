@@ -9,6 +9,7 @@ import type {
   Ask,
   Command,
   Done,
+  Draws,
   Export,
   FilmLook,
   FilmView,
@@ -76,6 +77,9 @@ export type SoundFile = {
   bits: number;
   float: boolean;
 };
+
+/** How long nobody does anything until what is on screen gets better, in milliseconds. */
+const REST = 200;
 
 const ACCEPT = {
   picture: ".png,.jpg,.jpeg,.webp,.hdr,.exr",
@@ -146,6 +150,10 @@ export class Engine {
   #there = new Set<string>();
   #changes = new Map<string, ViewChange>();
   #due = false;
+  #playing = false;
+  /** What makes a picture that stays better, and how long that waits. */
+  #better: ReturnType<typeof setTimeout> | undefined;
+  #rest = REST;
   #views = new Value<Views | undefined>(undefined);
   #history = new Value({ undo: false, redo: false });
   #outline = new Value<Outline | undefined>(undefined);
@@ -452,6 +460,7 @@ export class Engine {
   }
 
   #played(now: PlayState & Partial<Played>): void {
+    this.#playing = now.playing;
     if (now.playing) this.device.begin();
     else this.device.stop();
     if (now.views) this.#shown(now.views);
@@ -471,6 +480,11 @@ export class Engine {
     if ("at" in said) this.#played(said);
     else if (begins) this.device.stop();
     return said;
+  }
+
+  /** Says how much is done for small pictures from now on. */
+  async drawSmall(draws: Draws): Promise<void> {
+    await this.#ask({ do: "drawSmall", draws });
   }
 
   /** Puts a film as it is now into the row of jobs, or says why not. */
@@ -520,10 +534,22 @@ export class Engine {
   }
 
   #shown(views: Views): void {
+    clearTimeout(this.#better);
     for (const id of views.gone) this.#forget(id);
     this.#views.value = views;
     // Some shaders are not ready. The same moment is another picture when they are.
     if (views.waiting > 0) setTimeout(() => this.#showAgain(), 50);
+    else if (views.better > 0) this.#better = setTimeout(() => this.#showBetter(), this.#rest);
+    this.#rest = REST;
+  }
+
+  /** What stays gets better, one picture after the other, until somebody wants another one. */
+  #showBetter(): void {
+    if (!this.#last || this.#showing || this.#due || this.#playing || this.#gone) return;
+    // When this fails the engine is gone, or the next picture says what is wrong.
+    this.#send({ ...this.#last, better: true }).catch(() => {});
+    // The one after it does not have to wait: nobody did anything in between.
+    this.#rest = 0;
   }
 
   #forget(id: string): void {
@@ -541,7 +567,7 @@ export class Engine {
       what: "filmed",
       from: null,
       size: [1, 1],
-      quality: 1,
+      quality: { points: 1, samples: 1, ways: 0, pictures: 1 },
       hidden: false,
       stripes: false,
     };

@@ -175,6 +175,7 @@ impl World {
             card: &|| (String::new(), 1, false),
             play: &Play::default(),
             views: &|_| Is::Nothing.into(),
+            passes: &Vec::new,
             picture: &|_| crate::engine::pictures::State::default(),
             kept: &RefCell::default(),
         };

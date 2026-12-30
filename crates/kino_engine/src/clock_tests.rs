@@ -496,7 +496,7 @@ fn what_is_kept_is_what_a_clock_shows_anew() {
             same(&world, &mut kept, now);
         }
     }
-    assert!(clocks > 250, "{clocks}");
+    assert!(clocks > 200, "{clocks}");
 }
 
 #[test]

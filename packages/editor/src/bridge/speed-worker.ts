@@ -203,7 +203,8 @@ self.onmessage = async ({ data }: MessageEvent<Asked>) => {
     await init();
     const engine = await Engine.start();
     engine.cardLost().then((why) => say({ broken: `the graphics card stopped: ${why}` }));
-    const [from, size, quality] = [null, [64, 36], 1];
+    const [from, size] = [null, [64, 36]];
+    const quality = { points: 1, samples: 4, ways: 1, pictures: 1 };
     const view = { id: "main", what: "filmed", from, size, quality, hidden: false, stripes: false };
     engine.addView(JSON.stringify(view), data.canvas);
     say({ line: `ready after ${ms(performance.now() - start)}` });

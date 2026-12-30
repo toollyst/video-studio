@@ -106,3 +106,26 @@ fn a_fog_lifts_in_the_morning() {
     assert!(run(&mut world, "scene.setFog", args).is_err());
     assert!(run(&mut world, "scene.setFog", r#","t":0"#).is_err());
 }
+
+#[test]
+fn a_fog_is_as_thick_as_far_as_one_sees() {
+    let mut world = World::new();
+    let set = "scene.setFog";
+    run(&mut world, set, r#","sight":39.12"#).unwrap();
+    assert!((density(&world, 0.0) - 0.1).abs() < 1e-12);
+    run(&mut world, set, r#","sight":1000000"#).unwrap();
+    assert!(density(&world, 0.0) > 0.0);
+    // The smallest one is as thick as a fog can be.
+    run(&mut world, set, r#","sight":0.3912"#).unwrap();
+    assert_eq!(density(&world, 0.0), 10.0);
+    for none in [r#","sight":0"#, r#","sight":0.39"#, r#","sight":-5"#] {
+        let said = run(&mut world, set, none).unwrap_err();
+        assert!(
+            said.starts_with("\"sight\" goes from 0.3912 meters up"),
+            "{said}"
+        );
+    }
+    assert!(run(&mut world, set, r#","sight":5,"density":1"#).is_err());
+    run(&mut world, set, r#","sight":null"#).unwrap();
+    assert_eq!(density(&world, 0.0), 0.0);
+}

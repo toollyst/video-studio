@@ -15,11 +15,9 @@ type Props = {
 };
 
 const WHITE: Color = { space: "srgb", v: [0.8, 0.85, 0.9] };
-/** One sees so many meters far when a meter takes this part of the light, divided by them. */
+/** What is lost on each meter for so far as one sees, as the engine counts it. */
 const SIGHT = 3.912;
-/** Further than that is as far as one likes. */
-const ENDLESS = 1e6;
-const far = (sight: number) => (sight >= ENDLESS ? "∞" : brief(sight, sight < 10 ? 2 : 0));
+const far = (sight: number) => `${brief(sight, sight < 10 ? 2 : 0)}`;
 
 /** The fog of a scene: how far one sees in it, how high it is, and its color. */
 export function Fog({ engine, scene, now }: Props) {
@@ -78,18 +76,17 @@ export function Fog({ engine, scene, now }: Props) {
             <Numbers
               as="number"
               unit="m"
-              step={Math.max((sight ?? ENDLESS) / 100, 0.01)}
+              step={Math.max((sight ?? 1000) / 100, 0.01)}
               min={0.4}
-              max={ENDLESS}
               about={now.about}
               labels={["One sees"]}
-              values={[Math.min(sight ?? ENDLESS, ENDLESS)]}
+              values={[sight ?? Number.NaN]}
+              empty
+              hint="Without a number one sees without end"
               show={far}
               does={does}
               seen={seen}
-              args={([to = ENDLESS]) =>
-                its({ density: to >= ENDLESS ? 0 : Number((SIGHT / to).toPrecision(6)) })
-              }
+              args={([to = Number.NaN]) => its({ sight: Number.isNaN(to) ? null : to })}
             />{" "}
             {field("It begins after", start, "start", { unit: "m" })}{" "}
             {field("It hides at most", max, "max", { step: 0.01, max: 1 })}
@@ -134,7 +131,9 @@ export function Fog({ engine, scene, now }: Props) {
                   {timeText(key.t)}:{" "}
                   {[
                     key.density !== null &&
-                      `one sees ${far(key.density > 0 ? SIGHT / key.density : ENDLESS)} m`,
+                      (key.density > 0
+                        ? `one sees ${far(SIGHT / key.density)} m`
+                        : "one sees without end"),
                     key.start !== null && `after ${brief(key.start, 2)} m`,
                     key.max !== null && `at most ${brief(key.max, 2)}`,
                     key.height !== null && `up to ${brief(key.height, 2)} m`,

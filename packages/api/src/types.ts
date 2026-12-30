@@ -98,6 +98,8 @@ export type CommandName =
   | "scene.create"
   | "scene.deleteFog"
   | "scene.deleteHour"
+  | "scene.resetCorners"
+  | "scene.setCorners"
   | "scene.setDaylight"
   | "scene.setExposure"
   | "scene.setFog"
@@ -143,6 +145,7 @@ export type QuestionName =
   | "clock.of"
   | "color.convert"
   | "engine.card"
+  | "engine.passes"
   | "engine.views"
   | "entity.mesh"
   | "film.at"
@@ -168,6 +171,7 @@ export type QuestionName =
   | "project.problems"
   | "project.sleeping"
   | "project.tryCalc"
+  | "scene.corners"
   | "scene.end"
   | "scene.fog"
   | "scene.sky"
@@ -805,6 +809,8 @@ export type Args = {
   };
   /** The graphics card, and how big a picture it can make. */
   "engine.card": Record<string, never>;
+  /** The parts that the big picture was made of when somebody asked for this before, one after another. Whoever asks lets the next picture be measured. */
+  "engine.passes": Record<string, never>;
   /** Starts the engine again after it stopped, with everything that was done. */
   "engine.restart": Record<string, never>;
   /** The pictures that are on screen now, and which moment each of them shows. */
@@ -906,7 +912,7 @@ export type Args = {
     /** Whether people made it, a model, or both. */
     made?: "human" | "mixed" | "ai" | "unknown" | null | undefined;
   };
-  /** Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is. */
+  /** Chooses how large the file of a video becomes, which codec it has, and how much is done for every picture. What is left out stays as it is. */
   "export.how": {
     /** Small to send it, normal so that nobody sees what is lost, or large to go on working with it. */
     quality?: "small" | "normal" | "large" | null | undefined;
@@ -914,6 +920,10 @@ export type Args = {
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
     /** What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost. */
     sound?: "AAC" | "FLAC" | null | undefined;
+    /** How often the edges in every point of its pictures are looked at, 1 or 4. */
+    samples?: number | null | undefined;
+    /** Along how many lines every point looks for what makes a corner dark, from 0 to 16. */
+    ways?: number | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -2099,6 +2109,13 @@ export type Args = {
     /** A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more. */
     camera?: string | null | undefined;
   };
+  /** How dark the corners of a scene are at a moment, and what is said about it. */
+  "scene.corners": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. */
+    t: number;
+  };
   /** Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new one. */
   "scene.create": {
     /** The new scene. */
@@ -2144,6 +2161,28 @@ export type Args = {
     /** The moment of the scene. */
     t: number;
   };
+  /** Makes corners as dark as in a new scene, or takes out only what `scene.setCorners` said for one moment. When nothing else is said about it then, it stays as it was at that moment. */
+  "scene.resetCorners": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene. Without it all that is said about it goes. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
+  /** Changes how much darker it is where little of the light from all around arrives, as in corners and where things touch. Only what is given changes. */
+  "scene.setCorners": {
+    /** The scene. */
+    scene: string;
+    /** How many meters away something can be and still take light. For a street that is more than for a hand. At first 0.5. */
+    reach?: number | null | undefined;
+    /** With 1 as much light is missing as is taken, with 0 none, and with more, up to 10, it looks drawn. */
+    amount?: number | null | undefined;
+    /** The moment of the scene at which it is so. Between two such moments it goes evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it it is the same all the time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+  };
   /** Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before. */
   "scene.setDaylight": {
     /** The scene. */
@@ -2168,6 +2207,8 @@ export type Args = {
     scene: string;
     /** Which part of the light gets lost on each meter. One sees about `3.9 / density` meters far, and with 0 there is no fog. */
     density?: number | null | undefined;
+    /** Instead of `density` how many meters far one sees, from about 0.4 up, or `null` when that has no end. */
+    sight?: number | null | undefined;
     /** Up to how many meters above 0 it is as thick as that. */
     height?: number | null | undefined;
     /** After how many meters above that it is half as thick. With `null` it is the same everywhere. */
@@ -2709,10 +2750,18 @@ export type Args = {
     /** The width of the picture divided by its height. */
     aspect: number;
   };
-  /** Chooses how many points the big picture is made of on this screen. Files stay as they are. */
+  /** Chooses how well pictures are drawn on this screen. Files have their own quality. */
   "view.quality": {
-    /** All points of the screen, or so much of them on every side. */
-    quality: "full" | "half" | "quarter";
+    /** The name of a set of the numbers below, such as those that the app comes with. With "own" they stay as they are, and each can be another one. */
+    quality?: string | null | undefined;
+    /** How many points there are on every side, compared with the screen, from 0.1 to 1. */
+    points?: number | null | undefined;
+    /** How often the edges in every point are looked at, 1 or 4. */
+    samples?: number | null | undefined;
+    /** Along how many lines every point looks for what makes a corner dark, from 0 to 16. */
+    ways?: number | null | undefined;
+    /** Of how many pictures it becomes the mean while nothing moves, from 1 to 1024. */
+    pictures?: number | null | undefined;
   };
   /** Looks at a scene, or at a film. */
   "view.scene": {
@@ -2939,6 +2988,7 @@ export type Answers = {
     /** Whether there is no real card, and the processor does all that one would do. */
     software: boolean;
   };
+  "engine.passes": Pass[];
   "engine.restart": Record<string, never> | Refused;
   "engine.views": Views;
   "entity.create": Done | Refused;
@@ -3114,11 +3164,14 @@ export type Answers = {
   "room.enter": Record<string, never> | Refused;
   "scene.applyLook": Done | Refused;
   "scene.applySet": Done | Refused;
+  "scene.corners": CornersNow | Refused;
   "scene.create": Done | Refused;
   "scene.deleteFog": Done | Refused;
   "scene.deleteHour": Done | Refused;
   "scene.end": SceneEnds | Refused;
   "scene.fog": FogNow | Refused;
+  "scene.resetCorners": Done | Refused;
+  "scene.setCorners": Done | Refused;
   "scene.setDaylight": Done | Refused;
   "scene.setExposure": Done | Refused;
   "scene.setFog": Done | Refused;
@@ -3388,6 +3441,19 @@ export type Color = {
   v: Point;
   /** How bright 1 is on a screen, which is 100 when it is missing. */
   nits?: number;
+};
+
+export type CornersNow = {
+  /** How many meters away something can be and still take light. */
+  reach: number;
+  /** How much of what is taken is missing. */
+  amount: number;
+  /** The moments of the scene for which something is said, and what. */
+  keys: {
+    t: number;
+    reach: number | null;
+    amount: number | null;
+  }[];
 };
 
 export type Differs = {
@@ -3994,6 +4060,15 @@ export type Overlap = {
   worstAt: number | null;
   /** By how many degrees another order would turn it otherwise at most. */
   differs: number;
+};
+
+export type Pass = {
+  /** `"shadows"`, `"depth"`, `"corners"`, `"things"`, `"fog"`, `"finish"` or `"marks"`. */
+  name: string;
+  /** How often something was drawn in it. */
+  draws: number;
+  /** How many milliseconds it took. Not every card says so. */
+  ms: number | null;
 };
 
 export type Path = {
@@ -4615,6 +4690,8 @@ export type Views = {
   }[];
   /** How many surfaces are drawn in a simple way because their shaders are not ready. The same picture is another one a little later. */
   waiting: number;
+  /** How many more pictures of the same moment make those better that are on screen. */
+  better: number;
   /** The shaders of surfaces that cannot be used. What has them is grey squares. */
   wrong: {
     /** What the shader is called. */

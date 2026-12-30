@@ -389,10 +389,11 @@ impl Maker {
                 // The sun is a light of its own, so it is not in here.
                 Shines::Sky(sky) => {
                     let how = (axes, [1.0; 2], None, 1.0 / scale);
-                    self.sky.ready(gpu, FORMAT, sky, how)
+                    self.sky.ready(gpu, (FORMAT, 1), sky, how)
                 }
                 Shines::Photo(.., photo) => {
-                    self.photo.ready(gpu, FORMAT, photo, (axes, [1.0; 2], 1.0))
+                    self.photo
+                        .ready(gpu, (FORMAT, 1), photo, (axes, [1.0; 2], 1.0))
                 }
             };
             draw(&mut work, &face(open, 0, n), &pipeline, &group, &[]);

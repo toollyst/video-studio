@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Eye, Size, What } from "../bridge/messages.ts";
+import type { Eye, Level, Size, What } from "../bridge/messages.ts";
 import { measure, points } from "./measure.ts";
 
 type Props = {
@@ -11,8 +11,8 @@ type Props = {
   what: What | undefined;
   /** From where, when that is not what `what` says. */
   from?: Eye | undefined;
-  /** How many points it has on every side, compared with the screen. */
-  quality?: number;
+  /** How much is done for it. */
+  quality: Level;
   /** Whether there are stripes where all is white. */
   stripes?: boolean;
   /** The shape of the film. */
@@ -29,7 +29,7 @@ export const shapeOf = (size: Size | undefined): Size =>
 
 /** One picture of the moment that is on screen, in any window. */
 export function Canvas(props: Props) {
-  const { id, engine, what, from, quality = 1, stripes = false, shape, refuse, children } = props;
+  const { id, engine, what, from, quality, stripes = false, shape, refuse, children } = props;
   const place = useRef<HTMLDivElement>(null);
   const size = useRef<Size>([0, 0]);
   const name = typeof what === "object" ? what.entity : (what ?? "");
@@ -81,8 +81,10 @@ export function Canvas(props: Props) {
     };
   }, [engine, id]);
 
+  // The same numbers are the same, whoever wrote them down anew.
+  const how = JSON.stringify(quality);
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what is told
-  useEffect(() => tell(), [engine, name, from, quality, stripes]);
+  useEffect(() => tell(), [engine, name, from, how, stripes]);
 
   const [width, height] = shapeOf(shape);
   const style = { "--width": width, "--height": height } as CSSProperties;

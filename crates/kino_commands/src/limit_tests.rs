@@ -26,6 +26,7 @@ scene.setExposure: ev
 scene.setDaylight: daylight
 scene.setHour: sky.time sky.date sky.haze sky.cover
 scene.setSkyPhoto: sky.turn sky.lux
+scene.setCorners: corners.reach corners.amount
 scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max
 location.setEarth: earth.lat earth.long earth.north earth.zone
 audio.addClip audio.setClip: loud

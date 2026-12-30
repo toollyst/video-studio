@@ -15,7 +15,7 @@ use crate::scene_pass::{depth, kept};
 use crate::{Meshes, Pictures, ScenePass};
 
 /// Things that stand beside each other in the row, look the same and have the same shape.
-type Run = (Looks, MeshKey, Range<u32>);
+pub(crate) type Run = (Looks, MeshKey, Range<u32>);
 
 /// What is marked in a picture.
 #[derive(Clone, Debug, Default)]
@@ -195,7 +195,7 @@ impl Marks {
     }
 }
 
-fn runs<'a>(
+pub(crate) fn runs<'a>(
     ready: impl Iterator<Item = (&'a Ready, u32)>,
     which: &dyn Fn(&Ready) -> bool,
 ) -> Vec<Run> {
@@ -256,7 +256,7 @@ impl ScenePass {
         let runs = runs(faint, &|_| true);
         let format = wgpu::TextureFormat::R32Uint;
         let [colors, far] = &mut self.marks.ghosts;
-        let colors = kept(gpu, colors, size, format).create_view(&Default::default());
+        let colors = kept(gpu, colors, (size, 1), format).create_view(&Default::default());
         let far = depth(gpu, far, size).create_view(&Default::default());
         self.draw_places(gpu, work, (Some(&colors), &far), &runs, on_card);
     }
@@ -306,7 +306,11 @@ impl ScenePass {
         let input = [(2, self.input.as_entire_binding())];
         let strokes = strokes.map(|all| (all, begun(Over::Strokes, &input)));
         let mut work = gpu.device.create_command_encoder(&Default::default());
+        let time = gpu.timed("marks");
+        let count = [ghosts.is_some(), around.is_some(), strokes.is_some()];
+        gpu.drew(count.map(u64::from).iter().sum());
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+            timestamp_writes: time.writes(),
             label: Some("marks"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view,
@@ -416,7 +420,7 @@ impl ScenePass {
     }
 
     /// Draws the numbers of things, or only how far away they are.
-    fn draw_places(
+    pub(crate) fn draw_places(
         &self,
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
@@ -439,7 +443,10 @@ impl ScenePass {
             Some(_) => Draws::Number,
             None => Draws::Depth,
         };
+        let time = gpu.timed("depth");
+        let before = meshes.drawn()[0];
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+            timestamp_writes: time.writes(),
             label: Some("places"),
             color_attachments: numbers.as_slice(),
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
@@ -464,5 +471,6 @@ impl ScenePass {
             }
             meshes.draw(&mut pass, *mesh, rows.clone(), false);
         }
+        gpu.drew(meshes.drawn()[0] - before);
     }
 }

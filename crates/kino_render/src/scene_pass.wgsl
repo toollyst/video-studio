@@ -22,6 +22,9 @@ struct kino_Input {
     back: vec4f,
     // The cosine and the sine of how far to the right the light from all around is turned.
     around_turn: vec4f,
+    // By how much this picture lies beside where it should, in halves of a picture, and by how
+    // much the samples of shadows are turned. Several of the same moment are other ones.
+    moved: vec4f,
 }
 
 // One light.
@@ -102,6 +105,11 @@ struct kino_Thing {
 @group(0) @binding(10) var kino_mattes: texture_cube<f32>;
 @group(0) @binding(11) var kino_evenly: sampler;
 override kino_has_sky = false;
+// How open each point is to that light. Where nobody looked it is one point, and all is open.
+@group(0) @binding(12) var kino_openness: texture_2d<f32>;
+var<private> kino_open: f32 = 1.0;
+// The same for what is matte. What is bright gets some of the light back from what is near.
+var<private> kino_open_matte = vec3f(1.0);
 // Where the thing itself faces, without what a picture says about that.
 var<private> kino_faces: vec3f;
 
@@ -131,9 +139,10 @@ struct kino_Corner {
 fn kino_position(here: vec3f) -> vec4f {
     if kino_input.lens.z == 0.0 {
         let deep = dot(kino_input.deep.xyz, here) + kino_input.deep.w;
-        return vec4f(kino_input.lens.xy * here.xy, deep, 1.0);
+        return vec4f(kino_input.lens.xy * here.xy + kino_input.moved.xy, deep, 1.0);
     }
-    return vec4f(kino_input.lens.xy * here.xy, kino_input.lens.z, -here.z);
+    let at = kino_input.lens.xy * here.xy - here.z * kino_input.moved.xy;
+    return vec4f(at, kino_input.lens.z, -here.z);
 }
 
 // A way in the world as it is seen.
@@ -376,15 +385,18 @@ fn kino_in_sky(v: vec3f) -> vec3f {
 // How much more of the light from all around something matte gets that faces `n`.
 fn kino_evenly_lit(n: vec3f) -> vec3f {
     if !kino_has_sky {
-        return vec3f(1.0);
+        return kino_open_matte;
     }
-    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_sky(n), 0.0).rgb;
+    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_sky(n), 0.0).rgb * kino_open_matte;
 }
 
 // The same for a mirror that is as rough as `r`.
 fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
+    // The sharper it is, the less it matters what stands beside (Lagarde and de Rousiers, 2014).
+    let more = pow(max(dot(n, v), 1e-4) + kino_open, exp2(-16.0 * r * r - 1.0));
+    let is_open = saturate(more - 1.0 + kino_open);
     if !kino_has_sky {
-        return vec3f(1.0);
+        return vec3f(is_open);
     }
     // A rough one sends most of what comes from closer to where it faces (Lagarde and de
     // Rousiers, "Moving Frostbite to physically based rendering", 2014).
@@ -398,7 +410,7 @@ fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
     let light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_sky(way), level).rgb;
     // Nothing comes through the thing itself.
     let open = saturate(1.0 + dot(normalize(way), kino_faces));
-    return light * open * open;
+    return light * open * open * is_open;
 }
 
 // What all lights do with a point. The surface itself faces `faces`, or the other way.
@@ -409,7 +421,8 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
     let cell = ((u32(deep) * 9u + across.y) * 16u + across.x) * words;
     // The samples of shadows lie another way at each point of the picture, and there always the
     // same one (Jimenez, "Next generation post processing in Call of Duty", 2014).
-    let angle = 6.2831853 * fract(52.982918 * fract(dot(at, vec2f(0.06711056, 0.00583715))));
+    let angle = 6.2831853 * fract(52.982918 * fract(dot(at, vec2f(0.06711056, 0.00583715))))
+        + kino_input.moved.z;
     let turn = vec2f(cos(angle), sin(angle));
     var all = is.rest;
     for (var word = 0u; word < words; word++) {
@@ -466,6 +479,22 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     let is_behind = dot(in.normal, in.normal) > 2.0;
     let own = normalize(in.normal);
     kino_faces = select(-own, own, front != is_behind);
+
+    // Where the surface bends so much that a light would only flash up in one point here and
+    // there, it is as rough as the ways it faces within a point (Tokuyoshi and Kaplanyan,
+    // "Improved geometric specular antialiasing", 2019).
+    let over = dpdx(normal);
+    let down = dpdy(normal);
+    let bent = min(0.31830989 * (dot(over, over) + dot(down, down)), 0.18);
+    s.roughness = sqrt(sqrt(saturate(pow(s.roughness, 4.0) + bent)));
+    s.coat_roughness = sqrt(sqrt(saturate(pow(s.coat_roughness, 4.0) + bent)));
+
+    let last = textureDimensions(kino_openness) - 1u;
+    kino_open = textureLoad(kino_openness, min(vec2u(in.position.xy), last), 0).r;
+    let color = s.base_color;
+    let once = (kino_open * (2.0404 * color - 0.3324) - 4.7951 * color + 0.6417) * kino_open;
+    let again = (once + 2.7552 * color + 0.6903) * kino_open;
+    kino_open_matte = clamp(again, vec3f(kino_open), vec3f(1.0));
     let ready = kino_ready(
         s, select(-normal, normal, front != is_behind),
         normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)), kino_input.around.rgb,

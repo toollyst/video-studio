@@ -49,6 +49,13 @@ pub fn finish(light: [f64; 3], how: &Finish) -> [f64; 3] {
 /// nothing where only the colour behind everything is. 1 is white.
 pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
+/// Puts one more picture into a mean of several, by as much as it counts.
+const MIXED: wgpu::BlendComponent = wgpu::BlendComponent {
+    src_factor: wgpu::BlendFactor::Constant,
+    dst_factor: wgpu::BlendFactor::OneMinusConstant,
+    operation: wgpu::BlendOperation::Add,
+};
+
 /// The format of the picture, the transform, whether strong colours are pulled in, whether the
 /// contrast changes, and whether there are stripes.
 type Way = (wgpu::TextureFormat, Transform, bool, bool, bool);
@@ -66,6 +73,8 @@ pub struct Finishing {
     input: wgpu::Buffer,
     aces: wgpu::Buffer,
     light: Option<(wgpu::Texture, wgpu::BindGroup)>,
+    /// The mean of several pictures of the same moment.
+    mean: Option<(wgpu::Texture, wgpu::BindGroup)>,
 }
 
 impl Finishing {
@@ -108,6 +117,7 @@ impl Finishing {
             input,
             aces,
             light: None,
+            mean: None,
         }
     }
 
@@ -121,6 +131,7 @@ impl Finishing {
             input: self.input.clone(),
             aces: self.aces.clone(),
             light: None,
+            mean: None,
         }
     }
 
@@ -153,6 +164,7 @@ impl Finishing {
         let aces2 = || shader(gpu, &[CODE, kino_shade::wgsl!("aces2.wgsl")].concat());
         let (shader, point) = match transform {
             _ if format == METER => (&self.shader, "meter"),
+            _ if format == LIGHT => (&self.shader, "same"),
             Transform::Plain => (&self.shader, "plain"),
             Transform::Aces2 => (&aces2(), "aces2"),
             Transform::Agx => (&self.shader, "agx"),
@@ -182,7 +194,13 @@ impl Finishing {
                         constants: &constants,
                         ..Default::default()
                     },
-                    targets: &[Some(format.into())],
+                    targets: &[Some(wgpu::ColorTargetState {
+                        blend: (format == LIGHT).then_some(wgpu::BlendState {
+                            color: MIXED,
+                            alpha: MIXED,
+                        }),
+                        ..format.into()
+                    })],
                 }),
                 multiview_mask: None,
                 cache: None,
@@ -191,11 +209,13 @@ impl Finishing {
 
     /// Lets `before` draw the light of `moment`, and makes the picture on `view` of it. Where
     /// `before` leaves an opacity of 0, the picture has the colour that is behind everything.
+    /// When this is the `n`th picture of the same moment, it is the mean of all since number 0.
     pub fn draw<T>(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
         moment: &Moment,
+        n: Option<u32>,
         before: impl FnOnce(&wgpu::TextureView) -> T,
     ) -> T {
         let how = &moment.finish;
@@ -208,24 +228,51 @@ impl Finishing {
         let size = view.texture().size();
         let fits = self.light.take().filter(|(light, _)| light.size() == size);
         let light = fits.unwrap_or_else(|| self.light_of(gpu, size));
-        let (light, bindings) = self.light.insert(light);
+        // Clones are the same thing on the card.
+        let (light, bindings) = &self.light.insert(light).clone();
         let result = before(&light.create_view(&Default::default()));
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
-        let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("finish"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: Default::default(),
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(&pipeline);
-        pass.set_bind_group(0, &*bindings, &[]);
-        pass.draw(0..3, 0..1);
-        drop(pass);
+        let mut whole = |view: &wgpu::TextureView, pipeline, bindings, load, counts: f64| {
+            let time = gpu.timed("finish");
+            gpu.drew(1);
+            let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+                timestamp_writes: time.writes(),
+                label: Some("finish"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            let [r, g, b, a] = [counts; 4];
+            pass.set_blend_constant(wgpu::Color { r, g, b, a });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bindings, &[]);
+            pass.draw(0..3, 0..1);
+        };
+        let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let Some(n) = n else {
+            if let Some((mean, _)) = self.mean.take() {
+                mean.destroy();
+            }
+            whole(view, &pipeline, bindings, clear, 1.0);
+            gpu.queue.submit([work.finish()]);
+            return result;
+        };
+        let mean = self.mean.take().filter(|(mean, _)| mean.size() == size);
+        let mean = mean.unwrap_or_else(|| self.light_of(gpu, size));
+        let mixes = self.ready(gpu, (LIGHT, Transform::Plain, false, false, false));
+        let view_of = mean.0.create_view(&Default::default());
+        let load = if n == 0 { clear } else { wgpu::LoadOp::Load };
+        whole(&view_of, &mixes, bindings, load, 1.0 / f64::from(n + 1));
+        whole(view, &pipeline, &mean.1, clear, 1.0);
+        self.mean = Some(mean);
         gpu.queue.submit([work.finish()]);
         result
     }
@@ -234,7 +281,8 @@ impl Finishing {
     #[must_use]
     pub fn bytes(&self) -> u64 {
         let of = |light: &wgpu::Texture| u64::from(light.width()) * u64::from(light.height()) * 8;
-        self.light.as_ref().map_or(0, |(light, _)| of(light))
+        let all = [&self.light, &self.mean].into_iter().flatten();
+        all.map(|(light, _)| of(light)).sum()
     }
 
     /// A picture for the light, and what the shader sees of it.

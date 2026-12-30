@@ -22,8 +22,8 @@ use crate::kept::Kept;
 use crate::keyable::KEYS;
 use crate::order::Order;
 use crate::scene_records::{
-    Act, Anchor, Axes, Channel, Clip, Clock, FacingSpan, Focus, Fog, Follow, LookAt, Override,
-    PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind, Words,
+    Act, Anchor, Axes, Channel, Clip, Clock, Corners, FacingSpan, Focus, Fog, Follow, LookAt,
+    Override, PositionSpan, Raw, Release, Rig, Show, Sky, Weather, Wind, Words,
 };
 use crate::value::{Key, Keys, Tone, Value};
 
@@ -152,7 +152,8 @@ record! {
     Scene {
         id: SceneId, name: String, number: String, order: Order, location: LocationId,
         length: SceneLength = SceneLength::Auto, sky: Sky = Sky::default(),
-        fog: Option<Fog> = None, exposure: Option<Value<f64>> = None,
+        fog: Option<Fog> = None, corners: Corners = Corners::default(),
+        exposure: Option<Value<f64>> = None,
         exposure_auto as "exposureAuto": bool = false,
         daylight: Option<Value<f64>> = None, sun_shadows as "sunShadows": bool = true,
         weather: Vec<Weather> = vec![] => asleep, wind: Option<Wind> = None => asleep,

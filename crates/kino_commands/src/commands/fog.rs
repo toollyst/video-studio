@@ -21,6 +21,9 @@ define! {
         /// Which part of the light gets lost on each meter. One sees about `3.9 / density` meters
         /// far, and with 0 there is no fog.
         density: Option<f64> => ["0.02"],
+        /// Instead of `density` how many meters far one sees, from about 0.4 up, or `null` when
+        /// that has no end.
+        sight: Option<OrNull<f64>> => ["200"],
         /// Up to how many meters above 0 it is as thick as that.
         height: Option<f64> => ["2"],
         /// After how many meters above that it is half as thick. With `null` it is the same
@@ -57,6 +60,17 @@ define! {
     }
 }
 
+/// How much gets lost on each meter when one sees so far.
+fn density_for(sight: Option<f64>) -> Done<f64> {
+    let Some(sight) = sight else { return Ok(0.0) };
+    let least = Fog::SIGHT / 10.0;
+    if !(least..f64::INFINITY).contains(&sight) {
+        let why = format!("\"sight\" goes from {least} meters up, or is null");
+        return Err(Refusal::range(&why));
+    }
+    Ok(Fog::SIGHT / sight)
+}
+
 fn set_fog(work: &mut Work, args: SetFog) -> Done {
     let id = args.scene;
     let is_there = work.scene(id)?.fog.clone();
@@ -66,8 +80,16 @@ fn set_fog(work: &mut Work, args: SetFog) -> Done {
         ..Fog::default()
     });
     let falloff = args.falloff.as_ref().and_then(|is| is.0);
+    let density = match (args.density, &args.sight) {
+        (Some(_), Some(_)) => {
+            let why = "\"density\" and \"sight\" say the same";
+            return Err(Refusal::bad(why).fix("give one of them"));
+        }
+        (None, Some(sight)) => Some(density_for(sight.0)?),
+        (density, None) => density,
+    };
     let all = [
-        ("density", args.density),
+        ("density", density),
         ("height", args.height),
         ("falloff", falloff),
         ("start", args.start),

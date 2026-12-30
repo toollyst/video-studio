@@ -10,6 +10,7 @@ use kino_document::{FilmId, Motion, Project, ShotId};
 use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts};
 use kino_gpu::{GpuError, Picture};
 use kino_math::Time;
+use kino_render::Quality;
 
 use super::Engine;
 use super::room::Who;
@@ -44,6 +45,8 @@ pub struct Export {
     pub parts: Parts,
     /// What they are called, see [`tape_of`].
     pub tape: Vec<i32>,
+    /// Whatever anybody chooses later, a file is one from its beginning to its end.
+    quality: Quality,
     not_shown: RefCell<BTreeSet<(String, String)>>,
     /// Its own, because the project of the engine goes another way.
     kept: RefCell<Kept>,
@@ -115,6 +118,7 @@ impl Engine {
             parts,
             frames,
             project: with_all_layers(&self.project),
+            quality: self.off.files,
             not_shown: RefCell::default(),
             kept: RefCell::default(),
             needs: Rc::default(),
@@ -172,7 +176,8 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        self.picture_of_moment(&export.who(), export.at(n), width, height)
+        let who = (&export.who(), export.quality);
+        self.picture_of_moment(who, export.at(n), width, height)
     }
 }
 

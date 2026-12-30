@@ -377,6 +377,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "The graphics card, and how big a picture it can make.",
     args: {},
   },
+  "engine.passes": {
+    help: "The parts that the big picture was made of when somebody asked for this before, one after another. Whoever asks lets the next picture be measured.",
+    args: {},
+  },
   "engine.restart": {
     help: "Starts the engine again after it stopped, with everything that was done.",
     args: {},
@@ -473,11 +477,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "export.how": {
-    help: "Chooses how large the file of a video becomes, and which codec it has. Without one of them it stays as it is.",
+    help: "Chooses how large the file of a video becomes, which codec it has, and how much is done for every picture. What is left out stays as it is.",
     args: {
       quality: "Small to send it, normal so that nobody sees what is lost, or large to go on working with it.",
       codec: "The codec, or `any` for the first one that works here: H.264 opens in most places.",
       sound: "What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.",
+      samples: "How often the edges in every point of its pictures are looked at, 1 or 4.",
+      ways: "Along how many lines every point looks for what makes a corner dark, from 0 to 16.",
     },
   },
   "export.open": {
@@ -1572,6 +1578,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       camera: "A camera of the scene. It goes to where the first one of the set stands, and that one does not come as one more.",
     },
   },
+  "scene.corners": {
+    help: "How dark the corners of a scene are at a moment, and what is said about it.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene.",
+    },
+  },
   "scene.create": {
     help: "Makes a scene. It is somewhere, so it also needs a location: one that is there, or a new one.",
     args: {
@@ -1612,6 +1625,24 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene.",
     },
   },
+  "scene.resetCorners": {
+    help: "Makes corners as dark as in a new scene, or takes out only what `scene.setCorners` said for one moment. When nothing else is said about it then, it stays as it was at that moment.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene. Without it all that is said about it goes.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
+  "scene.setCorners": {
+    help: "Changes how much darker it is where little of the light from all around arrives, as in corners and where things touch. Only what is given changes.",
+    args: {
+      scene: "The scene.",
+      reach: "How many meters away something can be and still take light. For a street that is more than for a hand. At first 0.5.",
+      amount: "With 1 as much light is missing as is taken, with 0 none, and with more, up to 10, it looks drawn.",
+      t: "The moment of the scene at which it is so. Between two such moments it goes evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it it is the same all the time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+    },
+  },
   "scene.setDaylight": {
     help: "Says how much of the light of the day comes into a scene. As long as no sun stands there it has one of its own, and in a room without windows that is too much for any lamp to be seen. What stands in the scene itself shines as before.",
     args: {
@@ -1633,6 +1664,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       scene: "The scene.",
       density: "Which part of the light gets lost on each meter. One sees about `3.9 / density` meters far, and with 0 there is no fog.",
+      sight: "Instead of `density` how many meters far one sees, from about 0.4 up, or `null` when that has no end.",
       height: "Up to how many meters above 0 it is as thick as that.",
       falloff: "After how many meters above that it is half as thick. With `null` it is the same everywhere.",
       start: "How many meters in front of the camera it begins.",
@@ -2050,9 +2082,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "view.quality": {
-    help: "Chooses how many points the big picture is made of on this screen. Files stay as they are.",
+    help: "Chooses how well pictures are drawn on this screen. Files have their own quality.",
     args: {
-      quality: "All points of the screen, or so much of them on every side.",
+      quality: "The name of a set of the numbers below, such as those that the app comes with. With \"own\" they stay as they are, and each can be another one.",
+      points: "How many points there are on every side, compared with the screen, from 0.1 to 1.",
+      samples: "How often the edges in every point are looked at, 1 or 4.",
+      ways: "Along how many lines every point looks for what makes a corner dark, from 0 to 16.",
+      pictures: "Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.",
     },
   },
   "view.scene": {

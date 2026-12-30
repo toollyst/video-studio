@@ -510,6 +510,13 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "engine.passes", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "그림의 단계", en: "The parts of a picture" },
+    args: [],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
     name: "engine.restart", kind: "app", permission: "see", cost: "long", cancel: false,
     title: { ko: "엔진 다시 켜기", en: "Restart the engine" },
     args: [],
@@ -650,9 +657,11 @@ export const TABLE = [
       { name: "quality", is: "\"small\" or \"normal\" or \"large\"", needed: false },
       { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
       { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
+      { name: "samples", is: "a whole number", needed: false },
+      { name: "ways", is: "a whole number", needed: false },
     ],
     when: [],
-    example: "{}",
+    example: "{\"samples\":4,\"ways\":2}",
   },
   {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -2191,6 +2200,16 @@ export const TABLE = [
     example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/23\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
+    name: "scene.corners", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬의 구석의 어둠", en: "How dark the corners of a scene are" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
+  },
+  {
     name: "scene.create", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬 만들기", en: "Make a scene" },
     args: [
@@ -2246,6 +2265,30 @@ export const TABLE = [
     example: "{\"scene\":\"sc_…\",\"t\":705600000}",
   },
   {
+    name: "scene.resetCorners", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구석의 어둠 처음대로", en: "Make corners as dark as at first" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000}",
+  },
+  {
+    name: "scene.setCorners", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구석의 어둠 바꾸기", en: "Change how dark corners are" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "reach", is: "a number", needed: false },
+      { name: "amount", is: "a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"reach\":1.5,\"amount\":0.5,\"t\":705600000}",
+  },
+  {
     name: "scene.setDaylight", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "씬에 드는 낮의 빛 바꾸기", en: "Change the daylight of a scene" },
     args: [
@@ -2273,6 +2316,7 @@ export const TABLE = [
     args: [
       { name: "scene", is: "sc_…", needed: true },
       { name: "density", is: "a number", needed: false },
+      { name: "sight", is: "a number or null", needed: false },
       { name: "height", is: "a number", needed: false },
       { name: "falloff", is: "a number or null", needed: false },
       { name: "start", is: "a number", needed: false },
@@ -2283,7 +2327,7 @@ export const TABLE = [
       { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"density\":0.02,\"height\":2,\"falloff\":10,\"start\":5,\"sunGlow\":0.8,\"max\":0.9,\"color\":{\"space\":\"srgb\",\"v\":[0.8,0.85,0.9]},\"t\":705600000}",
+    example: "{\"scene\":\"sc_…\",\"density\":0.02,\"sight\":200,\"height\":2,\"falloff\":10,\"start\":5,\"sunGlow\":0.8,\"max\":0.9,\"color\":{\"space\":\"srgb\",\"v\":[0.8,0.85,0.9]},\"t\":705600000}",
   },
   {
     name: "scene.setHour", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2842,10 +2886,14 @@ export const TABLE = [
     name: "view.quality", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "그림의 화질", en: "Choose the quality on screen" },
     args: [
-      { name: "quality", is: "\"full\" or \"half\" or \"quarter\"", needed: true },
+      { name: "quality", is: "a text", needed: false },
+      { name: "points", is: "a number", needed: false },
+      { name: "samples", is: "a whole number", needed: false },
+      { name: "ways", is: "a whole number", needed: false },
+      { name: "pictures", is: "a whole number", needed: false },
     ],
     when: [],
-    example: "{\"quality\":\"full\"}",
+    example: "{\"quality\":\"best\",\"points\":0.5,\"samples\":4,\"ways\":2,\"pictures\":16}",
   },
   {
     name: "view.scene", kind: "app", permission: "see", cost: "quick", cancel: false,

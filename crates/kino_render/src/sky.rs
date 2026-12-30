@@ -7,6 +7,7 @@ use std::sync::Arc;
 use kino_frame::Sky;
 use kino_gpu::{Gpu, wgpu};
 
+use crate::paints::{often, shader};
 use crate::scene_pass::{Axes, bytes};
 
 /// Eight times four numbers.
@@ -14,8 +15,9 @@ const INPUT: u64 = 8 * 16;
 /// Above this, in cd/m², nobody sees the stars, which take the longest.
 const DARK: f32 = 200.0;
 
-/// What draws it, once with stars and once without. It is there as soon as there is a sky.
-type Pipelines = Rc<RefCell<[Option<wgpu::RenderPipeline>; 2]>>;
+/// What draws it, once with stars and once without, and each for pictures with one sample at
+/// every point and with more. It is there as soon as there is a sky.
+type Pipelines = Rc<RefCell<[Option<wgpu::RenderPipeline>; 4]>>;
 
 /// The sky of one picture.
 #[derive(Default)]
@@ -51,26 +53,28 @@ impl Drawn {
     pub fn ready(
         &mut self,
         gpu: &Gpu,
-        format: wgpu::TextureFormat,
+        (format, samples): (wgpu::TextureFormat, u32),
         sky: &Arc<Sky>,
         (axes, lens, point, more): (&Axes, [f32; 2], Option<f32>, f32),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
         let has_stars = point.is_some() && sky.zenith() < DARK && sky.clear > 0.0;
         let disc = point.map_or([0.0; 3], |_| sky.disc);
         let alone = self.alone;
-        let pipeline = self.pipelines.borrow_mut()[usize::from(has_stars)]
+        let which = usize::from(has_stars) + 2 * usize::from(samples > 1);
+        let pipeline = self.pipelines.borrow_mut()[which]
             .get_or_insert_with(|| {
-                let shader = wgpu::include_wgsl!("sky.wgsl");
+                let shader = shader(gpu, "sky", kino_shade::wgsl!("sky.wgsl").into());
                 let constants = [
                     ("kino_has_stars", f64::from(u8::from(has_stars))),
                     ("kino_above", Sky::ABOVE as f64),
                     ("kino_dip", Sky::DIP),
                 ];
+                let target = (format.into(), alone, samples);
                 pipeline(
                     gpu,
-                    shader,
+                    &shader,
                     &layout(gpu),
-                    (format.into(), alone, &constants),
+                    ("kino_seen", target, &constants),
                 )
             })
             .clone();
@@ -178,15 +182,18 @@ fn layout(gpu: &Gpu) -> wgpu::BindGroupLayout {
         })
 }
 
+/// What it draws on, whether that is all there is in the picture, and how many samples each point
+/// has.
+type Target = (wgpu::ColorTargetState, bool, u32);
+
 /// What draws all that is around over a whole picture, or only where nothing stands before it when
-/// it is not `alone`.
+/// it is not `alone`. `point` says what is seen at a point.
 pub(crate) fn pipeline(
     gpu: &Gpu,
-    shader: wgpu::ShaderModuleDescriptor<'_>,
+    shader: &wgpu::ShaderModule,
     layout: &wgpu::BindGroupLayout,
-    (target, alone, constants): (wgpu::ColorTargetState, bool, &[(&str, f64)]),
+    (point, (target, alone, samples), constants): (&str, Target, &[(&str, f64)]),
 ) -> wgpu::RenderPipeline {
-    let shader = gpu.device.create_shader_module(shader);
     let layout = gpu
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -203,7 +210,7 @@ pub(crate) fn pipeline(
             label: Some("sky"),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
-                module: &shader,
+                module: shader,
                 entry_point: Some("kino_corner"),
                 compilation_options: options.clone(),
                 buffers: &[],
@@ -217,10 +224,10 @@ pub(crate) fn pipeline(
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
-            multisample: wgpu::MultisampleState::default(),
+            multisample: often(samples),
             fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("kino_seen"),
+                module: shader,
+                entry_point: Some(point),
                 compilation_options: options,
                 targets: &[Some(target)],
             }),

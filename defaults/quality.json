@@ -1,0 +1,10 @@
+{
+  "sets": {
+    "best": { "points": 1, "samples": 4, "ways": 2, "pictures": 16 },
+    "normal": { "points": 1, "samples": 4, "ways": 1, "pictures": 1 },
+    "fast": { "points": 0.5, "samples": 1, "ways": 0, "pictures": 1 }
+  },
+  "screen": "best",
+  "screenWithoutCard": "fast",
+  "files": { "samples": 4, "ways": 2 }
+}

@@ -67,7 +67,7 @@ pub fn version_of(kind: &str) -> u32 {
         "motion" => 11,
         "entity" => 8,
         "placements" => 6,
-        "scene" => 8,
+        "scene" => 9,
         "project" => 4,
         "audio" | "location" => 3,
         "film" | "shots" => 2,
@@ -502,6 +502,7 @@ impl Project {
                 for (is, name) in all
                     .into_iter()
                     .chain(fog.map(|(name, is)| (Some(is), name)))
+                    .chain(scene.corners.values().map(|(name, is)| (Some(is), name)))
                 {
                     if matches!(is, Some(Value::Keys(_))) {
                         calculated(notes, noted, name);

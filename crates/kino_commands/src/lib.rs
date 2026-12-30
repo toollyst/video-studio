@@ -19,6 +19,8 @@ mod axes_tests;
 mod clock_tests;
 mod commands;
 #[cfg(test)]
+mod corners_tests;
+#[cfg(test)]
 mod cut_tests;
 #[cfg(test)]
 mod data_tests;

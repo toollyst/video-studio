@@ -9,12 +9,12 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS,
-    FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE,
-    IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
-    OVER_TIME, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS,
-    SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING,
-    UNDER, VIEWS, WHERE,
+    AMOUNT, BAKED, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DIFFERS, EXPLAINED, EXPOSED, FACING,
+    FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL,
+    HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING, NOT_DRAWN, NOTHING,
+    OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS,
+    REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE,
+    TIME_READ, TURNING, UNDER, VIEWS, WHERE,
 };
 use crate::shape::Shape::Either;
 
@@ -593,6 +593,16 @@ define! {
         t: Time,
     }
 
+    /// How dark the corners of a scene are at a moment, and what is said about it.
+    Question "scene.corners" -> Either(&[CORNERS_AT, REFUSED]), See, Quick,
+        ["씬의 구석의 어둠", "How dark the corners of a scene are"],
+    CornersOf {
+        /// The scene.
+        scene: SceneId,
+        /// The moment of the scene.
+        t: Time,
+    }
+
     /// The fog of a scene at a moment, and what is said about it.
     Question "scene.fog" -> Either(&[FOG_AT, REFUSED]), See, Quick,
         ["씬의 안개", "The fog of a scene"],
@@ -735,6 +745,11 @@ define! {
     /// The pictures that are on screen now, and which moment each of them shows.
     Question "engine.views" -> VIEWS, See, Quick, ["화면의 그림들", "The pictures on screen"],
     EngineViews {}
+
+    /// The parts that the big picture was made of when somebody asked for this before, one after
+    /// another. Whoever asks lets the next picture be measured.
+    Question "engine.passes" -> PASSES, See, Quick, ["그림의 단계", "The parts of a picture"],
+    EnginePasses {}
 
     /// Begins a new project with a camera and a shot, or one that is a single color.
     App "project.new" -> NOTHING, Edit, Quick, ["새 프로젝트", "New project"] when ["engine"],
@@ -1048,11 +1063,20 @@ define! {
         height: Option<f64> => ["2.5"],
     }
 
-    /// Chooses how many points the big picture is made of on this screen. Files stay as they are.
+    /// Chooses how well pictures are drawn on this screen. Files have their own quality.
     App "view.quality" -> NOTHING, See, Quick, ["그림의 화질", "Choose the quality on screen"],
     ViewQuality {
-        /// All points of the screen, or so much of them on every side.
-        quality: String where ["full", "half", "quarter"],
+        /// The name of a set of the numbers below, such as those that the app comes with. With
+        /// "own" they stay as they are, and each can be another one.
+        quality: Option<String> => ["\"best\""],
+        /// How many points there are on every side, compared with the screen, from 0.1 to 1.
+        points: Option<f64> => ["0.5"],
+        /// How often the edges in every point are looked at, 1 or 4.
+        samples: Option<i64> => ["4"],
+        /// Along how many lines every point looks for what makes a corner dark, from 0 to 16.
+        ways: Option<i64> => ["2"],
+        /// Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.
+        pictures: Option<i64> => ["16"],
     }
 
     /// Shows where everything goes over what is filmed too, or only what is chosen again. In the
@@ -1333,8 +1357,8 @@ define! {
         to: Option<Time>,
     }
 
-    /// Chooses how large the file of a video becomes, and which codec it has. Without one of them it
-    /// stays as it is.
+    /// Chooses how large the file of a video becomes, which codec it has, and how much is done for
+    /// every picture. What is left out stays as it is.
     App "export.how" -> NOTHING, See, Quick, ["비디오 파일 종류", "Choose the kind of video file"],
     ExportHow {
         /// Small to send it, normal so that nobody sees what is lost, or large to go on working
@@ -1344,6 +1368,10 @@ define! {
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
         /// What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.
         sound: Option<String> where ["AAC", "FLAC"],
+        /// How often the edges in every point of its pictures are looked at, 1 or 4.
+        samples: Option<i64> => ["4"],
+        /// Along how many lines every point looks for what makes a corner dark, from 0 to 16.
+        ways: Option<i64> => ["2"],
     }
 
     /// Begins to make the film, or a part of it, into a video.

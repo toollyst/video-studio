@@ -232,6 +232,7 @@ impl SceneMoment {
             camera,
             background: Behind::Screen([0.03; 3]),
             fog: None,
+            corners: kino_frame::Corners::default(),
             ev: Camera::SUNNY,
             finish: Finish::default(),
         }

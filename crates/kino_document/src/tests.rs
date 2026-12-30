@@ -622,7 +622,7 @@ fn what_is_usual_is_not_written() {
 const REFUSED: &str = r#"
 scene.json       | "1",             | "1"              | 6 | expected `,` or `}`
 scene.json       | "1"              | NaN              | 5 | expected value
-scene.json       | scene/8          | film/1           | 2 | this should be "scene/8", not "film/1"
+scene.json       | scene/9          | film/1           | 2 | this should be "scene/9", not "film/1"
 scene.json       | "format"         | "form"           | 1 | "format" is missing
 scene.json       | "number"         | "name"           | 5 | "name" is there twice
 scene.json       | "sc_000          | "sc_001          | 3 | the id in the file and the name of the file are different

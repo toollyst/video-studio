@@ -7,6 +7,7 @@ apps/web            the page in the browser
 packages/editor     the editor's screens: a folder for each panel, and `rooms.ts` says where it is seen
   src/bridge        the only place that knows how to reach the engine
 packages/ui         fields, lists and marks that know nothing of the engine or the project
+defaults/           what we put on top of the engine: names people choose from, and the numbers behind them
 packages/api        what can be done, as types and a table; made by `cargo xtask api`
 crates/kino_wasm    the engine as the browser sees it
 crates/kino_wasm_media  what a page only fetches when it reads a picture or a sound, or writes a video
@@ -42,6 +43,7 @@ xtask/              every development command
 8. **One core.** The browser and the desktop use the same Rust code. Nothing is written twice.
 9. **One engine, any number of pictures.** Every picture on screen is a view of the one moment the engine works out: as it is filmed, from above, or one thing alone (`crates/kino_engine/src/engine/views.rs`). They share what is on the graphics card. A second window has no engine and no project of its own: the page draws its panels there and hands its canvas to the engine it has.
 10. **What takes long stands in a row.** In the browser every such thing is a job in `packages/editor/src/bridge/jobs.ts` and works in pieces of a few milliseconds, so what somebody does goes first. Whoever waits for the graphics card or an encoder never keeps the engine from others.
+11. **The engine takes numbers, and does not know our names for them.** How many samples a point has is a number it is told, and it refuses only what no graphics card can do. That "Best" means four of them is our idea, so it is written in `defaults/`, a file that the page and `kino` read. Whoever makes a film can change every one of these numbers.
 
 ## Surfaces and light
 

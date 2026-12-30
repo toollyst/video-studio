@@ -22,6 +22,8 @@ import { byId } from "../names.ts";
 import { useWatch, useWatchEach } from "../use.ts";
 import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
+import { Levels } from "../view/Levels.tsx";
+import { FOR_FILES, wrongIn } from "../view/quality.ts";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -86,6 +88,7 @@ export function Export(props: Props) {
   const side = useWatch(engine, "engine.card")?.side;
   const [, heard] = useReducer((times: number) => times + 1, 0);
   const [how, setHow] = useState<How>({ quality: "normal", codec: "any" });
+  const [draws, setDraws] = useState(FOR_FILES);
   useEffect(() => {
     if (open && film && side) askEncoder(film.size, film.fps, side, how).then(heard);
   }, [open, film, side, how]);
@@ -182,7 +185,8 @@ export function Export(props: Props) {
     if (!one) return none;
     if (one.why) return cannot(as, all, one);
     const [width, height] = one.size;
-    return engine.export({ ...part, width, height, as, ...(as === "video" && { how: its }) });
+    const how_ = as === "video" ? { how: its } : {};
+    return engine.export({ ...part, width, height, as, draws, ...how_ });
   }
   function choose(short: Short) {
     const [own] = pictures;
@@ -200,7 +204,12 @@ export function Export(props: Props) {
     "export.open": () => setOpen(!open),
     "export.size": ({ short }) => choose(short),
     "export.part": choosePart,
-    "export.how": (asked) => setHow((old) => howIs(asked, old)),
+    "export.how": ({ samples, ways, ...asked }) => {
+      const wrong = wrongIn({ samples, ways });
+      if (wrong) return refused("outOfRange", wrong);
+      setDraws((old) => ({ samples: samples ?? old.samples, ways: ways ?? old.ways }));
+      setHow((old) => howIs(asked, old));
+    },
     "export.video": (asked) => make("video", asked),
     "export.pictures": (asked) => make("pictures", asked),
     "export.sound": ({ as, ...asked }) => {
@@ -310,6 +319,11 @@ export function Export(props: Props) {
             ]}
             choose={(to) => setHow({ ...how, sound: to as Heard })}
           />{" "}
+          <Levels
+            does="export.how"
+            level={draws}
+            change={(to) => setDraws((old) => ({ ...old, ...to }))}
+          />
           <Do name="export.video">Make the video</Do>
           {differ && (
             <Sizes

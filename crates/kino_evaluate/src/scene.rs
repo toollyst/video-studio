@@ -14,6 +14,7 @@ use kino_frame::{
 use kino_math::{Quat, Time, subtract, unit};
 
 use crate::color::{chosen_finish, grey, shown as shown_color};
+use crate::corners::corners_at;
 use crate::exposed::{Daylight, ev_under, exposed};
 use crate::fog::fog_at;
 use crate::frame::Frame;
@@ -546,6 +547,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         ev_under(scene, all.hour.as_ref(), own)
     });
     all.moment.camera.ev = all.moment.ev;
+    all.moment.corners = corners_at(of, standing.time());
     all.moment.fog = of
         .and_then(|scene| fog_at(scene, standing.time()))
         .filter(|fog| fog.density > 0.0 && fog.max > 0.0);

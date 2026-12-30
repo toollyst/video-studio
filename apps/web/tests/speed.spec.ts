@@ -15,15 +15,3 @@ test("everybody can measure how fast it is on their own computer", async ({ page
   await expect(said).toContainText(/one change \d.* ms/);
   await expect(page.getByRole("button", { name: "Copy" })).toBeEnabled();
 });
-
-test("without a graphics card a picture begins with half its points, until somebody chooses", async ({
-  page,
-}) => {
-  await page.goto("/");
-  const quality = page.getByRole("combobox", { name: "Quality" });
-  // The browser of these tests has none.
-  await expect(quality).toHaveValue("half");
-  await quality.selectOption("Quarter");
-  await page.reload();
-  await expect(quality).toHaveValue("quarter");
-});

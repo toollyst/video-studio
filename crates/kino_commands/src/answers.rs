@@ -1131,6 +1131,15 @@ pub(crate) const SKY_AT: Shape = named!["SkyNow":
     ])),
 ];
 
+pub(crate) const CORNERS_AT: Shape = named!["CornersNow":
+    /// How many meters away something can be and still take light.
+    reach: Number,
+    /// How much of what is taken is missing.
+    amount: Number,
+    /// The moments of the scene for which something is said, and what.
+    keys: List(&Group(group![t: Whole, reach: OrNull(&Number), amount: OrNull(&Number)])),
+];
+
 pub(crate) const FOG_AT: Shape = named!["FogNow":
     /// Whether there is one, however thin it is at this moment.
     is: Yes,
@@ -1210,6 +1219,15 @@ pub(crate) const CONVERTED: Shape = Group(group![
     srgb: POINT,
 ]);
 
+pub(crate) const PASSES: Shape = List(&named!["Pass":
+    /// `"shadows"`, `"depth"`, `"corners"`, `"things"`, `"fog"`, `"finish"` or `"marks"`.
+    name: Text,
+    /// How often something was drawn in it.
+    draws: Whole,
+    /// How many milliseconds it took. Not every card says so.
+    ms: OrNull(&Number),
+]);
+
 pub(crate) const VIEWS: Shape = named!["Views":
     /// How often pictures were shown. Every view that was drawn for the last time has it too.
     stamp: Whole,
@@ -1267,6 +1285,8 @@ pub(crate) const VIEWS: Shape = named!["Views":
     /// How many surfaces are drawn in a simple way because their shaders are not ready. The same
     /// picture is another one a little later.
     waiting: Whole,
+    /// How many more pictures of the same moment make those better that are on screen.
+    better: Whole,
     /// The shaders of surfaces that cannot be used. What has them is grey squares.
     wrong: List(&Group(group![
         /// What the shader is called.

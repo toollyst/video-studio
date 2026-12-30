@@ -51,7 +51,10 @@ test("nobody reads of a part that did not come when it is there and used", async
   const [{ asks, line: worker, answer }, list, parts] = [line(), new JobList(), new Parts()];
   new Engine(worker, undefined, list, parts);
   const hears = (data: News) => worker.onmessage?.({ data } as MessageEvent);
-  const adding = list.add({ film: "fi", width: 16, height: 9, as: "video" }, "Film");
+  const adding = list.add(
+    { film: "fi", width: 16, height: 9, as: "video", draws: { samples: 1, ways: 0 } },
+    "Film",
+  );
   await answer({ ok: true, value: "", sent: 0 });
   expect(await adding).toBeUndefined();
   const job = { title: "", total: 0, done: 0, state: "failed", canCancel: false } as const;

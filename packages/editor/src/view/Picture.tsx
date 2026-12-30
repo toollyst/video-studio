@@ -8,7 +8,7 @@ import {
   type WheelEvent,
 } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Eye, Look, Name, Outline, Path, Point, What } from "../bridge/messages.ts";
+import type { Eye, Level, Look, Name, Outline, Path, Point, What } from "../bridge/messages.ts";
 import type { Moving, Touched, Turn } from "../move/hand.ts";
 import { handleAt, handlesAt, topOf } from "../move/handles.ts";
 import type { Spot } from "../move/plane.ts";
@@ -94,7 +94,7 @@ type Props = Shared & {
   /** A hand can do something with what is filmed and with the plan, and with nothing else. */
   what: What | undefined;
   /** How many points it has on every side, compared with the screen. */
-  quality?: number;
+  quality: Level;
 };
 
 /** The keys that are down when a hand comes: Shift for the whole path, Alt for one handle alone. */
@@ -144,7 +144,7 @@ type Hand = {
 
 /** One picture of the moment that is on screen, and what a hand does there. */
 export function Picture(props: Props) {
-  const { id, what, quality = 1, engine, refuse, outline, look, plan, lookAround, below } = props;
+  const { id, what, quality, engine, refuse, outline, look, plan, lookAround, below } = props;
   const { turn, touch, press, grab, placing, paths, points, open, all, Marks, handles } = props;
   const isPlan = what === "above";
   const does: Name = isPlan ? "plan.pan" : "view.look";

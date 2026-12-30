@@ -140,7 +140,7 @@ import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
-import { chooseQuality, chosenQuality, QUALITIES, type Quality } from "./view/quality.ts";
+import { changedQuality, chooseQuality, chosenQuality, usualQuality } from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
 import { View } from "./view/View.tsx";
@@ -274,10 +274,6 @@ export function Editor() {
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
   const [ownQuality, setOwnQuality] = useState(chosenQuality);
-  const setQuality = (quality: Quality) => {
-    chooseQuality(quality);
-    setOwnQuality(quality);
-  };
   const [allPaths, setAllPaths] = useState(false);
   const [onion, setOnion] = useState({ on: false, count: 3, every: 6 });
   const [guides, setGuides] = useState(GUIDES);
@@ -419,9 +415,20 @@ export function Editor() {
   const adding = useRef(Promise.resolve());
 
   const outline = useWatch(engine, "project.outline");
-  // Without a real card a quarter of the points is what still moves.
+  // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
-  const quality = ownQuality ?? (isSlow ? "half" : "full");
+  const quality = ownQuality ?? usualQuality(!isSlow);
+  const setQuality = (to: Args["view.quality"]) => {
+    const is = changedQuality(quality, to);
+    if (typeof is === "string") return refused("outOfRange", is);
+    chooseQuality(is);
+    setOwnQuality(is);
+  };
+  const { samples, ways: along } = quality.level;
+  useEffect(() => {
+    // When this fails the engine is gone, and others say so.
+    engine?.drawSmall({ samples, ways: along }).catch(() => {});
+  }, [engine, samples, along]);
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
   const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
   const its = { placement: layered, t: 0 };
@@ -2200,7 +2207,7 @@ export function Editor() {
         : plan.tilt(tilt ?? undefined, turn ?? undefined),
     ),
     "plan.cut": planned(({ height }) => plan.setCut(height ?? undefined)),
-    "view.quality": ({ quality }) => setQuality(quality),
+    "view.quality": setQuality,
     "view.setOnion": ({ on, count, every }) => {
       if ((count ?? 1) < 1 || (count ?? 1) > 10)
         return refused("outOfRange", "there can be 1 to 10 before and after");
@@ -2452,7 +2459,7 @@ export function Editor() {
       "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
       "view.camera": cameraId ?? previewed ?? shot?.camera ?? "",
-      "view.quality": quality,
+      "view.quality": quality.name,
       "view.small": small,
       "room.enter": room,
     },
@@ -2600,6 +2607,8 @@ export function Editor() {
   /** A picture is nothing that somebody did, so nobody misses it when the engine has stopped. */
   const refuseToShow = (why: unknown) => running.current && refuse(why);
   const picture = { engine, shape: settings?.size, refuse: refuseToShow };
+  // Only the big one has to be more than sharp.
+  const simple = { ...quality.level, points: 1, pictures: 1 };
   const shared: Shared = {
     engine,
     refuse: refuseToShow,
@@ -2945,6 +2954,7 @@ export function Editor() {
               )
             }
             aims={aims !== undefined}
+            isLess={!ownQuality && isSlow === true}
             {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
             setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
             guides={guides}
@@ -2989,11 +2999,11 @@ export function Editor() {
             drawing={drawing && later && <later.Drawing beside={drawing.beside} />}
             hit={below.hit}
           >
-            <Picture id="main" what={big} quality={QUALITIES[quality]} {...shared} />
+            <Picture id="main" what={big} quality={quality.level} {...shared} />
           </View>
           {has("small") && (
             <Small
-              canvas={<Picture id="small" what={little} {...shared} />}
+              canvas={<Picture id="small" what={little} quality={simple} {...shared} />}
               what={small}
               choose={setSmall}
               swapped={swapped}
@@ -3019,7 +3029,7 @@ export function Editor() {
             {has("plan") && later && (
               <Safe part="The plan" again={tries}>
                 <later.Plan plan={plan} read={readAmount} swapped={swapped}>
-                  <Picture id="plan" what={little} {...shared} />
+                  <Picture id="plan" what={little} quality={simple} {...shared} />
                 </later.Plan>
               </Safe>
             )}
@@ -3107,6 +3117,7 @@ export function Editor() {
             <Canvas
               id="second"
               what="filmed"
+              quality={quality.level}
               {...picture}
               refuse={(why) => {
                 showSecond("none");

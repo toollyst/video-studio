@@ -9,6 +9,7 @@ import { useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
+import { Corners } from "./Corners.tsx";
 import { Fog } from "./Fog.tsx";
 
 type Props = {
@@ -110,6 +111,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
       </p>
       <Exposed key={`exposed ${scene.id}`} {...{ engine, scene, now }} />
       <Fog key={`fog ${scene.id}`} {...{ engine, scene, now }} />
+      <Corners key={`corners ${scene.id}`} {...{ engine, scene, now }} />
     </div>
   );
 }

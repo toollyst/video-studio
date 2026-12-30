@@ -97,6 +97,8 @@ test("a command that is refused is an answer and not an error", async () => {
   expect(await said).toEqual({ refused: { code: "badValue", say: "no" } });
 });
 
+const PLAIN = { points: 1, samples: 1, ways: 0, pictures: 1 };
+const HALF = { ...PLAIN, points: 0.5 };
 const cost = { uploaded: 0, draws: 0, triangles: 0, moving: 0, still: 0 };
 const card = { shapes: 0, pictures: 0, shadows: 0, views: 0, limit: 0 };
 /** What the engine says about views with these names. */
@@ -108,6 +110,7 @@ const views = (stamp: number, ids: string[], gone: string[] = []): Views => ({
   gone,
   views: ids.map((id) => ({ id, size: [1, 1], cost, stamp, drawn: 1, say: null, plan: null })),
   waiting: 0,
+  better: 0,
   wrong: [],
   pictures: 0,
   badPictures: [],
@@ -118,7 +121,7 @@ const canvas = (width: number, height: number) =>
 test("what is new about views goes with the next picture, all of it at once", async () => {
   const { asks, line: worker, answer } = line();
   const engine = new Engine(worker);
-  const usual = { what: "filmed", from: null, quality: 1, hidden: false, stripes: false };
+  const usual = { what: "filmed", from: null, quality: PLAIN, hidden: false, stripes: false };
   const main = engine.addView("main", canvas(100, 50));
   const small = engine.addView("small", canvas(0, 0), { what: "above" });
   engine.setView("small", { size: [20, 10] });
@@ -136,19 +139,56 @@ test("what is new about views goes with the next picture, all of it at once", as
   await answer({ ok: false, why: "no" });
   await refused;
   engine.setView("main", { size: [200, 100] });
-  engine.setView("main", { size: [300, 150], quality: 0.5 });
+  engine.setView("main", { size: [300, 150], quality: HALF });
   await answer({ ok: true, value: "", views: views(1, ["main"]) });
   await answer({ ok: true, value: "", views: views(2, ["main"]) });
   expect(engine.views.value?.stamp).toBe(2);
   // Nobody waits for a picture now, so the last one comes again. No size is no change of it.
   engine.setView("main", { size: [0, 150] });
-  engine.setView("main", { quality: 1 });
+  engine.setView("main", { quality: PLAIN });
   await answer({ ok: true, value: "", views: views(3, ["main"]) });
   expect(asks).toEqual([
     { do: "show", flicks: 1 },
-    { do: "show", flicks: 2, views: [{ id: "main", size: [300, 150], quality: 0.5 }] },
-    { do: "show", flicks: 2, views: [{ id: "main", hidden: true, quality: 1 }] },
+    { do: "show", flicks: 2, views: [{ id: "main", size: [300, 150], quality: HALF }] },
+    { do: "show", flicks: 2, views: [{ id: "main", hidden: true, quality: PLAIN }] },
   ]);
+});
+
+test("what is on screen gets better until somebody does something", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const { asks, line: worker, answer } = line();
+  const engine = new Engine(worker);
+  const shown = (stamp: number, better: number) =>
+    answer({ ok: true, value: "", views: { ...views(stamp, ["main"]), better } });
+  engine.show(1);
+  await shown(1, 3);
+  vi.advanceTimersByTime(150);
+  // Whoever is busy sees only the usual ones.
+  engine.show(2);
+  await shown(2, 3);
+  vi.advanceTimersByTime(150);
+  expect(asks.splice(0)).toEqual([
+    { do: "show", flicks: 1 },
+    { do: "show", flicks: 2 },
+  ]);
+  vi.advanceTimersByTime(60);
+  const better = { do: "show", flicks: 2, better: true };
+  expect(asks.splice(0)).toEqual([better]);
+  // From then on they come without a pause.
+  await shown(3, 2);
+  vi.advanceTimersByTime(1);
+  expect(asks.splice(0)).toEqual([better]);
+  await shown(4, 0);
+  vi.advanceTimersByTime(1000);
+  expect(asks).toEqual([]);
+  // Not while a film plays.
+  engine.show(3);
+  await shown(5, 3);
+  const at = { playing: true, at: 0 };
+  worker.onmessage?.({ data: at } as MessageEvent);
+  vi.advanceTimersByTime(1000);
+  expect(asks.splice(0)).toEqual([{ do: "show", flicks: 3 }]);
+  vi.useRealTimers();
 });
 
 test("one view that is gone leaves the others alone", async () => {
@@ -164,9 +204,9 @@ test("one view that is gone leaves the others alone", async () => {
   for (const _ of ["main", "second", "third", "dropped"]) await answer({ ok: true, value: "" });
   await answer({ ok: true, value: "", views: views(2, ["main"], ["second"]) });
   asks.length = 0;
-  for (const id of ["main", "second", "third"]) engine.setView(id, { quality: 0.25 });
+  for (const id of ["main", "second", "third"]) engine.setView(id, { quality: HALF });
   await answer({ ok: true, value: "", views: views(3, ["main"]) });
-  expect(asks).toEqual([{ do: "show", flicks: 1, views: [{ id: "main", quality: 0.25 }] }]);
+  expect(asks).toEqual([{ do: "show", flicks: 1, views: [{ id: "main", quality: HALF }] }]);
   expect(said).toEqual([]);
 });
 

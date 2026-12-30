@@ -17,6 +17,9 @@ mod meshes;
 mod needs;
 #[cfg(test)]
 mod needs_tests;
+mod open;
+#[cfg(test)]
+mod open_tests;
 mod paints;
 mod photo;
 #[cfg(test)]
@@ -40,5 +43,5 @@ pub use meshes::Meshes;
 pub use needs::{Levels, Needs};
 pub use paints::WrongPaint;
 pub use pictures::Pictures;
-pub use scene_pass::{Report, ScenePass, Skipped};
+pub use scene_pass::{Quality, Report, ScenePass, Skipped};
 pub use test_card::TestCard;

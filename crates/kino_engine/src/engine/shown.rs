@@ -11,6 +11,7 @@ use kino_gpu::{GpuError, Picture};
 use kino_math::{FrameRate, log2};
 use kino_render::Marked;
 
+use super::room::Who;
 use super::{Engine, fitting};
 use crate::answer::{line, refused};
 use crate::ask::read;
@@ -64,12 +65,13 @@ impl Engine {
         });
         let coming = looked.map(|(mut seen, part, [width, height])| {
             self.ready(&mut seen.at, seen.scene.is_some());
-            let picture = self.picture_of(&seen.at.moment, width, height);
+            let (who, bare) = ((&Who::Away, self.off.small), Marked::default());
+            let picture = self.picture_with(who, &seen.at.moment, bare, [width, height]);
             let away = self.away.take().unwrap_or_else(|| self.drawing());
             let drawing = self.away.insert(away);
             let light = self.gpu.picture_of(METER, [width, height], &mut |view| {
                 let pictures = &self.album.borrow().on_card;
-                let bare = (&seen.at.moment, Marked::default());
+                let bare = (&seen.at.moment, Marked::default(), None);
                 drawing.draw(&self.gpu, view, bare, &self.meshes, pictures);
             });
             (part, picture, light)

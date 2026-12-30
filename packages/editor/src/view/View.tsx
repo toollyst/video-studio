@@ -1,7 +1,7 @@
 import { Choice } from "@kopfkino/ui";
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Look, Onion, Outline } from "../bridge/messages.ts";
+import type { Answers, Args, Look, Onion, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { Snapping } from "../move/snap.ts";
 import { numbered, placementName, quietCamera } from "../names.ts";
@@ -10,7 +10,8 @@ import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
-import type { Quality } from "./quality.ts";
+import { Levels } from "./Levels.tsx";
+import { NAMES, OWN, type Quality } from "./quality.ts";
 
 type Props = {
   /** The picture itself. */
@@ -18,7 +19,9 @@ type Props = {
   /** What says what it shows. */
   seeing: ReactNode;
   quality: Quality;
-  setQuality: (quality: Quality) => void;
+  setQuality: (to: Args["view.quality"]) => void;
+  /** Whether it is less than it could be, because there is no graphics card. */
+  isLess: boolean;
   engine: Engine | undefined;
   outline: Outline | undefined;
   seen: Seen;
@@ -64,14 +67,15 @@ export function View(props: Props) {
         <Choice
           label="Quality"
           does="view.quality"
-          value={quality}
+          value={quality.name}
           options={[
-            ["full", "Full"],
-            ["half", "Half"],
-            ["quarter", "Quarter"],
+            ...NAMES.map((name): [string, string] => [name, titled(name)]),
+            [OWN, "My own"],
           ]}
-          choose={(quality) => setQuality(quality as Quality)}
+          choose={(quality) => setQuality({ quality })}
         />{" "}
+        {quality.name === OWN && <Levels level={quality.level} change={setQuality} />}
+        {props.isLess && `${titled(quality.name)}, because there is no graphics card. `}
         <Do name="view.aim" aria-pressed={props.aims}>
           Aim
         </Do>{" "}
@@ -209,6 +213,8 @@ function Onions({ count, every, change }: OnionsProps) {
   );
 }
 
+const titled = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
 /** What the mouse is over, which side of it, and how far that is. */
 function Below({
   hit,
@@ -274,7 +280,45 @@ function Costs({ engine }: { engine: Engine | undefined }) {
     }
     return lines.join("\n");
   });
-  return <p style={{ whiteSpace: "pre-line" }}>{said || "Nothing yet"}</p>;
+  const [passes, setPasses] = useState<Answers["engine.passes"]>();
+  const stamp = useSyncExternalStore(views?.subscribe ?? never, () => views?.value?.stamp);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: there are others with every picture
+  useEffect(() => {
+    let isOld = false;
+    // To ask for it is what makes the next picture measure it, and what the card took comes later.
+    const ask = () =>
+      engine?.ask("engine.passes").then(
+        (all) => isOld || setPasses(all),
+        // The engine is gone, and others say so.
+        () => {},
+      );
+    ask();
+    const timer = setInterval(ask, 500);
+    return () => {
+      isOld = true;
+      clearInterval(timer);
+    };
+  }, [engine, stamp]);
+  // So that there is a next one also where nothing happens.
+  useEffect(() => engine?.setView("main", {}), [engine]);
+  return (
+    <>
+      <p style={{ whiteSpace: "pre-line" }}>{said || "Nothing yet"}</p>
+      {passes && passes.length > 0 && (
+        <table>
+          <tbody>
+            {passes.map(({ name, draws, ms }) => (
+              <tr key={name}>
+                <th>{name}</th>
+                <td>{count(draws)} draws</td>
+                <td>{ms === null ? "" : `${ms.toFixed(2)} ms`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
 }
 
 const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);

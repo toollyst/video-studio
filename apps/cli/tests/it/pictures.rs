@@ -303,7 +303,8 @@ fn a_scene_made_by_hand_is_the_picture_it_was_there() {
         return;
     }
     let project = root().join("tests/projects/by-hand");
-    let words = "--frame 0 --size 960x540 -o a.PNG";
+    // What is on screen is made with less than a file.
+    let words = "--frame 0 --size 960x540 --ways 1 -o a.PNG";
     let (number, _, beside) = said(kino(&folder, "picture").arg(project).args(words.split(' ')));
     assert_eq!((number, beside.as_str()), (0, ""));
     let expected = root().join("tests/images/by-hand.png");
@@ -609,7 +610,7 @@ fn every_transform_makes_the_colors_it_makes_there() {
         if has_card(&folder) {
             answer(
                 &folder,
-                &format!("picture {name} --frame 0 --size 960x540 -o a.PNG"),
+                &format!("picture {name} --frame 0 --size 960x540 --ways 1 -o a.PNG"),
             );
             let expected = root().join(format!("tests/images/colors/{name}.png"));
             is_nearly(&folder.join("a.PNG"), &expected, (960, 540));

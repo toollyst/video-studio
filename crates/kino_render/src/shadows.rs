@@ -832,7 +832,9 @@ impl OnCard {
                 array_layer_count: Some(1),
                 ..Default::default()
             });
+            let (time, before) = (gpu.timed("shadows"), meshes.drawn()[0]);
             let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+                timestamp_writes: time.writes(),
                 label: Some("shadows"),
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &view,
@@ -851,7 +853,8 @@ impl OnCard {
                 if on != layer {
                     continue;
                 }
-                let bindings = paints.bind(gpu, (input, *at as u64 * APART), rows, None, None);
+                let bindings =
+                    paints.bind(gpu, (input, *at as u64 * APART), rows, None, (None, None));
                 let [left, top, wide] = [x, y, size].map(|x| x as f32);
                 pass.set_viewport(left, top, wide, wide, 0.0, 1.0);
                 pass.set_scissor_rect(x, y, size, size);
@@ -864,6 +867,7 @@ impl OnCard {
                     meshes.draw(&mut pass, *mesh, rows.clone(), false);
                 }
             }
+            gpu.drew(meshes.drawn()[0] - before);
         }
         gpu.queue.submit([work.finish()]);
         (is_new, sent)

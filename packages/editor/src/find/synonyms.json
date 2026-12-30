@@ -56,6 +56,10 @@
   "sunrise sunset dusk dawn golden hour time of day stars clouds 해돋이 노을 새벽 저녁 아침 별 구름": [
     "scene.setHour"
   ],
+  "ambient occlusion ao corners 구석 모서리 음영 접촉그림자": [
+    "scene.setCorners",
+    "scene.resetCorners"
+  ],
   "fog mist haze 안개 연무 물안개 해무": ["scene.setFog", "scene.deleteFog"],
   "moonlight day for night american night 영화의 밤 달빛 낮에 찍은 밤 달밤": ["scene.applyLook"],
   "hdri hdr exr environment map ibl panorama skybox 환경맵 파노라마 배경 사진": [

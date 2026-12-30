@@ -15,7 +15,14 @@ export function shaded(info: TestInfo): string {
 
 /** Lets pages begin with all points, also where there is no graphics card. */
 export const inFull = (context: BrowserContext) =>
-  context.addInitScript(() => localStorage.setItem("kopfkino.quality", "full"));
+  context.addInitScript(() => localStorage.setItem("kopfkino.quality", '{"name":"normal"}'));
+
+/** The same without anything more than that, as the engine draws when nobody says how. */
+export const plainly = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    const level = { points: 1, samples: 1, ways: 0, pictures: 1 };
+    localStorage.setItem("kopfkino.quality", JSON.stringify({ name: "own", level }));
+  });
 
 /**
  * Whether a picture is the one that is expected. A card decides at the edge of a thing whether a

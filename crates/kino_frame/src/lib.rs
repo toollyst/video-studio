@@ -47,6 +47,8 @@ pub struct Moment {
     pub ev: f64,
     /// What lies between everything and the camera.
     pub fog: Option<Fog>,
+    /// How much darker it is where things are near each other.
+    pub corners: Corners,
     /// How the light becomes a picture.
     pub finish: Finish,
 }
@@ -61,6 +63,7 @@ impl Default for Moment {
             background: Behind::default(),
             ev: Camera::SUNNY,
             fog: None,
+            corners: Corners::default(),
             finish: Finish::default(),
         }
     }
@@ -103,6 +106,7 @@ impl fmt::Debug for Moment {
             background,
             ev,
             fog,
+            corners,
             finish,
         } = self;
         f.debug_struct("Moment")
@@ -112,6 +116,7 @@ impl fmt::Debug for Moment {
             .field("background", background)
             .field("ev", ev)
             .field("fog", fog)
+            .field("corners", corners)
             .field("finish", finish)
             .finish()
     }
@@ -127,6 +132,7 @@ impl PartialEq for Moment {
             background,
             ev,
             fog,
+            corners,
             finish,
         } = self;
         let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
@@ -136,8 +142,18 @@ impl PartialEq for Moment {
             && *background == other.background
             && *ev == other.ev
             && *fog == other.fog
+            && *corners == other.corners
             && *finish == other.finish
     }
+}
+
+/// How much darker it is where little of the light from all around arrives. At first not at all.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Corners {
+    /// What is so many metres away or nearer takes light.
+    pub reach: f64,
+    /// Which part of what is taken is missing. More than 1 is more than there is in the world.
+    pub amount: f64,
 }
 
 /// What makes everything fade the further away it is.

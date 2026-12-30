@@ -14,7 +14,9 @@ use kino_evaluate::{
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
-use kino_render::{Marked, Meshes, Needs, Pictures, Report, Skipped, TestCard, WrongPaint};
+use kino_render::{
+    Marked, Meshes, Needs, Pictures, Quality, Report, Skipped, TestCard, WrongPaint,
+};
 
 use super::room::{Ledger, Who};
 use super::{Drawing, Engine, fitting, line_at};
@@ -41,6 +43,82 @@ enum From {
     Eye(Eye),
 }
 
+/// How much is done for what is on screen. The engine has no names for any of these, and no
+/// opinion which is a good one: whoever shows it to people does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Level {
+    /// How many points it has on every side, of all that there is room for.
+    points: f64,
+    pub(super) how: Quality,
+    /// Of so many pictures of the same moment it is the mean when nobody does anything.
+    pictures: u32,
+}
+
+/// As one sample at every point sees it.
+const PLAIN: Level = Level {
+    points: 1.0,
+    how: Quality {
+        samples: 1,
+        ways: 0,
+    },
+    pictures: 1,
+};
+
+/// How much is done for what is not on screen.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Off {
+    /// For files, and whatever else somebody asks for.
+    pub(super) files: Quality,
+    /// For the small pictures of the page.
+    pub(super) small: Quality,
+}
+
+impl Default for Off {
+    fn default() -> Self {
+        Self {
+            files: PLAIN.how,
+            small: PLAIN.how,
+        }
+    }
+}
+
+fn read_how(args: &mut Args) -> Result<Quality, Refusal> {
+    let mut whole = |name, usual: u32| -> Result<u32, Refusal> {
+        let is: Option<i64> = args.maybe(name)?;
+        Ok(is.map_or(usual, |is| u32::try_from(is).unwrap_or(u32::MAX)))
+    };
+    let samples = whole("samples", PLAIN.how.samples)?;
+    let ways = whole("ways", PLAIN.how.ways)?;
+    // Every card can do these two, and not every one can do others.
+    if ![1, 4].contains(&samples) {
+        return Err(Refusal::range("\"samples\" is 1 or 4"));
+    }
+    if ways > 16 {
+        return Err(Refusal::range("\"ways\" goes from 0 to 16"));
+    }
+    Ok(Quality { samples, ways })
+}
+
+impl Level {
+    /// `{"points":0.5, "samples":4, "ways":2, "pictures":16}`. What is not there stays plain.
+    fn read(json: Json) -> Result<Self, Refusal> {
+        let mut args = Args::new(json)?;
+        let is = Self {
+            points: args.maybe("points")?.unwrap_or(PLAIN.points),
+            how: read_how(&mut args)?,
+            pictures: args.maybe("pictures")?.unwrap_or(PLAIN.pictures),
+        };
+        args.end()?;
+        if !(is.points > 0.0 && is.points <= 1.0) {
+            return Err(Refusal::range("\"points\" goes from above 0 to 1"));
+        }
+        if !(1..=1024).contains(&is.pictures) {
+            return Err(Refusal::range("\"pictures\" goes from 1 to 1024"));
+        }
+        Ok(is)
+    }
+}
+
 /// What somebody wants to see in one place on screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
@@ -48,7 +126,7 @@ pub struct View {
     what: What,
     from: From,
     size: [u32; 2],
-    quality: f64,
+    level: Level,
     hidden: bool,
     /// Whether there are stripes where all is white.
     stripes: bool,
@@ -62,7 +140,7 @@ impl View {
             what: What::Filmed,
             from: From::Usual,
             size: args.take("size")?,
-            quality: 1.0,
+            level: PLAIN,
             hidden: false,
             stripes: false,
         };
@@ -95,18 +173,17 @@ impl View {
             };
         }
         self.size = args.maybe("size")?.unwrap_or(self.size);
-        self.quality = args.maybe("quality")?.unwrap_or(self.quality);
+        if let Some(quality) = args.raw("quality") {
+            self.level = Level::read(quality)?;
+        }
         self.hidden = args.maybe("hidden")?.unwrap_or(self.hidden);
         self.stripes = args.maybe("stripes")?.unwrap_or(self.stripes);
-        if !(self.quality > 0.0 && self.quality <= 1.0) {
-            return Err(Refusal::range("\"quality\" goes from above 0 to 1"));
-        }
         args.end()
     }
 
     /// How many points it really gets.
     fn points(&self, most: u32) -> [u32; 2] {
-        let less = |side: u32| ((f64::from(side) * self.quality).round() as u32).max(1);
+        let less = |side: u32| ((f64::from(side) * self.level.points).round() as u32).max(1);
         fitting(self.size.map(less), most).unwrap_or([1, 1])
     }
 }
@@ -224,18 +301,18 @@ impl<S> Views<S> {
     ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null,
     ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4}}],
     ///  "card":{"shapes":91234,"pictures":0,"shadows":0,"views":9331200,"limit":1500000000},
-    ///  "waiting":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
+    ///  "waiting":0, "better":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
     ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
     /// ```
     pub fn answer(
         &self,
-        is: fn(&S) -> ([u32; 2], &Skipped, Report),
+        is: fn(&S) -> Said<'_>,
         shapes: (usize, u64),
         ledger: Ledger,
         pictures: [(&'static str, Json); 2],
     ) -> Json {
         let views = self.all.iter().map(|one| {
-            let (size, _, cost) = is(&one.on);
+            let (size, _, cost, _) = is(&one.on);
             object([
                 ("id", text(&one.view.id)),
                 ("size", size.write()),
@@ -254,9 +331,14 @@ impl<S> Views<S> {
         });
         let seen = self.all.iter().filter(|one| !one.view.hidden);
         let (mut waiting, mut wrong) = (u32::from(self.looking), Vec::<&WrongPaint>::new());
-        for (_, skipped, _) in seen.map(|one| is(&one.on)) {
+        let mut better = 0;
+        for one in seen {
+            let (_, skipped, _, done) = is(&one.on);
             waiting = waiting.max(skipped.waiting);
             wrong.extend(&skipped.wrong);
+            if let Some(done) = done.filter(|_| one.view.level.pictures > 1) {
+                better = better.max(one.view.level.pictures.saturating_sub(done));
+            }
         }
         // The same in several views is one.
         let wrong = kino_math::set(wrong.into_iter().map(|one| (&one.name, one.line, &one.why)));
@@ -275,6 +357,7 @@ impl<S> Views<S> {
             ("gone", self.gone.take().write()),
             ("views", Is::List(views.collect()).into()),
             ("waiting", waiting.write()),
+            ("better", better.write()),
             ("wrong", Is::List(wrong.collect()).into()),
             pictures,
             bad,
@@ -290,29 +373,56 @@ pub struct OnScreen {
     drawing: Drawing,
     /// Of its last picture.
     skipped: Skipped,
+    /// The moment of which it shows the mean of so many pictures.
+    mean: Option<(Moment, u32)>,
+    /// Whether that would be a better picture. The test card is as it is.
+    can_be_better: bool,
 }
+
+/// How big a view is, what its last picture is not, what that took, and of how many it is the
+/// mean, when more of them would make it better.
+type Said<'a> = ([u32; 2], &'a Skipped, Report, Option<u32>);
 
 impl OnScreen {
     pub fn size(&self) -> [u32; 2] {
         self.screen.size()
     }
 
-    /// How big it is, what its last picture is not, and what that took.
-    pub fn is(&self) -> ([u32; 2], &Skipped, Report) {
-        (self.size(), &self.skipped, self.drawing.scene.report())
+    /// What is known about it.
+    pub fn is(&self) -> Said<'_> {
+        let done = self.mean.as_ref().map_or(0, |(_, done)| *done);
+        let done = self.can_be_better.then_some(done);
+        let cost = self.drawing.scene.report();
+        (self.size(), &self.skipped, cost, done)
     }
 
     fn draw(
         &mut self,
         gpu: &Gpu,
         moment: (&Moment, Marked),
-        meshes: &Meshes,
-        pictures: &Pictures,
+        (meshes, pictures): (&Meshes, &Pictures),
+        (level, more): (Level, bool),
     ) -> Result<bool, GpuError> {
         let (screen, drawing) = (&mut self.screen, &mut self.drawing);
-        screen.show(gpu, |to| {
-            self.skipped = drawing.draw(gpu, to, moment, meshes, pictures);
-        })
+        drawing.scene.set_quality(level.how);
+        self.can_be_better = true;
+        let n = if more {
+            // It only gets better when it is still the same.
+            let same = self.mean.as_ref().filter(|(is, _)| is == moment.0);
+            let n = same.map_or(0, |(_, done)| *done);
+            if n >= level.pictures || level.pictures == 1 {
+                return Ok(false);
+            }
+            Some(n)
+        } else {
+            None
+        };
+        self.mean = None;
+        let shown = screen.show(gpu, |to| {
+            self.skipped = drawing.draw(gpu, to, (moment.0, moment.1, n), meshes, pictures);
+        })?;
+        self.mean = n.filter(|_| shown).map(|n| (moment.0.clone(), n + 1));
+        Ok(shown)
     }
 }
 
@@ -460,7 +570,8 @@ impl Engine {
     /// can be left out:
     ///
     /// ```json
-    /// {"id":"small", "size":[480,270], "what":"above", "from":null, "quality":1, "hidden":false}
+    /// {"id":"small", "size":[480,270], "what":"above", "from":null, "hidden":false,
+    ///  "quality":{"points":1, "samples":4, "ways":2, "pictures":16}}
     /// ```
     ///
     /// `what` is `"filmed"`, `"above"` or `{"entity":"en_…"}`, and `from` a camera of the scene
@@ -482,6 +593,8 @@ impl Engine {
             card: None,
             drawing: self.drawing(),
             skipped: Skipped::default(),
+            mean: None,
+            can_be_better: false,
         };
         self.views.add(view, on);
         self.still = None;
@@ -530,9 +643,10 @@ impl Engine {
 
     /// Shows the test card at `time` in every view.
     pub fn show(&mut self, time: Time) {
-        self.still = None;
+        (self.still, self.better) = (None, false);
         self.views.show(|One { on, .. }| {
             let OnScreen { screen, card, .. } = on;
+            on.can_be_better = false;
             let card = card.get_or_insert_with(|| TestCard::new(&self.gpu, screen.format()));
             screen.show(&self.gpu, |to| card.draw(&self.gpu, to, line_at(time)))
         });
@@ -541,13 +655,47 @@ impl Engine {
     /// Shows `moment` as it is in every view.
     pub fn show_frame(&mut self, moment: &Moment) {
         self.still = None;
+        let better = std::mem::take(&mut self.better);
         let album = self.album.borrow();
         let (pictures, mut needs) = (&album.on_card, Needs::default());
         self.views.show(|one| {
             let bare = (moment, Marked::default());
             album.shows(&mut needs, moment, one.on.size(), &self.meshes);
-            one.on.draw(&self.gpu, bare, &self.meshes, pictures)
+            let on_card = (&self.meshes, pictures);
+            one.on
+                .draw(&self.gpu, bare, on_card, (one.view.level, better))
         });
+    }
+
+    /// Says how much is done for what is not on screen from now on, and leaves what is not named:
+    /// `{"files":{"samples":4, "ways":2}, "small":{"samples":4, "ways":1}}`. At first it is as
+    /// little as there is.
+    ///
+    /// # Errors
+    /// When no card can do that.
+    pub fn set_quality(&mut self, text: &str) -> Result<(), String> {
+        let read = |text| -> Result<Off, Refusal> {
+            let mut args = Args::new(Json::read(text, 1)?)?;
+            let mut off = self.off;
+            for (name, to) in [("files", &mut off.files), ("small", &mut off.small)] {
+                if let Some(how) = args.raw(name) {
+                    let mut args = Args::new(how)?;
+                    *to = read_how(&mut args)?;
+                    args.end()?;
+                }
+            }
+            args.end()?;
+            Ok(off)
+        };
+        self.off = read(text).map_err(|refusal| refusal.say)?;
+        Ok(())
+    }
+
+    /// What is shown next is what is there already, but better: every view that can be drawn as
+    /// well as it gets becomes the mean of one more picture of the same moment. The answer to
+    /// `engine.views` says how many more of them there can be.
+    pub fn show_better(&mut self) {
+        self.better = true;
     }
 
     /// Shows a moment of the project, in every view what that one shows of it. `scene` is which
@@ -559,6 +707,8 @@ impl Engine {
         shot: Option<ShotId>,
     ) {
         self.still = None;
+        let better = std::mem::take(&mut self.better);
+        let mut wants = self.passes.take();
         self.views.evaluated += 1;
         let is_seen = |one: &One<_>| !one.view.hidden && one.view.what == What::Above;
         let any_plan = self.views.all.iter().any(is_seen);
@@ -616,7 +766,8 @@ impl Engine {
                 Shows::Alone(alone) => {
                     let alone = (&alone.moment, Marked::default());
                     album.shows(&mut needs, alone.0, one.on.size(), &self.meshes);
-                    return one.on.draw(&self.gpu, alone, &self.meshes, pictures);
+                    let how = (one.view.level, better);
+                    return one.on.draw(&self.gpu, alone, (&self.meshes, pictures), how);
                 }
             };
             album.shows(&mut needs, moment, one.on.size(), &self.meshes);
@@ -630,8 +781,18 @@ impl Engine {
                 strokes,
                 ghosts: ghosts.clone(),
             };
-            (one.on).draw(&self.gpu, (moment, marked), &self.meshes, pictures)
+            let is_main = one.view.what == What::Filmed;
+            let how = (one.view.level, better);
+            let mut draw = || {
+                let on_card = (&self.meshes, pictures);
+                (one.on).draw(&self.gpu, (moment, marked.clone()), on_card, how)
+            };
+            match is_main && std::mem::take(&mut wants) {
+                true => self.gpu.measured(draw),
+                false => draw(),
+            }
         });
+        self.passes.set(self.passes.get() || wants);
         drop(album);
         at.camera = usual;
         at.finish.stripes = false;
@@ -672,7 +833,7 @@ mod tests {
         };
         let none = ["pictures", "badPictures"].map(|name| (name, 0_i64.write()));
         let is = views.answer(
-            |()| ([1, 1], &NOTHING, Report::default()),
+            |()| ([1, 1], &NOTHING, Report::default(), None),
             (0, 0),
             Ledger::default(),
             none,
@@ -756,7 +917,7 @@ mod tests {
     fn a_change_is_done_as_a_whole_or_not_at_all() {
         let mut views = views(["main", "small"]);
         for wrong in [
-            r#"[{"id":"small","quality":0.5},{"id":"main","quality":0}]"#,
+            r#"[{"id":"small","quality":{"points":0.5}},{"id":"main","quality":{"points":0}}]"#,
             r#"[{"id":"gone","hidden":true}]"#,
             r#"[{"id":"main","what":"behind"}]"#,
             r#"[{"id":"main","from":"en_1"}]"#,
@@ -764,7 +925,7 @@ mod tests {
         ] {
             assert!(views.changed(wrong).is_err(), "{wrong}");
         }
-        let small = r#"[{"id":"small","what":"above","quality":0.5,"size":[961,541],
+        let small = r#"[{"id":"small","what":"above","quality":{"points":0.5},"size":[961,541],
             "from":{"p":[0,1,0],"q":[0,0,0,1],"lens":35,"sensor":[36,24]}}]"#;
         let changed = views.changed(small).unwrap();
         assert_eq!(changed[0], views.all[0].view);

@@ -68,6 +68,9 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             let to = [&to("clouds")[..], &[field("cover")]].concat();
             own(&clouds.cover, project, at, to, out);
         }
+        for (name, is) in scene.corners.values() {
+            own(is, project, at, vec![field("corners"), field(name)], out);
+        }
         for (name, is) in scene.fog.iter().flat_map(Fog::values) {
             own(is, project, at, vec![field("fog"), field(name)], out);
         }

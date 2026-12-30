@@ -52,6 +52,15 @@ test("a fog comes, changes over time and goes", async ({ page }, info) => {
   await types(page, "One sees", "20");
   await expect(field(page, "One sees")).toHaveValue("20");
   const thick = await another(page, clear, first);
+  // What is not possible is said in meters, and as far as one likes is.
+  for (const none of ["0", "0.1", "-5"]) {
+    await types(page, "One sees", none);
+    await expect(page.getByRole("alert")).toContainText('"sight" goes from 0.3912 meters up');
+    await expect(field(page, "One sees")).toHaveValue("20");
+  }
+  await types(page, "One sees", "1000000");
+  await expect(field(page, "One sees")).toHaveValue("1000000");
+  await types(page, "One sees", "20");
   await page.screenshot({ path: info.outputPath("fog.png") });
 
   // The same at any height, and back.
@@ -75,10 +84,10 @@ test("a fog comes, changes over time and goes", async ({ page }, info) => {
   await field(page, "The fog changes over time").click();
   await expect(said(page)).toHaveCount(1);
   await types(page, "Frame", "48");
-  await types(page, "One sees", "1000000");
+  await types(page, "One sees", "");
   await expect(said(page)).toHaveCount(2);
-  await expect(field(page, "One sees")).toHaveValue("∞");
-  await expect(said(page).last()).toContainText("one sees ∞ m");
+  await expect(field(page, "One sees")).toHaveValue("");
+  await expect(said(page).last()).toContainText("one sees without end");
   await types(page, "Frame", "24");
   await expect(field(page, "One sees")).toHaveValue("40");
   await types(page, "Frame", "0");

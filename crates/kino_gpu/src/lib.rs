@@ -4,6 +4,7 @@
 //! version is taken in one place.
 
 mod later;
+mod passes;
 mod picture;
 mod trouble;
 
@@ -13,6 +14,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use later::Later;
+use passes::Passes;
+pub use passes::{Pass, Timed};
 pub use picture::{Coming, Picture};
 use trouble::Trouble;
 pub use wgpu;
@@ -27,6 +30,7 @@ pub struct Gpu {
     pub queue: wgpu::Queue,
     lost: Later<String>,
     trouble: Trouble,
+    passes: Passes,
 }
 
 impl Gpu {
@@ -48,6 +52,8 @@ impl Gpu {
             let opened = adapter
                 .request_device(&wgpu::DeviceDescriptor {
                     label: Some("kopfkino"),
+                    // Only to say how long something takes. Not every card can.
+                    required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
                     ..Default::default()
                 })
                 .await
@@ -69,6 +75,7 @@ impl Gpu {
             queue,
             lost,
             trouble,
+            passes: Passes::default(),
         })
     }
 

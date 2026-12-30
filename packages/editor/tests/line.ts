@@ -21,7 +21,7 @@ export function line() {
   };
   const answer = async (data: Answer) => {
     line.onmessage?.({ data } as MessageEvent);
-    await new Promise((done) => setTimeout(done));
+    await new Promise((done) => setImmediate(done));
   };
   return { asks, line, answer };
 }

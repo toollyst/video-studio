@@ -231,10 +231,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const label = "Hour of the day: 18.5 is half past six";
     return [{ arg: "time", label, type: "number", as }];
   },
-  "scene.setFog": () => {
-    const as = (sight: number) => (sight > 0 ? 3.912 / sight : 10);
-    return [{ arg: "density", label: "How many meters far one sees", type: "number", as }];
-  },
+  "scene.setCorners": () => [
+    { arg: "amount", label: "How dark corners are, from 0 to 10", type: "number" },
+  ],
+  "scene.setFog": () => [{ arg: "sight", label: "How many meters far one sees", type: "number" }],
   "scene.setSkyPhoto": () => [
     { arg: "turn", label: "How far it is turned to the right, in degrees", type: "number" },
   ],

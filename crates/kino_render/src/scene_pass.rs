@@ -9,12 +9,12 @@ use kino_shade::Paint;
 
 use crate::around::{self, Around, Shines};
 use crate::lamps::{self, lamps};
-use crate::marks::Marks;
+use crate::marks::{Marks, runs};
 use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint, fog, photo, sky};
+use crate::{Meshes, WrongPaint, fog, open, photo, sky};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -50,7 +50,27 @@ pub struct Skipped {
 }
 
 /// How many bytes the input of the shaders has.
-pub(crate) const INPUT: u64 = 8 * 16;
+pub(crate) const INPUT: u64 = 9 * 16;
+
+/// How much is done for a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Quality {
+    /// How many samples each of its points has at the edges of things: 1 or 4.
+    pub samples: u32,
+    /// Along how many ways every point looks for what stands near it and takes light away. With 0
+    /// nobody looks.
+    pub ways: u32,
+}
+
+impl Default for Quality {
+    /// Nothing that a picture could do without.
+    fn default() -> Self {
+        Self {
+            samples: 1,
+            ways: 0,
+        }
+    }
+}
 
 /// Draws the light of moments onto pictures of one format, which has to hold more than white.
 /// Where nothing is but a colour of the screen, the opacity is 0. Pictures
@@ -74,7 +94,16 @@ pub struct ScenePass {
     pub(crate) in_cells: bool,
     /// What the shaders see of that.
     bindings: Option<wgpu::BindGroup>,
+    /// How far away everything in the last picture is, for what is drawn over it.
     pub(crate) depth: Option<wgpu::Texture>,
+    quality: Quality,
+    /// Which one of several pictures of the same moment comes next.
+    n: u32,
+    /// The light and the depth of every sample.
+    many: [Option<wgpu::Texture>; 2],
+    /// How far away everything is, where the other one has to stay as it was.
+    before: Option<wgpu::Texture>,
+    open: open::Drawn,
     pub(crate) marks: Marks,
     sky: sky::Drawn,
     photo: photo::Drawn,
@@ -112,7 +141,7 @@ impl ScenePass {
             shadows::Maps::default(),
             Rc::default(),
             Default::default(),
-            Rc::default(),
+            Default::default(),
         )
     }
 
@@ -127,8 +156,34 @@ impl ScenePass {
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
             (self.sky.another(), self.photo.another(), self.fog.another()),
-            Rc::clone(&self.skies),
+            (Rc::clone(&self.skies), self.open.another()),
         )
+    }
+
+    /// Draws like this from the next picture on.
+    pub fn set_quality(&mut self, quality: Quality) {
+        if self.quality != quality {
+            self.quality = quality;
+            self.paints.usually(quality.samples);
+            self.forget();
+        }
+    }
+
+    /// Which one of several pictures of the same moment comes next. Each lies a little beside the
+    /// others and has other samples, so that their mean is better than any of them. The first is
+    /// number 0 and lies where it should. What is marked is only looked for in that one.
+    pub fn set_nth(&mut self, n: u32) {
+        self.n = n;
+    }
+
+    /// What is as large as a picture and not needed for every one.
+    fn forget(&mut self) {
+        let [light, depth] = &mut self.many;
+        for one in [light, depth, &mut self.before] {
+            forget(one);
+        }
+        self.open.forget();
+        self.bindings = None;
     }
 
     fn with(
@@ -138,7 +193,7 @@ impl ScenePass {
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
         (sky, photo, fog): (sky::Drawn, photo::Drawn, fog::Drawn),
-        skies: Rc<RefCell<around::Kept>>,
+        (skies, open): (Rc<RefCell<around::Kept>>, open::Drawn),
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("scene"),
@@ -160,6 +215,11 @@ impl ScenePass {
             in_cells: true,
             bindings: None,
             depth: None,
+            quality: Quality::default(),
+            n: 0,
+            many: [None, None],
+            before: None,
+            open,
             marks,
             sky,
             photo,
@@ -174,12 +234,19 @@ impl ScenePass {
     /// from one, and how many everything has that only this one draws with.
     #[must_use]
     pub fn bytes(&self) -> [u64; 2] {
-        let depth = self.depth.as_ref();
-        let depth = depth.map_or(0, |is| u64::from(is.width()) * u64::from(is.height()) * 4);
+        let of = |one: &Option<wgpu::Texture>, each: u64| {
+            let one = one.as_ref();
+            one.map_or(0, |is| {
+                let samples = u64::from(is.sample_count());
+                u64::from(is.width()) * u64::from(is.height()) * samples * each
+            })
+        };
+        let [light, far] = &self.many;
+        let depth = of(&self.depth, 4) + of(&self.before, 4) + of(far, 4) + of(light, 8);
         let lamps = self.lamps.iter().map(wgpu::Buffer::size).sum::<u64>();
         [
             self.shadows.maps.bytes(),
-            depth + lamps + self.table.bytes(),
+            depth + self.open.bytes() + lamps + self.table.bytes(),
         ]
     }
 
@@ -208,33 +275,74 @@ impl ScenePass {
         let mut skipped = Skipped::default();
         let before = meshes.drawn();
         self.sent = 0;
+        let aspect = f64::from(size.width) / f64::from(size.height);
+        let lens = lens(&moment.camera, aspect).filter(|_| moment.camera.flat.is_none());
+        let is_dark = moment.corners.reach > 0.0 && moment.corners.amount > 0.0;
+        let looks = lens.filter(|_| is_dark && self.quality.ways > 0);
+        if self.open.is_new(gpu, looks.map(|_| size)) {
+            self.bindings = None;
+        }
         self.ready(gpu, size, moment, (meshes, pictures), Some(&mut skipped));
         self.paints.look();
         self.draw_shadows(gpu, meshes, pictures);
         let marked = self.marks.runs(&self.list);
         let is_marked = !marked.is_empty() || !self.list.faint().is_empty();
         let is_marked = self.marks.put_strokes(gpu, &moment.camera) || is_marked;
-        let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
+        let samples = self.quality.samples;
         let sky = self.sky(gpu, view, moment, pictures);
-        let fog = self.fog(gpu, view, moment, &depth);
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
+        // Of several samples nobody can take one for all, so where things are is drawn alone.
+        let is_first = self.n == 0;
+        if looks.is_some() || samples > 1 && is_marked && is_first {
+            let there = match samples > 1 && is_first {
+                true => &mut self.depth,
+                false => &mut self.before,
+            };
+            let there = depth(gpu, there, size).create_view(&Default::default());
+            let all = runs(self.list.iter().zip(0..), &|_| true);
+            self.draw_places(gpu, &mut work, (None, &there), &all, (meshes, pictures));
+            if let Some((lens, ..)) = looks {
+                let how = (self.quality.ways, self.n);
+                (self.open).draw(gpu, &mut work, &there, lens, moment.corners, how);
+            }
+        }
+        let own = match samples {
+            1 => &mut self.depth,
+            _ => &mut self.many[1],
+        };
+        let depth = kept(gpu, own, (size, samples), DEPTH).create_view(&Default::default());
+        let fog = self.fog(gpu, view, moment, &depth);
+        let many = (samples > 1).then(|| {
+            let (light, format) = (&mut self.many[0], view.texture().format());
+            kept(gpu, light, (size, samples), format).create_view(&Default::default())
+        });
+        // Where each point has several, they become one with the last that is drawn.
+        let (drawn, whole) = match &many {
+            Some(many) => (many, Some(view)),
+            None => (view, None),
+        };
+        let (time, count) = (gpu.timed("things"), meshes.drawn()[0]);
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+            timestamp_writes: time.writes(),
             label: Some("scene"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
+                view: drawn,
                 depth_slice: None,
-                resolve_target: None,
+                resolve_target: whole.filter(|_| fog.is_none()),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(behind(moment)),
-                    store: wgpu::StoreOp::Store,
+                    store: match whole.is_none() || fog.is_some() {
+                        true => wgpu::StoreOp::Store,
+                        false => wgpu::StoreOp::Discard,
+                    },
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: match is_marked || fog.is_some() {
+                    store: match is_marked && samples == 1 || fog.is_some() {
                         true => wgpu::StoreOp::Store,
                         false => wgpu::StoreOp::Discard,
                     },
@@ -247,7 +355,6 @@ impl ScenePass {
             let shaded = self.plan.has_shadows();
             let under_sky = self.around.is_some();
             let like = |run: &Run| self.list.get(run.like);
-            let aspect = f64::from(size.width) / f64::from(size.height);
             let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
             let paint = |a: &Run, b: &Run| like(a).paint == like(b).paint;
             for painted in self.list.runs.chunk_by(paint) {
@@ -269,6 +376,7 @@ impl ScenePass {
                             sides: self.list.sides(run, &near, meshes, &self.paints),
                             pictured: !list.is_empty(),
                             holes: one.holes,
+                            samples,
                         };
                         if last != Some(way) {
                             last = Some(way);
@@ -299,18 +407,26 @@ impl ScenePass {
             pass.set_pipeline(&pipeline);
             pass.set_bind_group(0, &group, &[]);
             pass.draw(0..3, 0..1);
+            gpu.drew(1);
         }
         drop(pass);
+        gpu.drew(meshes.drawn()[0] - count);
         if let Some((pipeline, group)) = fog {
+            let time = gpu.timed("fog");
+            gpu.drew(1);
             let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+                timestamp_writes: time.writes(),
                 label: Some("fog"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
+                    view: drawn,
                     depth_slice: None,
-                    resolve_target: None,
+                    resolve_target: whole,
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
+                        store: match whole.is_none() {
+                            true => wgpu::StoreOp::Store,
+                            false => wgpu::StoreOp::Discard,
+                        },
                     },
                 })],
                 ..Default::default()
@@ -319,10 +435,12 @@ impl ScenePass {
             pass.set_bind_group(0, &group, &[]);
             pass.draw(0..3, 0..1);
         }
-        let part = self.marks.part(&self.list, meshes, &moment.camera, size);
-        let on_card = (meshes, pictures);
-        self.draw_marked(gpu, &mut work, size, (&marked, part), on_card);
-        self.draw_ghosts(gpu, &mut work, size, on_card);
+        if is_first {
+            let part = self.marks.part(&self.list, meshes, &moment.camera, size);
+            let on_card = (meshes, pictures);
+            self.draw_marked(gpu, &mut work, size, (&marked, part), on_card);
+            self.draw_ghosts(gpu, &mut work, size, on_card);
+        }
         gpu.queue.submit([work.finish()]);
         let [draws, triangles] = meshes.drawn();
         let [moving, still] = self.list.counts().map(|count| count as u64);
@@ -386,12 +504,13 @@ impl ScenePass {
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
+        let format = (texture.format(), self.quality.samples);
         if let Behind::Photo(photo) = &moment.background {
             let (_, picture) = pictures.alone(photo.picture)?;
             let more = f64::from(photo.lux * PictureShape::SKY) / moment.camera.white();
             let more = more.min(BRIGHTEST) as f32;
             let how = (&photo::within(photo, &axes), [wide, high], more);
-            return Some(self.photo.ready(gpu, texture.format(), &picture, how));
+            return Some(self.photo.ready(gpu, format, &picture, how));
         }
         let Behind::Sky(is, much) = &moment.background else {
             return None;
@@ -399,7 +518,7 @@ impl ScenePass {
         let point = 2.0 / (high * texture.height() as f32);
         let more = (f64::from(*much) / moment.camera.white()) as f32;
         let how = (&axes, [wide, high], Some(point), more);
-        Some(self.sky.ready(gpu, texture.format(), is, how))
+        Some(self.sky.ready(gpu, format, is, how))
     }
 
     /// What draws the fog of this moment, when there is one. `depth` is how far away everything is.
@@ -420,7 +539,8 @@ impl ScenePass {
             much,
             turn,
         };
-        let (format, seen) = (texture.format(), (&axes, lens));
+        let format = (texture.format(), self.quality.samples);
+        let seen = (&axes, lens);
         Some(
             self.fog
                 .ready(gpu, format, (moment, is), seen, (depth, lit)),
@@ -512,7 +632,17 @@ impl ScenePass {
             let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
             let [right, up, back] = axes.map(|[x, y, z]| [x as f32, y as f32, z as f32, 0.0]);
-            let input = [lens, deep, around, lit.cells, right, up, back, turn];
+            // As wide as the samples of a point are apart, so that all together fill it evenly.
+            let wide = if self.quality.samples > 1 { 0.25 } else { 1.0 };
+            let moved = [(2, size.width), (3, size.height)].map(|(base, side)| {
+                let part = halton(self.n, base) - 0.5;
+                let part = if self.n == 0 { 0.0 } else { part };
+                (part * wide * 2.0 / f64::from(side)) as f32
+            });
+            let turned = f64::from(self.n) * 0.618_033_988_749_894_8 % 1.0;
+            let turned = (turned * std::f64::consts::TAU) as f32;
+            let moved = [moved[0], moved[1], turned, 0.0];
+            let input = [lens, deep, around, lit.cells, right, up, back, turn, moved];
             let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
             let rows = bytes(lit.rows.as_flattened());
             self.write_lamps(gpu, [rows, bits]);
@@ -552,7 +682,9 @@ impl ScenePass {
             let [lamps, cells] = &self.lamps;
             let rows = [things, takes, lamps, cells, zones];
             let shadows = self.shadows.texture.as_ref().map(shadows::whole);
-            let around = self.around.as_ref();
+            let open = self.open.open.as_ref();
+            let open = open.map(|open| open.create_view(&Default::default()));
+            let around = (self.around.as_ref(), open.as_ref());
             let bindings = self
                 .paints
                 .bind(gpu, (&self.input, 0), rows, shadows.as_ref(), around);
@@ -590,6 +722,7 @@ fn storage(gpu: &Gpu, label: &str, size: u64) -> wgpu::Buffer {
 
 impl Drop for ScenePass {
     fn drop(&mut self) {
+        self.forget();
         forget(&mut self.depth);
         forget(&mut self.marks.depth);
         for one in &mut self.marks.ghosts {
@@ -598,20 +731,34 @@ impl Drop for ScenePass {
     }
 }
 
+const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+
+/// The `n`th of a row of parts of 1 that fill it more and more evenly.
+fn halton(mut n: u32, base: u32) -> f64 {
+    let (mut part, mut all) = (1.0, 0.0);
+    while n > 0 {
+        part /= f64::from(base);
+        all += part * f64::from(n % base);
+        n /= base;
+    }
+    all
+}
+
 /// How far away each point of a picture of this size is. It stays there for the next one.
 pub(crate) fn depth<'a>(
     gpu: &Gpu,
     there: &'a mut Option<wgpu::Texture>,
     size: wgpu::Extent3d,
 ) -> &'a wgpu::Texture {
-    kept(gpu, there, size, wgpu::TextureFormat::Depth32Float)
+    kept(gpu, there, (size, 1), DEPTH)
 }
 
-/// Something of each point of a picture of this size, which stays there too.
+/// Something of each point of a picture of this size, which stays there too, and how many samples
+/// each point has.
 pub(crate) fn kept<'a>(
     gpu: &Gpu,
     there: &'a mut Option<wgpu::Texture>,
-    size: wgpu::Extent3d,
+    (size, samples): (wgpu::Extent3d, u32),
     format: wgpu::TextureFormat,
 ) -> &'a wgpu::Texture {
     if there.as_ref().is_some_and(|is| is.size() != size) {
@@ -622,7 +769,7 @@ pub(crate) fn kept<'a>(
             label: Some("places"),
             size,
             mip_level_count: 1,
-            sample_count: 1,
+            sample_count: samples,
             dimension: wgpu::TextureDimension::D2,
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
@@ -633,7 +780,7 @@ pub(crate) fn kept<'a>(
 }
 
 /// A browser keeps what is only dropped until it clears away.
-fn forget(texture: &mut Option<wgpu::Texture>) {
+pub(crate) fn forget(texture: &mut Option<wgpu::Texture>) {
     if let Some(texture) = texture.take() {
         texture.destroy();
     }

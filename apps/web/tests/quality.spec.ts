@@ -1,0 +1,93 @@
+import { expect, type Page, test } from "@playwright/test";
+import { call } from "./kept.ts";
+
+/** How often something came on screen. */
+const stamp = async (page: Page) =>
+  Number(await page.locator('canvas[data-view="main"]').getAttribute("data-stamp"));
+
+/** Waits until nothing is drawn any more, as it has to be where nothing happens. */
+async function rests(page: Page): Promise<number> {
+  let last = 0;
+  await expect(async () => {
+    const before = last;
+    last = await stamp(page);
+    expect(last).toBe(before);
+  }).toPass({ intervals: [1000], timeout: 30_000 });
+  return last;
+}
+
+async function open(page: Page) {
+  const folder = page.getByLabel("Open a project folder");
+  // Before the engine is there nobody could.
+  await expect(folder).toBeEnabled();
+  await folder.setInputFiles("tests/projects/two-shots");
+  await expect(page.getByRole("status").first()).toContainText("Two shots");
+}
+
+test("without a graphics card a picture is made fast, until somebody chooses", async ({ page }) => {
+  await page.goto("/");
+  const quality = page.getByRole("combobox", { name: "Quality" });
+  const why = page.getByText("Fast, because there is no graphics card");
+  // The browser of these tests has none.
+  await expect(quality).toHaveValue("fast");
+  await expect(why).toBeVisible();
+  await quality.selectOption("Normal");
+  await expect(why).toHaveCount(0);
+  await open(page);
+  await rests(page);
+  await page.reload();
+  await expect(quality).toHaveValue("normal");
+});
+
+test("what stays gets better, and everybody can choose how much", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto("/");
+  await open(page);
+  const main = page.locator('canvas[data-view="main"]');
+  const quality = page.getByRole("combobox", { name: "Quality" });
+  await expect(quality).toHaveValue("fast");
+  await expect.poll(() => main.getAttribute("data-stamp")).not.toBeNull();
+  const half = Number((await main.getAttribute("data-size"))?.split("x")[0]);
+  await quality.selectOption("My own");
+  // They begin as they were.
+  await expect(page.getByRole("spinbutton", { name: "Points" })).toHaveValue("0.5");
+  await expect(page.getByRole("spinbutton", { name: "Corners" })).toHaveValue("0");
+  await page.getByRole("spinbutton", { name: "Points" }).fill("0.2");
+  await expect
+    .poll(async () => Number((await main.getAttribute("data-size"))?.split("x")[0]))
+    .toBeLessThan(half * 0.45);
+  await page.getByRole("spinbutton", { name: "Edges" }).fill("4");
+  const before = await rests(page);
+  await page.getByRole("spinbutton", { name: "Pictures when still" }).fill("6");
+  // Six of them come after the first, and then nothing more is drawn.
+  await expect.poll(() => stamp(page)).toBeGreaterThanOrEqual(before + 7);
+  const after = await rests(page);
+  expect(after).toBeLessThan(before + 14);
+  // Another moment is a new beginning.
+  await page.getByRole("slider").fill("20");
+  await expect.poll(() => stamp(page)).toBeGreaterThanOrEqual(after + 7);
+  await rests(page);
+
+  await page.getByText("What is drawn").click();
+  await page.getByRole("spinbutton", { name: "Corners" }).fill("1");
+  const table = page.locator("details table");
+  for (const name of ["depth", "corners", "things", "finish"])
+    await expect(table.getByRole("rowheader", { name })).toBeVisible();
+  const all = JSON.parse(await call(page, "engine.passes"));
+  for (const one of all) expect(one.ms === null || typeof one.ms === "number").toBe(true);
+  expect(await call(page, "view.quality", { samples: 3 })).toContain("1 or 4");
+});
+
+test("the scene that is there without a project gets better too, and then rests", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "kopfkino.quality",
+      '{"name":"own","level":{"points":0.3,"samples":1,"ways":0,"pictures":5}}',
+    ),
+  );
+  await page.goto("/");
+  await expect.poll(() => stamp(page)).toBeGreaterThanOrEqual(6);
+  await rests(page);
+});

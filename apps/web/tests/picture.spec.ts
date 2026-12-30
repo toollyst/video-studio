@@ -5,10 +5,10 @@ import { crc32, deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { said } from "./again.ts";
 import { listen, made, on, pathOf, start, wears } from "./film.ts";
-import { inFull } from "./looks.ts";
+import { plainly } from "./looks.ts";
 
 // The picture has room for exactly 960 × 540 then.
-test.beforeEach(({ context }) => inFull(context));
+test.beforeEach(({ context }) => plainly(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 test.setTimeout(120_000);
 listen();

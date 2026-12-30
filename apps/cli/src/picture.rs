@@ -21,7 +21,16 @@ use crate::{Stop, film_is_wrong, open, print};
 pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
         args,
-        &["--at", "--frame", "--size", "--camera", "--what", "-o"],
+        &[
+            "--at",
+            "--frame",
+            "--size",
+            "--samples",
+            "--ways",
+            "--camera",
+            "--what",
+            "-o",
+        ],
         &["--report"],
     )?;
     let (at, frame) = (args.text("--at"), args.frame("--frame")?);
@@ -34,7 +43,7 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
         let why = "one of them says which frame it is";
         return Err(Stop::unable(what, why, fix));
     }
-    let size = args.size("--size")?;
+    let (size, quality) = (args.size("--size")?, args.quality()?);
     let to = args.file(".png")?;
 
     let film = Film::open(&args.project)?;
@@ -57,7 +66,7 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     }
     has_place(&to)?;
 
-    let mut studio = Studio::new(&film, size, camera)?;
+    let mut studio = Studio::new(&film, (size, quality), camera)?;
     studio.is_plan = what.is_some();
     studio.draw(n, &to)?;
     let (name, all) = (film.names.write(n), film.frames.frames);
@@ -69,18 +78,26 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
 pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
         args,
-        &["--shots", "--from", "--to", "--size", "-o"],
+        &[
+            "--shots",
+            "--from",
+            "--to",
+            "--size",
+            "--samples",
+            "--ways",
+            "-o",
+        ],
         &["--again", "--progress", "--report"],
     )?;
     let ends = args.range()?;
-    let size = args.size("--size")?;
+    let (size, quality) = (args.size("--size")?, args.quality()?);
     let folder = args.to("pictures")?;
 
     let film = Film::open(&args.project)?;
     let parts = film.parts(&args, ends)?;
     fs::create_dir_all(&folder).map_err(|e| no_place(&folder, &e.to_string()))?;
 
-    let mut studio = Studio::new(&film, size, None)?;
+    let mut studio = Studio::new(&film, (size, quality), None)?;
     let mut kept = 0;
     let mut progress = Progress::new(&args, parts.frames().unsigned_abs());
     for n in parts.each().iter().cloned().flatten() {
@@ -282,6 +299,7 @@ impl Film {
 pub struct Studio<'a> {
     film: &'a Film,
     size: [u32; 2],
+    quality: String,
     camera: Option<PlacementId>,
     /// Whether the scene is seen from above, instead of what is filmed.
     is_plan: bool,
@@ -297,7 +315,7 @@ pub struct Studio<'a> {
 impl<'a> Studio<'a> {
     pub fn new(
         film: &'a Film,
-        size: Option<[u32; 2]>,
+        (size, quality): (Option<[u32; 2]>, String),
         camera: Option<PlacementId>,
     ) -> Result<Self, Stop> {
         let size = size.unwrap_or(film.size);
@@ -309,6 +327,7 @@ impl<'a> Studio<'a> {
         Ok(Self {
             film,
             size,
+            quality,
             camera,
             is_plan: false,
             engine: None,
@@ -334,7 +353,7 @@ impl<'a> Studio<'a> {
         let (film, size, camera, is_plan) = (self.film, self.size, self.camera, self.is_plan);
         let drawn = drawn(
             &mut self.engine,
-            || start(film, size),
+            || start(film, size, &self.quality),
             |engine| {
                 let [width, height] = size;
                 let frames = &film.frames;
@@ -418,7 +437,7 @@ fn drawn<E, T>(
     }
 }
 
-fn start(film: &Film, size: [u32; 2]) -> Result<Engine, Stop> {
+fn start(film: &Film, size: [u32; 2], quality: &str) -> Result<Engine, Stop> {
     let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)
@@ -435,6 +454,8 @@ fn start(film: &Film, size: [u32; 2]) -> Result<Engine, Stop> {
         Stop::wrong("the project cannot be read", remark.to_string(), fix)
     })?;
     engine.see_all_layers();
+    let set = engine.set_quality(quality);
+    set.map_err(|why| Stop::unable("the pictures cannot be made like that", why, "leave it out"))?;
     Ok(engine)
 }
 

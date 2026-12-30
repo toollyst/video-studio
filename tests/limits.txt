@@ -62,6 +62,8 @@ sky.haze | scene.setHour {"scene":"$scene","haze":21} | {"of":"$scene","path":["
 sky.cover | scene.setHour {"scene":"$scene","clouds":1.1} | {"of":"$scene","path":["sky","clouds"],"to":{"cover":1.1}}
 sky.turn | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361}}
 sky.lux | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1}}
+corners.reach | scene.setCorners {"scene":"$scene","reach":-1} | {"of":"$scene","path":["corners"],"to":{"reach":-1}}
+corners.amount | scene.setCorners {"scene":"$scene","amount":11} | {"of":"$scene","path":["corners"],"to":{"amount":11}}
 fog.density | scene.setFog {"scene":"$scene","density":11} | {"of":"$scene","path":["fog"],"to":{"density":11}}
 fog.height | scene.setFog {"scene":"$scene","height":100001} | {"of":"$scene","path":["fog"],"to":{"height":100001}}
 fog.falloff | scene.setFog {"scene":"$scene","falloff":0} | {"of":"$scene","path":["fog"],"to":{"falloff":0}}
@@ -206,6 +208,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | project.setShotNumbers | a newer version can know more styles
 - | scene.applyLook | it takes only names
 - | scene.applySet | what is in the set is looked at like everything else
+- | scene.resetCorners | what it leaves behind is a value that was there
 - | scene.deleteFog | what it leaves behind is a value that was there
 - | scene.deleteHour | what it leaves behind is a value that was there
 - | scene.setNumber | a number can be any text
@@ -233,6 +236,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
+@ commands/fog.rs | 1 | how far one sees, which is written as how thick it is
 @ commands/follow.rs | 1 | how long it takes to change over
 @ commands/keys.rs | 1 | moments of handles
 @ commands/layer.rs | 2 | a weight without an end, and how long it takes to go away

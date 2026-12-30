@@ -155,7 +155,13 @@ test("the page keeps twenty that ended, and what failed can be done again", asyn
     asks.push(ask);
     return "";
   });
-  const film = { film: "fi_1", width: 64, height: 36, as: "video" } as const;
+  const film = {
+    film: "fi_1",
+    width: 64,
+    height: 36,
+    as: "video",
+    draws: { samples: 1, ways: 0 },
+  } as const;
   const ids: string[] = [];
   const job = (id: string, state: Job["state"]): Job => {
     const canCancel = state === "running";

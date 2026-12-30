@@ -180,7 +180,8 @@ async function own(page: Page) {
         canvas.dataset.own = id;
         canvas.style.cssText = "display:block;width:640px;height:360px";
         document.body.append(canvas);
-        const usual = { what: "filmed", from: null, quality: 1, hidden: false, size: [640, 360] };
+        const quality = { points: 1, samples: 1, ways: 0, pictures: 1 };
+        const usual = { what: "filmed", from: null, quality, hidden: false, size: [640, 360] };
         const offscreen = canvas.transferControlToOffscreen();
         const added = { do: "addView", view: { ...usual, ...change, id }, canvas: offscreen };
         const { ok, why } = await (window as never as Own).ask(added, offscreen);
@@ -491,7 +492,7 @@ test("the small picture shows something else, and changes places with the big on
   await what("filmed", BALL);
   await shows(page, small, box, false);
 
-  await page.getByRole("combobox", { name: "Quality" }).selectOption("Half");
+  await page.getByRole("combobox", { name: "Quality" }).selectOption("Fast");
   const half = size.map((side) => Math.round(side / 2)).join("x");
   await expect(main).toHaveAttribute("data-size", half);
 });

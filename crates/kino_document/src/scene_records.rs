@@ -95,6 +95,13 @@ record! {
         sun_glow as "sunGlow": Value<f64> = Value::Fixed(0.5),
         max: Value<f64> = Value::Fixed(1.0),
     }
+    /// How much darker it is where little of the light from all around arrives, as in corners and
+    /// where things touch. Everything within `reach` meters counts, and less the further away it
+    /// is. With an `amount` of 1 as much light is missing as is taken, with 0 none, and with more
+    /// it looks drawn.
+    Corners {
+        reach: Value<f64> = Value::Fixed(0.5), amount: Value<f64> = Value::Fixed(1.0),
+    }
     /// From `t` on it is like this. `over` is how long it takes to become so.
     Weather { t: Time, kind: String, over: Time = Time::default(), }
     /// Where it blows to, in meters per second.
@@ -240,7 +247,27 @@ record! {
     StoryAt { story_scene as "storyScene": StorySceneId, t: Option<Time> = None, }
 }
 
+impl Corners {
+    /// What of it can change with time, which is all.
+    pub const VALUES: [&'static str; 2] = ["reach", "amount"];
+
+    /// All of those, with what they are called.
+    pub fn values(&self) -> impl Iterator<Item = (&'static str, &Value<f64>)> {
+        Self::VALUES.into_iter().zip([&self.reach, &self.amount])
+    }
+
+    /// The same, to change them.
+    pub fn values_mut(&mut self) -> impl Iterator<Item = (&'static str, &mut Value<f64>)> {
+        let all = [&mut self.reach, &mut self.amount];
+        Self::VALUES.into_iter().zip(all)
+    }
+}
+
 impl Fog {
+    /// One sees so many meters far when the part of the light that gets lost on each is 1, and
+    /// twice as far with half of that. Black and white are only 2% apart there (Koschmieder, 1924).
+    pub const SIGHT: f64 = 3.912;
+
     /// What of it can change with time.
     pub const VALUES: [&'static str; 6] =
         ["density", "height", "start", "sunGlow", "max", "falloff"];

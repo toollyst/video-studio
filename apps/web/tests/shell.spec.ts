@@ -4,7 +4,7 @@ import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again } from "./again.ts";
 import { allPanels } from "./film.ts";
-import { inFull } from "./looks.ts";
+import { plainly } from "./looks.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 
@@ -12,7 +12,7 @@ const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
 
 let errors: string[] = [];
-test.beforeEach(({ context }) => inFull(context));
+test.beforeEach(({ context }) => plainly(context));
 test.beforeEach(({ page }) => {
   errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -239,7 +239,7 @@ test("a screen with finer points gets more of them", async ({ playwright, launch
   const args = [...(launchOptions.args ?? []), ...finer];
   const browser = await playwright.chromium.launch({ ...launchOptions, args });
   const page = await browser.newPage({ viewport: null });
-  await inFull(page.context());
+  await plainly(page.context());
   await open(page);
   await allPanels(page);
   expect(await fits(page, 2)).toBe(1280);

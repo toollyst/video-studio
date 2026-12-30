@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { again } from "./again.ts";
 import { call } from "./kept.ts";
-import { inFull, looksLike } from "./looks.ts";
+import { looksLike, plainly } from "./looks.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
-test.beforeEach(({ context }) => inFull(context));
+test.beforeEach(({ context }) => plainly(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 
 const BOX = "en_01kdvdna05e008000000000005";

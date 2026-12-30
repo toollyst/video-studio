@@ -66,7 +66,7 @@ kino <command>
         It ends with 1 when the file is broken, and says where. The file stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
-          [--camera <which> | --what plan] [--report] -o <file.png>
+          [--samples 1|4] [--ways <number>] [--camera <which> | --what plan] [--report] -o <file.png>
         one frame of the first film as a PNG. The first frame is 0.
         <time> is 2.5s, a timecode of the film like 00:00:07:05 or 7:05, 173f, or a whole number
         of flicks, of which a second has 705600000.
@@ -74,8 +74,12 @@ kino <command>
         A plan is all of that scene from above, and every kind of thing has one color in it.
         Without --size, the picture is as large as the film.
 
+        --samples is how often the edges in every point are looked at, 1 or 4, and --ways along
+        how many lines every point looks for what makes a corner dark, from 0 to 16. Without
+        them, both are as in the app. All pictures and films can be made with them.
+
   pictures <project folder> [--shots <which>] [--from <number>] [--to <number>]
-           [--size <width>x<height>] [--again] [--progress] [--report] -o <folder>
+           [--size <width>x<height>] [--samples 1|4] [--ways <number>] [--again] [--progress] [--report] -o <folder>
         these frames and all in between, as film-000000.png and so on. A picture that is
         there already stays as it is, whatever is in it, unless --again is given.
         <which> are shots by their numbers or ids, with commas in between: 001-0010,001-0030.
@@ -86,7 +90,7 @@ kino <command>
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
         [--size <width>x<height>] [--quality small|normal|large] [--sound aac|flac]
-        [--progress] -o <file.mp4>
+        [--samples 1|4] [--ways <number>] [--progress] -o <file.mp4>
         the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
         and AAC when something is heard. It also says what the project is called, and which
         timecode its frames have, unless the first one is 00:00:00:00.

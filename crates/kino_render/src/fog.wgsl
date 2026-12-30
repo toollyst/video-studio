@@ -26,6 +26,9 @@ struct kino_Input {
 @group(0) @binding(2) var kino_mirrors: texture_cube<f32>;
 @group(0) @binding(3) var kino_evenly: sampler;
 
+// Which sample of the point is drawn, when it has several.
+var<private> kino_which: i32 = 0;
+
 struct kino_Point {
     @builtin(position) position: vec4f,
     @location(0) at: vec2f,
@@ -83,7 +86,7 @@ fn kino_from_fog(way: vec3f) -> vec3f {
 
 // How much of a point is hidden, and `way` how it is seen in the world.
 fn kino_hidden(point: kino_Point, way: vec3f, long: f32) -> f32 {
-    let deep = textureLoad(kino_depth, vec2u(point.position.xy), 0);
+    let deep = textureLoad(kino_depth, vec2u(point.position.xy), kino_which);
     let start = kino_input.thick.w;
     let high = way.y * start - kino_input.thick.y;
     let far = kino_input.back.w / max(deep, 1e-30) * long - start;
@@ -93,12 +96,24 @@ fn kino_hidden(point: kino_Point, way: vec3f, long: f32) -> f32 {
     return min(1.0 - exp(-before), kino_input.around.w);
 }
 
-@fragment
-fn kino_seen(point: kino_Point) -> @location(0) vec4f {
+fn kino_drawn(point: kino_Point) -> vec4f {
     let aside = point.at / vec2f(kino_input.right.w, kino_input.up.w);
     let along = kino_input.right.xyz * aside.x + kino_input.up.xyz * aside.y - kino_input.back.xyz;
     let long = length(along);
     let way = along / long;
     let hidden = kino_hidden(point, way, long);
     return vec4f(min(kino_from_fog(way), vec3f(65504.0)) * hidden, hidden);
+}
+
+@fragment
+fn kino_seen(point: kino_Point) -> @location(0) vec4f {
+    return kino_drawn(point);
+}
+
+@fragment
+fn kino_seen_often(
+    point: kino_Point, @builtin(sample_index) which: u32,
+) -> @location(0) vec4f {
+    kino_which = i32(which);
+    return kino_drawn(point);
 }

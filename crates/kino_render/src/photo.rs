@@ -6,6 +6,7 @@ use std::rc::Rc;
 use kino_frame::Photo;
 use kino_gpu::{Gpu, wgpu};
 
+use crate::paints::shader;
 use crate::scene_pass::{Axes, bytes};
 use crate::sky::pipeline;
 
@@ -13,7 +14,8 @@ const INPUT: u64 = 3 * 16;
 
 struct Tools {
     layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
+    /// For pictures with one sample at every point, and with more.
+    pipelines: [Option<wgpu::RenderPipeline>; 2],
     sampler: wgpu::Sampler,
 }
 
@@ -55,12 +57,12 @@ impl Drawn {
     pub fn ready(
         &mut self,
         gpu: &Gpu,
-        format: wgpu::TextureFormat,
+        (format, samples): (wgpu::TextureFormat, u32),
         photo: &wgpu::TextureView,
         (axes, lens, more): (&Axes, [f32; 2], f32),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
         let mut tools = self.tools.borrow_mut();
-        let tools = tools.get_or_insert_with(|| Tools::new(gpu, format, self.alone));
+        let tools = tools.get_or_insert_with(|| Tools::new(gpu));
         // Nobody else may still have to be drawn with what is in there.
         let input = self.input.get_or_insert_with(|| {
             gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -94,12 +96,22 @@ impl Drawn {
                 },
             ],
         });
-        (tools.pipeline.clone(), group)
+        let layout = &tools.layout;
+        let there = &mut tools.pipelines[usize::from(samples > 1)];
+        let pipeline = there.get_or_insert_with(|| {
+            // The light of things comes from a few points, and a sun can lie between them.
+            let often = if self.alone { 2.0 } else { 1.0 };
+            let shader = shader(gpu, "photo", kino_shade::wgsl!("photo.wgsl").into());
+            let target = (format.into(), self.alone, samples);
+            let constants = [("kino_often", often)];
+            pipeline(gpu, &shader, layout, ("kino_seen", target, &constants))
+        });
+        (pipeline.clone(), group)
     }
 }
 
 impl Tools {
-    fn new(gpu: &Gpu, format: wgpu::TextureFormat, alone: bool) -> Self {
+    fn new(gpu: &Gpu) -> Self {
         let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -123,12 +135,8 @@ impl Tools {
                 label: Some("photo"),
                 entries: &[entry(0, number), entry(1, picture), entry(2, sampler)],
             });
-        // The light of things comes from a few points, and a sun can lie between them.
-        let often = if alone { 2.0 } else { 1.0 };
-        let shader = wgpu::include_wgsl!("photo.wgsl");
-        let how = (format.into(), alone, &[("kino_often", often)][..]);
         Self {
-            pipeline: pipeline(gpu, shader, &layout, how),
+            pipelines: [None, None],
             layout,
             sampler: gpu.device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("photo"),

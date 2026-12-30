@@ -300,6 +300,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setSky": [null, picks("Behind everything", "hour"), ["The sky at an hour"]],
   "scene.setHour": [atHour, types("Hour", "18"), ["18"]],
   "scene.applyLook": [null, presses("Night of a film"), ["night"]],
+  "scene.setCorners": [null, types("Dark corners", "2"), ["2"]],
+  "scene.resetCorners": [types("Dark corners", "2"), presses("As at first"), []],
   "scene.setFog": [ticksFog, types("One sees", "100"), ["100"]],
   "scene.deleteFog": [ticksFog, ticksFog, []],
   "scene.setSkyPhoto": [inPhoto, types("Turned", "90"), ["90"]],
