@@ -70,6 +70,10 @@ define! {
         temperature: Option<f64> => ["5000"],
         /// Above 0 more magenta, below 0 more green, from -150 to 150.
         tint: Option<f64> => ["10"],
+        /// How bright the light is that contrast leaves as it is, where 1 is white: what is
+        /// brighter gets brighter still, and what is darker darker. From 0.0001 to 10000, and 0.18
+        /// is middle grey.
+        middle: Option<f64> => ["0.4"],
         /// Whether colors that are too strong for the screen are pulled in.
         compress: Option<bool>,
     }
@@ -126,7 +130,13 @@ fn set_grade(work: &mut Work, args: SetGrade) -> Done {
         let output = Output::newest(&name);
         work.set(Place::Film(id), &[Step::Field("output")], &output)?;
     }
-    let numbers = [args.bright, args.contrast, args.temperature, args.tint];
+    let numbers = [
+        args.bright,
+        args.contrast,
+        args.temperature,
+        args.tint,
+        args.middle,
+    ];
     for (at, ((name, ..), is)) in RANGES.into_iter().zip(numbers).enumerate() {
         let Some(is) = is else {
             continue;

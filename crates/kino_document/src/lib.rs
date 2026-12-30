@@ -77,10 +77,10 @@ pub use records::*;
 pub use rules::{Breaks, Broken, FAR, Held, Rule, Was, lines_of, range, wrong_asset};
 pub use scene_records::{
     Act, ActStart, AirBand, AirDust, Anchor, Axes, Beat, Calendar, Channel, Clip, Clock, Clouds,
-    Contact, Continuity, Corners, Crowd, Event, FacingSpan, Fix, Focus, Fog, Follow, Hit, Hold,
-    Home, LookAt, Override, PositionSpan, Raw, Release, Rig, RigPart, Row, RowId, Show, Sky,
-    SkyPhoto, Stepped, StoryAt, StoryScene, SunWay, Surface, Target, Weather, Wind, Words, World,
-    WorldAir, WorldExposure, WorldGround, WorldNight, WorldSun,
+    Contact, Continuity, Corners, Crowd, Event, FacingSpan, Fix, Focus, Fog, Follow, FoundSun, Hit,
+    Hold, Home, LookAt, Override, PlainDay, PositionSpan, Raw, Release, Rig, RigPart, Row, RowId,
+    Show, Sky, SkyPhoto, Stepped, StoryAt, StoryScene, SunWay, Surface, Target, Weather, Wind,
+    Words, World, WorldAir, WorldExposure, WorldGround, WorldNight, WorldSun,
 };
 pub use usual::{
     Ghosts, Given, Hand, Lamps, Playing, Shadow, Showing, Small, Undoing, Usual, Working,

@@ -69,7 +69,7 @@
 }
 === films/fi_00000000000000000000000001/film.json
 {
-  "format": "film/2",
+  "format": "film/3",
   "id": "fi_00000000000000000000000001",
   "name": "Film",
   "order": "a0",
@@ -88,7 +88,7 @@
 {"id":"xx_1", "of a kind": "nobody knows"}
 === locations/lo_00000000000000000000000001/location.json
 {
-  "format": "location/4",
+  "format": "location/5",
   "id": "lo_00000000000000000000000001",
   "name": "Stage",
   "order": "a0"
@@ -136,7 +136,7 @@
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","label":"Left","parent":{"placement":"pl_00000000000000000000000001","part":"roof","inheritScale":false},"at":{"p":{"f":"sin(t)"},"q":{"from":"rs_1"},"s":[2,2,2],"k":[0.2,0,0]},"pinned":true}
 === scenes/sc_00000000000000000000000001/scene.json
 {
-  "format": "scene/11",
+  "format": "scene/12",
   "id": "sc_00000000000000000000000001",
   "name": "Scene",
   "number": "1",

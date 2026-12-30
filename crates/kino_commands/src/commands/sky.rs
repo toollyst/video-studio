@@ -390,7 +390,7 @@ pub fn put_changed(work: &mut Work, id: SceneId, sky: &Sky) -> Done {
             }
         )*};
     }
-    each!(time date haze);
+    each!(time date haze plain);
     perhaps!(kind color clouds moon photo);
     let (Some(is), Some(was)) = (&sky.world, &old.world) else {
         perhaps!(world);

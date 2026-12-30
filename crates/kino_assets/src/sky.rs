@@ -16,16 +16,42 @@ use crate::levels::{Levels, shared};
 
 /// What light surfaces needs no more points than this, from left to right.
 const WIDE: u32 = 1024;
-/// How far around the sun its light is that a lens spreads, in degrees, and how far from there
-/// the sky is as it would be without it.
-const GLARE: f64 = 3.0;
-const BESIDE: f64 = 4.5;
-/// It is a sun when it is so many times as bright as that, and gives what faces it at least this
-/// part of what the floor gets.
-const BRIGHTER: f64 = 10.0;
-const PART: f64 = 0.1;
+/// What is taken for a sun.
+pub(crate) struct Finds {
+    /// How far around the sun its light is that a lens spreads, in degrees, and how far from there
+    /// the sky is as it would be without it.
+    glare: f64,
+    beside: f64,
+    /// It is a sun when it is so many times as bright as that, and gives what faces it at least
+    /// this part of what the floor gets.
+    brighter: f64,
+    part: f64,
+}
 
-/// In cd/m² the sun has less than a fifth of this, so nothing is as bright as that.
+impl Finds {
+    /// Four numbers with `-` between them, or none for what files without them mean.
+    pub(crate) fn read(text: &str) -> Option<Self> {
+        let text = if text.is_empty() {
+            "3-4.5-10-0.1"
+        } else {
+            text
+        };
+        let all: Vec<f64> = text.split('-').map_while(|x| x.parse().ok()).collect();
+        let [glare, beside, brighter, part] = all[..] else {
+            return None;
+        };
+        let fine = all.iter().all(|x| x.is_finite());
+        fine.then_some(Self {
+            glare,
+            beside,
+            brighter,
+            part,
+        })
+    }
+}
+
+/// Nothing is as bright as that: in cd/m² the sun has less than a fifth of it. Files write numbers
+/// without an end as one like this.
 const TOO_BRIGHT: f32 = 1e10;
 
 type Rgb = [f64; 3];
@@ -135,14 +161,14 @@ impl Sky {
 
     /// The sun, when there is one: from where it comes and how much of its light is on what faces
     /// it. With `out` there is only sky where it was.
-    fn sun(&mut self, floor: f64, out: bool) -> Option<Sun> {
+    fn sun(&mut self, floor: f64, out: bool, finds: &Finds) -> Option<Sun> {
         let mut toward = self.brightest();
         let mut found = None;
         // What was the brightest part becomes the middle of the light.
         for _ in 0..4 {
             let (near, beside) = {
-                let all = self.near(toward, BESIDE);
-                let least = cos(GLARE.to_radians());
+                let all = self.near(toward, finds.beside);
+                let least = cos(finds.glare.to_radians());
                 all.into_iter()
                     .partition::<Vec<_>, _>(|(.., way)| dot(*way, toward) >= least)
             };
@@ -161,8 +187,8 @@ impl Sky {
         let most = near
             .iter()
             .map(|(at, ..)| bright(self.points[*at].map(f64::from)));
-        let is_sun = most.fold(0.0, f64::max) >= BRIGHTER * bright(sky).max(1e-30)
-            && bright(sum) >= PART * floor
+        let is_sun = most.fold(0.0, f64::max) >= finds.brighter * bright(sky).max(1e-30)
+            && bright(sum) >= finds.part * floor
             && toward[1] > 0.0;
         if !is_sun {
             return None;
@@ -243,6 +269,7 @@ pub(crate) fn prepare(
     (about, size): (&AboutPicture, [u32; 2]),
     (space, guessed): (Space, bool),
     (seen, out): (bool, bool),
+    finds: &Finds,
 ) -> (Found, Levels) {
     let rows = primaries(about, space);
     let most = match &points {
@@ -272,7 +299,7 @@ pub(crate) fn prepare(
         points,
     };
     let floor = sky.floor();
-    let sun = sky.sun(floor, out);
+    let sun = sky.sun(floor, out, finds);
     let by = (1.0 / (floor * f64::from(PictureShape::SKY))) as f32;
     let mut shape = PictureShape {
         size,

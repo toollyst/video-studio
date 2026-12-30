@@ -177,6 +177,9 @@ pub struct Fog {
     pub start: f64,
     /// How much of the light of the sun goes straight on in it, from 0 to 1.
     pub sun_glow: f64,
+    /// How straight that goes: near 1 it is seen only close around the sun, with 0 it goes
+    /// everywhere, and below 0 it comes back.
+    pub ahead: f64,
     /// The largest part of anything that it hides.
     pub max: f64,
     /// How many times as thick it is for light on its way to a thing as for what is seen in it.

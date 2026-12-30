@@ -152,6 +152,7 @@ pub fn answer_fog(project: &Project, args: &FogOf) -> Result<Json, Refusal> {
         ("sunGlow", now.sun_glow.write()),
         ("max", now.max.write()),
         ("dims", now.dims.write()),
+        ("ahead", now.ahead.write()),
         ("color", as_written(color)),
         ("keys", keys),
     ]))

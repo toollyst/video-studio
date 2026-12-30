@@ -12,8 +12,9 @@ use crate::scene_pass::{Axes, bytes};
 
 /// Seven times four numbers, and for each sun twice as many.
 const INPUT: u64 = (7 + 2 * Sky::MOST as u64) * 16;
-/// Above this, in cd/m², nobody sees the stars, which take the longest.
-const DARK: f32 = 200.0;
+/// What the brightest star has to add to the sky to be made, as a part of that. With less no
+/// picture changes, not even one with 1024 steps between black and white.
+const SEEN: f32 = 0.0025;
 
 /// What draws it, once with stars and once without, and each for pictures with one sample at
 /// every point and with more. It is there as soon as there is a sky.
@@ -60,7 +61,12 @@ impl Drawn {
         (axes, lens, point, more): (&Axes, [f32; 2], Option<f32>, f32),
     ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
         let bright = sky.clear * sky.starlight;
-        let has_stars = point.is_some() && bright > 0.0 && sky.zenith() < DARK * sky.starlight;
+        let has_stars = point.is_some_and(|wide| {
+            // As bright as `kino_star` makes the middle of the brightest.
+            let wide = (1.4 * wide).min(0.25 / 64.0);
+            let star = 1.884e-5 * 3.0 / (std::f32::consts::PI * wide * wide);
+            bright > 0.0 && star * bright > SEEN * sky.zenith()
+        });
         let suns = &sky.suns[..sky.suns.len().min(Sky::MOST)];
         let alone = self.alone;
         let which = usize::from(has_stars) + 2 * usize::from(samples > 1);

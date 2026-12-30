@@ -6,7 +6,7 @@ seed 1767225600000
 project.rename {"name":"First light"}
 film = film.create {"name":"Film"}
 film.setFormat {"film":"$film","fps":[60,1]}
-film.setGrade {"film":"$film","transform":"agx","bright":0.6,"contrast":1.25}
+film.setGrade {"film":"$film","transform":"agx","bright":0.6,"contrast":1.45,"middle":0.4}
 plain = scene.create {"name":"Plain","newLocation":"lo_01kdvdna00e08881040g208104","locationName":"The plain","sky":{"kind":"hour"}}
 # On the equator the sun rises straight up, and here right behind the gate.
 location.setEarth {"location":"lo_01kdvdna00e08881040g208104","latlong":[0,0],"north":-90,"zone":0}
@@ -21,7 +21,7 @@ scene.setHour {"scene":"$plain","time":22794.0,"date":"2026-09-22","haze":3,"clo
 sky.setSun {"scene":"$plain","sun":"sun","size":2.2}
 sky.addSun {"scene":"$plain","sun":"moon","body":{"name":"Moon","way":{"kind":"still","high":11.5,"around":76.5},"size":11,"power":11,"temperature":4900,"shadows":false}}
 # The fog takes the light on its way as well. It lies thick when the sun comes up, and lifts then.
-scene.setFog {"scene":"$plain","height":3,"falloff":14,"start":3,"sunGlow":0.85,"dims":1}
+scene.setFog {"scene":"$plain","height":3,"falloff":14,"start":3,"sunGlow":0.85,"ahead":0.74,"dims":1}
 scene.setFog {"scene":"$plain","sight":1300,"t":0}
 scene.setFog {"scene":"$plain","sight":1300,"t":10572240000}
 scene.setFog {"scene":"$plain","sight":240,"t":10584000000}

@@ -4,10 +4,10 @@
 use kino_math::color::{AP1, REC709, Rows, after, back, between, light, on_screen, through};
 use kino_math::{log2, pow};
 
-use crate::grade::MIDDLE;
-
 /// How much of each number comes from the two others. That is what turns strong light white.
 const MIXED: [f64; 3] = [0.18, 0.12, 0.22];
+/// Middle grey, as the makers of this formula have it.
+const MIDDLE: f64 = 0.18;
 /// Stops below middle grey, and all of them.
 pub const BELOW: f64 = 10.0;
 pub const STOPS: f64 = 16.5;

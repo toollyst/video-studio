@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, Color, Entity, EntityId, Field, Film, FilmId, Is, Json, Length, Location, LocationId,
-    Motion, Order, Part, Place, Placement, PlacementId, Project, Remark, Scene, SceneId, Shot,
-    ShotId, Sky, Tone, Turn, Value, kind_at, version_of,
+    At, Body, Color, Entity, EntityId, Field, Film, FilmId, FoundSun, Is, Json, Length, Location,
+    LocationId, Motion, Order, Part, Place, Placement, PlacementId, PlainDay, Project, Remark,
+    Scene, SceneId, Shot, ShotId, Sky, Tone, Turn, Value, kind_at, version_of,
 };
 
 use kino_evaluate::{
@@ -284,6 +284,7 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
             ("lux", is.lux.write()),
             ("shown", is.shown.write()),
             ("sun", is.sun.write()),
+            ("finds", finds(&is.finds)),
         ])
     });
     let sky = kind
@@ -298,10 +299,33 @@ fn scene(id: SceneId, scene: &Scene) -> Json {
         ("sky", or_nothing(sky)),
         ("skyColor", as_written(color.as_ref())),
         ("skyPhoto", photo.write()),
+        ("skyPlain", plain(&scene.sky.plain)),
         ("exposure", ev_said(scene).write()),
         ("exposureAuto", scene.exposure_auto.write()),
         ("daylight", daylight_of(scene).write()),
         ("sunShadows", scene.sun_shadows.write()),
+    ])
+}
+
+fn finds(is: &FoundSun) -> Json {
+    object([
+        ("glare", is.glare.write()),
+        ("beside", is.beside.write()),
+        ("brighter", is.brighter.write()),
+        ("part", is.part.write()),
+        ("size", is.size.write()),
+    ])
+}
+
+fn plain(is: &PlainDay) -> Json {
+    object([
+        ("lux", is.lux.write()),
+        ("toward", is.toward.write()),
+        ("size", is.size.write()),
+        ("color", is.color.write()),
+        ("around", is.around.write()),
+        ("aroundColor", is.around_color.write()),
+        ("behind", is.behind.write()),
     ])
 }
 
@@ -323,6 +347,7 @@ fn film(id: FilmId, film: &Film) -> Json {
                 ("contrast", grade.contrast.write()),
                 ("temperature", grade.temperature.write()),
                 ("tint", grade.tint.write()),
+                ("middle", grade.middle.write()),
                 ("compress", compress.write()),
             ]),
         ),

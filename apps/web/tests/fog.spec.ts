@@ -77,10 +77,20 @@ test("a fog comes, changes over time and goes", async ({ page }, info) => {
   await types(page, "It takes from lights", "1");
   await expect.poll(() => looks(page)).toBe(thick);
 
+  // The light of the sun stays close around it, or comes back to where it is from.
+  await expect(field(page, "How close to it")).toHaveValue("0.7");
+  await types(page, "How close to it", "-0.7");
+  await another(page, thick);
+  await types(page, "How close to it", "1");
+  await expect(page.getByRole("alert")).toContainText('"ahead"');
+  await types(page, "How close to it", "0.7");
+  await expect.poll(() => looks(page)).toBe(thick);
+
   // A color of its own has nothing of the sun.
   await field(page, "A color of its own").click();
   await expect(field(page, "Color of the fog")).toHaveValue("#ccd9e6");
   await expect(field(page, "Around the sun")).toHaveCount(0);
+  await expect(field(page, "How close to it")).toHaveCount(0);
   await another(page, thick);
   await field(page, "A color of its own").click();
   await expect.poll(() => looks(page)).toBe(thick);

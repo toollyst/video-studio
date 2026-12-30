@@ -5,7 +5,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use kino_document::{
-    Body, Entity, Field, Material, Names, Part, PlacementId, Project, SceneId, Value, View,
+    Body, Entity, Field, Material, Names, Part, PlacementId, PlainDay, Project, SceneId, Value,
+    View,
 };
 use kino_frame::{
     Camera, Exposure, Flat, Light, Maps, MeshKey, Moment, PaintKey, PictureKey, Place, Surface,
@@ -45,6 +46,8 @@ pub struct SceneMoment {
     pub photo: Option<PhotoSky>,
     /// The light of the day that comes in, when it is not the usual one.
     pub daylight: Option<Daylight>,
+    /// What a day without an hour is like in it, when that is not the usual one.
+    pub plain: Option<PlainDay>,
     /// Whether the sun among its lights is only a moon.
     pub moon: bool,
     /// Which placement the number of a thing stands for: all of the scene, by id. As long as no
@@ -128,6 +131,7 @@ impl fmt::Debug for SceneMoment {
             hour,
             photo,
             daylight,
+            plain,
             moon,
             numbers,
             shapes: _,
@@ -146,6 +150,7 @@ impl fmt::Debug for SceneMoment {
             .field("hour", hour)
             .field("photo", photo)
             .field("daylight", daylight)
+            .field("plain", plain)
             .field("moon", moon)
             .field("numbers", numbers)
             .field("shapes", &kino_math::map(self.all_shapes()))
@@ -165,6 +170,7 @@ impl PartialEq for SceneMoment {
             hour,
             photo,
             daylight,
+            plain,
             moon,
             numbers,
             shapes: _,
@@ -181,6 +187,7 @@ impl PartialEq for SceneMoment {
             && *hour == other.hour
             && *photo == other.photo
             && *daylight == other.daylight
+            && *plain == other.plain
             && *moon == other.moon
             && *numbers == other.numbers
             && kino_math::map(self.all_shapes()) == kino_math::map(other.all_shapes())
@@ -475,6 +482,10 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
         sky: sky.map(|sky| shown_color(sky.color.as_ref()).unwrap_or_else(|_| grey())),
         hour: of.and_then(|scene| hour_of(project, scene, standing.time())),
         daylight: of.map(Daylight::of).filter(|is| *is != Daylight::default()),
+        plain: of
+            .map(|scene| &scene.sky.plain)
+            .filter(|is| **is != PlainDay::default())
+            .cloned(),
         numbers: Arc::clone(&stills.numbers),
         still: Arc::clone(&stills.needs),
         ..SceneMoment::default()

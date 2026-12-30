@@ -2,7 +2,7 @@ import { Choice } from "@kopfkino/ui";
 import type { Drag } from "../bridge/drag.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Panel } from "../Panel.tsx";
-import { Numbers } from "../values/Numbers.tsx";
+import { brief, Numbers } from "../values/Numbers.tsx";
 import { Slider } from "../values/Slider.tsx";
 
 type Film = Outline["films"][number];
@@ -49,6 +49,20 @@ export function Grade({ film, run, drag }: Props) {
       {SLIDERS.map((slider) => (
         <One key={`${film.id} ${slider.name}`} {...slider} film={film} drag={drag} />
       ))}
+      <p>
+        <Numbers
+          as="number"
+          step={0.005}
+          min={0.0001}
+          max={10000}
+          labels={["Contrast turns around"]}
+          values={[film.grade.middle]}
+          show={(x) => brief(x, 4)}
+          hint="Light as bright as that stays as it is. 0.18 is middle grey, and 1 is white"
+          does="film.setGrade"
+          args={([middle = 0.18]) => ({ film: film.id, middle })}
+        />
+      </p>
       <p>
         <label>
           <input

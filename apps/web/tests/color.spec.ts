@@ -129,6 +129,17 @@ test("a hand sees what it does to the light, and takes it back in one step", asy
   await field(page, "Brightness").fill("1.5");
   await field(page, "Brightness").press("Enter");
   before = await shows(page, before, false);
+  // Contrast leaves this light as it is, and alone it does nothing.
+  await expect(field(page, "Contrast turns around")).toHaveValue("0.18");
+  await field(page, "Contrast").fill("1.5");
+  await field(page, "Contrast").press("Enter");
+  const strong = await shows(page, before, false);
+  await field(page, "Contrast turns around").fill("0.6");
+  await field(page, "Contrast turns around").press("Enter");
+  await shows(page, strong, false);
+  await undo.click();
+  await undo.click();
+  await shows(page, before);
   await page.getByRole("combobox", { name: "Color transform" }).selectOption("agx");
   before = await shows(page, before, false);
   const compress = page.getByRole("checkbox");

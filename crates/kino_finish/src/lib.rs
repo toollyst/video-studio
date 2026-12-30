@@ -36,7 +36,7 @@ pub fn finish(light: [f64; 3], how: &Finish) -> [f64; 3] {
     } else {
         light
     };
-    let light = grade::contrast(light.map(|x| x.max(0.0)), how.contrast);
+    let light = grade::contrast(light.map(|x| x.max(0.0)), how.contrast, how.middle);
     let light = match how.transform {
         Transform::Plain => through(&between(AP1, REC709), light),
         Transform::Aces2 => ACES2.linear(light),
@@ -412,7 +412,7 @@ fn numbers(moment: &Moment) -> Vec<f32> {
     let [free, over] = grade::pull();
     all.extend(rows(&[free, over, near]));
     all.extend(rows(&[far, [0.0; 3], [0.0; 3]]).take(4));
-    all.push(how.contrast as f32);
+    all.extend([how.contrast, how.middle].map(|x| x as f32));
     all
 }
 

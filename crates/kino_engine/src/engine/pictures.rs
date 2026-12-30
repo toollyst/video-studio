@@ -193,7 +193,7 @@ impl Album {
             }
             return Err(why.unwrap_or_else(|| "its file is missing".into()));
         };
-        let (found, levels) = read(&bytes, file.wanted)?;
+        let (found, levels) = read(&bytes, &file.wanted)?;
         self.starts(gpu, key, found);
         let mut keep = found.line().into_bytes();
         for (level, bytes) in (0..).zip(levels) {
@@ -533,7 +533,7 @@ impl Engine {
             Some(object([
                 ("key", text(format!("{:x}", key.0))),
                 ("asset", text(&file.asset)),
-                ("wanted", text(file.wanted)),
+                ("wanted", text(&file.wanted)),
                 ("files", paths_of(&file.asset).to_vec().write()),
                 ("kept", text(kept_at(file))),
             ]))

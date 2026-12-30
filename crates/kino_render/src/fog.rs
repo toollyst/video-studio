@@ -123,7 +123,7 @@ impl Drawn {
         let around = lit.sky.filter(|_| !is_own);
         let has_sky = f32::from(u8::from(around.is_some()));
         numbers.extend([cos(turn) as f32, sin(turn) as f32, has_sky, 0.0]);
-        numbers.extend([glow as f32, suns.len() as f32, 0.0, 0.0]);
+        numbers.extend([glow as f32, suns.len() as f32, fog.ahead as f32, 0.0]);
         numbers.extend(suns.as_flattened());
         gpu.queue.write_buffer(input, 0, &bytes(&numbers));
         let around = around.map_or(&tools.none, |is| &is.mirrored);

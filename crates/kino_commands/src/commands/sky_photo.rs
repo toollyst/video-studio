@@ -31,6 +31,16 @@ define! {
         /// Whether the sun in it, when there is one, is a light of its own with shadows. Without
         /// that it is only a bright point of the sky.
         sun: Option<bool> => ["false"],
+        /// How many degrees around the brightest place are taken for the sun.
+        glare: Option<f64> => ["2"],
+        /// Up to how many degrees the sky just beside it is, which it is compared with.
+        beside: Option<f64> => ["6"],
+        /// How many times as bright as that it has to be, or there is no sun in it.
+        brighter: Option<f64> => ["30"],
+        /// Which part of all light on the floor has to come from there, or there is no sun in it.
+        part: Option<f64> => ["0.02"],
+        /// How many degrees that sun is wide. The wider, the softer its shadows are at their edges.
+        size: Option<f64> => ["2"],
         /// What is behind everything when the photo is not shown.
         color: Option<Json> => [r#"{"space":"srgb","v":[0,0,0.2]}"#],
     }
@@ -83,6 +93,18 @@ fn set_sky_photo(work: &mut Work, args: SetSkyPhoto) -> Done {
     photo.name = args.name.unwrap_or(photo.name);
     photo.shown = args.shown.unwrap_or(photo.shown);
     photo.sun = args.sun.unwrap_or(photo.sun);
+    let finds = &mut photo.finds;
+    for (is, to) in [
+        (&mut finds.glare, args.glare),
+        (&mut finds.beside, args.beside),
+        (&mut finds.brighter, args.brighter),
+        (&mut finds.part, args.part),
+        (&mut finds.size, args.size),
+    ] {
+        *is = to.unwrap_or(*is);
+    }
+    let wrong = photo.finds.wrong().into_iter().map(|(_, wrong)| wrong);
+    within(wrong.collect())?;
     sky.kind = Some("photo".into());
     sky.photo = Some(photo);
     work.set(Place::Scene(id), &[Step::Field("sky")], &sky)

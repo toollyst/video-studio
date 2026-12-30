@@ -1,5 +1,5 @@
 {
-  "format": "scene/11",
+  "format": "scene/12",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Scene 1",
   "number": "001",
@@ -15,7 +15,7 @@
     "sun": "pl_01kdvdna13e008000000000013",
     "moon": "pl_01kdvdna0ae00800000000000a",
     "clouds": {"cover":0.4,"height":1500},
-    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false},
+    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false,"finds":{"glare":2,"beside":6,"brighter":30,"part":0.02,"size":2}},
     "world": {
       "name": "Ours",
       "suns": {
@@ -71,7 +71,8 @@
           [16000,0]
         ]
       }
-    }
+    },
+    "plain": {"lux":40000,"toward":[-1,0.3,0.2],"size":5,"color":[1,0.6,0.3],"around":8000,"aroundColor":[0.6,0.7,1],"behind":[0.9,0.4,0.2]}
   },
   "fog": {
     "density": 0.01,
@@ -81,7 +82,8 @@
     "start": 1,
     "sunGlow": 0.8,
     "max": 0.95,
-    "dims": 0.7
+    "dims": 0.7,
+    "ahead": 0.85
   },
   "corners": {"reach":1.5,"amount":0.7},
   "exposure": 12,

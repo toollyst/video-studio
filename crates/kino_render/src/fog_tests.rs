@@ -17,6 +17,7 @@ const FOG: Fog = Fog {
     falloff: Some(3.0),
     start: 0.0,
     sun_glow: 0.5,
+    ahead: 0.7,
     max: 1.0,
     dims: 0.0,
     color: Some([1.0; 3]),
@@ -228,6 +229,7 @@ fn a_light_loses_what_lies_on_its_way() {
         start: 1e4,
         dims: 0.5,
         sun_glow: 0.0,
+        ahead: 0.7,
         color: Some([0.0; 3]),
         ..FOG
     };
@@ -299,6 +301,7 @@ fn in_a_thick_fog_there_is_nothing_but_fog() {
                 falloff: None,
                 start: 0.0,
                 sun_glow: 0.0,
+                ahead: 0.7,
                 dims: 1.0,
                 color,
                 ..FOG

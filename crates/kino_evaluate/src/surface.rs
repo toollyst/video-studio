@@ -26,7 +26,7 @@ pub struct Picture {
     /// The SHA-256 of the file.
     pub asset: String,
     /// What it is for.
-    pub wanted: &'static str,
+    pub wanted: Cow<'static, str>,
 }
 
 impl Picture {
@@ -53,7 +53,7 @@ impl Picture {
             (_, "acescg") => ["acescg", "acescg-upright"],
             _ => ["data", "data-upright"],
         };
-        let wanted = if map.way == 1 { as_it_lies } else { upright };
+        let wanted = if map.way == 1 { as_it_lies } else { upright }.into();
         let asset = map.asset.clone();
         Some(Self { asset, wanted })
     }

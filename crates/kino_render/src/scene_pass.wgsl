@@ -28,10 +28,11 @@ struct kino_Input {
     // The fog, as light gets lost in it, and the most of that. The light of the fog itself when it
     // has a color, and whether it has. Then which of the lamps is the first of its suns, how many
     // there are, how much of their light goes straight on, and how high above the ground at 0 the
-    // camera is.
+    // camera is. At last how straight that light goes on.
     fog: vec4f,
     fog_color: vec4f,
     fog_suns: vec4f,
+    fog_ahead: vec4f,
 }
 
 // One light.
@@ -454,15 +455,15 @@ fn kino_fog_light(way: vec3f, n: vec3f, r: f32) -> vec3f {
         all *= textureSampleLevel(kino_mirrors, kino_evenly, to, level).rgb;
     }
     let first = u32(kino_input.fog_suns.x);
+    let g = kino_input.fog_ahead.x;
     for (var at = first; at < first + u32(kino_input.fog_suns.y); at++) {
         let sun = kino_lamps[at];
         // What something matte gets of it is known without looking everywhere (Ramamoorthi and
         // Hanrahan, "An efficient representation for irradiance environment maps", 2001).
         let c = dot(n, sun.at.xyz);
-        const G = kino_AHEAD;
-        let even = 1.0 + 2.0 * G * c + 1.25 * G * G * (1.5 * c * c - 0.5)
-            - 0.046875 * G * G * G * G * (35.0 * c * c * c * c - 30.0 * c * c + 3.0);
-        let ahead = mix(kino_ahead(dot(way, sun.at.xyz)), even, r * r);
+        let even = 1.0 + 2.0 * g * c + 1.25 * g * g * (1.5 * c * c - 0.5)
+            - 0.046875 * g * g * g * g * (35.0 * c * c * c * c - 30.0 * c * c + 3.0);
+        let ahead = mix(kino_ahead(g, dot(way, sun.at.xyz)), even, r * r);
         all += sun.color.rgb * 0.25 * mix(1.0, ahead, kino_input.fog_suns.z);
     }
     return all;
@@ -544,7 +545,8 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
                     sent *= left;
                     // What a sun loses is in the light of the fog. Of a lamp a part goes on nearly
                     // as before, and comes from all around.
-                    let lost = kino_left_of(much * (1.0 - kino_AHEAD * kino_input.fog_suns.z)) - left;
+                    let straight = max(kino_input.fog_ahead.x, 0.0) * kino_input.fog_suns.z;
+                    let lost = kino_left_of(much * (1.0 - straight)) - left;
                     if !is_sun && lost > 0.0 {
                         all += kino_even(is) * lamp.color.rgb * way.w * 0.25 * lost;
                     }

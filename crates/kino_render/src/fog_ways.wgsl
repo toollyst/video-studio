@@ -21,13 +21,11 @@ fn kino_before(fog: vec4f, high: f32, up: f32, far: f32) -> f32 {
     return fog.x * far * (part + (1.0 - part) * above);
 }
 
-// How much more than evenly the light of a sun goes a way with this cosine to it (Henyey and
-// Greenstein, 1941).
-const kino_AHEAD = 0.7;
-fn kino_ahead(along: f32) -> f32 {
-    const G = kino_AHEAD;
-    let on = 1.0 + G * G - 2.0 * G * along;
-    return (1.0 - G * G) / (on * sqrt(on));
+// How much more than evenly the light of a sun goes a way with this cosine to it, where `g` is how
+// straight it goes on: from -1 to 1, without these two (Henyey and Greenstein, 1941).
+fn kino_ahead(g: f32, along: f32) -> f32 {
+    let on = 1.0 + g * g - 2.0 * g * along;
+    return (1.0 - g * g) / (on * sqrt(on));
 }
 
 // The way to look for the sky there, as something very rough mirrors it. Below the horizon it is

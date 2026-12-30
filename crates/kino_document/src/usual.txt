@@ -138,10 +138,10 @@
   "parts": {"main":{"kind":"point"}}
 }
 === films/fi_00000000000000000000000001/film.json
-{"format":"film/2","id":"fi_00000000000000000000000001","name":"Film","order":"a0","fps":[24,1],"size":[1920,1080],"startTimecode":"00:00:00:00","lastShotAuto":false,"retiredNumbers":[]}
+{"format":"film/3","id":"fi_00000000000000000000000001","name":"Film","order":"a0","fps":[24,1],"size":[1920,1080],"startTimecode":"00:00:00:00","lastShotAuto":false,"retiredNumbers":[]}
 --->
 {
-  "format": "film/2",
+  "format": "film/3",
   "id": "fi_00000000000000000000000001",
   "name": "Film",
   "order": "a0"
@@ -210,10 +210,10 @@
 {"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0"}
 {"id":"pl_00000000000000000000000002","entity":"en_00000000000000000000000002","order":"a1","parent":{"placement":"pl_00000000000000000000000001"}}
 === scenes/sc_00000000000000000000000001/scene.json
-{"format":"scene/11","id":"sc_00000000000000000000000001","name":"Scene","number":"1","order":"a0","location":"lo_00000000000000000000000001","length":"auto","sky":{}}
+{"format":"scene/12","id":"sc_00000000000000000000000001","name":"Scene","number":"1","order":"a0","location":"lo_00000000000000000000000001","length":"auto","sky":{}}
 --->
 {
-  "format": "scene/11",
+  "format": "scene/12",
   "id": "sc_00000000000000000000000001",
   "name": "Scene",
   "number": "1",

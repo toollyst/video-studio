@@ -423,7 +423,25 @@ const SCENE: Shape = named!["SceneRow":
         lux: Number,
         shown: Yes,
         sun: Yes,
+        /// What of it is taken for a sun.
+        finds: Group(group![
+            glare: Number,
+            beside: Number,
+            brighter: Number,
+            part: Number,
+            size: Number,
+        ]),
     ])),
+    /// What a plain day is like in it. See `scene.setPlainDay`.
+    skyPlain: Group(group![
+        lux: Number,
+        toward: THREE,
+        size: Number,
+        color: THREE,
+        around: Number,
+        aroundColor: THREE,
+        behind: THREE,
+    ]),
     /// With which exposure value its pictures are as bright as they should be, as somebody said.
     exposure: Number,
     /// Whether that follows the light of the sky instead. `scene.sky` says what it is then.
@@ -452,6 +470,8 @@ const FILM: Shape = named!["FilmRow":
         /// In kelvin.
         temperature: Number,
         tint: Number,
+        /// The light that contrast leaves as it is.
+        middle: Number,
         /// What is really done, also when the film does not say.
         compress: Yes,
     ]),
@@ -1236,6 +1256,7 @@ pub(crate) const FOG_AT: Shape = named!["FogNow":
     sunGlow: Number,
     max: Number,
     dims: Number,
+    ahead: Number,
     /// `null` when that comes from the sky and the sun.
     color: OrNull(&Any),
     /// The moments of the scene for which something is said, and what.
@@ -1248,6 +1269,7 @@ pub(crate) const FOG_AT: Shape = named!["FogNow":
         sunGlow: OrNull(&Number),
         max: OrNull(&Number),
         dims: OrNull(&Number),
+        ahead: OrNull(&Number),
     ])),
 ];
 

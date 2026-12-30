@@ -340,7 +340,7 @@ mod tests {
         let export = engine.export(film(), &Part::default()).unwrap();
         assert!(!engine.is_ready(&export, 30, [320, 180]) && export.not_shown().is_empty());
         let key = |n| {
-            let (asset, wanted) = (hash(n), "file-upright");
+            let (asset, wanted) = (hash(n), "file-upright".into());
             kino_evaluate::Picture { asset, wanted }.key()
         };
         engine.picture_ends(key(1), Err("its file is missing".into()));

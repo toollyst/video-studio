@@ -27,6 +27,7 @@ pub fn fog_at(scene: &Scene, time: Time) -> Option<kino_frame::Fog> {
         sun_glow: value(&fog.sun_glow, &usual.sun_glow).clamp(0.0, 1.0),
         max: value(&fog.max, &usual.max).clamp(0.0, 1.0),
         dims: value(&fog.dims, &usual.dims).max(0.0),
+        ahead: value(&fog.ahead, &usual.ahead).clamp(-0.99, 0.99),
         color,
     })
 }

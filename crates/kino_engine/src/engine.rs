@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
 use kino_document::{
-    EntityId, Files, FilmId, Given, Json, LayerId, PlacementId, Project, Remark, SceneId, ShotId,
-    View,
+    EntityId, Files, FilmId, Given, Json, LayerId, PlacementId, PlainDay, Project, Remark, SceneId,
+    ShotId, View,
 };
 use kino_evaluate::{
     DOWN, FilmFrames, FilmMoment, Hour, Kept, SceneMoment, Through, above, chosen_finish,
@@ -810,7 +810,7 @@ impl Engine {
         }
         if is_scene {
             let shines = all.hour.as_ref().map(Hour::shines);
-            let is = all.daylight.unwrap_or_default();
+            let (is, plain) = (all.daylight.unwrap_or_default(), PlainDay::default());
             let sky = match (shines, &all.photo) {
                 (Some(shines), _) => SkyIs::Hour(shines),
                 (None, Some(photo)) => {
@@ -818,7 +818,7 @@ impl Engine {
                     let found = album.look(&self.gpu, &photo.light).found;
                     SkyIs::Photo(photo, found.and_then(|found| found.sun))
                 }
-                (None, None) => SkyIs::Day,
+                (None, None) => SkyIs::Day(all.plain.as_ref().unwrap_or(&plain)),
             };
             daylight(&mut all.moment, is, all.moon, sky);
             // The light stays, so that what is put in front of a color is not black.

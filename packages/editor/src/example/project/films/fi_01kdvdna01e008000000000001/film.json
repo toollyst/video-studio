@@ -1,11 +1,11 @@
 {
-  "format": "film/2",
+  "format": "film/3",
   "id": "fi_01kdvdna01e008000000000001",
   "name": "Film",
   "order": "a0",
   "fps": [60,1],
   "output": {"transform":"agx","version":1},
-  "grade": {"bright":0.6,"contrast":1.25},
+  "grade": {"bright":0.6,"contrast":1.45,"middle":0.4},
   "audio": {
     "buses": [
       {"id":"bu_01kdvdna5pe00800000000005p","kind":"master"},

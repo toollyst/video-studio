@@ -20,6 +20,7 @@ struct Input {
     behind: vec4f,
     far: vec4f,
     contrast: f32,
+    middle: f32,
 }
 
 // What is known before anything is drawn, so that no point pays for what it does not need.
@@ -84,8 +85,8 @@ fn graded(light: vec3f) -> vec3f {
     }
     c = max(c, vec3f(0.0));
     if contrasts {
-        let stops = input.contrast * log2(max(c, vec3f(1e-30)) / 0.18);
-        let more = min(0.18 * exp2(clamp(stops, vec3f(-100.0), vec3f(20.0))), vec3f(65504.0));
+        let stops = input.contrast * log2(max(c, vec3f(1e-30)) / input.middle);
+        let more = min(input.middle * exp2(clamp(stops, vec3f(-100.0), vec3f(20.0))), vec3f(65504.0));
         c = select(more, vec3f(0.0), c == vec3f(0.0));
     }
     return c;

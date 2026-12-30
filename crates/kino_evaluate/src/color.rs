@@ -78,17 +78,19 @@ pub fn finish_of(film: Option<&Film>) -> Finish {
     };
     let compress = grade.compress.unwrap_or(transform == Transform::Agx);
     // Files can say anything, and pictures need numbers.
-    let [bright, contrast, temperature, tint] = [
+    let [bright, contrast, temperature, tint, middle] = [
         (grade.bright, RANGES[0]),
         (grade.contrast, RANGES[1]),
         (grade.temperature, RANGES[2]),
         (grade.tint, RANGES[3]),
+        (grade.middle, RANGES[4]),
     ]
     .map(|(is, (_, least, most))| is.clamp(least, most));
     Finish {
         transform,
         bright,
         contrast,
+        middle,
         temperature,
         tint,
         compress: compress && transform != Transform::Plain,

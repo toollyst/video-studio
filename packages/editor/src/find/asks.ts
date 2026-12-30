@@ -262,6 +262,9 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "scene.setSkyPhoto": () => [
     { arg: "turn", label: "How far it is turned to the right, in degrees", type: "number" },
   ],
+  "scene.setPlainDay": () => [
+    { arg: "lux", label: "How many lux come from its sun", type: "number" },
+  ],
   "scene.deleteHour": () => [inTime("t", "At which moment of the scene")],
   "location.setEarth": () => [
     {

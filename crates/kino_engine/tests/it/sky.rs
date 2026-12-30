@@ -245,5 +245,63 @@ fn a_fog_looks_as_it_did() {
     );
 }
 
+/// A day without an hour is as somebody says it is.
+#[test]
+fn a_plain_day_is_what_its_scene_says() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let scene = stage.scene;
+    let mut look = |line: &str| {
+        let lines = line.replacen("{", &format!("{{\"scene\":\"{scene}\","), 1);
+        stage.files = run_file(&stage.files, &lines).unwrap().files;
+        stage.engine.open(&stage.files).unwrap();
+        let picture = stage.look([0.0, 2.0, 12.0], 0.0, 5.0, [160, 90]);
+        let points = picture.rgba.as_chunks::<4>().0;
+        // Behind everything, and the floor in front.
+        [points[160 * 2 + 80], points[160 * 85 + 80]]
+    };
+    let usual = look("scene.setSky {\"sky\":{\"kind\":\"day\"}}\n");
+    let [sky, floor] = usual;
+    assert!(sky[2] > sky[0] && floor[0] > 100, "{usual:?}");
+    // The sky of another day is red and its light too, and it is a little darker.
+    let red = look(
+        "scene.setPlainDay {\"behind\":[0.6,0.1,0.05],\"color\":[1,0.3,0.1],\"lux\":60000,\"around\":4000}\n",
+    );
+    assert!(red[0][0] > red[0][2] + 60, "{red:?}");
+    assert!(
+        red[1][0] > red[1][2] + 40 && red[1][1] < floor[1],
+        "{red:?}"
+    );
+    // With its sun below the floor only what comes from all around is left.
+    let under = look("scene.setPlainDay {\"toward\":[0,-1,0]}\n");
+    assert!(under[1][0] < red[1][0] / 2 && under[1][0] > 0, "{under:?}");
+}
+
+/// The light of a sun goes straight on in a fog, or everywhere, or comes back.
+#[test]
+fn how_straight_light_goes_on_in_a_fog_is_said() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let scene = stage.scene;
+    stage.set(13.0, r#""time":25200"#);
+    let [around, _] = stage.sun();
+    let mut look = |ahead: f64, turned: f64| {
+        let line = format!(
+            "scene.setFog {{\"scene\":\"{scene}\",\"density\":0.03,\"sunGlow\":1,\"ahead\":{ahead}}}\n"
+        );
+        stage.files = run_file(&stage.files, &line).unwrap().files;
+        stage.engine.open(&stage.files).unwrap();
+        let picture = stage.look([0.0, 2.0, 12.0], around + turned, 5.0, [160, 90]);
+        let all = picture.rgba.iter().map(|x| u64::from(*x)).sum::<u64>();
+        all as f64 / picture.rgba.len() as f64
+    };
+    let [on, even, back] = [0.7, 0.0, -0.7].map(|ahead| look(ahead, 0.0));
+    assert!(on > even + 2.0 && even > back + 2.0, "{on} {even} {back}");
+    let [on, even, back] = [0.7, 0.0, -0.7].map(|ahead| look(ahead, 180.0));
+    assert!(on < even - 2.0 && even < back - 2.0, "{on} {even} {back}");
+}
+
 /// The night of a film as the app has it.
 const NIGHT: &str = r#""name":"Moonlight","up":40,"aside":-70,"power":1,"color":[0.62,0.8,1],"moon":true,"hour":23,"haze":1"#;

@@ -1,5 +1,5 @@
 {
-  "format": "film/2",
+  "format": "film/3",
   "id": "fi_01kdvdna01e008000000000001",
   "name": "Film",
   "order": "a0",
@@ -9,7 +9,7 @@
   "lastShotAuto": true,
   "retiredNumbers": ["001-0030"],
   "output": {"transform":"agx","version":1},
-  "grade": {"bright":0.5,"contrast":1.1,"temperature":5000,"tint":0.1,"compress":true},
+  "grade": {"bright":0.5,"contrast":1.1,"temperature":5000,"tint":0.1,"compress":true,"middle":0.4},
   "aspect": [
     [9,16],
     [2.39,1]

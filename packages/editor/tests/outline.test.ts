@@ -11,7 +11,7 @@ const film = (id: string, order: string, name = ""): Outline["films"][number] =>
     fps: [24, 1],
     startTimecode: "00:00:00:00",
     output: { transform: "plain", version: 1 },
-    grade: { bright: 0, contrast: 1, temperature: 6500, tint: 0, compress: false },
+    grade: { bright: 0, contrast: 1, temperature: 6500, tint: 0, middle: 0.18, compress: false },
   };
 };
 const empty: Omit<Outline, "films"> = {

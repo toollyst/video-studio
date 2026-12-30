@@ -51,7 +51,7 @@ pub struct Skipped {
 }
 
 /// How many bytes the input of the shaders has.
-pub(crate) const INPUT: u64 = 12 * 16;
+pub(crate) const INPUT: u64 = 13 * 16;
 
 /// How much is done for a picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -680,9 +680,10 @@ impl ScenePass {
             let turned = f64::from(self.n) * 0.618_033_988_749_894_8 % 1.0;
             let turned = (turned * std::f64::consts::TAU) as f32;
             let moved = [moved[0], moved[1], turned, 0.0];
-            let [thick, color, suns] = fog;
+            let [thick, color, suns, ahead] = fog;
             let input = [
                 lens, deep, around, lit.cells, right, up, back, turn, moved, thick, color, suns,
+                ahead,
             ];
             let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
             let rows = bytes(lit.rows.as_flattened());
@@ -759,9 +760,9 @@ fn dims(moment: &Moment) -> Option<(&Fog, f64)> {
 }
 
 /// What the shader has to know of the fog. Its suns come behind all that is in the rows.
-fn in_fog(moment: &Moment, lit: &mut Lamps) -> [[f32; 4]; 3] {
+fn in_fog(moment: &Moment, lit: &mut Lamps) -> [[f32; 4]; 4] {
     let Some((fog, much)) = dims(moment) else {
-        return [[0.0; 4]; 3];
+        return [[0.0; 4]; 4];
     };
     let first = lit.rows.len();
     let suns = lit.rows[..lit.count].iter().filter(|row| row[3] < 0.0);
@@ -781,6 +782,7 @@ fn in_fog(moment: &Moment, lit: &mut Lamps) -> [[f32; 4]; 3] {
         thick.map(|x| x as f32),
         [r, g, b, f32::from(u8::from(color.is_some()))],
         [first as f32, count as f32, glow as f32, eye as f32],
+        [fog.ahead as f32, 0.0, 0.0, 0.0],
     ]
 }
 

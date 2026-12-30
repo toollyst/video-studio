@@ -74,20 +74,26 @@ pub fn paths_of(hash: &str) -> [String; 5] {
 /// a surface faces, and `normal-curved` the same along the curve of sRGB. With `-upright` at its
 /// end the picture is first turned as its file says, and otherwise it is as its points stand
 /// there. `sky` is everything that is around, `sky-light` is what it gives, with fewer points,
-/// and `sky-shade` the same without its sun: see [`PictureShape::SKY`] and [`Found::sun`]. The
-/// levels come one after another, the largest first.
+/// and `sky-shade` the same without its sun: see [`PictureShape::SKY`] and [`Found::sun`]. Behind
+/// these two there can be what is taken for a sun, as in `sky-shade-3-4.5-10-0.1`: within how many
+/// degrees it shines, up to how many the sky beside it is, how many times as bright it is as that,
+/// and which part of all light on the floor it gives at least. The levels come one after another, the largest first.
 ///
 /// # Errors
 /// When it cannot be read, or nobody knows what `wanted` means.
 pub fn prepare(bytes: &[u8], wanted: &str) -> Result<(Found, Levels), String> {
     let about = about_picture(bytes).map_err(|no| no.why().to_string())?;
     if let Some(which) = wanted.strip_prefix("sky") {
-        let how = match which {
-            "" => (true, false),
-            "-light" => (false, false),
-            "-shade" => (false, true),
-            _ => return Err(format!("nothing is known of \"{wanted}\"")),
+        let (how, finds) = match which {
+            "" => ((true, false), ""),
+            _ => match (which.strip_prefix("-light"), which.strip_prefix("-shade")) {
+                (Some(finds), _) => ((false, false), finds),
+                (_, Some(finds)) => ((false, true), finds),
+                _ => return Err(format!("nothing is known of \"{wanted}\"")),
+            },
         };
+        let finds = sky::Finds::read(finds.strip_prefix('-').unwrap_or(finds));
+        let finds = finds.ok_or_else(|| format!("nothing is known of \"{wanted}\""))?;
         let points = read_picture(bytes).map_err(|no| no.why().to_string())?;
         let points = upright(points, about.size, about.orientation);
         let size = about.upright_size();
@@ -96,6 +102,7 @@ pub fn prepare(bytes: &[u8], wanted: &str) -> Result<(Found, Levels), String> {
             (&about, size),
             said(&about.marks),
             how,
+            &finds,
         ));
     }
     let turned = wanted.strip_suffix("-upright");

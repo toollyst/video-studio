@@ -7,6 +7,8 @@ pub struct Finish {
     pub bright: f64,
     /// How far bright and dark are from each other. 1 is as it is.
     pub contrast: f64,
+    /// How bright the light is that contrast leaves as it is.
+    pub middle: f64,
     /// Light of this many kelvin becomes white, from 1000 to 15000. More is warmer.
     pub temperature: f64,
     /// Above 0 more magenta, below 0 more green.
@@ -35,6 +37,7 @@ impl Default for Finish {
             transform: Transform::Plain,
             bright: 0.0,
             contrast: 1.0,
+            middle: 0.18,
             temperature: 6500.0,
             tint: 0.0,
             compress: false,

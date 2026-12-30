@@ -25,11 +25,12 @@ camera.setExposure: exposure shutter filter brighter
 scene.setExposure: ev
 scene.setDaylight: daylight
 scene.setHour: sky.time sky.date sky.haze sky.cover
-scene.setSkyPhoto: sky.turn sky.lux
+scene.setSkyPhoto: sky.turn sky.lux sky.finds world.part world.size
+scene.setPlainDay: sky.toward world.light world.size
 sky.setWorld sky.addSun sky.setSun: world.light world.warm world.size world.angle world.long world.every
 sky.setWorld: world.suns world.far world.takes world.ahead world.part world.darker
 scene.setCorners: corners.reach corners.amount
-scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max fog.dims fog.dims
+scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max fog.dims fog.ahead
 location.setEarth: earth.lat earth.long earth.north earth.zone
 audio.addClip audio.setClip: loud
 audio.setClip: fade
@@ -39,7 +40,7 @@ entity.setMaterial: value.factor value.direction value.range picture
 motion.setValueKey: temperature
 motion.setValueKey: power sensor lens size.keys exposure shutter filter brighter
 motion.setValueKey: value.color value.nits value.least value.most value.number value.range
-film.setGrade: grade.bright grade.contrast grade.temperature grade.tint
+film.setGrade: grade.bright grade.contrast grade.temperature grade.tint grade.middle
 film.setFormat: timecode
 motion.setFacing: reach
 camera.follow: follow far

@@ -103,6 +103,7 @@ export function Sky({ engine, outline, scene, now }: Props) {
       {scene.sky === "photo" && scene.skyPhoto && (
         <Photo key={scene.id} {...{ engine, outline, scene, choosePhoto }} is={scene.skyPhoto} />
       )}
+      {(scene.sky ?? "day") === "day" && <PlainDay key={scene.id} scene={scene} />}
       {why && <span role="alert">{why}</span>}
       {scene.sky === "hour" && <Hour key={scene.id} {...{ engine, outline, scene, now }} />}
       {scene.sky === "hour" && <World key={`world ${scene.id}`} {...{ engine, scene, now }} />}
@@ -178,6 +179,56 @@ function OwnSun({ outline, scene }: { outline: Outline; scene: string }) {
     </>
   );
 }
+
+type Plain = Outline["scenes"][number]["skyPlain"];
+type Row = {
+  name: keyof Plain;
+  labels: string[];
+  unit?: string;
+  step: number;
+  min?: number;
+  max?: number;
+};
+/** Red, green and blue, as light. */
+const RGB = { step: 0.01, min: 0 };
+const PLAIN: Row[] = [
+  { name: "lux", labels: ["Its sun"], unit: "lux", step: 500, min: 0 },
+  { name: "toward", labels: ["Comes from the right", "from above", "from behind"], step: 0.02 },
+  { name: "size", labels: ["Wide"], unit: "°", step: 0.05, min: 0.001, max: 90 },
+  { name: "color", labels: ["Color of the sun, red", "green", "blue"], ...RGB },
+  { name: "around", labels: ["From all around"], unit: "lux", step: 100, min: 0 },
+  { name: "aroundColor", labels: ["Color of that, red", "green", "blue"], ...RGB },
+  { name: "behind", labels: ["The sky, red", "green", "blue"], ...RGB },
+];
+
+/** The light of a day without an hour. */
+function PlainDay({ scene }: Pick<Props, "scene">) {
+  return (
+    <details data-plain>
+      <summary data-do="view.hide">What this day is like</summary>
+      {PLAIN.map(({ name, ...how }) => (
+        <span key={name}>
+          <Numbers
+            as="number"
+            {...how}
+            values={[scene.skyPlain[name]].flat()}
+            show={(x) => brief(x, 3)}
+            does="scene.setPlainDay"
+            args={(is) => ({ scene: scene.id, [name]: is.length > 1 ? is : is[0] })}
+          />{" "}
+        </span>
+      ))}
+    </details>
+  );
+}
+
+const FINDS = [
+  { name: "glare", label: "It shines within", unit: "°", step: 0.05, min: 0.1, max: 90 },
+  { name: "beside", label: "The sky beside it up to", unit: "°", step: 0.05, min: 0.1, max: 180 },
+  { name: "brighter", label: "Brighter than that", unit: "times at least", step: 0.5, min: 1 },
+  { name: "part", label: "Of all light on the floor at least", step: 0.005, min: 0, max: 1 },
+  { name: "size", label: "Wide", unit: "°", step: 0.05, min: 0.001, max: 90 },
+] as const;
 
 type PhotoProps = Pick<Props, "engine" | "outline" | "scene"> & {
   is: NonNullable<Props["scene"]["skyPhoto"]>;
@@ -256,6 +307,24 @@ function Photo({ engine, outline, scene, is, choosePhoto }: PhotoProps) {
         </span>
       )}
       {is.sun && said && "own" in said && said.own && <OwnSun outline={outline} scene={scene.id} />}
+      {is.sun && (
+        <details data-finds>
+          <summary data-do="view.hide">What of it is its sun</summary>
+          {FINDS.map(({ name, label, ...how }) => (
+            <span key={name}>
+              <Numbers
+                as="number"
+                {...how}
+                labels={[label]}
+                values={[is.finds[name]]}
+                show={(x) => brief(x, 3)}
+                does={does}
+                args={([to]) => its({ [name]: to })}
+              />{" "}
+            </span>
+          ))}
+        </details>
+      )}
       {found?.why && <span role="alert">{found.why}</span>}
     </p>
   );

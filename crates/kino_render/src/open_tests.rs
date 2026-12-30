@@ -227,6 +227,7 @@ fn there_is_no_bright_line_in_front_of_a_fog() {
         falloff: None,
         start: 6.0,
         sun_glow: 0.0,
+        ahead: 0.7,
         max: 1.0,
         dims: 0.0,
         color: None,

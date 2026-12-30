@@ -40,6 +40,9 @@ define! {
         /// shadows get paler the thicker it is, and what suns lose comes from all around. With 0
         /// lights lose nothing, and it only hides what is far away.
         dims: Option<f64> => ["0.5"],
+        /// How straight the light of the sun goes on in it: near 1 it is seen only close around the
+        /// sun, with 0 it goes everywhere, and below 0 it comes back.
+        ahead: Option<f64> => ["0.85"],
         /// Its own color, which is just that in the picture whatever the camera is set to. With
         /// `null` it has the light of the sky and of the suns, and in front of one color things
         /// fade into that. This is the same all the time.
@@ -103,6 +106,7 @@ fn set_fog(work: &mut Work, args: SetFog) -> Done {
         ("sunGlow", args.sun_glow),
         ("max", args.max),
         ("dims", args.dims),
+        ("ahead", args.ahead),
     ];
     for (name, is) in all {
         if let Some(is) = is {

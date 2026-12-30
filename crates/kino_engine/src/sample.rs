@@ -3,6 +3,7 @@
 use std::f64::consts::PI;
 
 use kino_assets::Sun;
+use kino_document::PlainDay;
 use kino_evaluate::{Daylight, PhotoSky, Shines};
 use kino_frame::{
     Behind, Camera, Light, MeshKey, Moment, PaintKey, Photo, PictureKey, Place, Surface, Thing,
@@ -68,17 +69,25 @@ pub fn sample(time: Time) -> Moment {
         },
         ..Moment::default()
     };
-    daylight(&mut moment, Daylight::default(), false, SkyIs::Day);
+    daylight(
+        &mut moment,
+        Daylight::default(),
+        false,
+        SkyIs::Day(&PlainDay::default()),
+    );
     moment
 }
 
-/// The tangent of half of what a sun takes up of a sky that says nothing about it.
-const SIZE: f32 = 0.004_625;
+/// The tangent of half of so many degrees, as a sun has it.
+fn wide(degrees: f64) -> f32 {
+    let half = (degrees / 2.0).to_radians();
+    (sin(half) / cos(half)) as f32
+}
 
 /// Which sky a scene has.
 pub enum SkyIs<'a> {
-    /// That of a sunny day.
-    Day,
+    /// That of a day without an hour.
+    Day(&'a PlainDay),
     /// That of an hour.
     Hour(Shines),
     /// A photo, and the sun that was found in it.
@@ -88,7 +97,10 @@ pub enum SkyIs<'a> {
 /// How much light of a sun falls on a level floor, in lux.
 fn on_floor(light: &Light) -> f32 {
     match light {
-        Light::Sun { toward, lux, .. } => lux * toward[1].max(0.0),
+        Light::Sun { toward, lux, .. } => {
+            let high = unit(toward.map(f64::from)).map_or(0.0, |way| way[1]);
+            lux * high.max(0.0) as f32
+        }
         _ => 0.0,
     }
 }
@@ -111,67 +123,70 @@ pub fn daylight(moment: &mut Moment, is: Daylight, moon: bool, sky: SkyIs<'_>) {
         moment.lights.retain(|light| !(moon && is_sun(light)));
         moment.lights.extend(suns);
     };
-    if let SkyIs::Photo(photo, found) = sky {
-        let one = |picture: PictureKey| Photo {
-            picture,
-            turn: photo.turn,
-            lux: photo.lux as f32 * much,
-        };
-        let light = one(photo.light.key());
-        if let Some(is_there) = found.filter(|_| photo.sun && !has_sun) {
-            let (bright, color) = is_there.split();
-            let toward = light.in_world(is_there.toward.map(f64::from));
-            let one = Light::Sun {
-                toward: toward.map(|x| x as f32),
-                lux: bright * light.lux,
-                color,
-                size: SIZE,
-                shadows: is.shadows,
+    let day = match sky {
+        SkyIs::Day(day) => day,
+        SkyIs::Hour(shines) => {
+            let Shines {
+                sky, around, suns, ..
+            } = shines;
+            if !has_sun {
+                let all = suns.into_iter().map(|sun| Light::Sun {
+                    toward: sun.toward,
+                    lux: sun.lux as f32 * much,
+                    color: sun.color,
+                    size: sun.size,
+                    shadows: is.shadows && sun.shadows,
+                });
+                shine(moment, all.collect());
+            }
+            let (lux, color) = around;
+            let lux = lux as f32 * much;
+            moment.lights.push(Light::Around { lux, color });
+            moment.background = Behind::Sky(sky, much);
+            return;
+        }
+        SkyIs::Photo(photo, found) => {
+            let one = |picture: PictureKey| Photo {
+                picture,
+                turn: photo.turn,
+                lux: photo.lux as f32 * much,
             };
-            shine(moment, vec![one]);
+            let light = one(photo.light.key());
+            if let Some(is_there) = found.filter(|_| photo.sun && !has_sun) {
+                let (bright, color) = is_there.split();
+                let toward = light.in_world(is_there.toward.map(f64::from));
+                let one = Light::Sun {
+                    toward: toward.map(|x| x as f32),
+                    lux: bright * light.lux,
+                    color,
+                    size: wide(photo.size),
+                    shadows: is.shadows,
+                };
+                shine(moment, vec![one]);
+            }
+            moment.lights.push(Light::Photo(light));
+            let seen = photo.seen.as_ref().unwrap_or(&photo.light);
+            moment.background = Behind::Photo(one(seen.key()));
+            return;
         }
-        moment.lights.push(Light::Photo(light));
-        let seen = photo.seen.as_ref().unwrap_or(&photo.light);
-        moment.background = Behind::Photo(one(seen.key()));
-        return;
-    }
-    if let SkyIs::Hour(shines) = sky {
-        let Shines {
-            sky, around, suns, ..
-        } = shines;
-        if !has_sun {
-            let all = suns.into_iter().map(|sun| Light::Sun {
-                toward: sun.toward,
-                lux: sun.lux as f32 * much,
-                color: sun.color,
-                size: sun.size,
-                shadows: is.shadows && sun.shadows,
-            });
-            shine(moment, all.collect());
-        }
-        let (lux, color) = around;
-        let lux = lux as f32 * much;
-        moment.lights.push(Light::Around { lux, color });
-        moment.background = Behind::Sky(sky, much);
-        return;
-    }
+    };
     if !has_sun {
         let one = Light::Sun {
-            toward: [0.5, 0.8, 0.6],
-            lux: 100_000.0 * much,
-            color: [1.0, 1.0, 1.0],
-            size: SIZE,
+            toward: day.toward.map(|x| x as f32),
+            lux: day.lux as f32 * much,
+            color: light(day.color),
+            size: wide(day.size),
             shadows: is.shadows,
         };
         shine(moment, vec![one]);
     }
     moment.lights.push(Light::Around {
-        lux: 15_000.0 * much,
-        color: light([0.8, 0.9, 1.0]),
+        lux: day.around as f32 * much,
+        color: light(day.around_color),
     });
     // It is a sunny day, whatever the cameras are set to.
     let bright = pow(2.0, Camera::SUNNY - moment.ev) as f32 * much;
-    moment.background = Behind::Light(light([0.25, 0.4, 0.6]).map(|x| x * bright));
+    moment.background = Behind::Light(light(day.behind).map(|x| x * bright));
 }
 
 /// From the primaries of sRGB to those that everything is calculated in.

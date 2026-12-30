@@ -7,8 +7,6 @@ use kino_math::{log2, pow};
 
 /// The most that a 16 bit float can hold.
 pub const MOST: f64 = 65504.0;
-/// What stays the same whatever the contrast is.
-pub const MIDDLE: f64 = 0.18;
 
 /// How far the colours may be from grey before they are pulled in, how far the strongest are
 /// that end up at the edge, and how sharp the bend is. From the published specification of the
@@ -46,11 +44,12 @@ pub fn compress(light: [f64; 3]) -> [f64; 3] {
     })
 }
 
-pub fn contrast(light: [f64; 3], by: f64) -> [f64; 3] {
+/// Makes what is brighter than `middle` brighter still, and what is darker darker.
+pub fn contrast(light: [f64; 3], by: f64, middle: f64) -> [f64; 3] {
     light.map(|x| match x {
         _ if by == 1.0 => x,
         0.0 => 0.0,
-        _ => (MIDDLE * pow(2.0, (by * log2(x / MIDDLE)).min(20.0))).min(MOST),
+        _ => (middle * pow(2.0, (by * log2(x / middle)).min(20.0))).min(MOST),
     })
 }
 

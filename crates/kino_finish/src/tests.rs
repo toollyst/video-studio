@@ -203,17 +203,26 @@ fn the_grade_does_what_it_says() {
         );
         assert!(green[1] > green[0] && green[1] > green[2], "{green:?}");
     }
-    let middle = grade::contrast([0.18; 3], 2.0);
-    assert!(middle.iter().all(|x| (x - 0.18).abs() <= 1e-6));
+    for is in [0.18, 0.5, 4.0] {
+        let middle = grade::contrast([is; 3], 2.0, is);
+        assert!(middle.iter().all(|x| (x - is).abs() <= 1e-6 * is));
+        let [dark, bright] = [0.5, 2.0].map(|by| grade::contrast([is * by; 3], 2.0, is)[0]);
+        assert!(dark < is * 0.3 && bright > is * 3.0, "{dark} {bright}");
+    }
 
     // Whatever is allowed gives a picture.
     for (temperature, tint) in [(1000.0, 150.0), (1000.0, -150.0), (15000.0, 150.0)] {
-        for (bright, contrast) in [(20.0, 10.0), (-20.0, 10.0), (20.0, 0.0)] {
+        for (bright, contrast, middle) in [
+            (20.0, 10.0, 0.18),
+            (-20.0, 10.0, 10_000.0),
+            (20.0, 0.0, 0.0001),
+        ] {
             for transform in ALL {
                 let how = Finish {
                     transform,
                     bright,
                     contrast,
+                    middle,
                     temperature,
                     tint,
                     compress: true,

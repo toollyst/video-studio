@@ -81,6 +81,8 @@ sky.haze | scene.setHour {"scene":"$scene","haze":21} | {"of":"$scene","path":["
 sky.cover | scene.setHour {"scene":"$scene","clouds":1.1} | {"of":"$scene","path":["sky","clouds"],"to":{"cover":1.1}}
 sky.turn | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","turn":361}}
 sky.lux | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","lux":-1}}
+sky.toward | scene.setPlainDay {"scene":"$scene","toward":[0,0,0]} | {"of":"$scene","path":["sky","plain","toward"],"to":[0,0,0]}
+sky.finds | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","glare":0} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","finds":{"glare":0}}}
 world.ahead | sky.setWorld {"scene":"$scene","air":{"dust":{"ahead":[1,1,1]}}} | {"of":"$scene","path":["sky","world","air","dust","ahead"],"to":[1,1,1]}
 world.angle | sky.setWorld {"scene":"$scene","world":{"suns":{"sun":{"way":{"high":10000000000000.0}}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns","sun","way","high"],"to":10000000000000.0}
 world.angle | sky.addSun {"scene":"$scene","body":{"way":{"high":10000000000000.0}}} | {"of":"$scene","path":["sky","world","suns","sun","way","high"],"to":10000000000000.0}
@@ -93,13 +95,17 @@ world.far | sky.setWorld {"scene":"$scene","ground":{"radius":-1}} | {"of":"$sce
 world.light | sky.setWorld {"scene":"$scene","world":{"suns":{"sun":{"power":-1}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns","sun","power"],"to":-1}
 world.light | sky.addSun {"scene":"$scene","body":{"power":-1}} | {"of":"$scene","path":["sky","world","suns","sun","power"],"to":-1}
 world.light | sky.setSun {"scene":"$scene","power":-1} | {"of":"$scene","path":["sky","world","suns","sun","power"],"to":-1}
+world.light | scene.setPlainDay {"scene":"$scene","lux":-1} | {"of":"$scene","path":["sky","plain","lux"],"to":-1}
 world.long | sky.setWorld {"scene":"$scene","world":{"suns":{"sun":{"way":{"highest":10000000000000.0}}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns","sun","way","highest"],"to":10000000000000.0}
 world.long | sky.addSun {"scene":"$scene","body":{"way":{"highest":10000000000000.0}}} | {"of":"$scene","path":["sky","world","suns","sun","way","highest"],"to":10000000000000.0}
 world.long | sky.setSun {"scene":"$scene","highest":10000000000000.0} | {"of":"$scene","path":["sky","world","suns","sun","way","highest"],"to":10000000000000.0}
 world.part | sky.setWorld {"scene":"$scene","through":2} | {"of":"$scene","path":["sky","world","through"],"to":2}
+world.part | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","part":2} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","finds":{"part":2}}}
 world.size | sky.setWorld {"scene":"$scene","world":{"suns":{"sun":{"size":91}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns","sun","size"],"to":91}
 world.size | sky.addSun {"scene":"$scene","body":{"size":91}} | {"of":"$scene","path":["sky","world","suns","sun","size"],"to":91}
 world.size | sky.setSun {"scene":"$scene","size":91} | {"of":"$scene","path":["sky","world","suns","sun","size"],"to":91}
+world.size | scene.setPlainDay {"scene":"$scene","size":91} | {"of":"$scene","path":["sky","plain","size"],"to":91}
+world.size | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","size":91} | {"of":"$scene","path":["sky","photo"],"to":{"asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","finds":{"size":91}}}
 world.suns | sky.setWorld {"scene":"$scene","world":{"suns":{"s0":{},"s1":{},"s2":{},"s3":{},"s4":{},"s5":{},"s6":{},"s7":{},"s8":{},"s9":{},"s10":{},"s11":{},"s12":{},"s13":{},"s14":{},"s15":{},"s16":{},"s17":{},"s18":{},"s19":{},"s20":{},"s21":{},"s22":{},"s23":{},"s24":{},"s25":{},"s26":{},"s27":{},"s28":{},"s29":{},"s30":{},"s31":{},"s32":{},"s33":{},"s34":{},"s35":{},"s36":{},"s37":{},"s38":{},"s39":{},"s40":{},"s41":{},"s42":{},"s43":{},"s44":{},"s45":{},"s46":{},"s47":{},"s48":{},"s49":{},"s50":{},"s51":{},"s52":{},"s53":{},"s54":{},"s55":{},"s56":{},"s57":{},"s58":{},"s59":{},"s60":{},"s61":{},"s62":{},"s63":{},"s64":{}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns"],"to":{"s0":{},"s1":{},"s2":{},"s3":{},"s4":{},"s5":{},"s6":{},"s7":{},"s8":{},"s9":{},"s10":{},"s11":{},"s12":{},"s13":{},"s14":{},"s15":{},"s16":{},"s17":{},"s18":{},"s19":{},"s20":{},"s21":{},"s22":{},"s23":{},"s24":{},"s25":{},"s26":{},"s27":{},"s28":{},"s29":{},"s30":{},"s31":{},"s32":{},"s33":{},"s34":{},"s35":{},"s36":{},"s37":{},"s38":{},"s39":{},"s40":{},"s41":{},"s42":{},"s43":{},"s44":{},"s45":{},"s46":{},"s47":{},"s48":{},"s49":{},"s50":{},"s51":{},"s52":{},"s53":{},"s54":{},"s55":{},"s56":{},"s57":{},"s58":{},"s59":{},"s60":{},"s61":{},"s62":{},"s63":{},"s64":{}}}
 world.takes | sky.setWorld {"scene":"$scene","air":{"scatters":[-1,0,0]}} | {"of":"$scene","path":["sky","world","air","scatters"],"to":[-1,0,0]}
 world.warm | sky.setWorld {"scene":"$scene","world":{"suns":{"sun":{"temperature":0}},"ground":{"radius":6360}}} | {"of":"$scene","path":["sky","world","suns","sun","temperature"],"to":0}
@@ -114,6 +120,7 @@ fog.start | scene.setFog {"scene":"$scene","start":-1} | {"of":"$scene","path":[
 fog.glow | scene.setFog {"scene":"$scene","sunGlow":2} | {"of":"$scene","path":["fog"],"to":{"sunGlow":2}}
 fog.max | scene.setFog {"scene":"$scene","max":1.5} | {"of":"$scene","path":["fog"],"to":{"max":1.5}}
 fog.dims | scene.setFog {"scene":"$scene","dims":-1} | {"of":"$scene","path":["fog"],"to":{"dims":-1}}
+fog.ahead | scene.setFog {"scene":"$scene","ahead":1} | {"of":"$scene","path":["fog"],"to":{"ahead":1}}
 earth.lat | location.setEarth {"location":"$place","latlong":[91,0]} | {"of":"$place","path":["latlong"],"to":[91,0]}
 earth.long | location.setEarth {"location":"$place","latlong":[0,181]} | {"of":"$place","path":["latlong"],"to":[0,181]}
 earth.north | location.setEarth {"location":"$place","north":361} | {"of":"$place","path":["north"],"to":361}
@@ -166,6 +173,7 @@ grade.bright | film.setGrade {"film":"$film","bright":21} | {"of":"$film","path"
 grade.contrast | film.setGrade {"film":"$film","contrast":-0.5} | {"of":"$film","path":["grade","contrast"],"to":-0.5}
 grade.temperature | film.setGrade {"film":"$film","temperature":0} | {"of":"$film","path":["grade","temperature"],"to":0}
 grade.tint | film.setGrade {"film":"$film","tint":-151} | {"of":"$film","path":["grade","tint"],"to":-151}
+grade.middle | film.setGrade {"film":"$film","middle":0} | {"of":"$film","path":["grade","middle"],"to":0}
 timecode | film.setFormat {"film":"$film","startTimecode":"1:00"} | {"of":"$film","path":["startTimecode"],"to":"1:00"}
 far | entity.create {"id":"$new_en","name":"New","kind":"shape","body":{"shape":"ball","params":{"radius":1e30}}} | {"of":"$ball","path":["parts","main","body"],"to":{"shape":"ball","params":{"radius":1e30}}}
 far | entity.attach {"entity":"$goal","kind":"shape","body":{"shape":"ball","params":{"radius":1e30}}} | {"of":"$ball","path":["parts","main","body"],"to":{"shape":"ball","params":{"radius":1e30}}}

@@ -320,6 +320,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "scene.setFog": [ticksFog, types("One sees", "100"), ["100"]],
   "scene.deleteFog": [ticksFog, ticksFog, []],
   "scene.setSkyPhoto": [inPhoto, types("Turned", "90"), ["90"]],
+  "scene.setPlainDay": [clicks("[data-plain] summary"), types("Its sun", "50000"), ["50000"]],
   "scene.deleteHour": [both(atHour, runsOver), clicks('button[data-do="scene.deleteHour"]'), ["0"]],
   "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],
   "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],

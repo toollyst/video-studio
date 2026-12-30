@@ -1,5 +1,5 @@
 {
-  "format": "scene/11",
+  "format": "scene/12",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Plain",
   "number": "001",
@@ -101,7 +101,8 @@
     "height": 3,
     "falloff": 14,
     "start": 3,
-    "sunGlow": 0.85
+    "sunGlow": 0.85,
+    "ahead": 0.74
   },
   "exposureAuto": true,
   "has": ["placements"]

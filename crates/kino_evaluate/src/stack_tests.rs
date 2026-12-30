@@ -109,6 +109,8 @@ fn one_layer_is_what_it_always_was() {
             let is = [
                 ", focus_m: None",
                 ", daylight: None",
+                ", plain: None",
+                ", middle: 0.18",
                 ", hour: None",
                 ", photo: None",
                 ", moon: false",

@@ -32,7 +32,8 @@ export function Fog({ engine, scene, now }: Props) {
   const said = next ?? last;
   if (!said || "refused" in said) return null;
 
-  const { is, density, sight, height, falloff, start, sunGlow, max, dims, color, keys } = said;
+  const { is, density, sight, height, falloff, start, sunGlow, max, dims, ahead, color, keys } =
+    said;
   const does = "scene.setFog";
   const runs = keys.length > 0;
   const moment = isHere ? now.moment?.when : { t };
@@ -118,13 +119,17 @@ export function Fog({ engine, scene, now }: Props) {
                 args={(color) => ({ scene: scene.id, color })}
               />
             ) : (
-              scene.sky !== "color" &&
-              field("Around the sun", sunGlow, "sunGlow", { step: 0.01, max: 1 })
+              scene.sky !== "color" && (
+                <>
+                  {field("Around the sun", sunGlow, "sunGlow", { step: 0.01, max: 1 })}{" "}
+                  {field("How close to it", ahead, "ahead", { step: 0.01, min: -0.99, max: 0.99 })}
+                </>
+              )
             )}
           </p>
           {check("The fog changes over time", runs, (to) => {
             const all = { density, height, ...(falloff !== null && { falloff }) };
-            if (!to) return run(does, { ...all, start, sunGlow, max, dims });
+            if (!to) return run(does, { ...all, start, sunGlow, max, dims, ahead });
             run(does, { density, ...moment }, isHere ? now.moment?.shot : undefined);
           })}
           {runs && (
@@ -143,6 +148,7 @@ export function Fog({ engine, scene, now }: Props) {
                     key.height !== null && `up to ${brief(key.height, 2)} m`,
                     key.falloff !== null && `half after ${brief(key.falloff, 2)} m more`,
                     key.sunGlow !== null && `around the sun ${brief(key.sunGlow, 2)}`,
+                    key.ahead !== null && `as close as ${brief(key.ahead, 2)}`,
                   ]
                     .filter(Boolean)
                     .join(", ")}{" "}

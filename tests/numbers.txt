@@ -16,7 +16,7 @@
 
 apps/cli/src/main.rs | SAVE_EVERY | budget | how often the disk is waited for
 crates/kino_assets/src/levels.rs | CURVE | agreement | the curve of sRGB
-crates/kino_assets/src/sky.rs | GLARE BESIDE BRIGHTER PART TOO_BRIGHT | not yet | when a bright spot of a photo is taken for a sun
+crates/kino_assets/src/sky.rs | TOO_BRIGHT | limit | nothing is as bright, and files write numbers without an end as such a one
 crates/kino_assets/src/sky.rs | WIDE | precision | what light surfaces needs no more points of a photo
 crates/kino_assets/src/space.rs | * | agreement | sRGB and Display P3, and how exactly files have to say them
 crates/kino_audio/* | * | agreement | what WAV, FLAC, AAC, MP3, Vorbis, Opus and MP4 say, and how finely it is read and written
@@ -107,7 +107,6 @@ crates/kino_evaluate/src/way.rs | PIECES | precision | of how many pieces a curv
 crates/kino_finish/src/aces2.rs | * | agreement | ACES 2
 crates/kino_finish/src/agx.rs | * | agreement | AgX
 crates/kino_finish/src/grade.rs | FREE FAR BEND | agreement | how ACES pulls in colors that no screen has
-crates/kino_finish/src/grade.rs | MIDDLE | not yet | what stays the same whatever the contrast is
 crates/kino_finish/src/grade.rs | MOST | limit | the most that a float of 16 bits can hold
 crates/kino_finish/src/lib.rs | * | fact | how many bytes the input of a shader has
 crates/kino_frame/src/camera.rs | SUNNY | agreement | what the files of a project mean by a camera without an exposure
@@ -144,7 +143,7 @@ crates/kino_render/src/shadows.rs | BAND EDGE LEAST BRIGHT LARGEST SMALL SMALLES
 crates/kino_render/src/shadows.rs | INSIDE NEAR | precision | what is too near to be told apart
 crates/kino_render/src/shadows.rs | ROOM LAMPS MOST | budget | how much memory shadows have
 crates/kino_render/src/shadows.rs | SIDES APART | fact | the sides of a box, and where an input begins
-crates/kino_render/src/sky.rs | DARK | not yet | in which light nobody sees stars
+crates/kino_render/src/sky.rs | SEEN | precision | how little a star may add to be left out
 crates/kino_render/src/sky.rs | INPUT | fact | how the input of a shader is written
 crates/kino_session/src/clock.rs | * | precision | how the clock of a device with sound is understood that trembles
 crates/kino_session/src/play.rs | * | precision | how near a change of the screen a frame may come

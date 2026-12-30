@@ -108,6 +108,7 @@ export type CommandName =
   | "scene.setFog"
   | "scene.setHour"
   | "scene.setNumber"
+  | "scene.setPlainDay"
   | "scene.setSky"
   | "scene.setSkyPhoto"
   | "shot.add"
@@ -1156,6 +1157,8 @@ export type Args = {
     temperature?: number | null | undefined;
     /** Above 0 more magenta, below 0 more green, from -150 to 150. */
     tint?: number | null | undefined;
+    /** How bright the light is that contrast leaves as it is, where 1 is white: what is brighter gets brighter still, and what is darker darker. From 0.0001 to 10000, and 0.18 is middle grey. */
+    middle?: number | null | undefined;
     /** Whether colors that are too strong for the screen are pulled in. */
     compress?: boolean | null | undefined;
   };
@@ -2349,6 +2352,8 @@ export type Args = {
     max?: number | null | undefined;
     /** How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. With 0 lights lose nothing, and it only hides what is far away. */
     dims?: number | null | undefined;
+    /** How straight the light of the sun goes on in it: near 1 it is seen only close around the sun, with 0 it goes everywhere, and below 0 it comes back. */
+    ahead?: number | null | undefined;
     /** Its own color, which is just that in the picture whatever the camera is set to. With `null` it has the light of the sky and of the suns, and in front of one color things fade into that. This is the same all the time. */
     color?: unknown | null | undefined;
     /** The moment of the scene at which the numbers are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time. */
@@ -2380,6 +2385,25 @@ export type Args = {
     /** One line. Digits alone get zeros in front: 12 is 012. */
     number: string;
   };
+  /** Changes the light of a scene with a plain day behind it: its sun, the light from all around and what the sky looks like. Only what is given changes. All colors are light, which is how much red, green and blue there is of sRGB without a curve. */
+  "scene.setPlainDay": {
+    /** The scene. */
+    scene: string;
+    /** How much light of its sun is on what faces it, in lux. */
+    lux?: number | null | undefined;
+    /** The way to its sun: how far to the right, up and back. How long that is does not matter. */
+    toward?: [number, number, number] | null | undefined;
+    /** How many degrees its sun is wide. The wider, the softer shadows are at their edges. */
+    size?: number | null | undefined;
+    /** The color of its sun. */
+    color?: [number, number, number] | null | undefined;
+    /** How much light comes from all around, in lux. */
+    around?: number | null | undefined;
+    /** The color of that. */
+    aroundColor?: [number, number, number] | null | undefined;
+    /** What the sky looks like, where 1 is white at a full day. */
+    behind?: [number, number, number] | null | undefined;
+  };
   /** Changes what is behind everything in a scene. What shines there stays. */
   "scene.setSky": {
     /** The scene. */
@@ -2403,6 +2427,16 @@ export type Args = {
     shown?: boolean | null | undefined;
     /** Whether the sun in it, when there is one, is a light of its own with shadows. Without that it is only a bright point of the sky. */
     sun?: boolean | null | undefined;
+    /** How many degrees around the brightest place are taken for the sun. */
+    glare?: number | null | undefined;
+    /** Up to how many degrees the sky just beside it is, which it is compared with. */
+    beside?: number | null | undefined;
+    /** How many times as bright as that it has to be, or there is no sun in it. */
+    brighter?: number | null | undefined;
+    /** Which part of all light on the floor has to come from there, or there is no sun in it. */
+    part?: number | null | undefined;
+    /** How many degrees that sun is wide. The wider, the softer its shadows are at their edges. */
+    size?: number | null | undefined;
     /** What is behind everything when the photo is not shown. */
     color?: unknown;
   };
@@ -3413,6 +3447,7 @@ export type Answers = {
   "scene.setFog": Done | Refused;
   "scene.setHour": Done | Refused;
   "scene.setNumber": Done | Refused;
+  "scene.setPlainDay": Done | Refused;
   "scene.setSky": Done | Refused;
   "scene.setSkyPhoto": Done | Refused;
   "scene.sky": SkyNow | Refused;
@@ -3911,6 +3946,8 @@ export type FilmRow = {
     /** In kelvin. */
     temperature: number;
     tint: number;
+    /** The light that contrast leaves as it is. */
+    middle: number;
     /** What is really done, also when the film does not say. */
     compress: boolean;
   };
@@ -4000,6 +4037,7 @@ export type FogNow = {
   sunGlow: number;
   max: number;
   dims: number;
+  ahead: number;
   /** `null` when that comes from the sky and the sun. */
   color: unknown | null;
   /** The moments of the scene for which something is said, and what. */
@@ -4012,6 +4050,7 @@ export type FogNow = {
     sunGlow: number | null;
     max: number | null;
     dims: number | null;
+    ahead: number | null;
   }[];
 };
 
@@ -4661,7 +4700,25 @@ export type SceneRow = {
     lux: number;
     shown: boolean;
     sun: boolean;
+    /** What of it is taken for a sun. */
+    finds: {
+      glare: number;
+      beside: number;
+      brighter: number;
+      part: number;
+      size: number;
+    };
   } | null;
+  /** What a plain day is like in it. See `scene.setPlainDay`. */
+  skyPlain: {
+    lux: number;
+    toward: [number, number, number];
+    size: number;
+    color: [number, number, number];
+    around: number;
+    aroundColor: [number, number, number];
+    behind: [number, number, number];
+  };
   /** With which exposure value its pictures are as bright as they should be, as somebody said. */
   exposure: number;
   /** Whether that follows the light of the sky instead. `scene.sky` says what it is then. */

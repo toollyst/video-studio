@@ -148,6 +148,31 @@ fn the_sun_of_a_photo_throws_shadows_and_turns_with_it() {
     assert!(floors[0] > 100.0 && floors.iter().all(near), "{floors:?}");
 }
 
+/// What is taken for a sun is up to who makes the film, and the file is made ready again for it.
+#[test]
+fn what_counts_as_the_sun_of_a_photo_is_said() {
+    let Some((mut stage, asset)) = Stage::new("sky-photo-finds") else {
+        return;
+    };
+    stage.set(&format!(r#""asset":"{asset}""#));
+    let usual = stage.draw(true);
+    assert!(shadow(&usual).0.is_some());
+    // Nothing is a million times as bright as the sky beside it.
+    stage.set(r#""brighter":1000000"#);
+    let none = stage.draw(true);
+    assert_eq!(shadow(&none).0, None);
+    let sun: Option<[f64; 2]> = stage.photo().get("sun").unwrap().clone().to().unwrap();
+    assert_eq!(sun, None);
+    stage.set(r#""brighter":10"#);
+    assert_eq!(stage.draw(true).rgba, usual.rgba);
+    // A wide sun throws a soft shadow the same way.
+    stage.set(r#""size":20"#);
+    let wide = stage.draw(true);
+    assert!(different_points(&wide, &usual) > 200);
+    let ways = [&usual, &wide].map(|is| shadow(is).0.unwrap());
+    assert!((ways[0] - ways[1]).abs() < 6.0, "{ways:?}");
+}
+
 #[test]
 fn a_scene_in_a_photo_looks_as_it_did() {
     let Some((mut stage, asset)) = Stage::new("sky-photo-look") else {

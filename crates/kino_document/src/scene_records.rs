@@ -59,7 +59,7 @@ record! {
     /// What is behind everything: `{"kind":"day"}`, or one color,
     /// `{"kind":"color","color":{"space":"srgb","v":[0.1,0.1,0.12]}}`, or the sky as it is at an
     /// hour, `{"kind":"hour"}`, or a `photo` of all that is around, `{"kind":"photo"}`. Anything
-    /// else is a day. `time` is in seconds after midnight of the
+    /// else is a day as `plain` says. `time` is in seconds after midnight of the
     /// `date`, by the clocks of the place. With a `haze` of 1 it is a clear day, and with 0 nothing
     /// floats in the air. The `moon` is a sun of this scene that is not the one of the sky.
     Sky {
@@ -68,7 +68,17 @@ record! {
         haze: Value<f64> = Value::Fixed(1.0),
         sun: Option<PlacementId> = None => asleep, moon: Option<PlacementId> = None,
         clouds: Option<Clouds> = None, photo: Option<SkyPhoto> = None,
-        world: Option<World> = None,
+        world: Option<World> = None, plain: PlainDay = PlainDay::default(),
+    }
+    /// The light of a day without an hour. Its sun has so much `lux` for what faces it, comes from
+    /// where `toward` goes, to the right, up and back, and is so many degrees wide. From all
+    /// `around` comes so much lux of `around_color`, and `behind` is what the sky looks like, where
+    /// 1 is white at a full day. All colors are light: red, green and blue of sRGB without a curve.
+    PlainDay {
+        lux: f64 = 100_000.0, toward: [f64; 3] = [0.5, 0.8, 0.6], size: f64 = 0.53,
+        color: [f64; 3] = [1.0; 3], around: f64 = 15_000.0,
+        around_color as "aroundColor": [f64; 3] = [0.8, 0.9, 1.0],
+        behind: [f64; 3] = [0.25, 0.4, 0.6],
     }
     /// What the sky at an hour is made of: its `suns`, the `air` if there is any, the ground, and
     /// what is seen at night. A moon is a sun with little light. `stars` is how many times as
@@ -145,7 +155,15 @@ record! {
     /// otherwise, and `sun` whether the sun in it is a light of its own that throws shadows.
     SkyPhoto {
         asset: String, name: String = String::new(), turn: f64 = 0.0, lux: f64 = 10_000.0,
-        shown: bool = true, sun: bool = true,
+        shown: bool = true, sun: bool = true, finds: FoundSun = FoundSun::default(),
+    }
+    /// What in a photo is taken for its sun: what is within `glare` degrees around the brightest
+    /// place, when some of it is `brighter` than what is just `beside` it, up to so many degrees,
+    /// that many times, and at least the part `part` of all light on the floor comes from there.
+    /// That sun is `size` degrees wide.
+    FoundSun {
+        glare: f64 = 3.0, beside: f64 = 4.5, brighter: f64 = 10.0, part: f64 = 0.1,
+        size: f64 = 0.53,
     }
     /// How much of the sky they cover, up to 1, and how many meters up.
     Clouds {
@@ -157,7 +175,8 @@ record! {
     /// `falloff` it is the same everywhere. It begins `start` meters in front of the camera, and
     /// `max` is the largest part of anything that it hides. It has the color of the sky there, and
     /// the light of the sun: with a `sun_glow` of 0 that comes from everywhere, with 1 mostly from
-    /// where the sun is. With a `color` it is just that one in the picture, whatever is done to the
+    /// where the sun is: the nearer `ahead` is to 1 the smaller is what shines around it, and below
+    /// 0 it shines on the other side. With a `color` it is just that one in the picture, whatever is done to the
     /// light. For the light of suns and lamps on its way to a thing, and what comes from all
     /// around, it is `dims` times as thick: with 0 it only hides what is far away.
     Fog {
@@ -166,7 +185,7 @@ record! {
         start: Value<f64> = Value::Fixed(0.0),
         sun_glow as "sunGlow": Value<f64> = Value::Fixed(0.5),
         max: Value<f64> = Value::Fixed(1.0),
-        dims: Value<f64> = Value::Fixed(1.0),
+        dims: Value<f64> = Value::Fixed(1.0), ahead: Value<f64> = Value::Fixed(0.7),
     }
     /// How much darker it is where little of the light from all around arrives, as in corners and
     /// where things touch. Everything within `reach` meters counts, and less the further away it
@@ -345,8 +364,8 @@ impl Fog {
     pub const SIGHT: f64 = 3.912;
 
     /// What of it can change with time.
-    pub const VALUES: [&'static str; 7] = [
-        "density", "height", "start", "sunGlow", "max", "dims", "falloff",
+    pub const VALUES: [&'static str; 8] = [
+        "density", "height", "start", "sunGlow", "max", "dims", "ahead", "falloff",
     ];
 
     /// All of those that it has, with what they are called.
@@ -360,9 +379,10 @@ impl Fog {
             sun_glow,
             max,
             dims,
+            ahead,
             unknown: _,
         } = self;
-        let all = [density, height, start, sun_glow, max, dims]
+        let all = [density, height, start, sun_glow, max, dims, ahead]
             .into_iter()
             .chain(falloff);
         Self::VALUES.into_iter().zip(all)
@@ -379,9 +399,10 @@ impl Fog {
             sun_glow,
             max,
             dims,
+            ahead,
             unknown: _,
         } = self;
-        let all = [density, height, start, sun_glow, max, dims]
+        let all = [density, height, start, sun_glow, max, dims, ahead]
             .into_iter()
             .chain(falloff);
         Self::VALUES.into_iter().zip(all)

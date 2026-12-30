@@ -80,6 +80,17 @@ test("a photo of a sky is behind everything and lights it", async ({ page }, inf
   await expect(photo.locator("[data-sun]")).toHaveText(/ to the left\.$/);
   const turned = await another(page, day, first);
 
+  // What counts as a sun is up to who makes the film.
+  await photo.getByText("What of it is its sun").click();
+  await field(page, "Brighter than that").fill("1000000");
+  await field(page, "Brighter than that").press("Enter");
+  await expect(photo.locator("[data-sun]")).toHaveText("No sun was found in it.");
+  await another(page, day, first, turned);
+  await field(page, "Brighter than that").fill("10");
+  await field(page, "Brighter than that").press("Enter");
+  await expect(photo.locator("[data-sun]")).toHaveText(/ to the left\.$/);
+  await expect.poll(() => looks(page)).toBe(turned);
+
   // Behind everything is a color of its own then, and the light stays.
   await field(page, "Show it behind everything").click();
   await expect(field(page, "Color behind everything")).toHaveValue("#000000");

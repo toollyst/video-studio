@@ -277,13 +277,13 @@ record! {
     /// How light becomes colors: one of [`Output::KNOWN`]. A formula that changes gets a new
     /// version, so that a film looks the same forever.
     Output { transform: String, version: u32, }
-    /// What is done to the light before that. `bright` is in stops, `contrast` turns around
-    /// middle grey, `temperature` is in kelvin (more is warmer) and a `tint` above 0 is more
+    /// What is done to the light before that. `bright` is in stops, `contrast` leaves
+    /// light as it is that is as bright as `middle`, `temperature` is in kelvin (more is warmer) and a `tint` above 0 is more
     /// magenta. `compress` pulls in colors that are too strong. Without it, `agx` does and the
     /// others do not.
     Grade {
         bright: f64 = 0.0, contrast: f64 = 1.0, temperature: f64 = 6500.0, tint: f64 = 0.0,
-        compress: Option<bool> = None,
+        compress: Option<bool> = None, middle: f64 = 0.18,
     }
     /// A `live` shot shows its scene, `panels` its `sketch`, and what any other kind shows is in
     /// `content`. One that is `off` is not in the film, but keeps its place among the shots.

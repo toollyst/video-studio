@@ -6,7 +6,7 @@ use crate::field::{Field, Notes, Unknown};
 use crate::json::{Is, Json};
 use crate::rules::field;
 use crate::rules::range::{Limit, between, color, is_newer, limit};
-use crate::scene_records::{AirDust, Calendar, World, WorldAir, WorldSun};
+use crate::scene_records::{AirDust, Calendar, FoundSun, PlainDay, World, WorldAir, WorldSun};
 use crate::value::Value;
 
 /// Lengths in kilometers.
@@ -112,6 +112,58 @@ impl WorldSun {
             say(to("calendar"), calendar.wrong());
         }
         out
+    }
+}
+
+impl PlainDay {
+    /// What nothing can be, and which of its numbers that is.
+    #[must_use]
+    pub fn wrong(&self) -> Vec<(&'static str, Limit)> {
+        let mut out = Vec::new();
+        let mut say =
+            |name, all: Vec<Limit>| out.extend(all.into_iter().map(|is: Limit| (name, is)));
+        say("lux", of_sun("power", self.lux));
+        say("size", of_sun("size", self.size));
+        say(
+            "around",
+            between("world.light", "", "around", &[self.around], LIGHT),
+        );
+        for (name, is) in [
+            ("color", &self.color),
+            ("aroundColor", &self.around_color),
+            ("behind", &self.behind),
+        ] {
+            say(name, between("world.light", "", name, is, LIGHT));
+        }
+        let goes = self.toward.iter().all(|x| x.abs() <= 1e6);
+        if !goes || !self.toward.iter().any(|x| x.abs() >= 1e-6) {
+            let why = "\"toward\" is the way to the sun: how far to the right, up and back";
+            let bad = self.toward.iter().map(f64::to_string).collect();
+            let fix = "write three numbers that are not all 0, such as [0,1,0] for straight up";
+            say("toward", limit("sky.toward", "", 0, bad, why, fix));
+        }
+        out
+    }
+}
+
+impl FoundSun {
+    /// The same.
+    #[must_use]
+    pub fn wrong(&self) -> Vec<(&'static str, Limit)> {
+        let near = between("sky.finds", "", "glare", &[self.glare], [0.1, 90.0]);
+        let least = self.glare.max(0.1);
+        let beside = between("sky.finds", "", "beside", &[self.beside], [least, 180.0]);
+        let brighter = between("sky.finds", "", "brighter", &[self.brighter], [1.0, 1e9]);
+        let part = between("world.part", "", "part", &[self.part], [0.0, 1.0]);
+        let all = [
+            ("glare", near),
+            ("beside", beside),
+            ("brighter", brighter),
+            ("part", part),
+            ("size", of_sun("size", self.size)),
+        ];
+        let each = |(name, all): (_, Vec<_>)| all.into_iter().map(move |is| (name, is));
+        all.into_iter().flat_map(each).collect()
     }
 }
 

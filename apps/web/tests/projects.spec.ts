@@ -289,7 +289,7 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
     [`projects/${torn}/table.b`, "half"],
     [part(gone, both ?? ""), null],
     [part(empty, "project.json"), ""],
-    format(strange, "film/2"),
+    format(strange, "film/3"),
     format(newer, "project/999"),
     ["projects/br_never/table.a", "half"],
   ]);
@@ -336,7 +336,7 @@ test("one that cannot be opened says why, and can be taken as it is", async ({ p
   await expect(page.getByRole("alert")).toHaveText(why);
   await expect(title(page)).toHaveText("Untitled 6");
   await row(page, strange).getByRole("button", { name: "Open", exact: true }).click();
-  await expect(page.getByRole("alert")).toContainText('not "film/2"');
+  await expect(page.getByRole("alert")).toContainText('not "film/3"');
   await says(strange, (await page.getByRole("alert").innerText()).trim());
   await expect.poll(() => taken(page)).toEqual([now]);
   await expect(saved(page)).toHaveText("Saved");

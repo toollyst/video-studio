@@ -1,6 +1,8 @@
 //! A photo of all that is around a scene.
 
-use kino_document::Sky;
+use std::borrow::Cow;
+
+use kino_document::{FoundSun, Sky};
 
 use crate::surface::Picture;
 
@@ -17,6 +19,8 @@ pub struct PhotoSky {
     pub lux: f64,
     /// Whether the sun in it is a light of its own. Then it is not in `light`.
     pub sun: bool,
+    /// How many degrees that is wide.
+    pub size: f64,
 }
 
 impl PhotoSky {
@@ -30,12 +34,22 @@ impl PhotoSky {
             wanted,
         };
         let light = if is.sun { "sky-shade" } else { "sky-light" };
+        let of = &is.finds;
+        let numbers = |of: &FoundSun| [of.glare, of.beside, of.brighter, of.part];
+        let light: Cow<str> = match numbers(of) == numbers(&FoundSun::default()) {
+            true => light.into(),
+            false => {
+                let [glare, beside, brighter, part] = numbers(of);
+                format!("{light}-{glare}-{beside}-{brighter}-{part}").into()
+            }
+        };
         Some(Self {
-            seen: is.shown.then(|| picture("sky")),
+            seen: is.shown.then(|| picture("sky".into())),
             light: picture(light),
             turn: is.turn.clamp(-360.0, 360.0),
             lux: is.lux.clamp(0.0, 1e6),
             sun: is.sun,
+            size: of.size,
         })
     }
 }

@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 83] = [
+pub const LIMITS: [&str; 87] = [
     "power",
     "size.box",
     "size.plane",
@@ -72,6 +72,8 @@ pub const LIMITS: [&str; 83] = [
     "sky.cover",
     "sky.turn",
     "sky.lux",
+    "sky.toward",
+    "sky.finds",
     "world.suns",
     "world.light",
     "world.warm",
@@ -91,6 +93,7 @@ pub const LIMITS: [&str; 83] = [
     "fog.glow",
     "fog.max",
     "fog.dims",
+    "fog.ahead",
     "corners.reach",
     "corners.amount",
     "earth.lat",
@@ -111,6 +114,7 @@ pub const LIMITS: [&str; 83] = [
     "grade.contrast",
     "grade.temperature",
     "grade.tint",
+    "grade.middle",
     "timecode",
     "reach",
     "follow",
@@ -125,11 +129,12 @@ pub const LIMITS: [&str; 83] = [
 
 /// How far each number of a grade can go: where the formulas hold, and where nothing gets larger
 /// than a picture can hold.
-pub const RANGES: [(&str, f64, f64); 4] = [
+pub const RANGES: [(&str, f64, f64); 5] = [
     ("bright", -20.0, 20.0),
     ("contrast", 0.0, 10.0),
     ("temperature", 1000.0, 1_000_000.0),
     ("tint", -150.0, 150.0),
+    ("middle", 0.0001, 10_000.0),
 ];
 /// What a sensor, a lens, an aperture and a speed can be. Nobody makes a picture with more.
 const RANGE_OF_CAMERA: [f64; 2] = [0.001, 1_000_000.0];
@@ -141,11 +146,12 @@ pub(crate) fn is_of_camera(is: f64) -> bool {
 pub const STOPS: f64 = 60.0;
 /// The loudest that anything can be made, in dB.
 pub const LOUDEST: f64 = 100.0;
-const GRADES: [&str; 4] = [
+const GRADES: [&str; 5] = [
     "grade.bright",
     "grade.contrast",
     "grade.temperature",
     "grade.tint",
+    "grade.middle",
 ];
 
 /// Nothing when nothing is `bad`. `path` is empty when it is all of what was looked at.
@@ -398,6 +404,8 @@ pub fn fog(name: &str, is: f64) -> Vec<Limit> {
         "start" => ("fog.start", [0.0, far]),
         "sunGlow" => ("fog.glow", [0.0, 1.0]),
         "dims" => ("fog.dims", [0.0, 1000.0]),
+        // With 1 all light would go straight on, and nobody would see any of it.
+        "ahead" => ("fog.ahead", [-0.99, 0.99]),
         _ => ("fog.max", [0.0, 1.0]),
     };
     between(limit, "", name, &[is], range)
@@ -829,6 +837,13 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
                 let to = |name| [field("sky"), field("photo"), field(name)];
                 say(&to("turn"), sky_turn(photo.turn));
                 say(&to("lux"), sky_lux(photo.lux));
+                for (name, wrong) in photo.finds.wrong() {
+                    let to = [&to("finds")[..], &[field(name)]].concat();
+                    say(&to, vec![wrong]);
+                }
+            }
+            for (name, wrong) in sky.plain.wrong() {
+                say(&[field("sky"), field("plain"), field(name)], vec![wrong]);
             }
         }
         Place::Location(id) if let Some(location) = project.locations.get(&id) => {
@@ -842,7 +857,7 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
         Place::Film(id) if let Some(film) = project.films.get(&id) => {
             let is = &film.grade;
-            let all = [is.bright, is.contrast, is.temperature, is.tint];
+            let all = [is.bright, is.contrast, is.temperature, is.tint, is.middle];
             for (at, is) in all.into_iter().enumerate() {
                 say(&[field("grade")], grade(at, is));
             }

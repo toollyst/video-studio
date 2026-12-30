@@ -15,7 +15,7 @@ struct kino_Input {
     // The cosine and the sine of how far to the right the light from all around is turned, and
     // whether that is another one in each direction.
     turn: vec4f,
-    // How much of the light of the suns goes straight on, and how many there are.
+    // How much of the light of the suns goes straight on, how many there are, and how straight.
     glow: vec4f,
     // For each the way to it, and what a white surface sends of its light.
     suns: array<array<vec4f, 2>, kino_MOST>,
@@ -61,7 +61,7 @@ fn kino_from_fog(way: vec3f) -> vec3f {
     var all = kino_input.around.rgb * mix(vec3f(1.0), light, kino_input.turn.z);
     for (var n = 0u; n < u32(kino_input.glow.y); n++) {
         let sun = kino_input.suns[n];
-        let ahead = kino_ahead(dot(way, sun[0].xyz));
+        let ahead = kino_ahead(kino_input.glow.z, dot(way, sun[0].xyz));
         all += sun[1].rgb * 0.25 * mix(1.0, ahead, kino_input.glow.x);
     }
     return all;

@@ -61,6 +61,40 @@ test("whoever goes back to the day sees the same as in a new project", async ({ 
   await expect.poll(() => looks(page)).toBe(hour);
 });
 
+test("a plain day is as somebody says it is", async ({ page }, info) => {
+  await open(page);
+  const plain = page.locator("[data-plain]");
+  const types = async (name: string, text: string) => {
+    await field(page, name).fill(text);
+    await field(page, name).press("Enter");
+  };
+  let last = await another(page, "");
+  const first = last;
+  await plain.getByText("What this day is like").click();
+  for (const [name, was, to] of [
+    ["Its sun", "100000", "20000"],
+    ["Comes from the right", "0.5", "-2"],
+    ["Color of the sun, red", "1", "3"],
+    ["From all around", "15000", "3000"],
+    ["The sky, red", "0.25", "0.9"],
+  ] as const) {
+    await expect(field(page, name)).toHaveValue(was);
+    await types(name, to);
+    last = await another(page, last);
+    await expect(field(page, name)).toHaveValue(to);
+  }
+  await page.screenshot({ path: info.outputPath("plain.png") });
+  // Less than no light is none, and what was said stays.
+  await types("The sky, red", "-1");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(field(page, "The sky, red")).toHaveValue("0.9");
+  for (let n = 0; n < 5; n++) await press(page, "Undo");
+  await expect.poll(() => looks(page)).toBe(first);
+  // An hour has another one.
+  await behind(page).selectOption("hour");
+  await expect(plain).toHaveCount(0);
+});
+
 test("the sun goes where the hour says, and on with the time", async ({ page }, info) => {
   test.setTimeout(90_000);
   await open(page);

@@ -1,5 +1,5 @@
 {
-  "format": "location/4",
+  "format": "location/5",
   "id": "lo_01kdvdna03e008000000000003",
   "name": "Stage",
   "order": "a0",
@@ -12,7 +12,7 @@
     "sun": "pl_01kdvdna0be00800000000000b",
     "moon": "pl_01kdvdna0ae00800000000000a",
     "clouds": {"cover":0.4,"height":1500},
-    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false},
+    "photo": {"asset":"e5","name":"field.hdr","turn":-30,"lux":25000,"shown":false,"sun":false,"finds":{"glare":2,"beside":6,"brighter":30,"part":0.02,"size":2}},
     "world": {
       "name": "Ours",
       "suns": {
@@ -68,7 +68,8 @@
           [16000,0]
         ]
       }
-    }
+    },
+    "plain": {"lux":40000,"toward":[-1,0.3,0.2],"size":5,"color":[1,0.6,0.3],"around":8000,"aroundColor":[0.6,0.7,1],"behind":[0.9,0.4,0.2]}
   },
   "north": 30,
   "latlong": [52.5,13.4],
