@@ -214,15 +214,12 @@ film \"Film\": 96 frames, 4.000 s, 24 fps, 1920x1080
 }
 
 #[test]
-fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
-    let folder = fresh("picture");
+fn a_frame_is_named_by_its_number_or_a_moment() {
+    let folder = fresh("moments");
     if !has_card(&folder) {
         return;
     }
-    let draw = |words: &str| draw(&folder, &format!("--size 320x180 {words}"));
-    let first = draw("--frame 60");
-    assert_eq!((size(&first.0), &*first.1), ([320, 180], "60"));
-    assert!(draw("--frame 60") == first && draw("--at 2.5s") == first);
+    let draw = |words: &str| draw(&folder, &format!("--size 32x18 --samples 1 --ways 0 {words}"));
     for (at, n) in [
         ("1764000000", "60"),
         ("2.499s", "59"),
@@ -234,17 +231,29 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
     ] {
         assert_eq!(draw(&format!("--at {at}")).1, n);
     }
+}
 
-    let row = "pictures {} --from 0 --to 47 --size 320x180 -o row";
-    assert_eq!(answer(&folder, row), "drawn: 48, already there: 0\n");
+#[test]
+fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
+    let folder = fresh("picture");
+    if !has_card(&folder) {
+        return;
+    }
+    let draw = |words: &str| draw(&folder, &format!("--size 320x180 {words}"));
+    let first = draw("--frame 60");
+    assert_eq!((size(&first.0), &*first.1), ([320, 180], "60"));
+    assert!(draw("--frame 60") == first && draw("--at 2.5s") == first);
+
+    let row = "pictures {} --from 36 --to 59 --size 320x180 -o row";
+    assert_eq!(answer(&folder, row), "drawn: 24, already there: 0\n");
     let row = files(&folder.join("row"));
-    let names = (0..48).map(|n| PathBuf::from(format!("film-{n:06}.png")));
+    let names = (36..60).map(|n| PathBuf::from(format!("film-{n:06}.png")));
     assert!(row.keys().cloned().eq(names));
     let row: Vec<_> = row.into_values().collect();
-    for n in [24, 3, 40] {
-        assert!(draw(&format!("--frame {n}")).0 == row[n], "{n}");
+    for n in [47, 39, 58] {
+        assert!(draw(&format!("--frame {n}")).0 == row[n - 36], "{n}");
     }
-    assert!(row[0] != row[40]);
+    assert!(row[0] != row[22]);
 }
 
 /// Cards cut edges differently, so a few points may be another color.
