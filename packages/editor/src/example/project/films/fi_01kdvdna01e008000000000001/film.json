@@ -8,11 +8,11 @@
   "grade": {"bright":0.6,"contrast":1.45,"middle":0.4},
   "audio": {
     "buses": [
-      {"id":"bu_01kdvdna5pe00800000000005p","kind":"master"},
-      {"id":"bu_01kdvdna5ne00800000000005n","kind":"music","to":"bu_01kdvdna5pe00800000000005p"}
+      {"id":"bu_01kdvdna5we00800000000005w","kind":"master"},
+      {"id":"bu_01kdvdna5ve00800000000005v","kind":"music","to":"bu_01kdvdna5we00800000000005w"}
     ],
     "tracks": [
-      {"id":"tr_01kdvdna5me00800000000005m","name":"Music","bus":"bu_01kdvdna5ne00800000000005n","order":"a0"}
+      {"id":"tr_01kdvdna5te00800000000005t","name":"Music","bus":"bu_01kdvdna5ve00800000000005v","order":"a0"}
     ]
   },
   "has": ["audio","shots"]

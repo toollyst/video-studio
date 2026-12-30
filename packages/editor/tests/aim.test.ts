@@ -2,15 +2,16 @@ import { describe, expect, test } from "vitest";
 import {
   type Aimed,
   around,
+  depthOf,
   dollied,
   leaned,
+  type Mover,
   nearer,
   nudged,
   STOPS,
   type Start,
   saidOf,
   shifted,
-  type Tool,
   turned,
   turnOfAimed,
   zoomed,
@@ -191,8 +192,14 @@ describe("aiming", () => {
     expect(leaned(start({ ...AT, e: [0, 0, 10] }), -49).e).toEqual([0, 0, 0]);
   });
 
+  test("how far away it is counts along the way that it looks", () => {
+    const { sight } = start(AT);
+    const [x, y, z] = AT.p;
+    expect(depthOf(sight, [x + 4, y - 1, z - 3])).toBeCloseTo(3, 9);
+  });
+
   test("keys go one step", () => {
-    const go = (tool: Tool, right: number, up: number) => nudged(start(AT), tool, right, up);
+    const go = (tool: Mover, right: number, up: number) => nudged(start(AT), tool, right, up);
     expect(go("turn", 1, 0).e).toEqual([0, -1, 0]);
     expect(go("shift", 1, 1).p.map((x) => Number(x.toFixed(6)))).toEqual([0.1, 1.7, 5]);
     expect(go("nearer", 0, 1).p[2]).toBeLessThan(5);

@@ -64,8 +64,8 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 28,
-        "motion" => 12,
+        "set" => 29,
+        "motion" => 13,
         "entity" => 10,
         "placements" => 6,
         "scene" => 12,

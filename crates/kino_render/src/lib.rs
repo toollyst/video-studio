@@ -5,6 +5,9 @@
 mod around;
 #[cfg(test)]
 mod around_tests;
+mod blur;
+#[cfg(test)]
+mod blur_tests;
 #[cfg(test)]
 #[path = "../../kino_shade/src/by_hand.rs"]
 mod by_hand;

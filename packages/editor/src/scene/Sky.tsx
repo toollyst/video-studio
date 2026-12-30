@@ -126,18 +126,22 @@ function Exposed({ engine, scene, now }: Omit<Props, "outline">) {
   const cells = use(CellsContext);
   const isHere = now.scene === scene.id && now.moment !== undefined;
   const t = isHere ? (now.t ?? 0) : 0;
+  /** What was in the picture that has no light, until anything is another way. */
+  const [dark, setDark] = useState<{ scene: Outline["scenes"][number]; seen: string }>();
   const said = useWatch(engine, "scene.sky", { scene: scene.id, t });
   if (!said || "refused" in said) return null;
   const { ev } = said;
   const does = "scene.setExposure";
   const set = (to: object) =>
     void cells?.run({ name: does, args: { scene: scene.id, ...to } } as Command);
+  const seen = JSON.stringify(now.moment?.ask ?? null);
   // Once, and from then on it stays: a picture that sets itself would flicker.
   const fit = async () => {
     const ask = now.moment && { ...now.moment.ask, size: [480, 270] as [number, number] };
     const meter = ask && (await engine?.ask("view.meter", ask));
-    if (meter && "stops" in meter && meter.stops !== null)
-      set({ ev: Number((ev + meter.stops).toFixed(2)) });
+    if (!meter || "refused" in meter) return;
+    setDark(meter.stops === null ? { scene, seen } : undefined);
+    if (meter.stops !== null) set({ ev: Number((ev + meter.stops).toFixed(2)) });
   };
   return (
     <p data-exposed>
@@ -157,6 +161,9 @@ function Exposed({ engine, scene, now }: Omit<Props, "outline">) {
         <Do name={does} onClick={fit}>
           Fit to this picture
         </Do>
+      )}{" "}
+      {isHere && dark?.scene === scene && dark.seen === seen && (
+        <span role="status">There is no light to measure in this picture.</span>
       )}
     </p>
   );

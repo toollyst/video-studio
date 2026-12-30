@@ -3,8 +3,10 @@ import type { Point, Sight, Turn } from "../bridge/messages.ts";
 import { meets, type Spot } from "../move/plane.ts";
 
 /** What a hand does with a camera when it drags the picture and holds no key. */
-export type Tool = "turn" | "shift" | "nearer" | "lean" | "dolly";
-export type Kind = Tool | "around" | "lens";
+/** What moves a camera when a hand drags. */
+export type Mover = "turn" | "shift" | "nearer" | "lean" | "dolly";
+export type Tool = Mover | "focus";
+export type Kind = Mover | "around" | "lens";
 
 /** Where a camera is and how it looks: how far up, to the side and over it leans, in degrees. */
 export type Aimed = { p: Point; e: Point; lens: number };
@@ -146,9 +148,7 @@ export function zoomed({ is }: Start, by: number): Aimed {
 export function dollied(start: Start, by: number): Aimed {
   const { is, sight, hit } = start;
   const forward = forwardOf(sight.q);
-  const far = hit
-    ? hit.reduce((sum, x, i) => sum + (x - (is.p[i] ?? 0)) * (forward[i] ?? 0), 0)
-    : NOTHING;
+  const far = hit ? depthOf(sight, hit) : NOTHING;
   const to = zoomed(start, by).lens;
   // It cannot come nearer than it can see.
   const lens = Math.max(to, Math.min(is.lens, (is.lens * STOPS) / far));
@@ -156,7 +156,7 @@ export function dollied(start: Start, by: number): Aimed {
 }
 
 /** One press of an arrow key, ten times as far with Shift. */
-export function nudged(start: Start, tool: Tool, right: number, up: number, much = 1): Aimed {
+export function nudged(start: Start, tool: Mover, right: number, up: number, much = 1): Aimed {
   const { is, sight } = start;
   const [high, side, lean] = is.e;
   if (tool === "turn") {
@@ -170,6 +170,12 @@ export function nudged(start: Start, tool: Tool, right: number, up: number, much
   const [r, u] = [unit(sight.right), unit(sight.up)];
   const p = is.p.map((x, i) => tidy(x + step * (right * (r[i] ?? 0) + up * (u[i] ?? 0))));
   return { ...is, p: p as Point };
+}
+
+/** How far away a place is, along the way that it looks. */
+export function depthOf({ p, q }: Sight, at: Point): number {
+  const forward = forwardOf(q);
+  return at.reduce((sum, x, i) => sum + (x - (p[i] ?? 0)) * (forward[i] ?? 0), 0);
 }
 
 const short = (x: number, places: number) => String(Number(x.toFixed(places)));

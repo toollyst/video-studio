@@ -4,10 +4,10 @@ use std::cell::RefCell;
 
 use kino_commands::others::{
     AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
-    FacingOf, FieldsOf, FilmAt, FilmWhere, FogOf, FollowOf, FramesAt, FramesOf, Gimbal, LandingOf,
-    LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime, PathOf, Pick,
-    PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs, TryCalc,
-    TurningOf, Under, WhereIs, WordsMissing, WorldOf,
+    FacingOf, FieldsOf, FilmAt, FilmWhere, FocusOf, FogOf, FollowOf, FramesAt, FramesOf, Gimbal,
+    LandingOf, LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
+    PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs,
+    TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -31,7 +31,7 @@ use crate::follow::follow_of;
 use crate::keys::{explain, gimbal, over_time};
 use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
-use crate::lens::{answer_exposure, answer_lens};
+use crate::lens::{answer_exposure, answer_focus, answer_lens};
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::{answer_bodies, answer_mesh};
 use crate::outline::{object, or_nothing, outline, text};
@@ -280,6 +280,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "scene.world" => answer_world(project, &WorldOf::read(args)?),
         "scene.corners" => answer_corners(project, &CornersOf::read(args)?),
         "scene.fog" => answer_fog(project, &FogOf::read(args)?),
+        "camera.focus" => answer_focus(project, &FocusOf::read(args)?),
         "camera.exposure" => answer_exposure(project, &ExposureOf::read(args)?),
         "history.list" | "history.size" => around.history.ask(project, &name, args),
         "project.outline" => {

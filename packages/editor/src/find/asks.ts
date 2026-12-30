@@ -219,6 +219,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     ...(here.now["view.camera"] ? [] : camera("camera", here, here.scene)),
     { arg: "brighter", label: "How many stops brighter, or -1 for darker", type: "number" },
   ],
+  "camera.setFocus": (here) => {
+    const looks = here.now["view.camera"];
+    const of = here.outline?.placements.find(({ id }) => id === looks) ?? meant(here).placement;
+    const on = pick("target", "On what", targetsOf(here.outline, of));
+    return [...(looks ? [] : camera("camera", here, here.scene)), on];
+  },
   "scene.setExposure": () => [
     { arg: "ev", label: "Exposure value: 15 in the sun, 6 in a room", type: "number" },
   ],

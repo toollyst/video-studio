@@ -247,6 +247,34 @@ test("a scene is as bright as its sky says until somebody says it", async ({ pag
   await page.screenshot({ path: info.outputPath("day-for-night.png") });
 });
 
+test("the exposure says when there is no light to fit it to", async ({ page }) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await press(page, "New: 3D");
+  await expect(behind(page)).toHaveValue("day");
+  const why = page.locator("[data-exposed] [role=status]");
+  await press(page, "Fit to this picture");
+  await expect(page.getByLabel("Exposure of the scene")).not.toHaveValue("15");
+  await expect(why).toHaveCount(0);
+  await behind(page).selectOption("color");
+  await field(page, "Color behind everything").fill("#000000");
+  await types(page, "Daylight", "0");
+  await rows(page).filter({ hasText: "Sun" }).click();
+  await press(page, "All commands");
+  await field(page, "Command").selectOption("placement.delete");
+  await press(page, "Do");
+  await expect(rows(page).filter({ hasText: "Sun" })).toHaveCount(0);
+  // As soon as the picture is that dark.
+  await expect(async () => {
+    await press(page, "Fit to this picture");
+    await expect(why).toHaveCount(1, { timeout: 500 });
+  }).toPass();
+  await expect(why).toHaveText("There is no light to measure in this picture.");
+  // With light again it is not true any more.
+  await types(page, "Daylight", "1");
+  await expect(why).toHaveCount(0);
+});
+
 test("a sky is made of any suns, any air and any day", async ({ page }, info) => {
   test.setTimeout(100_000);
   await open(page);

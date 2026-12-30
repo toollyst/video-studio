@@ -25,6 +25,7 @@ mod location_4;
 mod motion_1;
 mod motion_10;
 mod motion_11;
+mod motion_12;
 mod motion_2;
 mod motion_3;
 mod motion_4;
@@ -72,6 +73,7 @@ mod set_24;
 mod set_25;
 mod set_26;
 mod set_27;
+mod set_28;
 mod set_3;
 mod set_4;
 mod set_5;
@@ -100,7 +102,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 75] = [
+const ALL: [Raise; 77] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -176,6 +178,8 @@ const ALL: [Raise; 75] = [
     scene_11::RAISE,
     set_27::RAISE,
     location_4::RAISE,
+    motion_12::RAISE,
+    set_28::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {

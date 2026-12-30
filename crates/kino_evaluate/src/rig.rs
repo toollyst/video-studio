@@ -498,24 +498,51 @@ pub(crate) fn levels_now(rig: &Rig, time: Time, held: Option<&str>) -> Vec<Level
     each.collect()
 }
 
-/// How far away it is sharp, in metres, and what about that is not calculated.
-pub(crate) fn focus(all: &[Focus], time: Time, say: &mut Vec<String>) -> Option<f64> {
-    let ranges: Vec<_> = all
-        .iter()
-        .map(|part| (Some(part.range), part.blend))
-        .collect();
-    let mut found = Vec::new();
-    for (n, (part, w)) in all.iter().zip(weights(&ranges, time)).enumerate() {
-        let far = part.distance.as_ref().and_then(|far| value_at(far, time));
-        match far.filter(|far| far.is_finite()) {
-            // Nothing is below it, so it counts from its first moment on.
-            Some(far) if w != 0.0 || part.range[0] == time => found.push((n, far, w)),
-            Some(_) => {}
-            None => {
-                let why = "only a distance in meters is calculated so far";
-                say.push(format!("part {} of its focus: {why}", n + 1));
-            }
+/// How much each of them counts at a moment of its own time. It is always sharp somewhere: before
+/// the first part as in that, and between two as in the one before.
+#[must_use]
+pub fn focus_weights(all: &[Focus], time: Time) -> Vec<f64> {
+    let never = Time::from_flicks(i64::MAX);
+    let range = |part: &Focus| [part.range.from, part.range.end.unwrap_or(never)];
+    let ranges = all.iter().map(|part| (Some(range(part)), part.blend));
+    let mut weights = weights(&ranges.collect::<Vec<_>>(), time);
+    if weights.iter().all(|w| *w == 0.0) {
+        let began = |n: &usize| all[*n].range.from <= time;
+        let last = (0..all.len()).filter(began);
+        let last = last.max_by_key(|n| (all[*n].range.end.unwrap_or(never), *n));
+        let first = (0..all.len()).min_by_key(|n| (all[*n].range.from, *n));
+        if let Some(n) = last.or(first) {
+            weights[n] = 1.0;
         }
+    }
+    weights
+}
+
+/// How far away it is sharp, in metres. `on` says where a target is, seen along the way that the
+/// camera looks, or why nobody knows.
+pub(crate) fn focus(
+    all: &[Focus],
+    time: Time,
+    on: impl Fn(&Focus) -> (Option<f64>, Option<String>),
+    say: &mut Vec<String>,
+) -> Option<f64> {
+    let mut found = Vec::new();
+    for (n, (part, w)) in all.iter().zip(focus_weights(all, time)).enumerate() {
+        if w == 0.0 {
+            continue;
+        }
+        let far = part.distance.as_ref().and_then(|far| value_at(far, time));
+        let (far, why) = match (&part.target, far) {
+            (Some(_), _) => on(part),
+            (None, None) => (
+                None,
+                Some("it says neither on what nor how far away".into()),
+            ),
+            (None, far) => (far, None),
+        };
+        say.extend(why.map(|why| format!("part {} of its focus: {why}", n + 1)));
+        let far = far.filter(|far| far.is_finite());
+        found.extend(far.map(|far| (n, far, w)));
     }
     let first = found.first().map(|(_, far, _)| *far);
     let all = covering(found);

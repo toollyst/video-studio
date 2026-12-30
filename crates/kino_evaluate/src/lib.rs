@@ -120,7 +120,7 @@ pub use parts::Parts;
 pub use path::SAME;
 pub use place::{Elsewhere, Goes, axes_elsewhere, places_at};
 pub use plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};
-pub use rig::{LevelNow, RIG_KINDS, RigKind};
+pub use rig::{LevelNow, RIG_KINDS, RigKind, focus_weights};
 pub use same::{Off, Times, reach};
 pub use scene::{
     Overlay, SceneMoment, StillNeeds, Through, Whereabouts, all_across, camera_at, camera_of,
@@ -137,7 +137,9 @@ pub use stack::{
     Angles, LayerNow, Now, adds, angle_hidden, covered, is_alone, laid_at, layers_now, looks,
     order_of, place_for, tells, that_count, that_faces, that_lean, value_for,
 };
-pub use stand::{Rests, RigNow, dolly_at, has_no_size, on_rig_at, rig_shown, under_rig};
+pub use stand::{
+    Rests, RigNow, dolly_at, focus_shown, has_no_size, on_rig_at, rig_shown, under_rig,
+};
 pub use step::{Step, StepTo};
 pub use surface::{Picture, maps_not_drawn, not_drawn, written};
 pub use time_map::{scene_time, spans, speed, speed_of};

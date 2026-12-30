@@ -968,7 +968,8 @@ export function Editor() {
       name === "placement.align" ||
       name === "placement.distribute" ||
       name === "placement.duplicate";
-    const isAim = name === "camera.aim" || name === "camera.setExposure";
+    const isFocus = name === "camera.setFocus" && args.span === undefined;
+    const isAim = name === "camera.aim" || name === "camera.setExposure" || isFocus;
     if (!isOne && !isSome && !isAim && name !== "entity.delete") return inLayer(command);
     const now = moment(atOnce());
     const one = isOne ? args.placement : isAim ? args.camera : undefined;

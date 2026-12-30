@@ -801,6 +801,8 @@ pub(crate) const PICKED: Shape = named!["Picked":
     hits: List(&Group(group![
         placement: Text,
         at: POINT,
+        /// The same place in the axes of the placement, when that was asked for and it is not flat.
+        inside: OrNull(&POINT),
         /// Which way the surface looks there, on the side from which it is seen, with length 1.
         normal: POINT,
         /// How far that is from the camera, in meters.
@@ -1163,6 +1165,33 @@ pub(crate) const EXPOSED: Shape = named!["Exposed":
     scene: Number,
     /// That of the picture, with everything.
     ev: Number,
+];
+
+pub(crate) const FOCUSED: Shape = named!["Focused":
+    /// How far away it is sharp, in meters along the way that the camera looks. `null` when
+    /// nobody says it, and then all is.
+    distance: OrNull(&Number),
+    /// From where on it looks sharp.
+    near: OrNull(&Number),
+    /// Until where. `null` when that never ends.
+    far: OrNull(&Number),
+    /// How wide a circle on the sensor may be that still looks like a point, in mm.
+    limit: Number,
+    /// Where it has to be sharp, and with which aperture, so that all between two distances is.
+    both: OrNull(&Group(group![distance: Number, aperture: Number])),
+    layer: OrNull(&Text),
+    spans: List(&Group(group![
+        span: Whole,
+        /// In its own time.
+        range: Row(2, &OrNull(&Number)),
+        blend: Whole,
+        /// How much of it counts at this moment, from 0 to 1.
+        weight: Number,
+        target: OrNull(&Text),
+        p: OrNull(&THREE),
+        /// `null` when a target or keys say it.
+        distance: OrNull(&Number),
+    ])),
 ];
 
 pub(crate) const SKY_AT: Shape = named!["SkyNow":

@@ -32,6 +32,21 @@ export function useWatch<Name extends keyof Answers>(
   return useValue(engine?.watch(name, args));
 }
 
+/**
+ * The same, and until there is an answer about another moment the one from before. A field that went
+ * away meanwhile would forget what somebody types.
+ */
+export function useLastly<Name extends keyof Answers>(
+  engine: Engine | undefined,
+  name: Name,
+  args?: object,
+): Answers[Name] | undefined {
+  const is = useWatch(engine, name, args);
+  const [last, setLast] = useState(is);
+  if (is !== undefined && is !== last) setLast(is);
+  return is ?? last;
+}
+
 /** The answers to the same question about many things. */
 export function useWatchEach<Name extends keyof Answers>(
   engine: Engine | undefined,

@@ -172,6 +172,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       shots: "Only the one on screen, which gets a camera of its own for it, or all of them. For all it counts until another shot is on screen. `none` leaves it as it is.",
     },
   },
+  "camera.deleteFocus": {
+    help: "Takes away on what a camera is sharp. Without `span` all is sharp again.",
+    args: {
+      camera: "The camera in the scene.",
+      span: "Which part, from 0. The one before goes on then.",
+      into: "As for `camera.setFocus`.",
+    },
+  },
   "camera.deleteSpan": {
     help: "Takes a part of a level under a camera away.",
     args: {
@@ -197,6 +205,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       camera: "The camera in a scene.",
       t: "The moment of the scene.",
       shot: "The shot that films it. Its film says how long a frame is. Without it the first film.",
+    },
+  },
+  "camera.focus": {
+    help: "On what a camera is sharp at a moment, and from where to where that is.",
+    args: {
+      camera: "The camera in a scene.",
+      t: "The moment of the scene.",
+      shot: "The shot that films it, because something can be different there alone.",
+      between: "Two distances in meters that are both to be sharp: the answer says how, in `both`.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand and says it.",
     },
   },
   "camera.follow": {
@@ -252,6 +270,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene. Needed when a value has keys.",
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
+  "camera.setFocus": {
+    help: "Says on what a camera is sharp, from a moment on or always. What is nearer and what is farther away is blurred then as its lens and its aperture do that. As long as nobody says it, all is sharp.",
+    args: {
+      camera: "The camera in the scene.",
+      target: "What it is sharp on, wherever that goes.",
+      p: "At which point of the target, in its own axes, as `view.pick` says it. Without it on where it stands.",
+      distance: "Instead of a target how far away, in meters along the way that the camera looks.",
+      t: "The moment of the scene from which on it is so. Without one it is always so, as long as nothing else is said.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      blend: "How long it takes to go over from what was sharp before. Without it as long as is usual (`focus/blend`).",
+      span: "Which part is changed, from 0, as `camera.focus` counts them. Without it the one that begins at this moment, or a new one.",
+      into: "The layer that says so. Without it the uppermost that was made by hand and says it.",
       take: "Needed when nothing moves it yet.",
       layer: "Needed when nobody moved it by hand yet.",
     },
@@ -573,6 +607,8 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       soft: "How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64.",
       lamps: "How many points a lamp can have for its shadows on every side, from 64 to 8192.",
       faint: "How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1.",
+      blur: "At how many places every point looks for what is out of focus over it, from 0 to 256. With 0 all is sharp.",
+      widest: "Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that.",
     },
   },
   "export.open": {
@@ -2105,7 +2141,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "view.aim": {
     help: "Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step.",
     args: {
-      with: "What a drag without any key does. Without it this begins, or ends.",
+      with: "What a drag without any key does, or a press that says on what the camera is sharp. Without it this begins, or ends.",
     },
   },
   "view.back": {
@@ -2250,6 +2286,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       reach: "How far from the hand that can be, in heights of the picture. Without it what is usual (`hand/reach`).",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
       pinned: "Whether what is pinned counts. Without it it does.",
+      inside: "Whether the answer says where each place is in the axes of what is there.",
     },
   },
   "view.plan": {
@@ -2275,6 +2312,8 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       soft: "How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64.",
       lamps: "How many points a lamp can have for its shadows on every side, from 64 to 8192.",
       faint: "How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1.",
+      blur: "At how many places every point looks for what is out of focus over it, from 0 to 256. With 0 all is sharp.",
+      widest: "Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that.",
       pictures: "Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.",
     },
   },

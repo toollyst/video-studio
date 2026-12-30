@@ -72,6 +72,8 @@ pub struct Needs {
     follows: Vec<(PlacementId, bool)>,
     /// What its layers look at, whether they count at a moment or not.
     looks: Vec<PlacementId>,
+    /// On what it is sharp. That changes nothing about where it is, so it does not wait for them.
+    sharp: Vec<PlacementId>,
 }
 
 impl Needs {
@@ -96,6 +98,14 @@ impl Needs {
             that_count(motion).chain(on_top)
         });
         let layers = layers.filter(|layer| layer.mode == "over" && tells(layer, "position"));
+        let laid = motion_of(project, (scene, is.id)).0.into_iter();
+        let laid = laid.flat_map(|motion| {
+            let on_top = on_top(project, motion).map(|(_, layer)| layer);
+            that_count(motion).chain(on_top.filter(|layer| layer.on))
+        });
+        let sharp = laid.flat_map(|layer| &layer.focus);
+        let sharp = sharp.filter_map(|focus| focus.target.as_ref()?.placement);
+        let sharp = sharp.filter(|id| *id != is.id).collect();
         let mut follows = Vec::new();
         for follow in layers
             .filter_map(|layer| layer.position.as_ref())
@@ -108,6 +118,7 @@ impl Needs {
             follows,
             along: is.parent.as_ref().map(|parent| parent.placement),
             looks: looks.collect(),
+            sharp,
         }
     }
 
@@ -115,7 +126,7 @@ impl Needs {
     pub fn ids(&self) -> impl Iterator<Item = PlacementId> {
         let follows = self.follows.iter().map(|(id, _)| *id);
         let all = self.along.into_iter().chain(self.looks.iter().copied());
-        all.chain(follows)
+        all.chain(follows).chain(self.sharp.iter().copied())
     }
 
     /// Those it needs as they are at the same moment, to know where it is or with `turn` also how
@@ -202,6 +213,9 @@ impl Order {
             };
             if all.insert(grain) {
                 open.extend(before(&own, grain));
+                if grain == (id, true) {
+                    open.extend(own.sharp.iter().map(|id| (*id, true)));
+                }
                 needs.push((grain.0, own));
             }
         }
@@ -249,6 +263,7 @@ fn before(
         along,
         follows,
         looks,
+        sharp: _,
     }: &Needs,
     (id, turn): (PlacementId, bool),
 ) -> impl Iterator<Item = (PlacementId, bool)> {

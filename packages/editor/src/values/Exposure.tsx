@@ -2,7 +2,7 @@ import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
-import { useWatch } from "../use.ts";
+import { useLastly, useWatch } from "../use.ts";
 import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
 
@@ -39,7 +39,7 @@ export function Exposure({ engine, outline, placement, now, stripes, run }: Prop
   const shot = now.moment?.shot;
   const isHere = placement.scene === now.scene && now.moment !== undefined;
   const t = isHere ? (now.t ?? 0) : 0;
-  const said = useWatch(engine, "camera.exposure", { camera: placement.id, t, shot });
+  const said = useLastly(engine, "camera.exposure", { camera: placement.id, t, shot });
   const metered = useWatch(
     stripes && isHere ? engine : undefined,
     "view.meter",

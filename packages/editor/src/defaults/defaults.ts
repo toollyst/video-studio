@@ -319,15 +319,15 @@ export function changed(from: Group, by: Group): Group {
 const KEY = "kopfkino.defaults";
 
 /**
- * One in an open group with all that the app gave such ones since it was kept, where that is the
- * same for all of its own.
+ * One in an open group with all that the app gave such ones since it was kept. Where its own are
+ * different it is as in the first of them.
  */
 function upToDate(above: string, one: Json): Json {
   if (!isOpen(above) || !isGroup(one)) return one;
   const all = Object.values(at(APP as unknown as Json, above) as Group).filter(isGroup);
   const [first = {}] = all;
-  const anew = Object.entries(first).filter(([name, is]) =>
-    all.every((like) => same(like[name], is)),
+  const anew = Object.entries(first).filter(([name]) =>
+    all.every((like) => Object.hasOwn(like, name)),
   );
   return { ...Object.fromEntries(anew), ...one };
 }

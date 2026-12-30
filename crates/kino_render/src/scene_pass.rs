@@ -15,7 +15,7 @@ use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, View, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint, fog, hidden, open, photo, sky};
+use crate::{Meshes, WrongPaint, blur, fog, hidden, open, photo, sky};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -75,6 +75,11 @@ pub struct Quality {
     /// Where all lamps together make a white surface only so bright, they stop, if they have no
     /// end of their own.
     pub faint: f64,
+    /// At how many places every point looks for what is blurred over it. With 0 all is sharp.
+    pub blur: u32,
+    /// Half of the largest circle that a point is blurred to, as a part of the height of the
+    /// picture.
+    pub widest: f64,
 }
 
 impl Quality {
@@ -87,6 +92,8 @@ impl Quality {
         soft: 32.0,
         lamps: 2048.0,
         faint: 0.0005,
+        blur: 32,
+        widest: 0.04,
     };
 }
 
@@ -141,6 +148,7 @@ pub struct ScenePass {
     sky: sky::Drawn,
     photo: photo::Drawn,
     fog: fog::Drawn,
+    blur: blur::Drawn,
     /// What drew the fog of the last picture.
     over: Option<fog::Ready>,
     /// The light of the skies, which is there once for all, and that of the last picture.
@@ -197,7 +205,12 @@ impl ScenePass {
             self.marks.another(),
             self.shadows.maps.clone(),
             Rc::clone(&self.stills),
-            (self.sky.another(), self.photo.another(), self.fog.another()),
+            (
+                self.sky.another(),
+                self.photo.another(),
+                self.fog.another(),
+                self.blur.another(),
+            ),
             (
                 Rc::clone(&self.skies),
                 self.open.another(),
@@ -229,6 +242,7 @@ impl ScenePass {
             forget(one);
         }
         self.open.forget();
+        self.blur.forget();
         self.bindings = None;
     }
 
@@ -238,7 +252,7 @@ impl ScenePass {
         marks: Marks,
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
-        (sky, photo, fog): (sky::Drawn, photo::Drawn, fog::Drawn),
+        (sky, photo, fog, blur): (sky::Drawn, photo::Drawn, fog::Drawn, blur::Drawn),
         (skies, open, hidden): (Rc<RefCell<around::Kept>>, open::Drawn, hidden::OnCard),
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -275,6 +289,7 @@ impl ScenePass {
             sky,
             photo,
             fog,
+            blur,
             over: None,
             skies,
             around: None,
@@ -298,7 +313,12 @@ impl ScenePass {
         let lamps = self.lamps.iter().map(wgpu::Buffer::size).sum::<u64>();
         [
             self.shadows.maps.bytes(),
-            depth + self.open.bytes() + lamps + self.table.bytes() + self.hidden.bytes(),
+            depth
+                + self.open.bytes()
+                + self.blur.bytes()
+                + lamps
+                + self.table.bytes()
+                + self.hidden.bytes(),
         ]
     }
 
@@ -417,14 +437,25 @@ impl ScenePass {
             }
         }
         let fog = self.fog(gpu, view, moment, &depth);
+        let how = (self.quality.blur, self.quality.widest, self.n);
+        let blurred = blur::How::of(&moment.camera, size, how);
+        let sharp = match blurred {
+            Some(_) => Some(self.blur.sharp(gpu, view.texture())),
+            None => {
+                self.blur.forget();
+                None
+            }
+        };
+        // What is drawn first when it is blurred later.
+        let to = sharp.as_ref().unwrap_or(view);
         let many = (samples > 1).then(|| {
-            let (light, format) = (&mut self.many[0], view.texture().format());
+            let (light, format) = (&mut self.many[0], to.texture().format());
             kept(gpu, light, (size, samples), format).create_view(&Default::default())
         });
         // Where each point has several, they become one with the last that is drawn.
         let (drawn, whole) = match &many {
-            Some(many) => (many, Some(view)),
-            None => (view, None),
+            Some(many) => (many, Some(to)),
+            None => (to, None),
         };
         let (time, count) = (gpu.timed("things"), meshes.drawn()[0]);
         let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -446,7 +477,7 @@ impl ScenePass {
                 view: &depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: match is_marked && samples == 1 || fog.is_some() {
+                    store: match is_marked && samples == 1 || fog.is_some() || blurred.is_some() {
                         true => wgpu::StoreOp::Store,
                         false => wgpu::StoreOp::Discard,
                     },
@@ -544,6 +575,9 @@ impl ScenePass {
             pass.set_pipeline(&fog.over);
             pass.set_bind_group(0, &fog.group, &[]);
             pass.draw(0..3, 0..1);
+        }
+        if let Some(how) = blurred {
+            (self.blur).draw(gpu, &mut work, (&depth, samples), how, view);
         }
         self.over = fog;
         if is_first {

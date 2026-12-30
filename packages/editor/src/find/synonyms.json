@@ -75,6 +75,9 @@
   "sunny noon daylight default light 맑은 날 한낮 기본 빛 햇빛": ["scene.setPlainDay"],
   "latitude longitude compass 위도 경도 방위": ["location.setEarth"],
   "dark night indoors window sun 어둡게 밤 실내 창문 햇빛": ["scene.setDaylight"],
+  "sharp blur bokeh depth of field rack focus 초점 흐림 심도 보케 배경 날리기 포커스": [
+    "camera.setFocus"
+  ],
   "iso aperture shutter 조리개 셔터 감도": ["camera.setExposure"],
   "light lamp lumen kelvin 빛 조명 루멘 색온도 전구": ["entity.create", "entity.setBody"],
   "zebra 얼룩말 clipping": ["view.setStripes"]

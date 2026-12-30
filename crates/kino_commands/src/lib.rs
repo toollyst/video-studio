@@ -34,6 +34,8 @@ mod facing_tests;
 #[cfg(test)]
 mod film_tests;
 #[cfg(test)]
+mod focus_tests;
+#[cfg(test)]
 mod fog_tests;
 #[cfg(test)]
 mod follow_tests;

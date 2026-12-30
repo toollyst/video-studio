@@ -652,7 +652,10 @@ fn what_nobody_can_calculate_is_said_and_the_rest_goes_on() {
         ..Keys::default()
     };
     let sharp = |range: [f64; 2], distance| Focus {
-        range: range.map(at),
+        range: During {
+            from: at(range[0]),
+            end: Some(at(range[1])),
+        },
         blend: at(1.0),
         distance,
         ..Focus::default()
@@ -670,15 +673,13 @@ fn what_nobody_can_calculate_is_said_and_the_rest_goes_on() {
         .map(|(_, why)| why.as_str())
         .collect::<Vec<_>>()
         .join("\n");
-    for part in [
-        "\"bend\"",
-        "\"snake\"",
-        "too late",
-        "\"wheels\"",
-        "a distance in meters",
-    ] {
+    for part in ["\"bend\"", "\"snake\"", "too late", "\"wheels\""] {
         assert!(why.contains(part), "{part}: {why}");
     }
+    // What says nothing is only told while it would count.
+    assert!(!why.contains("how far away"), "{why}");
+    let later = world.at(Some(CAMERA), at(5.0)).left_out;
+    assert!(later.iter().any(|(_, why)| why.contains("how far away")));
     // Between 6 and 10 meters, and always the first or the last where there is nothing else.
     for (t, meters) in [
         (0.0, 2.0),

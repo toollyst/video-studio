@@ -76,6 +76,7 @@ export default defineConfig({
         "library",
         "lens",
         "exposure",
+        "focus",
         "lamps",
         "shadows",
         "sky",

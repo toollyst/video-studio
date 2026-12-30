@@ -202,8 +202,10 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | batch | what is in it is looked at like everything else
 - | camera.aim | a lens as for entity.setBody, and places and angles as for the hand
 - | camera.addSpan | as for camera.setRig
+- | camera.deleteFocus | it only takes a part away
 - | camera.deleteSpan | it only takes a part away
 - | camera.forkForShot | the new one is what the old one is
+- | camera.setFocus | V-15 looks at how far away it is, V-04 at the moments
 - | camera.setRig | V-04 looks at the moments, and an arm can have any length
 - | camera.setShake | as for camera.setRig
 - | data.delete | it only takes a record away
@@ -296,6 +298,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
+@ commands/focus.rs | 3 | a place or a distance without an end, nothing in front of the lens, and less than no time
 @ commands/fog.rs | 1 | how far one sees, which is written as how thick it is
 @ commands/follow.rs | 1 | how long it takes to change over
 @ commands/keys.rs | 1 | moments of handles

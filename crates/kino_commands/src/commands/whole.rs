@@ -257,9 +257,7 @@ impl Walk {
             self.during(&mut span.range, &mut span.blend, "what it follows")?;
         }
         for focus in &mut layer.focus {
-            let [from, end] = focus.range;
-            let from = self.span(from, Some(end), &mut focus.blend, "its focus")?;
-            focus.range = [from, self.by.at(end)?];
+            self.during(&mut focus.range, &mut focus.blend, "its focus")?;
             if let Some(Value::Keys(distance)) = &mut focus.distance {
                 self.keys(&mut distance.keys, false, "focus")?;
             }
@@ -419,11 +417,11 @@ fn moments_in(layer: &Layer, parts: bool) -> BTreeSet<Time> {
         let rig = layer.rig.iter().flat_map(|rig| rig.levels());
         let during = rig.flat_map(|(_, all)| all).filter_map(|part| part.range);
         let spans = layer.position.iter().flat_map(|position| &position.spans);
-        for is in during.chain(spans.map(|span| span.range)) {
+        let focus = layer.focus.iter().map(|focus| focus.range);
+        for is in during.chain(spans.map(|span| span.range)).chain(focus) {
             all.extend((!is.never_begins()).then_some(is.from));
             all.extend(is.end);
         }
-        all.extend(layer.focus.iter().flat_map(|focus| focus.range));
     }
     all
 }

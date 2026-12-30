@@ -1,5 +1,5 @@
 {
-  "format": "motion/12",
+  "format": "motion/13",
   "placement": "pl_01kdvdna45e008000000000045",
   "active": "tk_01kdvdna46e008000000000046",
   "takes": [
@@ -24,7 +24,17 @@
               "keys": [
                 {"t":0,"v":50}
               ]
+            },
+            {
+              "field": "body.exposure.aperture",
+              "keys": [
+                {"t":0,"v":1.4}
+              ]
             }
+          ],
+          "focus": [
+            {"range":[0,null],"target":{"placement":"pl_01kdvdna1re00800000000001r"},"p":[0,1.4,0]},
+            {"range":[5644800000,null],"blend":846720000,"target":{"placement":"pl_01kdvdna16e008000000000016"}}
           ]
         }
       ]

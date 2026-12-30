@@ -1,6 +1,7 @@
 import { useSteady } from "@kopfkino/ui";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
 import type { Command, Sight } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { takesText } from "../keys.ts";
@@ -8,6 +9,7 @@ import type { Spot } from "../move/plane.ts";
 import {
   aimedOf,
   around,
+  depthOf,
   dollied,
   leaned,
   nearer,
@@ -46,7 +48,10 @@ const TOOLS: [Tool, string][] = [
   ["nearer", "Nearer"],
   ["lean", "Lean"],
   ["dolly", "Dolly zoom"],
+  ["focus", "Focus"],
 ];
+/** So many meters are as good as endless. */
+const ENDLESS = 100_000;
 const ARROWS: Record<string, [right: number, up: number]> = {
   ArrowLeft: [-1, 0],
   ArrowRight: [1, 0],
@@ -99,12 +104,34 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
     rests.current = setTimeout(() => over("commit"), RESTS);
   };
 
+  /** From this moment on the camera is sharp on what is seen there, wherever that goes. */
+  const sharpen = async ([left, top]: Spot) => {
+    const now = hands.now();
+    const { x, y, width, height } = boxOf();
+    if (!now || !engine || !height) return;
+    const point: Spot = [(left - x) / width, (top - y) / height];
+    const ask = { ...now.ask, point, aspect: width / height, pinned: true, inside: true };
+    const said = await engine.ask("view.pick", ask);
+    if ("refused" in said) return;
+    const hit = said.hits.find(({ face }) => face !== null);
+    const on = hit?.inside
+      ? { target: hit.placement, p: hit.inside }
+      : { distance: hit ? depthOf(said.camera ?? sight, hit.at) : ENDLESS };
+    const ids = { take: newId("tk"), layer: newId("ly") };
+    const args = { camera, ...now.when, ...on, ...ids };
+    run({ name: "camera.setFocus", args, seenShot: now.shot } as Command);
+  };
+
   const down = (event: PointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     // Its buttons are no part of the picture.
     if ((event.target as Element).closest("p") || hand.current?.pointer !== undefined) return;
+    if (tool === "focus" && !event.altKey && !event.shiftKey) {
+      if (event.button === 0) sharpen([event.clientX, event.clientY]);
+      return;
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
-    const kind = event.altKey ? "around" : event.shiftKey ? "shift" : tool;
+    const kind = event.altKey ? "around" : tool === "focus" || event.shiftKey ? "shift" : tool;
     take("pointer", kind, [event.clientX, event.clientY], event.pointerId);
   };
   const move = (event: PointerEvent) => {
@@ -152,12 +179,13 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
     const arrow = ARROWS[event.key];
     const isEnd = event.key === "Escape";
     if (!isEnd && (!arrow || event.ctrlKey || event.metaKey || event.altKey)) return;
+    if (arrow && tool === "focus") return;
     // They choose something in there.
     if (arrow && (event.target as Partial<HTMLElement> | null)?.tagName === "SELECT") return;
     event.preventDefault();
     event.stopPropagation();
     if (isEnd) return hand.current ? over("cancel") : end();
-    if (!arrow || hand.current?.pointer !== undefined) return;
+    if (!arrow || tool === "focus" || hand.current?.pointer !== undefined) return;
     const { x, y, width, height } = boxOf();
     const now = take(`keys ${tool}`, tool, [x + width / 2, y + height / 2]);
     if (!now) return;

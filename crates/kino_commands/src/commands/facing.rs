@@ -315,6 +315,11 @@ fn looks(motion: &Motion, found: &mut dyn FnMut(PlacementId, [&[Step]; 2])) {
                 let way = [field("rig"), field("head"), Step::At(n), field("at")];
                 look(part.at.as_ref(), &way);
             }
+            for (n, part) in is.focus.iter().enumerate() {
+                if let Some(id) = part.target.as_ref().and_then(|target| target.placement) {
+                    found(id, [&to, &[field("focus"), Step::At(n)]]);
+                }
+            }
         }
     }
 }

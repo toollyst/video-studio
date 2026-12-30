@@ -2,6 +2,7 @@
   "fog": { "density": 0.01, "falloff": 20, "dims": 1 },
   "follow": { "soft": 0.5, "blend": 0.5 },
   "rig": { "blend": 0.5 },
+  "focus": { "blend": 0.8, "points": 1440 },
   "shake": { "size": 0.01, "roll": 0.3, "waves": [[0.4, 1], [1.1, 0.6], [2.6, 0.25], [6, 0.08]] },
   "lastShot": { "after": 3 },
   "eyes": 1.6,

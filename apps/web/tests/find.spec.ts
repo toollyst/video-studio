@@ -201,6 +201,11 @@ const follows = (page: Page) => {
   const ids = { take: `tk_${"0".repeat(26)}`, layer: `ly_${"0".repeat(26)}` };
   return call(page, "camera.follow", { placement: CAMERA, target: BOX, t: 0, ...ids });
 };
+/** "On" is in the name of many others. */
+const focuses = async (page: Page) => {
+  await page.locator("[data-focus] select").first().selectOption(BOX);
+  await expect(page.locator("[data-focus] [data-span]")).toHaveCount(1);
+};
 const FILM = "fi_01kdvdna01e008000000000001";
 const TRACK = `tr_${"0".repeat(26)}`;
 const SOUND = `au_${"0".repeat(26)}`;
@@ -296,6 +301,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     ["50"],
   ],
   "camera.setExposure": [aCamera, types("Brighter by", "1"), ["1"]],
+  "camera.setFocus": [aCamera, focuses, ["Box"]],
+  // The button takes one of them away, and this takes all.
+  "camera.deleteFocus": [both(aCamera, focuses), { span: undefined }],
   "camera.follow": [aCamera, follows, ["Box", "0"]],
   "camera.deleteSpan": [
     both(aCamera, types("Arm length m", "2")),

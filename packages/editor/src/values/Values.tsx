@@ -13,6 +13,7 @@ import { Arrange } from "./Arrange.tsx";
 import { Clock } from "./Clock.tsx";
 import { Exposure } from "./Exposure.tsx";
 import { Direction } from "./Facing.tsx";
+import { Focus } from "./Focus.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
 import { Lens } from "./Lens.tsx";
@@ -103,6 +104,7 @@ export function Values(props: ValuesProps) {
       <Fragment key={`${placement.id} lens`}>
         <Lens {...{ engine, outline, placement, value, now, run }} />
         <Exposure {...{ engine, outline, placement, now, stripes: props.stripes, run }} />
+        <Focus {...{ engine, outline, placement, now, layer, run }} />
       </Fragment>
     );
   };

@@ -56,6 +56,9 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             if let Some(wrong) = far.and_then(|far| value("distance", &far)) {
                 say(way(&to, "focus.#.distance", &[n]), wrong);
             }
+            if let Some(wrong) = value("p", &focus.p.write()) {
+                say(way(&to, "focus.#.p", &[n]), wrong);
+            }
         }
         for (level, n, part) in rigged(layer) {
             let to = way(&way(&to, "rig", &[]), level, &[]);

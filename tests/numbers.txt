@@ -20,7 +20,7 @@ crates/kino_assets/src/sky.rs | TOO_BRIGHT | limit | nothing is as bright, and f
 crates/kino_assets/src/sky.rs | WIDE | precision | what light surfaces needs no more points of a photo
 crates/kino_assets/src/space.rs | * | agreement | sRGB and Display P3, and how exactly files have to say them
 crates/kino_audio/* | * | agreement | what WAV, FLAC, AAC, MP3, Vorbis, Opus and MP4 say, and how finely it is read and written
-crates/kino_commands/src/answers.rs | WHERE RIG TURNING | fact | how many numbers a place, a turn and an axis have
+crates/kino_commands/src/answers.rs | WHERE RIG TURNING FOCUSED | fact | how many numbers a place, a turn, an axis and a range have
 crates/kino_commands/src/commands/aim.rs | * | precision | what is so little only comes from rounding
 crates/kino_commands/src/commands/audio.rs | * | fact | no time at all, and a millisecond
 crates/kino_commands/src/commands/copy.rs | MOST | budget | so many at once are answered in time
@@ -123,6 +123,8 @@ crates/kino_mesh/src/tree.rs | * | precision | how the points of a shape are sor
 crates/kino_render/src/around.rs | FACES | fact | the sides of a cube
 crates/kino_render/src/around.rs | KEPT | budget | how many skies are kept
 crates/kino_render/src/around.rs | OPEN EVEN ROUGH WAYS ALL APART TABLE MOST | precision | how finely the light from all around is added up
+crates/kino_render/src/blur.rs | INPUT | fact | how many bytes the input of a shader has
+crates/kino_render/src/blur.rs | LEVELS | precision | how often the picture is halved for the widest circles
 crates/kino_render/src/fog.rs | INPUT | fact | how many bytes the input of a shader has
 crates/kino_render/src/hidden.rs | MANY PART COVERS BESIDE | budget | when and how hard to look for what is hidden, which no picture shows
 crates/kino_render/src/hidden.rs | NEAREST INPUT THING RUN BUFFERS | fact | what the shader is given

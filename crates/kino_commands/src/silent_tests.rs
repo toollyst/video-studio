@@ -73,6 +73,8 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
         || (name, way) == ("layer.fade", "len")
         // How far along the axis does not matter to a turn.
         || (name, way) == ("placement.turnBy", "about.#")
+        // How far aside of that way something is does not matter to growing along it.
+        || (name, way) == ("placement.growBy", "about.#") && args.get("along").is_some()
         // What is looked at in a take that somebody brings along is not a number of the picture.
         || (name, way) == ("scene.applySet", "set.motions.#.takes.#.range.#")
 }

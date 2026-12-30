@@ -234,6 +234,10 @@ motion.setPointAt {"placement":"$near","t":7408800000,"p":[1.9,2.0,176.8]}
 motion.evenSpeed {"placement":"$near"}
 motion.setValueKey {"of":"$near","field":"body.lens","t":0,"v":50}
 camera.setExposure {"camera":"$near","brighter":-0.75,"t":0}
+# First whoever walks there is sharp, and then the gate.
+motion.setValueKey {"of":"$near","field":"body.exposure.aperture","t":0,"v":1.4}
+camera.setFocus {"camera":"$near","target":"$walks","p":[0,1.4,0],"t":0}
+camera.setFocus {"camera":"$near","target":"$outer","t":5644800000,"blend":846720000}
 below = placement.drop {"scene":"$plain","entity":"$eye","p":[-13,1.5,40],"q":[0.28953,-0.13309,0.04069,0.947]}
 motion.setPointAt {"placement":"$below","t":7056000000,"p":[-13,1.5,40]}
 motion.setPointAt {"placement":"$below","t":10936800000,"p":[-9,1.2,33]}

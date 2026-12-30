@@ -181,7 +181,7 @@ fn what_a_newer_version_wrote_is_shown() {
             text = with_its_only_part(&text);
         }
         for (kind, is) in [
-            ("motion", 12),
+            ("motion", 13),
             ("entity", 10),
             ("film", 3),
             ("location", 5),
@@ -211,7 +211,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/10","files":5},{"from":"film/1","to":"film/3","files":1},{"from":"location/1","to":"location/5","files":1},{"from":"motion/1","to":"motion/12","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/12","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/10","files":5},{"from":"film/1","to":"film/3","files":1},{"from":"location/1","to":"location/5","files":1},{"from":"motion/1","to":"motion/13","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/12","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 
@@ -312,7 +312,7 @@ fn angles_that_were_never_added_still_are_not() {
         let motion = files.iter_mut().find(|(path, _)| path.contains("/motion/"));
         let is = motion.unwrap().1;
         let text = String::from_utf8(is.clone()).unwrap();
-        *is = text.replace("motion/12", format).into_bytes();
+        *is = text.replace("motion/13", format).into_bytes();
         Project::open(&files).unwrap().0
     };
     let why = |project: &Project| {
@@ -320,7 +320,7 @@ fn angles_that_were_never_added_still_are_not() {
         all.last().unwrap().why.clone().unwrap_or_default()
     };
     let old = with("", "motion/6");
-    let later = with(r#","addBy":"later""#, "motion/12");
+    let later = with(r#","addBy":"later""#, "motion/13");
     for (project, says) in [
         (&old, "nobody said how its turns add"),
         (&later, "\"later\""),
@@ -331,6 +331,6 @@ fn angles_that_were_never_added_still_are_not() {
     let saved = later.to_files().into_values();
     let mut saved = saved.map(|is| String::from_utf8(is).unwrap());
     assert!(saved.any(|text| text.contains(r#""addBy": "later""#)));
-    let now = with(r#","addBy":"layer""#, "motion/12");
+    let now = with(r#","addBy":"layer""#, "motion/13");
     assert!(lines("", &now) != lines("", &first) && why(&now).is_empty());
 }

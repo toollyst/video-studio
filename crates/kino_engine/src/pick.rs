@@ -115,21 +115,28 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
     });
     let path = on_path(&at, &ways.collect::<Vec<_>>(), args.open, &hand);
     let counts = |id: &PlacementId| args.pinned != Some(false) || !project.placements[id].1.pinned;
-    let row = |id, at: [f64; 3], normal: [f64; 3], far: f64, on: Option<(u32, &str)>| {
-        object([
-            ("placement", text(id)),
-            ("at", at.write()),
-            ("normal", normal.write()),
-            ("distance", far.write()),
-            ("face", on.map(|(face, _)| i64::from(face)).write()),
-            ("side", or_nothing(on.map(|(_, side)| side))),
-        ])
+    let inside = |kept: &mut Kept, id: PlacementId, at: [f64; 3]| {
+        let (kept, project) = kept.in_shot(project, shot);
+        kept.frame_at(project, id, t).ok()?.inside(at)
     };
+    let row =
+        |kept: &mut Kept, id, at: [f64; 3], normal: [f64; 3], far: f64, on: Option<(u32, &str)>| {
+            let inside = (args.inside == Some(true)).then(|| inside(kept, id, at));
+            object([
+                ("inside", inside.flatten().write()),
+                ("placement", text(id)),
+                ("at", at.write()),
+                ("normal", normal.write()),
+                ("distance", far.write()),
+                ("face", on.map(|(face, _)| i64::from(face)).write()),
+                ("side", or_nothing(on.map(|(_, side)| side))),
+            ])
+        };
     // They are drawn over the picture, so nothing is in front of them.
     let points = points_at(&at, point, aspect, project.usual.marks().hand.point).into_iter();
     let points = points.filter(|(id, ..)| counts(id));
     let mut all: Vec<_> = points
-        .map(|(id, at, normal, far)| row(id, at, normal, far, None))
+        .map(|(id, at, normal, far)| row(kept, id, at, normal, far, None))
         .collect();
     let hits = hits(kept, &at, point, aspect).into_iter();
     all.extend(hits.filter(|hit| counts(&hit.placement)).map(|hit| {
@@ -137,7 +144,7 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         let entity = project.entities.get(&one.entity);
         let forward = entity.map_or([0.0, 0.0, 1.0], |entity| entity.forward);
         let on = Some((hit.face, side_of(hit.own, forward)));
-        row(hit.placement, hit.at, hit.normal, hit.far, on)
+        row(kept, hit.placement, hit.at, hit.normal, hit.far, on)
     }));
     Ok(object([
         ("hits", Is::List(all).into()),
@@ -526,6 +533,7 @@ mod tests {
             let kept = &RefCell::default();
             let ask = |at| {
                 let args = Pick {
+                    inside: None,
                     film: None,
                     n: None,
                     scene: Some(scene),
@@ -575,6 +583,7 @@ mod tests {
         let line = kino_evaluate::way_of(&project, id, None).curves;
         let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
             let args = Pick {
+                inside: None,
                 film: None,
                 n: None,
                 scene: Some(scene),

@@ -1,11 +1,11 @@
 //! Where everything in a scene stands at a moment, and how it is turned.
 
 use kino_document::{
-    Along, Entity, Facing, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement,
+    Along, Entity, Facing, Focus, Layer, LayerId, LookAt, Motion, Own, Place as At, Placement,
     PlacementId, Project, Rig, Rule, SceneId, Turn, TurnAxes,
 };
 use kino_frame::{Camera, Place};
-use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, length, subtract, unit};
+use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit};
 
 use crate::bodies::{Shown, Stood, all_of};
 use crate::drawn::from_0;
@@ -355,6 +355,16 @@ pub fn rig_shown(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
     all.find(|layer| match into {
         Some(into) => layer.id == into,
         None => layer.from == "hand" && layer.rig.is_some(),
+    })
+}
+
+/// The layer that says on what a camera is sharp: this one, or the uppermost made by hand that does.
+#[must_use]
+pub fn focus_shown(motion: &Motion, into: Option<LayerId>) -> Option<&Layer> {
+    let mut all = motion.layers().iter().rev();
+    all.find(|layer| match into {
+        Some(into) => layer.id == into,
+        None => layer.from == "hand" && !layer.focus.is_empty(),
     })
 }
 
@@ -986,6 +996,42 @@ impl<'a> Standing<'a> {
         }
     }
 
+    /// Where that is on which a camera is sharp, and what about it is not as it says.
+    fn sharp_on(&self, own: PlacementId, focus: &Focus) -> (Option<[f64; 3]>, Option<String>) {
+        let say = |why: String| Some(why);
+        let Some(target) = &focus.target else {
+            return (None, None);
+        };
+        if target.placement == Some(own) {
+            return (None, say("it cannot be sharp on itself".into()));
+        }
+        let there = target.placement.and_then(|id| self.order.number(id));
+        let Some(other) = there else {
+            let gone = target
+                .placement
+                .map(|_| "what it is sharp on is gone".into());
+            let none = || say("it says neither on what nor how far away".into());
+            return (
+                target.p,
+                gone.or_else(|| target.p.map_or_else(none, |_| None)),
+            );
+        };
+        let at = match focus.p {
+            Some(p) => self.turned_of(other).map(|is| is.frame.place(p)),
+            None => self.spot_of(other),
+        };
+        match at {
+            Ok(p) => {
+                let whole = "it is sharp on the whole of it, and not on the part yet";
+                (Some(p), target.part.as_ref().map(|_| whole.into()))
+            }
+            Err(why) => (
+                None,
+                say(format!("what it is sharp on has no place, {why}")),
+            ),
+        }
+    }
+
     /// All there is to know about one of them.
     pub fn stands(&self, number: usize) -> Result<Stands, String> {
         let (is, entity) = self.is(number)?;
@@ -993,7 +1039,7 @@ impl<'a> Standing<'a> {
         let known = &self.all[number];
         let sized = known.turned.as_ref().is_ok_and(|turned| turned.sized);
         let sized = sized || !measured(entity);
-        let (mut all, what_say) = self.what(number, sized)?;
+        let (all, what_say) = self.what(number, sized)?;
         let turned = known.turned.as_ref().map_err(Clone::clone)?;
         let spot = known.spot.as_ref().map_err(Clone::clone)?;
         let (p, speed, turn) = (spot.p, spot.speed, &turned.frame.turn);
@@ -1003,13 +1049,6 @@ impl<'a> Standing<'a> {
         let laid = known.stack.iter().chain(&known.on_top).rev();
         let mut focus = laid.map(|laid| &laid.layer.focus);
         let focus = focus.find(|focus| !focus.is_empty());
-        let mut far = None;
-        for one in all.iter_mut() {
-            if let (What::Camera(lens), Some(focus)) = (&mut one.what, focus) {
-                let far = far.get_or_insert_with(|| rig::focus(focus, known.time, &mut say));
-                lens.focus_m = *far;
-            }
-        }
 
         let keyed = self.as_keyed(number)?;
         let front = front_of(entity);
@@ -1038,7 +1077,22 @@ impl<'a> Standing<'a> {
         let (mut boxes, mut seen) = (Few::default(), Few::default());
         for one in all {
             let (place, axes, q) = one.place(&on);
-            let what = one.what;
+            let mut what = one.what;
+            if let (What::Camera(lens), Some(focus)) = (&mut what, focus) {
+                let look = (Camera { place, ..*lens }).axes();
+                let look = look.map_or([0.0; 3], |[.., back]| back.map(|x| -x));
+                let on = |focus: &Focus| {
+                    let (at, why) = self.sharp_on(is.id, focus);
+                    let far = at.map(|at| dot(subtract(at, place.at), look));
+                    let behind = far.filter(|far| *far <= 0.0);
+                    let behind = behind.map(|_| "what it is sharp on is behind it".to_string());
+                    (far.map(|far| far.max(0.0)), why.or(behind))
+                };
+                let mut why = Vec::new();
+                lens.focus_m = rig::focus(focus, known.time, on, &mut why);
+                why.retain(|why| !say.contains(why));
+                say.extend(why);
+            }
             if let What::Shape(shape, ..) = &what {
                 let middle = add(place.at, apply(&axes, shape.middle()));
                 let half = [0, 1, 2].map(|i| {

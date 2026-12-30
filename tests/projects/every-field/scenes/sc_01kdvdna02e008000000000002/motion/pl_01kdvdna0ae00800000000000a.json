@@ -1,5 +1,5 @@
 {
-  "format": "motion/12",
+  "format": "motion/13",
   "placement": "pl_01kdvdna0ae00800000000000a",
   "active": "tk_01kdvdna0ee00800000000000e",
   "takes": [
@@ -418,6 +418,7 @@
                 "surface": {"part":"seat","face":4,"uvw":[0.2,0.3,0.5],"p":[1,0,0],"n":[0,1,0]},
                 "p": [0,1,0]
               },
+              "p": [0,1.6,0],
               "distance": 2.5
             }
           ]

@@ -92,15 +92,7 @@ pub fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
         }
         for (n, focus) in layer.focus.iter().enumerate() {
             let to = way(&to, "focus.#", &[n]);
-            let [from, end] = focus.range;
-            let end = Some(end);
-            span(
-                Some(During { from, end }),
-                focus.blend,
-                (project, at),
-                &to,
-                out,
-            );
+            span(Some(focus.range), focus.blend, (project, at), &to, out);
             if let Some(Value::Keys(is)) = &focus.distance {
                 let to = way(&to, "distance.keys", &[]);
                 keys(&is.keys, project, at, to, out);

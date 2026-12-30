@@ -9,6 +9,8 @@
       "soft": 32,
       "lamps": 2048,
       "faint": 0.0005,
+      "blur": 64,
+      "widest": 0.08,
       "pictures": 16
     },
     "normal": {
@@ -20,6 +22,8 @@
       "soft": 32,
       "lamps": 2048,
       "faint": 0.0005,
+      "blur": 48,
+      "widest": 0.08,
       "pictures": 1
     },
     "fast": {
@@ -31,6 +35,8 @@
       "soft": 32,
       "lamps": 2048,
       "faint": 0.0005,
+      "blur": 16,
+      "widest": 0.04,
       "pictures": 1
     }
   },
@@ -43,6 +49,8 @@
     "shadows": 1,
     "soft": 32,
     "lamps": 2048,
-    "faint": 0.0005
+    "faint": 0.0005,
+    "blur": 96,
+    "widest": 0.1
   }
 }

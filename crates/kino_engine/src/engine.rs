@@ -789,9 +789,11 @@ impl Engine {
             soft,
             lamps,
             faint,
+            blur,
+            widest,
         } = self.off.small;
-        let how = u64::from(samples - 1) << 32 | u64::from(ways);
-        let how = [within, shadows, soft, lamps, faint]
+        let how = u64::from(samples - 1) << 48 | u64::from(blur) << 32 | u64::from(ways);
+        let how = [within, shadows, soft, lamps, faint, widest]
             .iter()
             .fold(how, |all, x| {
                 (all ^ x.to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15)

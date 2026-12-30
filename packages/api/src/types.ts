@@ -12,10 +12,12 @@ export type CommandName =
   | "camera.addSpan"
   | "camera.aim"
   | "camera.createFromView"
+  | "camera.deleteFocus"
   | "camera.deleteSpan"
   | "camera.follow"
   | "camera.forkForShot"
   | "camera.setExposure"
+  | "camera.setFocus"
   | "camera.setRig"
   | "camera.setShake"
   | "clock.hold"
@@ -149,6 +151,7 @@ export type QuestionName =
   | "amount.read"
   | "camera.explain"
   | "camera.exposure"
+  | "camera.focus"
   | "camera.lens"
   | "clock.of"
   | "color.convert"
@@ -541,6 +544,15 @@ export type Args = {
     /** Only the one on screen, which gets a camera of its own for it, or all of them. For all it counts until another shot is on screen. `none` leaves it as it is. */
     shots: "thisShot" | "all" | "none";
   };
+  /** Takes away on what a camera is sharp. Without `span` all is sharp again. */
+  "camera.deleteFocus": {
+    /** The camera in the scene. */
+    camera: string;
+    /** Which part, from 0. The one before goes on then. */
+    span?: number | null | undefined;
+    /** As for `camera.setFocus`. */
+    into?: string | null | undefined;
+  };
   /** Takes a part of a level under a camera away. */
   "camera.deleteSpan": {
     /** The camera. */
@@ -573,6 +585,19 @@ export type Args = {
     t: number;
     /** The shot that films it. Its film says how long a frame is. Without it the first film. */
     shot?: string | null | undefined;
+  };
+  /** On what a camera is sharp at a moment, and from where to where that is. */
+  "camera.focus": {
+    /** The camera in a scene. */
+    camera: string;
+    /** The moment of the scene. */
+    t: number;
+    /** The shot that films it, because something can be different there alone. */
+    shot?: string | null | undefined;
+    /** Two distances in meters that are both to be sharp: the answer says how, in `both`. */
+    between?: [number, number] | null | undefined;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand and says it. */
+    into?: string | null | undefined;
   };
   /** Lets something go where something else goes, or stay in the world from a moment on. Only what is said changes. Without a side, a distance and an offset it is where it was at that moment, and goes along from there. */
   "camera.follow": {
@@ -654,6 +679,31 @@ export type Args = {
     /** Instead of `t` the moment of the film, as the shot on screen shows it. */
     T?: number | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+  };
+  /** Says on what a camera is sharp, from a moment on or always. What is nearer and what is farther away is blurred then as its lens and its aperture do that. As long as nobody says it, all is sharp. */
+  "camera.setFocus": {
+    /** The camera in the scene. */
+    camera: string;
+    /** What it is sharp on, wherever that goes. */
+    target?: string | null | undefined;
+    /** At which point of the target, in its own axes, as `view.pick` says it. Without it on where it stands. */
+    p?: [number, number, number] | null | undefined;
+    /** Instead of a target how far away, in meters along the way that the camera looks. */
+    distance?: number | null | undefined;
+    /** The moment of the scene from which on it is so. Without one it is always so, as long as nothing else is said. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How long it takes to go over from what was sharp before. Without it as long as is usual (`focus/blend`). */
+    blend?: number | null | undefined;
+    /** Which part is changed, from 0, as `camera.focus` counts them. Without it the one that begins at this moment, or a new one. */
+    span?: number | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand and says it. */
     into?: string | null | undefined;
     /** Needed when nothing moves it yet. */
     take?: string | null | undefined;
@@ -1047,6 +1097,10 @@ export type Args = {
     lamps?: number | null | undefined;
     /** How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1. */
     faint?: number | null | undefined;
+    /** At how many places every point looks for what is out of focus over it, from 0 to 256. With 0 all is sharp. */
+    blur?: number | null | undefined;
+    /** Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that. */
+    widest?: number | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -2769,8 +2823,8 @@ export type Args = {
   };
   /** Lets a hand on the picture move the camera that it is seen by, or ends that. A drag turns it, with Shift it goes to the side and up and down, and with Alt around what is in the middle. The wheel goes nearer to what is under the mouse, and with Ctrl it takes another lens. With Ctrl and Alt it does both, so that what is in the middle stays as large while everything behind it changes. The arrow keys go one step. */
   "view.aim": {
-    /** What a drag without any key does. Without it this begins, or ends. */
-    with?: "turn" | "shift" | "nearer" | "lean" | "dolly" | null | undefined;
+    /** What a drag without any key does, or a press that says on what the camera is sharp. Without it this begins, or ends. */
+    with?: "turn" | "shift" | "nearer" | "lean" | "dolly" | "focus" | null | undefined;
   };
   /** Goes back to what was seen before somebody looked around. */
   "view.back": Record<string, never>;
@@ -3001,6 +3055,8 @@ export type Args = {
     into?: string | null | undefined;
     /** Whether what is pinned counts. Without it it does. */
     pinned?: boolean | null | undefined;
+    /** Whether the answer says where each place is in the axes of what is there. */
+    inside?: boolean | null | undefined;
   };
   /** From where a plan shows all of a scene, or all of some things: from above, and nothing gets smaller with the distance. It can be the `view` of `view.pick` and of the pictures. */
   "view.plan": {
@@ -3037,6 +3093,10 @@ export type Args = {
     lamps?: number | null | undefined;
     /** How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1. */
     faint?: number | null | undefined;
+    /** At how many places every point looks for what is out of focus over it, from 0 to 256. With 0 all is sharp. */
+    blur?: number | null | undefined;
+    /** Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that. */
+    widest?: number | null | undefined;
     /** Of how many pictures it becomes the mean while nothing moves, from 1 to 1024. */
     pictures?: number | null | undefined;
   };
@@ -3234,13 +3294,16 @@ export type Answers = {
   "camera.aim": Done | Refused;
   "camera.createFromView": Done | Refused;
   "camera.decide": Record<string, never> | Refused;
+  "camera.deleteFocus": Done | Refused;
   "camera.deleteSpan": Done | Refused;
   "camera.explain": Rig | Refused;
   "camera.exposure": Exposed | Refused;
+  "camera.focus": Focused | Refused;
   "camera.follow": Done | Refused;
   "camera.forkForShot": Done | Refused;
   "camera.lens": LensAngles | Refused;
   "camera.setExposure": Done | Refused;
+  "camera.setFocus": Done | Refused;
   "camera.setRig": Done | Refused;
   "camera.setShake": Done | Refused;
   "clock.hold": Done | Refused;
@@ -4044,6 +4107,35 @@ export type FilmWhere = {
   }[];
 };
 
+export type Focused = {
+  /** How far away it is sharp, in meters along the way that the camera looks. `null` when nobody says it, and then all is. */
+  distance: number | null;
+  /** From where on it looks sharp. */
+  near: number | null;
+  /** Until where. `null` when that never ends. */
+  far: number | null;
+  /** How wide a circle on the sensor may be that still looks like a point, in mm. */
+  limit: number;
+  /** Where it has to be sharp, and with which aperture, so that all between two distances is. */
+  both: {
+    distance: number;
+    aperture: number;
+  } | null;
+  layer: string | null;
+  spans: {
+    span: number;
+    /** In its own time. */
+    range: [number | null, number | null];
+    blend: number;
+    /** How much of it counts at this moment, from 0 to 1. */
+    weight: number;
+    target: string | null;
+    p: [number, number, number] | null;
+    /** `null` when a target or keys say it. */
+    distance: number | null;
+  }[];
+};
+
 export type FogNow = {
   /** Whether there is one, however thin it is at this moment. */
   is: boolean;
@@ -4449,6 +4541,8 @@ export type Picked = {
   hits: {
     placement: string;
     at: Point;
+    /** The same place in the axes of the placement, when that was asked for and it is not flat. */
+    inside: Point | null;
     /** Which way the surface looks there, on the side from which it is seen, with length 1. */
     normal: Point;
     /** How far that is from the camera, in meters. */

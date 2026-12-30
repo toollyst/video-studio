@@ -625,7 +625,7 @@ fn set_rig(work: &mut Work, args: SetRig) -> Done {
 
 /// The moment of its own time at which a part begins on screen, and whether that is its end,
 /// because that time runs back.
-fn begins(work: &Work, id: PlacementId, all: [Option<Time>; 3]) -> Done<(Option<Time>, bool)> {
+pub fn begins(work: &Work, id: PlacementId, all: [Option<Time>; 3]) -> Done<(Option<Time>, bool)> {
     let when = When::said(work, id, all)?;
     when.placed()?;
     let back = work.placement(id)?.1.clock.runs_back();

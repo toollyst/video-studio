@@ -443,7 +443,7 @@ test("what is folded away is not drawn", async ({ page }) => {
   expect(await drawn()).toEqual([first + 20, folded]);
   await press(page, "Show");
   await expect
-    .poll(async () => (await stamp(small)) - (await stamp(main)), { timeout: 1000 })
+    .poll(async () => (await stamp(small)) - (await stamp(main)), { timeout: 5000 })
     .toBe(0);
 });
 

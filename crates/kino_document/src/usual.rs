@@ -25,7 +25,7 @@ record! {
     /// category of an entity, and `others` is for all without one. `world` is the name of what a
     /// sky is made of.
     Usual {
-        fog: UsualFog, follow: UsualFollow, rig: UsualRig, shake: UsualShake,
+        fog: UsualFog, follow: UsualFollow, rig: UsualRig, focus: UsualFocus, shake: UsualShake,
         last_shot as "lastShot": UsualEnd, eyes: f64, ahead: f64, light: UsualLight,
         speeds: BTreeMap<String, f64>, world: String,
     }
@@ -92,6 +92,9 @@ record! {
     UsualFollow { soft: f64, blend: f64, }
     /// How long it takes to change over from one to the next, in seconds.
     UsualRig { blend: f64, }
+    /// How long it takes to go over from what was sharp before, in seconds. A circle that is as
+    /// small as the width of the sensor divided by `points` is seen as a point.
+    UsualFocus { blend: f64, points: f64, }
     /// As a part of the width of a picture, in degrees, and as in a [`RigPart`].
     UsualShake { size: f64, roll: f64, waves: Vec<[f64; 2]>, }
     /// How a light is turned that is put somewhere, in degrees.
@@ -390,6 +393,7 @@ impl Usual {
             &is.fog.unknown,
             &is.follow.unknown,
             &is.rig.unknown,
+            &is.focus.unknown,
             &is.shake.unknown,
             &is.last_shot.unknown,
             &is.light.unknown,
@@ -400,6 +404,7 @@ impl Usual {
             is.follow.soft,
             is.follow.blend,
             is.rig.blend,
+            is.focus.blend,
             is.last_shot.after,
         ];
         let fine = |x: &f64| x.is_finite() && *x > 0.0;
@@ -421,6 +426,9 @@ impl Usual {
         let numbers = [is.shake.size, is.shake.roll, is.light.down, is.light.aside];
         if !numbers.iter().all(|x| x.is_finite()) {
             return Err("every one of these is a number".into());
+        }
+        if !(1.0..=1e6).contains(&is.focus.points) {
+            return Err("the \"points\" of a focus go from 1 to 1000000".into());
         }
         if is.shake.size < 0.0 {
             return Err("the \"size\" of a shake is not below 0".into());

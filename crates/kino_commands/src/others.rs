@@ -10,11 +10,11 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED,
-    EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOG_AT, FOLLOW,
-    FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER, MISSING,
-    NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS,
-    PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP,
-    STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
+    EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOCUSED, FOG_AT,
+    FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER,
+    MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE,
+    PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING,
+    SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -236,6 +236,8 @@ define! {
         into: Option<LayerId>,
         /// Whether what is pinned counts. Without it it does.
         pinned: Option<bool>,
+        /// Whether the answer says where each place is in the axes of what is there.
+        inside: Option<bool>,
     }
 
     /// What is seen in a part of the picture, in the order of the scene.
@@ -582,6 +584,23 @@ define! {
         t: Time,
         /// The shot that films it. Its film says how long a frame is. Without it the first film.
         shot: Option<ShotId>,
+    }
+
+    /// On what a camera is sharp at a moment, and from where to where that is.
+    Question "camera.focus" -> Either(&[FOCUSED, REFUSED]), See, Quick,
+        ["카메라의 초점", "The focus of a camera"],
+    FocusOf {
+        /// The camera in a scene.
+        camera: PlacementId,
+        /// The moment of the scene.
+        t: Time,
+        /// The shot that films it, because something can be different there alone.
+        shot: Option<ShotId>,
+        /// Two distances in meters that are both to be sharp: the answer says how, in `both`.
+        between: Option<[f64; 2]> => ["[2,6]"],
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand and
+        /// says it.
+        into: Option<LayerId>,
     }
 
     /// Which hour a scene has at a moment, where the sun stands then, and what is said about it.
@@ -1025,8 +1044,9 @@ define! {
     /// everything behind it changes. The arrow keys go one step.
     App "view.aim" -> NOTHING, See, Quick, ["구도 잡기", "Aim the camera"] when ["aimed"],
     AimByHand {
-        /// What a drag without any key does. Without it this begins, or ends.
-        with: Option<String> where ["turn", "shift", "nearer", "lean", "dolly"],
+        /// What a drag without any key does, or a press that says on what the camera is sharp.
+        /// Without it this begins, or ends.
+        with: Option<String> where ["turn", "shift", "nearer", "lean", "dolly", "focus"],
     }
 
     /// Takes the next lens for the camera on screen that is longer: 18, 25, 35, 50, 75 or 100 mm.
@@ -1107,6 +1127,12 @@ define! {
         /// How bright a white surface still is where the light of a lamp ends that has no end of
         /// its own. White is 1, and it goes from 0.00001 to 0.1.
         faint: Option<f64> => ["0.0005"],
+        /// At how many places every point looks for what is out of focus over it, from 0 to 256.
+        /// With 0 all is sharp.
+        blur: Option<i64> => ["32"],
+        /// Half of the largest circle that a point gets then, as a part of the height of the
+        /// picture, from 0.001 to 0.5. What is even more out of focus stays like that.
+        widest: Option<f64> => ["0.04"],
         /// Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.
         pictures: Option<i64> => ["16"],
     }
@@ -1460,6 +1486,12 @@ define! {
         /// How bright a white surface still is where the light of a lamp ends that has no end of
         /// its own. White is 1, and it goes from 0.00001 to 0.1.
         faint: Option<f64> => ["0.0005"],
+        /// At how many places every point looks for what is out of focus over it, from 0 to 256.
+        /// With 0 all is sharp.
+        blur: Option<i64> => ["32"],
+        /// Half of the largest circle that a point gets then, as a part of the height of the
+        /// picture, from 0.001 to 0.5. What is even more out of focus stays like that.
+        widest: Option<f64> => ["0.04"],
     }
 
     /// Begins to make the film, or a part of it, into a video.

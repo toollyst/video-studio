@@ -36,6 +36,12 @@ impl Frame {
     pub fn place(&self, inside: [f64; 3]) -> [f64; 3] {
         add(self.p, apply(&self.axes(), inside))
     }
+
+    /// Where a place of the world is in it. `None` when it is flat.
+    #[must_use]
+    pub fn inside(&self, at: [f64; 3]) -> Option<[f64; 3]> {
+        Some(apply(&undone(&self.axes())?, subtract(at, self.p)))
+    }
 }
 
 /// Does `b` first, and then `a`.

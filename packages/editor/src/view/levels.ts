@@ -15,13 +15,15 @@ export const RANGES: Record<keyof Level, [from: number, to: number]> = {
   soft: [2, 64],
   lamps: [64, 8192],
   faint: [0.00001, 0.1],
+  blur: [0, 256],
+  widest: [0.001, 0.5],
   pictures: [1, 1024],
 };
 
 /** What of it also counts for a picture that is not on screen. */
 export const drawsOf = ({ points, pictures, ...draws }: Level): Draws => draws;
 
-const WHOLE = ["samples", "ways", "pictures"];
+const WHOLE = ["samples", "ways", "blur", "pictures"];
 
 /** Says why these cannot be, when they cannot. */
 export function wrongIn(level: Partial<Record<keyof Level, unknown>>): string | undefined {

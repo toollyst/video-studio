@@ -279,10 +279,11 @@ record! {
         values: BTreeMap<String, f64> = BTreeMap::new(), seed: i64 = 0,
         waves: Vec<[f64; 2]> = vec![], set: Json = empty() => asleep,
     }
-    /// How far away it is sharp, from the sensor on.
+    /// On what it is sharp: on a target wherever that goes, at a point `p` of it in its own axes,
+    /// or so far away from the sensor, along the way it looks.
     Focus {
-        range: [Time; 2], blend: Time = Time::default(), target: Option<Target> = None,
-        distance: Option<Value<f64>> = None,
+        range: During, blend: Time = Time::default(), target: Option<Target> = None,
+        p: Option<[f64; 3]> = None, distance: Option<Value<f64>> = None,
     }
     /// Something that is done, such as `walk`. `lane` is `body`, `hand` or `eyes`.
     Act {

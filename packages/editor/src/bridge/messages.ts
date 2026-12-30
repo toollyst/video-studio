@@ -201,6 +201,8 @@ export type View = {
  * lines that go `within` this part of the height. A sun has so many points for its `shadows` as
  * the picture has, times this, and their edges get at most as `soft` as so many of them. A lamp has
  * at most so many points. Without an end of its own its light ends where that is this `faint`.
+ * What is out of focus is looked for at so many places for its `blur`, and half of a circle is at
+ * most this part of the height, the `widest`.
  * While nothing moves it becomes the mean of so many `pictures`.
  */
 export type Level = Draws & { points: number; pictures: number };
@@ -214,6 +216,8 @@ export type Draws = {
   soft?: number;
   lamps?: number;
   faint?: number;
+  blur?: number;
+  widest?: number;
 };
 
 export type ViewChange = Partial<Omit<View, "id">>;

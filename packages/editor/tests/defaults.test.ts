@@ -83,7 +83,9 @@ test("one that cannot be used any more takes no other one with it", async () => 
   expect(Object.keys(quality.sets)).toEqual([...Object.keys(APP.quality.sets), "draft"]);
   // It is from before some of these numbers were there.
   const { within, shadows, soft, lamps, faint } = APP.quality.files;
-  expect(quality.sets.draft).toEqual({ ...draft, within, shadows, soft, lamps, faint });
+  const { blur, widest } = Object.values(APP.quality.sets)[0] ?? {};
+  const anew = { within, shadows, soft, lamps, faint, blur, widest };
+  expect(quality.sets.draft).toEqual({ ...draft, ...anew });
 });
 
 test("what another window changed is there before this one changes anything", async () => {
