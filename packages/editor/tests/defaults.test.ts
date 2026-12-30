@@ -46,13 +46,12 @@ test("only what is different is kept, and what the app has anew comes to that", 
   const first = await opened();
   const { APP, defaults, keepDefaults, withDefault } = first;
   keepDefaults(withDefault("new/fog/density", 0.5));
-  keepDefaults(
-    withDefault("quality/sets/draft", { points: 0.25, samples: 1, ways: 0, pictures: 1 }),
-  );
+  const { fast } = APP.quality.sets;
+  keepDefaults(withDefault("quality/sets/draft", { ...fast, points: 0.25 }));
   keepDefaults(withDefault("library/categories/title", undefined));
   expect(JSON.parse(kept.get("kopfkino.defaults") ?? "")).toEqual({
     new: { fog: { density: 0.5 } },
-    quality: { sets: { draft: { points: 0.25, samples: 1, ways: 0, pictures: 1 } } },
+    quality: { sets: { draft: { ...fast, points: 0.25 } } },
     library: { categories: { title: null } },
   });
   const again = await opened();
@@ -82,6 +81,9 @@ test("one that cannot be used any more takes no other one with it", async () => 
   expect([files.codec, files.shorter]).toEqual([APP.files.codec, [360]]);
   expect(quality.screen).toBe("draft");
   expect(Object.keys(quality.sets)).toEqual([...Object.keys(APP.quality.sets), "draft"]);
+  // It is from before some of these numbers were there.
+  const { within, shadows, soft, lamps, faint } = APP.quality.files;
+  expect(quality.sets.draft).toEqual({ ...draft, within, shadows, soft, lamps, faint });
 });
 
 test("what another window changed is there before this one changes anything", async () => {
@@ -97,8 +99,8 @@ test("what another window changed is there before this one changes anything", as
 });
 
 test("what no file can be made with is refused", async () => {
-  const { wrongDefaults, withDefault } = await opened();
-  const draft = { points: 0.25, samples: 1, ways: 0, pictures: 1 };
+  const { wrongDefaults, withDefault, APP } = await opened();
+  const draft = { ...APP.quality.sets.fast };
   for (const [path, is, why] of [
     ["files/sizes/normal/bits", 1e300, "1000"],
     ["files/codec", "", "H.264"],

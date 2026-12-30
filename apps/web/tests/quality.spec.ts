@@ -76,6 +76,14 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   const all = JSON.parse(await call(page, "engine.passes"));
   for (const one of all) expect(one.ms === null || typeof one.ms === "number").toBe(true);
   expect(await call(page, "view.quality", { samples: 3 })).toContain("1 or 4");
+  // The points of what lights see, and all else that the engine takes a number for.
+  await page.getByRole("spinbutton", { name: "Shadows", exact: true }).fill("2");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(await call(page, "view.quality", { shadows: 5 })).toContain("from 0.25 to 4");
+  expect(await call(page, "view.quality", { soft: 8, lamps: 512, faint: 0.01, within: 0.2 })).toBe(
+    "Done",
+  );
+  await expect(page.getByRole("spinbutton", { name: "Softest rim" })).toHaveValue("8");
 });
 
 test("the scene that is there without a project gets better too, and then rests", async ({

@@ -9,8 +9,8 @@ use kino_math::{Mat3, cos, sin};
 use kino_mesh::{Mesh, ball, block, plane};
 use kino_shade::Paint;
 
-use crate::Skipped;
 use crate::tests::{Scene, boxes};
+use crate::{Quality, Skipped};
 
 const FLOOR: MeshKey = MeshKey(20);
 const POST: MeshKey = MeshKey(21);
@@ -141,7 +141,10 @@ fn shadows_stay_where_they_are() {
     let [least, most] = [f64::min, f64::max].map(|f| ends.iter().copied().reduce(f).unwrap());
     // A point of the picture is 5 mm there.
     assert!(most - least < 0.006, "{least} {most}");
-    assert!((least - 2.05).abs() < 0.01 && (most - 2.05).abs() < 0.01);
+    // It can be off by a point of what the sun sees.
+    let point = f64::from(scene.2.plan.slices[0].rows[1][2]);
+    assert!(point < 0.02, "{point}");
+    assert!((least - 2.05).abs() < point && (most - 2.05).abs() < point);
 }
 
 /// And when the sun moves a little, each edge moves as little.
@@ -316,18 +319,39 @@ fn what_was_drawn_before_does_not_matter() {
         scene.draw_at(size, &other);
         assert!(scene.draw_at(256, &moment).0 == first);
     }
-    // Far from the middle of the world it is the same as well.
-    let far = [3.0e5, 0.0, -7.0e5];
-    let mut away = moment.clone();
-    let moved = |at: [f64; 3]| [0, 1, 2].map(|i| at[i] + far[i]);
-    away.camera.place.at = moved(moment.camera.place.at);
-    for thing in &mut away.things {
-        thing.place.at = moved(thing.place.at);
+    // Elsewhere the points of what the sun sees lie a little differently, so the edges do as well.
+    // Far from the middle of the world that is as little as near it.
+    let mut others = |by: [f64; 3]| {
+        let mut away = moment.clone();
+        let moved = |at: [f64; 3]| [0, 1, 2].map(|i| at[i] + by[i]);
+        away.camera.place.at = moved(moment.camera.place.at);
+        for thing in &mut away.things {
+            thing.place.at = moved(thing.place.at);
+        }
+        let there = scene.draw_at(256, &away).0;
+        let pairs = there.iter().zip(&first);
+        let by = pairs.map(|(a, b)| a[1].abs_diff(b[1]));
+        by.fold([0, 0], |[count, most], by| {
+            [count + u32::from(by > 60), most.max(u32::from(by))]
+        })
+    };
+    let near = [0.01, 0.3, 3.0, 7.0].map(|x| others([x, 0.0, 2.0 * x]));
+    let near = near
+        .into_iter()
+        .reduce(|a, b| [a[0].max(b[0]), a[1].max(b[1])]);
+    let [count, most] = near.unwrap();
+    assert!(count < 200 && most < 120, "{count} {most}");
+    for far in [
+        [3.0e5, 0.0, -7.0e5],
+        [1.1e4, 0.0, 77.7],
+        [5.0e5, 0.0, 1.0e5],
+    ] {
+        let [now, by] = others(far);
+        assert!(
+            now < count * 3 / 2 && by < 120,
+            "{far:?} {now} {by} {count} {most}"
+        );
     }
-    let there = scene.draw_at(256, &away).0;
-    let pairs = there.iter().zip(&first);
-    let others = pairs.filter(|(a, b)| a[1].abs_diff(b[1]) > 60).count();
-    assert!(others < 40, "{others}");
 }
 
 /// A lamp of so many candela there.
@@ -713,4 +737,50 @@ fn a_town_at_night() {
         }
         println!("{things} things, {lamps} lamps, {size}: {took:.0?} ms");
     }
+}
+
+/// How fine shadows are, how soft their edges can get, and where a lamp ends are all numbers that
+/// somebody can choose.
+#[test]
+fn whoever_asks_says_how_fine_shadows_are() {
+    let Some((mut scene, mut moment)) = post() else {
+        return;
+    };
+    let plain = Quality::PLAIN;
+    let mut point = |quality: Quality| {
+        scene.2.set_quality(quality);
+        let picture = scene.draw_at(512, &moment).0;
+        (f64::from(scene.2.plan.slices[0].rows[1][2]), picture)
+    };
+    let (usual, before) = point(plain);
+    let [fine, coarse] = [2.0, 0.5].map(|shadows| point(Quality { shadows, ..plain }).0);
+    assert!(
+        fine < usual * 0.55 && coarse > usual * 1.9,
+        "{fine} {usual} {coarse}"
+    );
+    let (hard, _) = point(Quality { soft: 2.0, ..plain });
+    assert!(hard < usual, "{hard} {usual}");
+    assert!(point(plain).1 == before);
+
+    moment.lights = vec![Light::Lamp(lamp([0.0, 6.0, 1.0], 4000.0, 0.05))];
+    let mut size = |lamps: f64| {
+        scene.2.set_quality(Quality { lamps, ..plain });
+        scene.draw_at(512, &moment);
+        scene
+            .2
+            .plan
+            .slices
+            .iter()
+            .map(|one| one.rows[0][15])
+            .fold(0.0, f32::max)
+    };
+    let [few, many] = [128.0, 2048.0].map(&mut size);
+    assert!(few <= 64.0 && many > 64.0, "{few} {many}");
+    moment.lights = vec![Light::Lamp(lamp([0.0, 6.0, 1.0], 100.0, 0.05))];
+    let lit = |scene: &mut Scene, faint: f64| {
+        scene.2.set_quality(Quality { faint, ..plain });
+        let sum = scene.draw_at(256, &moment).0;
+        sum.iter().map(|x| u64::from(x[1])).sum::<u64>()
+    };
+    assert!(lit(&mut scene, 0.1) < lit(&mut scene, 0.0005));
 }

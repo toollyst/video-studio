@@ -5,6 +5,11 @@ const LEVELS: [keyof Level, string][] = [
   ["points", "Points"],
   ["samples", "Edges"],
   ["ways", "Corners"],
+  ["within", "How far for them"],
+  ["shadows", "Shadows"],
+  ["soft", "Softest rim"],
+  ["lamps", "Shadows of a lamp"],
+  ["faint", "Lamps end at"],
   ["pictures", "Pictures when still"],
 ];
 
@@ -14,15 +19,19 @@ type LevelsProps<Of> = {
   does?: "view.quality" | "export.how";
 };
 
-/** The numbers themselves. Files have only two of them. */
+/** How much one step is. Only 1 and 4 are possible for `samples`, and the step from 1 is 4. */
+const STEPS: Partial<Record<keyof Level, number>> = {
+  ...{ points: 0.1, samples: 3, within: 0.1, shadows: 0.25, lamps: 64, faint: 0.0001 },
+};
+
+/** The numbers themselves. Files have not all of them. */
 export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
   const { level, change, does = "view.quality" } = props;
   return LEVELS.map(([name, label]) => {
     const value = level[name];
     if (value === undefined) return null;
     const [min, max] = RANGES[name];
-    // Only 1 and 4 are possible there, and the first step from 1 is 4.
-    const step = name === "points" ? 0.1 : name === "samples" ? 3 : 1;
+    const step = STEPS[name] ?? 1;
     return (
       <label key={name}>
         {label}{" "}

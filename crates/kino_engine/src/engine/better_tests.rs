@@ -49,6 +49,7 @@ fn apart(a: &[u8], b: &[u8]) -> (f64, u8) {
 const GOOD: Quality = Quality {
     samples: 4,
     ways: 2,
+    ..Quality::PLAIN
 };
 
 #[test]
@@ -116,6 +117,11 @@ fn a_picture_is_as_good_as_somebody_says() {
     for wrong in [
         r#"{"files":{"samples":2}}"#,
         r#"{"files":{"ways":17}}"#,
+        r#"{"files":{"within":0}}"#,
+        r#"{"files":{"shadows":5}}"#,
+        r#"{"files":{"soft":1}}"#,
+        r#"{"files":{"lamps":9000}}"#,
+        r#"{"files":{"faint":0}}"#,
         r#"{"films":{}}"#,
         r#"{"files":{"points":1}}"#,
         "best",

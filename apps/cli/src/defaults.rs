@@ -71,14 +71,20 @@ pub fn usual() -> Result<Given, Stop> {
     })
 }
 
-/// How often edges are looked at in the pictures of files, and along how many lines corners are.
-pub fn draws() -> Result<[f64; 2], Stop> {
+/// How the pictures of files are drawn, by the names that the engine has for it.
+pub fn draws() -> Result<Vec<(String, f64)>, Stop> {
     read("quality.json", QUALITY, |text| {
         let json = Json::read(text, 1).map_err(|why| why.to_string())?;
-        let [samples, ways] =
-            [["files", "samples"], ["files", "ways"]].map(|at| number(&json, &at));
-        match [samples?, ways?] {
-            all @ [1.0 | 4.0, 0.0..=16.0] => Ok(all),
+        let Some(Is::Object(all)) = json.get("files").map(|all| &all.is) else {
+            return Err("there is no group at \"files\"".into());
+        };
+        let names = all.iter().map(|(name, _)| name);
+        let all: Vec<_> = names
+            .map(|name| Ok((name.clone(), number(&json, &["files", name])?)))
+            .collect::<Result<_, String>>()?;
+        let is = |name: &str| all.iter().find(|(is, _)| is == name).map(|(_, is)| *is);
+        match [is("samples"), is("ways")] {
+            [None | Some(1.0 | 4.0), None | Some(0.0..=16.0)] => Ok(all),
             _ => Err("\"samples\" is 1 or 4, and \"ways\" goes from 0 to 16".into()),
         }
     })

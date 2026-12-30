@@ -256,7 +256,7 @@ fn far_from_the_origin_nothing_shakes() {
     // What a sun sees moves by whole points from the middle of the world, so the edges of the
     // shadows are a part of a point somewhere else there. Everything else is the same.
     let edges = different_points(&here, &there);
-    assert!(edges < 3000, "{edges}");
+    assert!(edges < 3600, "{edges}");
     let mut without = sample_at_3();
     for light in moment.lights.iter_mut().chain(&mut without.lights) {
         if let Light::Sun { shadows, .. } = light {

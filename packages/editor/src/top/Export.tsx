@@ -248,14 +248,14 @@ export function Export(props: Props) {
     "export.open": () => setOpen(!open),
     "export.size": ({ short }) => choose(short),
     "export.part": choosePart,
-    "export.how": ({ samples, ways, ...asked }) => {
-      const wrong = wrongIn({ samples, ways });
+    "export.how": ({ quality, bits, noise, codec, sound, ...drawn }) => {
+      const asked = { quality, bits, noise, codec, sound };
+      const wrong = wrongIn(drawn);
       if (wrong) return refused("outOfRange", wrong);
       const its = howIs(asked, how);
       if ("refused" in its) return its;
-      if (samples != null || ways != null) {
-        setDraws({ samples: samples ?? draws.samples, ways: ways ?? draws.ways });
-      }
+      const given = Object.entries(drawn).filter(([, is]) => is != null);
+      if (given.length > 0) setDraws({ ...draws, ...Object.fromEntries(given) });
       if (Object.values(asked).some((one) => one != null)) setHow(its);
     },
     "export.video": (asked) => make("video", asked),

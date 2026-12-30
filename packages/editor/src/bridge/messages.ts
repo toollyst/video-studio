@@ -198,11 +198,23 @@ export type View = {
 /**
  * How much is done for a picture. With `points` of 0.5 it has half as many of them on every side.
  * The edges in each are looked at `samples` times, and it looks for dark corners along `ways`
- * lines. While nothing moves it becomes the mean of so many `pictures`.
+ * lines that go `within` this part of the height. A sun has so many points for its `shadows` as
+ * the picture has, times this, and their edges get at most as `soft` as so many of them. A lamp has
+ * at most so many points. Without an end of its own its light ends where that is this `faint`.
+ * While nothing moves it becomes the mean of so many `pictures`.
  */
 export type Level = Draws & { points: number; pictures: number };
 /** The same for a picture that is not on screen. */
-export type Draws = { samples: number; ways: number };
+export type Draws = {
+  samples: number;
+  ways: number;
+  // The engine has a usual one for each of these.
+  within?: number;
+  shadows?: number;
+  soft?: number;
+  lamps?: number;
+  faint?: number;
+};
 
 export type ViewChange = Partial<Omit<View, "id">>;
 

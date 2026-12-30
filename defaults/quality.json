@@ -1,10 +1,48 @@
 {
   "sets": {
-    "best": { "points": 1, "samples": 4, "ways": 2, "pictures": 16 },
-    "normal": { "points": 1, "samples": 4, "ways": 1, "pictures": 1 },
-    "fast": { "points": 0.5, "samples": 1, "ways": 0, "pictures": 1 }
+    "best": {
+      "points": 1,
+      "samples": 4,
+      "ways": 2,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "pictures": 16
+    },
+    "normal": {
+      "points": 1,
+      "samples": 4,
+      "ways": 1,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "pictures": 1
+    },
+    "fast": {
+      "points": 0.5,
+      "samples": 1,
+      "ways": 0,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "pictures": 1
+    }
   },
   "screen": "best",
   "screenWithoutCard": "fast",
-  "files": { "samples": 4, "ways": 2 }
+  "files": {
+    "samples": 4,
+    "ways": 2,
+    "within": 0.5,
+    "shadows": 1,
+    "soft": 32,
+    "lamps": 2048,
+    "faint": 0.0005
+  }
 }

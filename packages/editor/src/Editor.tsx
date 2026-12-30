@@ -142,6 +142,7 @@ import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { isFull, showFull } from "./view/full.ts";
 import { GUIDES } from "./view/guiding.ts";
+import { drawsOf } from "./view/levels.ts";
 import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
 import {
   asNow,
@@ -433,11 +434,11 @@ export function Editor() {
     chooseQuality(is);
     setOwnQuality(is);
   };
-  const { samples, ways: along } = quality.level;
+  const draws = useSame(drawsOf(quality.level));
   useEffect(() => {
     // When this fails the engine is gone, and others say so.
-    engine?.drawSmall({ samples, ways: along }).catch(() => {});
-  }, [engine, samples, along]);
+    engine?.drawSmall(draws).catch(() => {});
+  }, [engine, draws]);
   const theirs = chosenIn(outline, chosen).placements.map(({ id }) => id);
   const layered = theirs.find((id) => id === wanted?.placement) ?? theirs[0];
   const its = { placement: layered, t: 0 };

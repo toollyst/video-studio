@@ -45,7 +45,7 @@ struct kino_Lamp {
     // Times the way from a lamp this is how far it is inside of a cone, less the last one.
     cone: vec4f,
     // Where the first of its slices is, how many there are, and for a sun how wide the edge of a
-    // shadow gets for each metre.
+    // shadow gets for each metre, and at most in points of what the sun sees.
     shadow: vec4f,
 }
 
@@ -218,9 +218,10 @@ fn kino_slice(at: u32) -> kino_Slice {
 
 // How a surface lies in what a light sees. All is in points of that picture.
 struct kino_Look {
-    // The picture, and which part of it belongs to this look.
+    // The picture, and where in it the part begins that belongs to this look. All else is counted
+    // from there, so that nothing depends on where that is. Then how much of it can be asked for.
     layer: i32,
-    low: vec2f,
+    begins: vec2f,
     high: vec2f,
     // Where the point is, how near to the light, and by how much that is more with each point
     // across and down. That is so for a lamp too, where what is kept is 1 over the distance.
@@ -247,10 +248,10 @@ struct kino_Four {
 // light gets there. What stands beside it is only in front of the light when it is much higher
 // than it is far: otherwise the wall in a corner would darken the floor, and a round thing itself.
 fn kino_four(look: kino_Look, beside: vec2f) -> kino_Four {
-    let at = clamp(look.middle.xy + beside, look.low, look.high);
+    let at = clamp(look.middle.xy + beside, vec2f(1.0), look.high);
     let size = f32(textureDimensions(kino_near).x);
     let corner = floor(at - 0.5);
-    let there = textureGather(kino_near, kino_exactly, (corner + 1.0) / size, look.layer);
+    let there = textureGather(kino_near, kino_exactly, (look.begins + corner + 1.0) / size, look.layer);
     let away = corner + 0.5 - look.middle.xy;
     let base = dot(away, look.slope) + look.middle.z;
     let plane = base + vec4f(look.slope.y, look.slope.x + look.slope.y, look.slope.x, 0.0);
@@ -303,16 +304,17 @@ fn kino_seen_from(look: kino_Look, turn: vec2f, is_open: bool) -> f32 {
     return select(light / all, 1.0, count == 0.0);
 }
 
-// A sun sees all in the same direction. `wide` is how wide an edge gets for each metre.
-fn kino_from_sun(slice: kino_Slice, here: vec3f, faces: vec3f, wide: f32) -> kino_Look {
+// A sun sees all in the same direction. `wide` is how wide an edge gets for each metre, and how
+// many points at most.
+fn kino_from_sun(slice: kino_Slice, here: vec3f, faces: vec3f, wide: vec2f) -> kino_Look {
     let place = vec4f(here, 1.0);
     let part = slice.ends.z / slice.ends.w;
     let over = -vec2f(dot(faces, slice.x.xyz), dot(faces, slice.y.xyz)) * part * part;
     return kino_Look(
-        i32(slice.tile.x), slice.tile.yz + 1.0, slice.tile.yz + slice.tile.w - 1.0,
+        i32(slice.tile.x), slice.tile.yz, vec2f(slice.tile.w - 1.0),
         vec3f(dot(slice.x, place), dot(slice.y, place), dot(slice.z, place)),
-        kino_steep(over, dot(faces, slice.z.xyz), part), part, slice.ends.w * wide / slice.ends.z,
-        1.5, 32.0,
+        kino_steep(over, dot(faces, slice.z.xyz), part), part, slice.ends.w * wide.x / slice.ends.z,
+        1.5, wide.y,
     );
 }
 
@@ -327,8 +329,8 @@ fn kino_from_lamp(slice: kino_Slice, here: vec3f, faces: vec3f) -> kino_Look {
     let scale = slice.ends.y;
     let part = near / away / scale;
     return kino_Look(
-        i32(slice.tile.x), slice.tile.yz + 1.0, slice.tile.yz + slice.tile.w - 1.0,
-        vec3f(slice.tile.yz + 0.5 * slice.tile.w + vec2f(at.x, -at.y) / away * scale, near / away),
+        i32(slice.tile.x), slice.tile.yz, vec2f(slice.tile.w - 1.0),
+        vec3f(0.5 * slice.tile.w + vec2f(at.x, -at.y) / away * scale, near / away),
         kino_steep(vec2f(n.x, -n.y) * near / scale, dot(n, at), part), part,
         slice.ends.z / near * scale, slice.ends.w, slice.tile.w / 8.0 - 1.5,
     );
@@ -370,7 +372,7 @@ fn kino_shadow(lamp: kino_Lamp, here: vec3f, faces: vec3f, turn: vec2f) -> f32 {
         let slice = kino_slice(at);
         var look: kino_Look;
         if is_sun {
-            look = kino_from_sun(slice, here, faces, lamp.shadow.z);
+            look = kino_from_sun(slice, here, faces, lamp.shadow.zw);
         } else {
             look = kino_from_lamp(slice, here, faces);
         }

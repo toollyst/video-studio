@@ -43,10 +43,12 @@ export function chosenQuality(): Quality | undefined {
   try {
     const { name, level }: Quality = JSON.parse(localStorage.getItem(KEY) ?? "");
     if (name !== OWN) return named(name);
+    // It can be from before some of these were there.
+    const whole = { ...(named(defaults.value.quality.screen) as Quality).level, ...level };
     const isWhole = Object.keys(RANGES).every(
-      (one) => typeof level[one as keyof Level] === "number",
+      (one) => typeof whole[one as keyof Level] === "number",
     );
-    return isWhole && !wrongIn(level) ? { name, level } : undefined;
+    return isWhole && !wrongIn(whole) ? { name, level: whole } : undefined;
   } catch {
     return undefined;
   }

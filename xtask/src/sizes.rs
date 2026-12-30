@@ -26,7 +26,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 /// sooner, but nothing can be changed until half a second later than now. That is not worth two
 /// engines yet.
 // The film that somebody sees first took 87 more when it got a sound, which has 82 of these.
-const FIRST_KB: usize = 1831;
+// That what nobody sees is left out, and that shadows of what stands still are kept, took 6.
+const FIRST_KB: usize = 1838;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -253,7 +254,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That an entity is empty and whatever it is made of is put into it, so that one can be a shape, a
 // light and a camera at once, took 26: 22 of the engine and 4 of the page.
 // The list of what is new grows with every change, so there is room for a while.
-const EVERYTHING_KB: usize = 2429;
+const EVERYTHING_KB: usize = 2438;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

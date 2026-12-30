@@ -18,6 +18,7 @@ use crate::meshes::Back;
 use crate::paints::{Looks, Paints, Sides};
 use crate::pictures::Pictures;
 use crate::scene_pass::{Axes, seen_from};
+use crate::shadows::Cast;
 use crate::{Meshes, Skipped};
 
 /// How long each side of a zone is, in meters. A number of 32 bits tells places in it apart that
@@ -57,6 +58,11 @@ pub(crate) struct Ready {
 impl Ready {
     pub(crate) fn pictures(&self) -> &Used {
         self.maps.as_ref().map_or(&[], |maps| &maps.pictures)
+    }
+
+    /// Whether a paint can move its surface to where nobody knows.
+    pub(crate) fn is_pushed(&self) -> bool {
+        self.reach == f64::INFINITY
     }
 
     fn around(&self) -> Around {
@@ -222,7 +228,7 @@ impl View {
         self.0.iter().all(|[a, b, c, w]| {
             let from = a * x + b * y + c * z + w;
             // This is so as well when it reaches everywhere.
-            !(from < -reach - (far + w.abs()) * 1e-6)
+            from >= -reach - (far + w.abs()) * 1e-6
         })
     }
 }
@@ -335,7 +341,9 @@ pub(crate) struct Still {
     rows: Vec<Row>,
     takes: Takes,
     /// Where the zones are.
-    zones: Vec<[f64; 3]>,
+    pub(crate) zones: Vec<[f64; 3]>,
+    /// What each is for a light that looks at it.
+    casts: Vec<Cast>,
     /// What cannot be drawn of it.
     pub(crate) skipped: Skipped,
     /// Whether there are pictures on some.
@@ -379,7 +387,12 @@ impl Still {
         }
         let (rows, takes, zones, _) = is;
         kino_math::sort_by(&mut things, Ready::order);
+        let cast = |one: &Ready| {
+            let row = &rows[one.row as usize];
+            Cast::of(one, print(one, row, (&takes, 0), on_card), meshes)
+        };
         Self {
+            casts: things.iter().map(cast).collect(),
             of: Arc::clone(of),
             has_maps: things.iter().any(|one| one.maps.is_some()),
             around: things.iter().map(Ready::around).collect(),
@@ -463,6 +476,55 @@ fn give_rows(things: &mut [Ready], was: Option<&Still>) {
     }
 }
 
+/// A number that is another one when what a light sees of this does change. Where that is only
+/// depends on its shape and its place, unless it has holes or something pushes it.
+fn print(one: &Ready, row: &Row, (takes, before): (&Takes, usize), on_card: OnCard<'_>) -> u128 {
+    let mut print = Print::default();
+    print.add([one.mesh.0]);
+    print.add(one.place.at.map(f64::to_bits));
+    print.add(
+        one.place
+            .turn
+            .0
+            .as_flattened()
+            .iter()
+            .map(|x| u64::from(x.to_bits())),
+    );
+    if one.holes || on_card.2.does(one.paint)[0] {
+        let [_, pictures, paints] = versions(on_card);
+        print.add([one.paint.0, pictures, paints]);
+        print.add(one.surface.map(|x| u64::from(x.to_bits())));
+        for which in [row[7], row[11]] {
+            let (first, count) = ((which >> 4) as usize, which as usize & 15);
+            let all = (first..first + count).filter_map(|at| takes.get(at - before));
+            print.add(all.flatten().map(|x| u64::from(*x)));
+            print.add([count as u64]);
+        }
+    }
+    print.0
+}
+
+/// Puts many numbers into one (Fowler, Noll and Vo, "FNV-1a").
+pub(crate) struct Print(pub(crate) u128);
+
+impl Default for Print {
+    fn default() -> Self {
+        Self(0x6c62_272e_07bb_0142_62b8_2175_6295_c58d)
+    }
+}
+
+impl Print {
+    pub(crate) fn add(&mut self, all: impl IntoIterator<Item = u64>) {
+        for x in all {
+            for part in x.to_le_bytes() {
+                let mixed =
+                    (self.0 ^ u128::from(part)).wrapping_mul(0x0100_0000_0000_0000_0000_013b);
+                self.0 = mixed;
+            }
+        }
+    }
+}
+
 fn versions((meshes, pictures, paints): OnCard<'_>) -> [u64; 3] {
     [meshes.version(), pictures.version(), paints.version()]
 }
@@ -524,6 +586,8 @@ pub(crate) struct List {
     /// What the card gets of those that may move.
     rows: Vec<Row>,
     takes: Takes,
+    /// What each of these is for a light that looks at it.
+    casts: Vec<Cast>,
     /// The rows of the card that are for what stands still, and how much of what they take.
     room: [u32; 2],
 }
@@ -544,18 +608,38 @@ impl List {
         self.which(self.shown[at])
     }
 
-    /// The one at this place of [`List::every`].
-    pub(crate) fn any(&self, at: usize) -> &Ready {
-        self.which(self.order[at])
-    }
-
     /// All that there are, also what the picture does not show. It can throw a shadow into it.
-    pub(crate) fn every(&self) -> impl Iterator<Item = &Ready> {
-        let all = &self.order[..self.order.len() - self.ghosts];
-        all.iter().map(|which| self.which(*which))
+    /// Those that stand still come first.
+    pub(crate) fn casts(&self) -> impl Iterator<Item = (u32, &Cast)> {
+        let still = self.still.as_ref().map_or(&[][..], |still| &still.casts);
+        let moving = self.casts.iter();
+        (0..).zip(still).chain((MOVES..).zip(moving))
     }
 
-    fn which(&self, which: u32) -> &Ready {
+    pub(crate) fn cast(&self, which: u32) -> &Cast {
+        match (which.checked_sub(MOVES), &self.still) {
+            (Some(at), _) => &self.casts[at as usize],
+            (None, Some(still)) => &still.casts[which as usize],
+            (None, None) => unreachable!("nothing stands still"),
+        }
+    }
+
+    /// Those that the picture shows.
+    pub(crate) fn shown(&self) -> &[u32] {
+        &self.shown[..self.len()]
+    }
+
+    /// Whether this one may move.
+    pub(crate) fn moves(which: u32) -> bool {
+        which >= MOVES
+    }
+
+    /// Where the zones are in which something stands still, as [`Table::put`] counts them.
+    pub(crate) fn zones(&self) -> &[[f64; 3]] {
+        self.still.as_ref().map_or(&[][..], |still| &still.zones)
+    }
+
+    pub(crate) fn which(&self, which: u32) -> &Ready {
         match (which.checked_sub(MOVES), &self.still) {
             (Some(at), _) => &self.moving[at as usize],
             (None, Some(still)) => &still.things[which as usize],
@@ -657,6 +741,13 @@ impl List {
             self.rows.push(one.numbers((0, at), takes, number));
         }
 
+        self.casts.clear();
+        let own = (&self.takes, room[1] as usize);
+        for (one, row) in moving[..ends].iter().zip(&self.rows) {
+            let print = print(one, row, own, on_card);
+            self.casts.push(Cast::of(one, print, on_card.0));
+        }
+
         let is_same = self.room == room
             && (self.still.as_ref()).is_some_and(|was| Rc::ptr_eq(was, &still))
             && (self.ghosts, self.moving.len()) == (ghosts, moving.len())
@@ -714,7 +805,11 @@ impl List {
         order.extend((ends..self.moving.len()).map(|at| MOVES + at as u32));
         self.order = order;
         let mut runs: Vec<Run> = Vec::new();
-        for (at, one) in self.every().enumerate() {
+        for (at, which) in self.order[..self.order.len() - self.ghosts]
+            .iter()
+            .enumerate()
+        {
+            let one = self.which(*which);
             match runs.last_mut() {
                 Some(run) if self.which(self.order[run.like]).is_drawn_like(one) => {
                     run.all.end += 1;

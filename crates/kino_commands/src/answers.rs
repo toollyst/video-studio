@@ -1382,6 +1382,8 @@ pub(crate) const VIEWS: Shape = named!["Views":
             still: Whole,
             /// How many of both are not in the picture, so that they were not drawn.
             unseen: Whole,
+            /// How many of the pictures that lights see were drawn anew with what stands still.
+            shadows: Whole,
         ]),
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),

@@ -485,7 +485,7 @@ impl Paints {
         &self,
         gpu: &Gpu,
         (input, offset): (&wgpu::Buffer, u64),
-        [things, takes, lamps, cells, zones]: [&wgpu::Buffer; 5],
+        ([things, takes, lamps, cells], zones): ([&wgpu::Buffer; 4], wgpu::BufferBinding<'_>),
         shadows: Option<&wgpu::TextureView>,
         (around, open): (Option<&Around>, Option<&wgpu::TextureView>),
     ) -> wgpu::BindGroup {
@@ -505,7 +505,7 @@ impl Paints {
             cells.as_entire_binding(),
             wgpu::BindingResource::TextureView(shadows.unwrap_or(none)),
             wgpu::BindingResource::Sampler(sampler),
-            zones.as_entire_binding(),
+            wgpu::BindingResource::Buffer(zones),
             wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.mirrored)),
             wgpu::BindingResource::TextureView(around.map_or(no_sky, |is| &is.even)),
             wgpu::BindingResource::Sampler(evenly),

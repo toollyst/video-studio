@@ -1037,6 +1037,16 @@ export type Args = {
     samples?: number | null | undefined;
     /** Along how many lines every point looks for what makes a corner dark, from 0 to 16. */
     ways?: number | null | undefined;
+    /** How far they go at most, as a part of the height of the picture, from 0.01 to 1. */
+    within?: number | null | undefined;
+    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. */
+    shadows?: number | null | undefined;
+    /** How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64. */
+    soft?: number | null | undefined;
+    /** How many points a lamp can have for its shadows on every side, from 64 to 8192. */
+    lamps?: number | null | undefined;
+    /** How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1. */
+    faint?: number | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -3017,6 +3027,16 @@ export type Args = {
     samples?: number | null | undefined;
     /** Along how many lines every point looks for what makes a corner dark, from 0 to 16. */
     ways?: number | null | undefined;
+    /** How far they go at most, as a part of the height of the picture, from 0.01 to 1. */
+    within?: number | null | undefined;
+    /** How many points a sun has for its shadows for each of the picture, from 0.25 to 4. */
+    shadows?: number | null | undefined;
+    /** How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64. */
+    soft?: number | null | undefined;
+    /** How many points a lamp can have for its shadows on every side, from 64 to 8192. */
+    lamps?: number | null | undefined;
+    /** How bright a white surface still is where the light of a lamp ends that has no end of its own. White is 1, and it goes from 0.00001 to 0.1. */
+    faint?: number | null | undefined;
     /** Of how many pictures it becomes the mean while nothing moves, from 1 to 1024. */
     pictures?: number | null | undefined;
   };
@@ -5035,6 +5055,8 @@ export type Views = {
       still: number;
       /** How many of both are not in the picture, so that they were not drawn. */
       unseen: number;
+      /** How many of the pictures that lights see were drawn anew with what stands still. */
+      shadows: number;
     };
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;

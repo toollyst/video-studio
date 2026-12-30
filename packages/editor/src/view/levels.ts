@@ -1,4 +1,4 @@
-import type { Level } from "../bridge/messages.ts";
+import type { Draws, Level } from "../bridge/messages.ts";
 
 /** What numbers are called that are in no set. */
 export const OWN = "own";
@@ -10,8 +10,18 @@ export const RANGES: Record<keyof Level, [from: number, to: number]> = {
   points: [0.1, 1],
   samples: [1, 4],
   ways: [0, 16],
+  within: [0.01, 1],
+  shadows: [0.25, 4],
+  soft: [2, 64],
+  lamps: [64, 8192],
+  faint: [0.00001, 0.1],
   pictures: [1, 1024],
 };
+
+/** What of it also counts for a picture that is not on screen. */
+export const drawsOf = ({ points, pictures, ...draws }: Level): Draws => draws;
+
+const WHOLE = ["samples", "ways", "pictures"];
 
 /** Says why these cannot be, when they cannot. */
 export function wrongIn(level: Partial<Record<keyof Level, unknown>>): string | undefined {
@@ -20,7 +30,7 @@ export function wrongIn(level: Partial<Record<keyof Level, unknown>>): string | 
     if (is === undefined || is === null) continue;
     if (typeof is !== "number" || !(is >= from && is <= to))
       return `"${name}" goes from ${from} to ${to}`;
-    if (name !== "points" && !Number.isInteger(is)) return `"${name}" is a whole number`;
+    if (WHOLE.includes(name) && !Number.isInteger(is)) return `"${name}" is a whole number`;
   }
   // Every card can do these two.
   const { samples } = level;

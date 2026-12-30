@@ -1095,6 +1095,17 @@ define! {
         samples: Option<i64> => ["4"],
         /// Along how many lines every point looks for what makes a corner dark, from 0 to 16.
         ways: Option<i64> => ["2"],
+        /// How far they go at most, as a part of the height of the picture, from 0.01 to 1.
+        within: Option<f64> => ["0.5"],
+        /// How many points a sun has for its shadows for each of the picture, from 0.25 to 4.
+        shadows: Option<f64> => ["2"],
+        /// How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64.
+        soft: Option<f64> => ["32"],
+        /// How many points a lamp can have for its shadows on every side, from 64 to 8192.
+        lamps: Option<f64> => ["2048"],
+        /// How bright a white surface still is where the light of a lamp ends that has no end of
+        /// its own. White is 1, and it goes from 0.00001 to 0.1.
+        faint: Option<f64> => ["0.0005"],
         /// Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.
         pictures: Option<i64> => ["16"],
     }
@@ -1436,6 +1447,17 @@ define! {
         samples: Option<i64> => ["4"],
         /// Along how many lines every point looks for what makes a corner dark, from 0 to 16.
         ways: Option<i64> => ["2"],
+        /// How far they go at most, as a part of the height of the picture, from 0.01 to 1.
+        within: Option<f64> => ["0.5"],
+        /// How many points a sun has for its shadows for each of the picture, from 0.25 to 4.
+        shadows: Option<f64> => ["2"],
+        /// How wide the soft edge of a shadow of a sun can get, in such points, from 2 to 64.
+        soft: Option<f64> => ["32"],
+        /// How many points a lamp can have for its shadows on every side, from 64 to 8192.
+        lamps: Option<f64> => ["2048"],
+        /// How bright a white surface still is where the light of a lamp ends that has no end of
+        /// its own. White is 1, and it goes from 0.00001 to 0.1.
+        faint: Option<f64> => ["0.0005"],
     }
 
     /// Begins to make the film, or a part of it, into a video.

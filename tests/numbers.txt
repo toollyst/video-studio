@@ -62,7 +62,6 @@ crates/kino_engine/src/engine/pictures.rs | PIECE | budget | how much goes to th
 crates/kino_engine/src/engine/room.rs | LIMIT | budget | how much memory of a card is used when it does not say how much it has
 crates/kino_engine/src/engine/room.rs | TAIL | budget | what stays of every picture
 crates/kino_engine/src/engine/shown.rs | * | budget | how much is drawn in one go to find out what is seen
-crates/kino_engine/src/engine/views.rs | * | fact | one sample at every point, and nothing left out
 crates/kino_engine/src/pace.rs | * | precision | of how many pieces the time that is left is guessed
 crates/kino_engine/src/sample.rs | * | fact | the scene for trying out the engine
 crates/kino_engine/src/sounds.rs | PIECE | budget | how much sound is mixed at once
@@ -126,12 +125,10 @@ crates/kino_render/src/around.rs | KEPT | budget | how many skies are kept
 crates/kino_render/src/around.rs | OPEN EVEN ROUGH WAYS ALL APART TABLE MOST | precision | how finely the light from all around is added up
 crates/kino_render/src/fog.rs | INPUT | fact | how many bytes the input of a shader has
 crates/kino_render/src/lamps.rs | ACROSS DOWN DEEP BESIDE | budget | into how many parts a picture is cut to know which lamps count
-crates/kino_render/src/lamps.rs | FAINT | not yet | from which light on a lamp ends
 crates/kino_render/src/marks.rs | STROKE | fact | how many bytes a line has
 crates/kino_render/src/meshes.rs | STAYS | budget | how long a shape stays that nobody uses
 crates/kino_render/src/needs.rs | STEPS | precision | how finely the size of a picture is told apart
 crates/kino_render/src/open.rs | INPUT | fact | how many bytes the input of a shader has
-crates/kino_render/src/open.rs | MOST | not yet | how far a corner is looked for at most, as a part of the picture
 crates/kino_render/src/photo.rs | INPUT | fact | how many bytes the input of a shader has
 crates/kino_render/src/rows.rs | EACH | fact | how the tables of all things are written
 crates/kino_render/src/rows.rs | NUMBERS ROW_BYTES MOVES | fact | how the table of all things is written
@@ -139,7 +136,9 @@ crates/kino_render/src/rows.rs | SCENES FEW NEAR MANY | budget | how much is kep
 crates/kino_render/src/rows.rs | ZONE | precision | beyond that numbers of 32 bits get lost
 crates/kino_render/src/scene_pass.rs | BRIGHTEST MOST | limit | the most that a float can hold
 crates/kino_render/src/scene_pass.rs | POINT THING INPUT | fact | how the input of a shader is written
-crates/kino_render/src/shadows.rs | BAND EDGE LEAST BRIGHT LARGEST SMALL SMALLEST USED | not yet | how fine shadows are
+crates/kino_render/src/scene_pass.rs | PLAIN | fact | what is done where nobody says how much, and nothing of it is left out
+crates/kino_render/src/shadows.rs | BAND LEAST USED STEP | precision | which part of what a light sees is there so that nobody sees where it ends
+crates/kino_render/src/shadows.rs | BRIGHT SMALL SMALLEST | budget | how the points for shadows are shared out among the lamps
 crates/kino_render/src/shadows.rs | INSIDE NEAR | precision | what is too near to be told apart
 crates/kino_render/src/shadows.rs | ROOM LAMPS MOST | budget | how much memory shadows have
 crates/kino_render/src/shadows.rs | SIDES APART | fact | the sides of a box, and where an input begins

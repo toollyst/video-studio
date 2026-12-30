@@ -12,6 +12,7 @@ use crate::{Quality, Skipped};
 const BEST: Quality = Quality {
     samples: 4,
     ways: 2,
+    ..Quality::PLAIN
 };
 
 /// Something so dark that nothing it sends comes back to it, in so much light that it is white
@@ -133,6 +134,7 @@ fn what_stands_alone_is_as_bright_as_ever() {
     scene.2.set_quality(Quality {
         samples: 1,
         ways: 2,
+        ..Quality::default()
     });
     let (after, _) = scene.draw(&moment);
     // At the edges between two sides it is not always clear which of them a point is on.

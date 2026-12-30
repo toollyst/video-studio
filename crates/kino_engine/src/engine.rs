@@ -769,9 +769,21 @@ impl Engine {
             return None;
         }
         // The moment is the same whether its pictures can be drawn or not.
-        let Quality { samples, ways } = self.off.small;
+        let Quality {
+            samples,
+            ways,
+            within,
+            shadows,
+            soft,
+            lamps,
+            faint,
+        } = self.off.small;
         let how = u64::from(samples - 1) << 32 | u64::from(ways);
-        let how = how.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let how = [within, shadows, soft, lamps, faint]
+            .iter()
+            .fold(how, |all, x| {
+                (all ^ x.to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15)
+            });
         let print = at.moment.fingerprint(size) ^ self.not_drawn(at.all_pictures()) ^ how;
         (known != Some(print)).then(|| {
             (print, {

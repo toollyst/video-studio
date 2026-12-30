@@ -54,18 +54,19 @@ pub(super) struct Level {
     pictures: u32,
 }
 
-/// As one sample at every point sees it.
-const PLAIN: Level = Level {
-    points: 1.0,
-    how: Quality {
-        samples: 1,
-        ways: 0,
-    },
-    pictures: 1,
-};
+impl Default for Level {
+    /// As one sample at every point sees it.
+    fn default() -> Self {
+        Self {
+            points: 1.0,
+            how: Quality::default(),
+            pictures: 1,
+        }
+    }
+}
 
 /// How much is done for what is not on screen.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Off {
     /// For files, and whatever else somebody asks for.
     pub(super) files: Quality,
@@ -73,22 +74,14 @@ pub(super) struct Off {
     pub(super) small: Quality,
 }
 
-impl Default for Off {
-    fn default() -> Self {
-        Self {
-            files: PLAIN.how,
-            small: PLAIN.how,
-        }
-    }
-}
-
 fn read_how(args: &mut Args) -> Result<Quality, Refusal> {
     let mut whole = |name, usual: u32| -> Result<u32, Refusal> {
         let is: Option<i64> = args.maybe(name)?;
         Ok(is.map_or(usual, |is| u32::try_from(is).unwrap_or(u32::MAX)))
     };
-    let samples = whole("samples", PLAIN.how.samples)?;
-    let ways = whole("ways", PLAIN.how.ways)?;
+    let usual = Quality::default();
+    let samples = whole("samples", usual.samples)?;
+    let ways = whole("ways", usual.ways)?;
     // Every card can do these two, and not every one can do others.
     if ![1, 4].contains(&samples) {
         return Err(Refusal::range("\"samples\" is 1 or 4"));
@@ -96,17 +89,36 @@ fn read_how(args: &mut Args) -> Result<Quality, Refusal> {
     if ways > 16 {
         return Err(Refusal::range("\"ways\" goes from 0 to 16"));
     }
-    Ok(Quality { samples, ways })
+    let mut number = |name: &str, usual: f64, [least, most]: [f64; 2]| {
+        let is = args.maybe(name)?.unwrap_or(usual);
+        match is >= least && is <= most {
+            true => Ok(is),
+            false => Err(Refusal::range(format!(
+                "\"{name}\" goes from {least} to {most}"
+            ))),
+        }
+    };
+    Ok(Quality {
+        samples,
+        ways,
+        within: number("within", usual.within, [0.01, 1.0])?,
+        shadows: number("shadows", usual.shadows, [0.25, 4.0])?,
+        soft: number("soft", usual.soft, [2.0, 64.0])?,
+        lamps: number("lamps", usual.lamps, [64.0, 8192.0])?,
+        faint: number("faint", usual.faint, [0.00001, 0.1])?,
+    })
 }
 
 impl Level {
-    /// `{"points":0.5, "samples":4, "ways":2, "pictures":16}`. What is not there stays plain.
+    /// `{"points":0.5, "samples":4, "ways":2, "within":0.5, "shadows":1, "soft":32, "lamps":2048,
+    /// "faint":0.0005, "pictures":16}`. What is not there stays plain.
     fn read(json: Json) -> Result<Self, Refusal> {
         let mut args = Args::new(json)?;
+        let plain = Self::default();
         let is = Self {
-            points: args.maybe("points")?.unwrap_or(PLAIN.points),
+            points: args.maybe("points")?.unwrap_or(plain.points),
             how: read_how(&mut args)?,
-            pictures: args.maybe("pictures")?.unwrap_or(PLAIN.pictures),
+            pictures: args.maybe("pictures")?.unwrap_or(plain.pictures),
         };
         args.end()?;
         if !(is.points > 0.0 && is.points <= 1.0) {
@@ -140,7 +152,7 @@ impl View {
             what: What::Filmed,
             from: From::Usual,
             size: args.take("size")?,
-            level: PLAIN,
+            level: Level::default(),
             hidden: false,
             stripes: false,
         };
@@ -300,7 +312,7 @@ impl<S> Views<S> {
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
     ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null,
     ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4,
-    ///                    "unseen":2}}],
+    ///                    "unseen":2, "shadows":0}}],
     ///  "card":{"shapes":91234,"pictures":0,"shadows":0,"views":9331200,"limit":1500000000},
     ///  "waiting":0, "better":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
     ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
@@ -465,6 +477,7 @@ pub(super) fn costs(is: Report) -> Json {
         ("moving", is.moving),
         ("still", is.still),
         ("unseen", is.unseen),
+        ("shadows", is.shadows),
     ];
     object(all.map(|(name, count)| (name, (count as i64).write())))
 }

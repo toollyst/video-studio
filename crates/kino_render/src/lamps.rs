@@ -17,9 +17,6 @@ const ACROSS: usize = 16;
 const DOWN: usize = 9;
 const DEEP: usize = 24;
 
-/// Where all lamps together make a white surface only so bright, they stop. Nobody sees the
-/// difference, and a thousand that are faint can still be bright.
-const FAINT: f64 = 1.0 / 2048.0;
 /// What lies closer to the end of a cell than this part of it is in both.
 const BESIDE: f64 = 1e-3;
 
@@ -57,6 +54,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) size: [u32; 2],
     /// The light that is white.
     pub(crate) white: f64,
+    /// Where they stop, as [`crate::Quality`] says it.
+    pub(crate) faint: f64,
     /// What throws shadows in which light.
     pub(crate) shadows: &'a Plan,
 }
@@ -65,7 +64,7 @@ pub(crate) struct Seen<'a> {
 pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     let (mut all, mut around, mut left_out) = (Lamps::default(), None, 0);
     let (mut suns, mut balls) = (Vec::new(), Vec::new());
-    let faint = faint(lights);
+    let faint = faint(lights, seen.faint);
     for (at, light) in lights.iter().enumerate() {
         let number = all.rows.len();
         let light = match *light {
@@ -156,10 +155,11 @@ pub(crate) fn sent(lux: f32, color: [f32; 3], white: f64) -> Option<[f32; 3]> {
     })
 }
 
-/// Where a lamp among these ends that has no end of its own.
-pub(crate) fn faint(lights: &[Light]) -> f64 {
+/// Where a lamp among these ends that has no end of its own, when all together end at `all`. A
+/// thousand that are faint can still be bright.
+pub(crate) fn faint(lights: &[Light], all: f64) -> f64 {
     let endless = |light: &&Light| matches!(light, Light::Lamp(lamp) if lamp.reach.is_none());
-    FAINT / lights.iter().filter(endless).count().max(1) as f64
+    all / lights.iter().filter(endless).count().max(1) as f64
 }
 
 /// What a white surface one metre away sends of the light of a lamp, at most, where 1 is white,
@@ -298,6 +298,7 @@ mod tests {
             lens: Some(lens),
             size,
             white: 100.0,
+            faint: 0.0005,
             shadows: &Plan::default(),
         };
         let far = |dice: &mut Dice| kino_math::pow(10.0, dice.between(-1.0, 3.0));
@@ -358,6 +359,7 @@ mod tests {
             lens: Some([2.0, 3.5, 0.1]),
             size: [1920, 1080],
             white: 100.0,
+            faint: 0.0005,
             shadows: &Plan::default(),
         };
         let lights = (0..1024).map(|_| {

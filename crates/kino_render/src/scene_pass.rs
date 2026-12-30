@@ -54,22 +54,45 @@ pub struct Skipped {
 pub(crate) const INPUT: u64 = 13 * 16;
 
 /// How much is done for a picture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Quality {
     /// How many samples each of its points has at the edges of things: 1 or 4.
     pub samples: u32,
     /// Along how many ways every point looks for what stands near it and takes light away. With 0
     /// nobody looks.
     pub ways: u32,
+    /// How far they look for it at most, as a part of the height of the picture. The few steps on
+    /// a longer way would miss what is small.
+    pub within: f64,
+    /// How many points a sun has for its shadows for each that the picture has, at least.
+    pub shadows: f64,
+    /// How wide the edge of a shadow of a sun is at most, in points of what the sun sees. As much
+    /// has to be around that.
+    pub soft: f64,
+    /// How many points a lamp has at most for its shadows, across and down. One that shines all
+    /// around has half as many for each of six ways.
+    pub lamps: f64,
+    /// Where all lamps together make a white surface only so bright, they stop, if they have no
+    /// end of their own.
+    pub faint: f64,
+}
+
+impl Quality {
+    /// Nothing that a picture could do without.
+    pub const PLAIN: Self = Self {
+        samples: 1,
+        ways: 0,
+        within: 0.5,
+        shadows: 1.0,
+        soft: 32.0,
+        lamps: 2048.0,
+        faint: 0.0005,
+    };
 }
 
 impl Default for Quality {
-    /// Nothing that a picture could do without.
     fn default() -> Self {
-        Self {
-            samples: 1,
-            ways: 0,
-        }
+        Self::PLAIN
     }
 }
 
@@ -85,11 +108,13 @@ pub struct ScenePass {
     pub(crate) list: List,
     table: Table,
     sent: u64,
+    /// In how many slices of the last picture what stands still was drawn.
+    remade: u64,
     report: Report,
     /// The lights, and which of them are in which part of the picture.
     lamps: [wgpu::Buffer; 2],
     /// Which parts of the picture are looked at from which sun, and what is seen there.
-    plan: Plan,
+    pub(crate) plan: Plan,
     shadows: shadows::OnCard,
     /// Whether every point only looks at the lights that reach it.
     pub(crate) in_cells: bool,
@@ -135,6 +160,8 @@ pub struct Report {
     pub still: u64,
     /// How many of both are not in the picture, and were not drawn.
     pub unseen: u64,
+    /// How many of the pictures that lights see had to be drawn anew with what stands still.
+    pub shadows: u64,
 }
 
 impl ScenePass {
@@ -215,6 +242,7 @@ impl ScenePass {
             list: List::default(),
             table: Table::default(),
             sent: 0,
+            remade: 0,
             report: Report::default(),
             lamps: [64, 4].map(|size| storage(gpu, "lamps", size)),
             plan: Plan::default(),
@@ -283,7 +311,7 @@ impl ScenePass {
         let size = view.texture().size();
         let mut skipped = Skipped::default();
         let before = meshes.drawn();
-        self.sent = 0;
+        (self.sent, self.remade) = (0, 0);
         let aspect = f64::from(size.width) / f64::from(size.height);
         let lens = lens(&moment.camera, aspect).filter(|_| moment.camera.flat.is_none());
         let is_dark = moment.corners.reach > 0.0 && moment.corners.amount > 0.0;
@@ -312,7 +340,7 @@ impl ScenePass {
             let all = runs(self.list.iter().zip(0..), &|_| true);
             self.draw_places(gpu, &mut work, (None, &there), &all, (meshes, pictures));
             if let Some((lens, ..)) = looks {
-                let how = (self.quality.ways, self.n);
+                let how = (self.quality.ways, self.quality.within, self.n);
                 (self.open).draw(gpu, &mut work, &there, lens, moment.corners, how);
             }
         }
@@ -463,6 +491,7 @@ impl ScenePass {
             moving,
             still,
             unseen,
+            shadows: self.remade,
         };
         skipped
     }
@@ -655,8 +684,9 @@ impl ScenePass {
                     lens,
                     size,
                     white: moment.camera.white(),
+                    quality: self.quality,
                 };
-                shadows::plan(&moment.lights, &seen, ready, meshes, &self.paints)
+                shadows::plan(&moment.lights, &seen, ready)
             } else {
                 Plan::default()
             };
@@ -668,6 +698,7 @@ impl ScenePass {
                 lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
                 size: [size.width, size.height],
                 white,
+                faint: self.quality.faint,
                 shadows: &self.plan,
             };
             let (mut lit, left_out) = lamps(&moment.lights, &seen);
@@ -733,7 +764,10 @@ impl ScenePass {
     fn bind(&mut self, gpu: &Gpu) {
         if let (Some([things, takes, zones]), None) = (self.table.looked_up(), &self.bindings) {
             let [lamps, cells] = &self.lamps;
-            let rows = [things, takes, lamps, cells, zones];
+            let rows = (
+                [things, takes, lamps, cells],
+                zones.as_entire_buffer_binding(),
+            );
             let shadows = self.shadows.texture.as_ref().map(shadows::whole);
             let open = self.open.open.as_ref();
             let open = open.map(|open| open.create_view(&Default::default()));
@@ -747,15 +781,16 @@ impl ScenePass {
 
     /// Looks at the things from the lights, for the picture that comes next.
     fn draw_shadows(&mut self, gpu: &Gpu, meshes: &Meshes, pictures: &Pictures) {
-        let Some([things, takes, zones]) = self.table.looked_up() else {
+        let Some([things, takes, _]) = self.table.looked_up() else {
             return;
         };
         let [lamps, cells] = &self.lamps;
-        let rows = [things, takes, lamps, cells, zones];
+        let rows = [things, takes, lamps, cells];
         let (plan, paints) = (&self.plan, &self.paints);
         let on_card = (meshes, pictures, paints);
-        let (is_new, sent) = self.shadows.draw(gpu, plan, &self.list, on_card, rows);
+        let (is_new, sent, remade) = self.shadows.draw(gpu, plan, &self.list, on_card, rows);
         self.sent += sent;
+        self.remade = remade;
         if is_new {
             self.bindings = None;
             self.bind(gpu);

@@ -9,9 +9,6 @@ use kino_gpu::{Gpu, wgpu};
 use crate::paints::shader;
 use crate::scene_pass::{bytes, kept};
 
-/// However far something can take light away, nobody looks further than this part of the height of
-/// a picture: the few steps on the way there would miss what is small.
-const MOST: f32 = 0.5;
 const INPUT: u64 = 48;
 
 /// Few numbers for every fourth point: how open, and how deep. Then how open each one is.
@@ -77,7 +74,7 @@ impl Drawn {
         depth: &wgpu::TextureView,
         lens: [f32; 3],
         corners: Corners,
-        (ways, n): (u32, u32),
+        (ways, within, n): (u32, f64, u32),
     ) {
         let mut tools = self.tools.borrow_mut();
         let (layout, pipelines) = tools.get_or_insert_with(|| tools_of(gpu));
@@ -102,7 +99,7 @@ impl Drawn {
         let [turned, moved] = [0.754_877_7, 0.569_840_3].map(|part| (n as f32 * part) % 1.0);
         // It is a length in the world, so the dark in a corner stays when the camera comes closer.
         let [reach, amount] = [corners.reach, corners.amount].map(|x| x as f32);
-        let most = MOST * size.height as f32;
+        let most = within as f32 * size.height as f32;
         let mut numbers = bytes(&[x, y, near, ways as f32, reach, most, turned, moved]);
         numbers.extend(
             [n & 1, n >> 1 & 1, amount.to_bits(), 0]

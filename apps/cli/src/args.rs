@@ -137,17 +137,23 @@ impl Args {
 
     /// How much is done for every picture, as the engine wants to hear it.
     pub fn quality(&self) -> Result<String, Stop> {
-        let usual = defaults::draws()?;
+        let mut all = defaults::draws()?;
         let why = "every graphics card looks at the edges in a point once or 4 times";
-        let samples = self.one_of("--samples", &[(1, 1), (4, 4)], why)?;
-        let read = |text: &str| text.parse().ok().filter(|n| *n <= 16);
+        let samples = self.one_of("--samples", &[(1, 1_u32), (4, 4)], why)?;
+        let read = |text: &str| text.parse::<u32>().ok().filter(|n| *n <= 16);
         let why = "it goes from 0, for no dark corners, to 16";
         let ways = self.value("--ways", read, why, "2")?;
-        let samples = samples.unwrap_or(usual[0] as i64);
-        let ways = ways.unwrap_or(usual[1] as i64);
-        Ok(format!(
-            r#"{{"files":{{"samples":{samples},"ways":{ways}}}}}"#
-        ))
+        for (name, asked) in [("samples", samples), ("ways", ways)] {
+            if let Some(asked) = asked {
+                all.retain(|(is, _)| is != name);
+                all.push((name.into(), f64::from(asked)));
+            }
+        }
+        let all: Vec<_> = all
+            .iter()
+            .map(|(name, is)| format!("{name:?}:{is}"))
+            .collect();
+        Ok(format!(r#"{{"files":{{{}}}}}"#, all.join(",")))
     }
 
     /// One of a few numbers, and what it stands for.

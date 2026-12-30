@@ -291,6 +291,20 @@ export function changed(from: Group, by: Group): Group {
 
 const KEY = "kopfkino.defaults";
 
+/**
+ * One in an open group with all that the app gave such ones since it was kept, where that is the
+ * same for all of its own.
+ */
+function upToDate(above: string, one: Json): Json {
+  if (!isOpen(above) || !isGroup(one)) return one;
+  const all = Object.values(at(APP as unknown as Json, above) as Group).filter(isGroup);
+  const [first = {}] = all;
+  const anew = Object.entries(first).filter(([name, is]) =>
+    all.every((like) => same(like[name], is)),
+  );
+  return { ...Object.fromEntries(anew), ...one };
+}
+
 /** As much of these differences as can be. What cannot be any more takes nothing else with it. */
 function fitting(all: Group, own: Group, above: string[] = []): Group {
   let is = all;
@@ -298,7 +312,9 @@ function fitting(all: Group, own: Group, above: string[] = []): Group {
   for (const _ of [1, 2]) {
     for (const [name, one] of Object.entries(own)) {
       const path = [...above, name];
-      const only = path.reduceRight<Json>((is, name) => ({ [name]: is }), one) as Group;
+      const isNew = at(APP as unknown as Json, path.join("/")) === undefined;
+      const whole = isNew ? upToDate(above.join("/"), one) : one;
+      const only = path.reduceRight<Json>((is, name) => ({ [name]: is }), whole) as Group;
       const next = changed(is, only);
       if (!wrongDefaults(next as unknown as Defaults)) is = next;
       else if (isGroup(one)) is = fitting(is, one, path);
