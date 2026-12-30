@@ -29,9 +29,7 @@ async function next(info: TestInfo, as: "mp4" | "zip") {
   return `${said}`.trim().split(",").map(Number);
 }
 
-test("a film is exported in its own size, also right after that was typed", async ({
-  page,
-}, info) => {
+test("a film is exported in its own size", async ({ page }, info) => {
   test.skip(!canLook, "there is no ffmpeg");
   await start(page, info, 0, 3 * FRAME, "", [1920, 804]);
   await expect(options(page)).toHaveText([
@@ -42,18 +40,23 @@ test("a film is exported in its own size, also right after that was typed", asyn
   await page.screenshot({ path: info.outputPath("export.png") });
   await on(page).make.click();
   expect(await next(info, "mp4")).toEqual([1920, 804, 3]);
-  for (const size of [
-    [1920, 1038],
-    [1000, 1000],
-    [3840, 2160],
-  ] as [number, number][]) {
+});
+
+for (const size of [
+  [1920, 1038],
+  [1000, 1000],
+  [3840, 2160],
+] as [number, number][]) {
+  test(`it is ${size[0]} × ${size[1]}, also right after that was typed`, async ({ page }, info) => {
+    test.skip(!canLook, "there is no ffmpeg");
+    await start(page, info, 0, 3 * FRAME, "", [1920, 804]);
     await type(page, size);
     await on(page).make.click();
     expect(await next(info, "mp4")).toEqual([...size, 3]);
     await on(page).pictures.click();
     expect(await next(info, "zip")).toEqual([...size, 3]);
-  }
-});
+  });
+}
 
 test("where the size of a film cannot be done it says why, and does what is nearest", async ({
   page,
