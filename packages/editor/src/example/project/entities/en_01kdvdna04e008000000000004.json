@@ -1,16 +1,21 @@
 {
   "format": "entity/9",
   "id": "en_01kdvdna04e008000000000004",
-  "name": "Ground",
-  "order": "a0",
+  "name": "Hill",
+  "order": "a1",
   "category": "background",
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.12,0.12,0.15]},
+        "specular_roughness": 0.9
+      }
+    }
+  },
   "parts": {
     "main": {
       "kind": "shape",
-      "body": {
-        "shape": "plane",
-        "params": {"size":[200,200]}
-      }
+      "body": {"shape":"cone","origin":"floor","params":{"radius":1}}
     }
   }
 }

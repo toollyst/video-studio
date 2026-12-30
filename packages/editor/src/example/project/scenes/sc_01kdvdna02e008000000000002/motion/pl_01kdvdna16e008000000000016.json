@@ -1,0 +1,27 @@
+{
+  "format": "motion/12",
+  "placement": "pl_01kdvdna16e008000000000016",
+  "active": "tk_01kdvdna2ze00800000000002z",
+  "takes": [
+    {
+      "id": "tk_01kdvdna2ze00800000000002z",
+      "range": [5503680000,10584000000],
+      "layers": [
+        {
+          "id": "ly_01kdvdna30e008000000000030",
+          "channels": [
+            {
+              "field": "materials.light.base.emission_luminance",
+              "keys": [
+                {"t":5503680000,"v":0},
+                {"t":5856480000,"v":5000},
+                {"t":6279840000,"v":1500},
+                {"t":10584000000,"v":9000}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

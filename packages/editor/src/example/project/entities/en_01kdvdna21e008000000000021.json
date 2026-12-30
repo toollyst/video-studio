@@ -1,0 +1,171 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna21e008000000000021",
+  "name": "Swarm 1",
+  "order": "a6",
+  "category": "prop",
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.14,0.14,0.16]},
+        "specular_roughness": 0.55
+      }
+    }
+  },
+  "parts": {
+    "stone01": {
+      "kind": "shape",
+      "at": {
+        "p": [10.93,1.66,6.02],
+        "q": {"e":[66,52,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.49,2.19,1.4],"round":0.03}
+      }
+    },
+    "stone02": {
+      "kind": "shape",
+      "at": {
+        "p": [-28.94,4.22,11.35],
+        "q": {"e":[43,21,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.45,0.59,0.23],"round":0.03}
+      }
+    },
+    "stone03": {
+      "kind": "shape",
+      "at": {
+        "p": [-7.96,-2.86,-23.65],
+        "q": {"e":[27,61,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.06,1.6,0.69],"round":0.03}
+      }
+    },
+    "stone04": {
+      "kind": "shape",
+      "at": {
+        "p": [2.7,7.7,8.78],
+        "q": {"e":[29,60,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.39,1.71,1.06],"round":0.03}
+      }
+    },
+    "stone05": {
+      "kind": "shape",
+      "at": {
+        "p": [7.55,1.61,22.52],
+        "q": {"e":[52,28,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.28,1.92,1.31],"round":0.03}
+      }
+    },
+    "stone06": {
+      "kind": "shape",
+      "at": {
+        "p": [16.35,8.4,18.83],
+        "q": {"e":[25,15,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.31,1.88,1.22],"round":0.03}
+      }
+    },
+    "stone07": {
+      "kind": "shape",
+      "at": {
+        "p": [-9.45,2.93,3.03],
+        "q": {"e":[28,76,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.6,0.57,0.52],"round":0.03}
+      }
+    },
+    "stone08": {
+      "kind": "shape",
+      "at": {
+        "p": [23.99,-2.5,-2.72],
+        "q": {"e":[64,51,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.44,0.23,0.45],"round":0.03}
+      }
+    },
+    "stone09": {
+      "kind": "shape",
+      "at": {
+        "p": [-10.96,-2.7,28.19],
+        "q": {"e":[75,21,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.37,0.24,0.29],"round":0.03}
+      }
+    },
+    "stone10": {
+      "kind": "shape",
+      "at": {
+        "p": [5.27,4.86,6.45],
+        "q": {"e":[73,86,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.07,1.06,0.94],"round":0.03}
+      }
+    },
+    "stone11": {
+      "kind": "shape",
+      "at": {
+        "p": [-7.84,2.67,-17.95],
+        "q": {"e":[64,16,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.9,0.62,0.45],"round":0.03}
+      }
+    },
+    "stone12": {
+      "kind": "shape",
+      "at": {
+        "p": [-3.11,6.07,22],
+        "q": {"e":[35,71,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.15,1.24,1],"round":0.03}
+      }
+    },
+    "stone13": {
+      "kind": "shape",
+      "at": {
+        "p": [7.16,2.44,-4.78],
+        "q": {"e":[56,82,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.42,1.84,0.82],"round":0.03}
+      }
+    },
+    "stone14": {
+      "kind": "shape",
+      "at": {
+        "p": [-18.76,2.56,18.34],
+        "q": {"e":[59,18,0],"order":"YXZ"}
+      },
+      "body": {
+        "shape": "box",
+        "params": {"size":[1.36,1.87,1.45],"round":0.03}
+      }
+    }
+  }
+}

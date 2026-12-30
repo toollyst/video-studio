@@ -210,7 +210,7 @@ async function fetchPanels() {
 /** The film that comes with the program. It is only loaded when somebody is to see it. */
 async function example() {
   try {
-    return (await import("./example/example.ts")).EXAMPLE;
+    return await (await import("./example/example.ts")).example();
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
     throw new Error(`The example could not be loaded: ${why}`);

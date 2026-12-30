@@ -1,6 +1,9 @@
 {
   "format": "location/3",
   "id": "lo_01kdvdna00e08881040g208104",
-  "name": "Town",
-  "order": "a0"
+  "name": "The plain",
+  "order": "a0",
+  "north": -90,
+  "latlong": [0,0],
+  "zone": 0
 }

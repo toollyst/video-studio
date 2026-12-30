@@ -1,10 +1,47 @@
 {
   "format": "scene/9",
   "id": "sc_01kdvdna02e008000000000002",
-  "name": "Day",
+  "name": "Plain",
   "number": "001",
   "order": "a0",
   "location": "lo_01kdvdna00e08881040g208104",
-  "sky": {"kind":"day"},
+  "sky": {
+    "kind": "hour",
+    "time": {
+      "keys": [
+        {"t":0,"v":19650,"shape":"line"},
+        {"t":4233600000,"v":20430,"shape":"line"},
+        {"t":10584000000,"v":21630,"shape":"line"},
+        {"t":13406400000,"v":22320,"shape":"line"},
+        {"t":15170400000,"v":22746,"shape":"line"},
+        {"t":16228800000,"v":22794,"shape":"line"}
+      ]
+    },
+    "date": "2026-09-22",
+    "haze": {
+      "keys": [
+        {"t":0,"v":1.2,"shape":"line"},
+        {"t":4233600000,"v":1.5,"shape":"line"},
+        {"t":10584000000,"v":2,"shape":"line"},
+        {"t":13406400000,"v":2.6,"shape":"line"},
+        {"t":15170400000,"v":3,"shape":"line"},
+        {"t":16228800000,"v":3,"shape":"line"}
+      ]
+    },
+    "clouds": {
+      "cover": {
+        "keys": [
+          {"t":0,"v":0,"shape":"line"},
+          {"t":4233600000,"v":0,"shape":"line"},
+          {"t":10584000000,"v":0,"shape":"line"},
+          {"t":13406400000,"v":0,"shape":"line"},
+          {"t":15170400000,"v":0,"shape":"line"},
+          {"t":16228800000,"v":0,"shape":"line"}
+        ]
+      }
+    }
+  },
+  "fog": {"density":0.0030092307692307693,"height":3,"falloff":14,"start":3,"sunGlow":0.85},
+  "exposureAuto": true,
   "has": ["placements"]
 }

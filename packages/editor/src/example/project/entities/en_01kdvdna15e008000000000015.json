@@ -1,0 +1,601 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna15e008000000000015",
+  "name": "Ring",
+  "order": "a3",
+  "category": "prop",
+  "materials": {
+    "light": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0,0,0]},
+        "emission_color": {"space":"srgb","v":[1,0.62,0.3]},
+        "emission_luminance": 0
+      }
+    },
+    "metal": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.32,0.31,0.33]},
+        "base_metalness": 1,
+        "specular_roughness": 0.42
+      }
+    }
+  },
+  "parts": {
+    "line01": {
+      "kind": "shape",
+      "at": {
+        "p": [24.176,4.809,0],
+        "q": {"e":[0,0,11.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line02": {
+      "kind": "shape",
+      "at": {
+        "p": [20.496,13.695,0],
+        "q": {"e":[0,0,33.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line03": {
+      "kind": "shape",
+      "at": {
+        "p": [13.695,20.496,0],
+        "q": {"e":[0,0,56.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line04": {
+      "kind": "shape",
+      "at": {
+        "p": [4.809,24.176,0],
+        "q": {"e":[0,0,78.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line05": {
+      "kind": "shape",
+      "at": {
+        "p": [-4.809,24.176,0],
+        "q": {"e":[0,0,101.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line06": {
+      "kind": "shape",
+      "at": {
+        "p": [-13.695,20.496,0],
+        "q": {"e":[0,0,123.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line07": {
+      "kind": "shape",
+      "at": {
+        "p": [-20.496,13.695,0],
+        "q": {"e":[0,0,146.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line08": {
+      "kind": "shape",
+      "at": {
+        "p": [-24.176,4.809,0],
+        "q": {"e":[0,0,168.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line09": {
+      "kind": "shape",
+      "at": {
+        "p": [-24.176,-4.809,0],
+        "q": {"e":[0,0,191.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line10": {
+      "kind": "shape",
+      "at": {
+        "p": [-20.496,-13.695,0],
+        "q": {"e":[0,0,213.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line11": {
+      "kind": "shape",
+      "at": {
+        "p": [-13.695,-20.496,0],
+        "q": {"e":[0,0,236.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line12": {
+      "kind": "shape",
+      "at": {
+        "p": [-4.809,-24.176,0],
+        "q": {"e":[0,0,258.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line13": {
+      "kind": "shape",
+      "at": {
+        "p": [4.809,-24.176,0],
+        "q": {"e":[0,0,281.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line14": {
+      "kind": "shape",
+      "at": {
+        "p": [13.695,-20.496,0],
+        "q": {"e":[0,0,303.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line15": {
+      "kind": "shape",
+      "at": {
+        "p": [20.496,-13.695,0],
+        "q": {"e":[0,0,326.25],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "line16": {
+      "kind": "shape",
+      "at": {
+        "p": [24.176,-4.809,0],
+        "q": {"e":[0,0,348.75],"order":"YXZ"}
+      },
+      "material": "light",
+      "body": {
+        "shape": "box",
+        "params": {"size":[0.34,7.744,2.9]}
+      }
+    },
+    "seg01": {
+      "kind": "shape",
+      "at": {
+        "p": [26,0,0],
+        "q": {"e":[0,0,0],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg02": {
+      "kind": "shape",
+      "at": {
+        "p": [25.5,5.072,0],
+        "q": {"e":[0,0,11.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg03": {
+      "kind": "shape",
+      "at": {
+        "p": [24.021,9.95,0],
+        "q": {"e":[0,0,22.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg04": {
+      "kind": "shape",
+      "at": {
+        "p": [21.618,14.445,0],
+        "q": {"e":[0,0,33.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg05": {
+      "kind": "shape",
+      "at": {
+        "p": [18.385,18.385,0],
+        "q": {"e":[0,0,45],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg06": {
+      "kind": "shape",
+      "at": {
+        "p": [14.445,21.618,0],
+        "q": {"e":[0,0,56.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg07": {
+      "kind": "shape",
+      "at": {
+        "p": [9.95,24.021,0],
+        "q": {"e":[0,0,67.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg08": {
+      "kind": "shape",
+      "at": {
+        "p": [5.072,25.5,0],
+        "q": {"e":[0,0,78.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg09": {
+      "kind": "shape",
+      "at": {
+        "p": [0,26,0],
+        "q": {"e":[0,0,90],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg10": {
+      "kind": "shape",
+      "at": {
+        "p": [-5.072,25.5,0],
+        "q": {"e":[0,0,101.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg11": {
+      "kind": "shape",
+      "at": {
+        "p": [-9.95,24.021,0],
+        "q": {"e":[0,0,112.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg12": {
+      "kind": "shape",
+      "at": {
+        "p": [-14.445,21.618,0],
+        "q": {"e":[0,0,123.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg13": {
+      "kind": "shape",
+      "at": {
+        "p": [-18.385,18.385,0],
+        "q": {"e":[0,0,135],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg14": {
+      "kind": "shape",
+      "at": {
+        "p": [-21.618,14.445,0],
+        "q": {"e":[0,0,146.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg15": {
+      "kind": "shape",
+      "at": {
+        "p": [-24.021,9.95,0],
+        "q": {"e":[0,0,157.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg16": {
+      "kind": "shape",
+      "at": {
+        "p": [-25.5,5.072,0],
+        "q": {"e":[0,0,168.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg17": {
+      "kind": "shape",
+      "at": {
+        "p": [-26,0,0],
+        "q": {"e":[0,0,180],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg18": {
+      "kind": "shape",
+      "at": {
+        "p": [-25.5,-5.072,0],
+        "q": {"e":[0,0,191.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg19": {
+      "kind": "shape",
+      "at": {
+        "p": [-24.021,-9.95,0],
+        "q": {"e":[0,0,202.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg20": {
+      "kind": "shape",
+      "at": {
+        "p": [-21.618,-14.445,0],
+        "q": {"e":[0,0,213.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg21": {
+      "kind": "shape",
+      "at": {
+        "p": [-18.385,-18.385,0],
+        "q": {"e":[0,0,225],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg22": {
+      "kind": "shape",
+      "at": {
+        "p": [-14.445,-21.618,0],
+        "q": {"e":[0,0,236.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg23": {
+      "kind": "shape",
+      "at": {
+        "p": [-9.95,-24.021,0],
+        "q": {"e":[0,0,247.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg24": {
+      "kind": "shape",
+      "at": {
+        "p": [-5.072,-25.5,0],
+        "q": {"e":[0,0,258.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg25": {
+      "kind": "shape",
+      "at": {
+        "p": [0,-26,0],
+        "q": {"e":[0,0,270],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg26": {
+      "kind": "shape",
+      "at": {
+        "p": [5.072,-25.5,0],
+        "q": {"e":[0,0,281.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg27": {
+      "kind": "shape",
+      "at": {
+        "p": [9.95,-24.021,0],
+        "q": {"e":[0,0,292.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg28": {
+      "kind": "shape",
+      "at": {
+        "p": [14.445,-21.618,0],
+        "q": {"e":[0,0,303.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg29": {
+      "kind": "shape",
+      "at": {
+        "p": [18.385,-18.385,0],
+        "q": {"e":[0,0,315],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[3.6,4.952,3.8],"round":0.08}
+      }
+    },
+    "seg30": {
+      "kind": "shape",
+      "at": {
+        "p": [21.618,-14.445,0],
+        "q": {"e":[0,0,326.25],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg31": {
+      "kind": "shape",
+      "at": {
+        "p": [24.021,-9.95,0],
+        "q": {"e":[0,0,337.5],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    },
+    "seg32": {
+      "kind": "shape",
+      "at": {
+        "p": [25.5,-5.072,0],
+        "q": {"e":[0,0,348.75],"order":"YXZ"}
+      },
+      "material": "metal",
+      "body": {
+        "shape": "box",
+        "params": {"size":[2.4,4.952,2.6],"round":0.08}
+      }
+    }
+  }
+}

@@ -3,7 +3,17 @@
   "id": "fi_01kdvdna01e008000000000001",
   "name": "Film",
   "order": "a0",
+  "fps": [60,1],
   "output": {"transform":"agx","version":1},
-  "grade": {"bright":0.8,"contrast":1.2,"temperature":7000},
-  "has": ["shots"]
+  "grade": {"bright":0.6,"contrast":1.25},
+  "audio": {
+    "buses": [
+      {"id":"bu_01kdvdna5pe00800000000005p","kind":"master"},
+      {"id":"bu_01kdvdna5ne00800000000005n","kind":"music","to":"bu_01kdvdna5pe00800000000005p"}
+    ],
+    "tracks": [
+      {"id":"tr_01kdvdna5me00800000000005m","name":"Music","bus":"bu_01kdvdna5ne00800000000005n","order":"a0"}
+    ]
+  },
+  "has": ["audio","shots"]
 }

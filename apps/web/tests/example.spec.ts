@@ -17,11 +17,11 @@ const car = (page: Page) =>
   page
     .getByLabel("Entities")
     .locator("[aria-pressed]")
-    .filter({ hasText: /^(Car|Bus) / });
+    .filter({ hasText: /^(Traveller|Bus) / });
 const frame = async (page: Page) => +(await page.getByLabel("Frame", { exact: true }).inputValue());
 
 async function plays(page: Page) {
-  await expect(page.getByRole("status").first()).toHaveText("First film");
+  await expect(page.getByRole("status").first()).toHaveText("First light");
   await expect(button(page, "Stop")).toBeVisible();
   const before = await frame(page);
   await expect.poll(() => frame(page)).toBeGreaterThan(before);
@@ -43,7 +43,7 @@ async function rename(page: Page) {
   await car(page).click();
   await page.getByLabel("Name").fill("Bus");
   await page.getByLabel("Name").press("Enter");
-  await expect(car(page)).toHaveText("Bus (prop)");
+  await expect(car(page)).toHaveText("Bus (person)");
 }
 
 test("the example plays for whoever is here first, in a folder of a site too", async ({ page }) => {
@@ -62,8 +62,8 @@ test("whoever comes back finds what was open last, and it stands", async ({ page
   await page.goto("/");
   await plays(page);
   await rename(page);
-  await reload(page, "First film");
-  await expect(car(page)).toHaveText("Bus (prop)");
+  await reload(page, "First light");
+  await expect(car(page)).toHaveText("Bus (person)");
   await button(page, "New: 3D").click();
   await reload(page, "Untitled 1");
   await page.keyboard.press("ControlOrMeta+k");
@@ -82,7 +82,7 @@ test("the example opens as new as it was, and what was open stays", async ({ pag
   await rename(page);
   page.on("dialog", () => errors.push("somebody was asked"));
   await button(page, "Open the example").click();
-  await expect(car(page)).toHaveText("Car (prop)");
+  await expect(car(page)).toHaveText("Traveller (person)");
   await expect(button(page, "Undo")).toBeDisabled();
   await plays(page);
   const kept = await page.evaluate(async () => {

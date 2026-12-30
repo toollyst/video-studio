@@ -1,0 +1,77 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna1qe00800000000001q",
+  "name": "Traveller",
+  "order": "a5",
+  "category": "person",
+  "materials": {
+    "flame": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0,0,0]},
+        "emission_color": {"space":"srgb","v":[1,0.6,0.25]},
+        "emission_luminance": 2600
+      }
+    },
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.24,0.13,0.1]},
+        "specular_roughness": 0.85
+      }
+    },
+    "skin": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.62,0.42,0.33]},
+        "specular_roughness": 0.6
+      }
+    }
+  },
+  "parts": {
+    "arm": {
+      "kind": "shape",
+      "at": {
+        "p": [0.17,1.27,0.06],
+        "q": {"e":[70,38,0],"order":"YXZ"}
+      },
+      "body": {"shape":"capsule","origin":"floor","params":{"radius":0.05,"length":0.42}}
+    },
+    "cape": {
+      "kind": "shape",
+      "at": {"p":[0,0.86,0],"s":[1,1,0.85]},
+      "body": {"shape":"cone","origin":"floor","params":{"radius":0.27,"height":0.72}}
+    },
+    "face": {
+      "kind": "shape",
+      "at": {"p":[0,1.55,0.085],"s":[1,1.2,1]},
+      "material": "skin",
+      "body": {"shape":"ball","params":{"radius":0.1}}
+    },
+    "hood": {
+      "kind": "shape",
+      "at": {"p":[0,1.56,-0.01],"s":[0.95,1.2,1.1]},
+      "body": {"shape":"ball","params":{"radius":0.155}}
+    },
+    "lantern": {
+      "kind": "shape",
+      "at": {"p":[0.44,2.06,0.44]},
+      "material": "flame",
+      "body": {"shape":"ball","params":{"radius":0.12}}
+    },
+    "main": {
+      "kind": "shape",
+      "body": {"shape":"cone","origin":"floor","params":{"radius":0.38,"height":1.7}}
+    },
+    "shine": {
+      "kind": "light",
+      "at": {"p":[0.44,2,0.44],"q":[0,1,0,0]},
+      "body": {"shape":"point","params":{"power":30000,"temperature":2100,"size":0.12}}
+    },
+    "staff": {
+      "kind": "shape",
+      "at": {
+        "p": [0.44,0,0.2],
+        "q": {"e":[5,0,0],"order":"YXZ"}
+      },
+      "body": {"shape":"cylinder","origin":"floor","params":{"radius":0.02,"height":2.05}}
+    }
+  }
+}

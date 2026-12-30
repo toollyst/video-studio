@@ -1,0 +1,14 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna3qe00800000000003q",
+  "name": "Camera",
+  "order": "a9",
+  "category": "camera",
+  "forward": [0,0,-1],
+  "parts": {
+    "main": {
+      "kind": "camera",
+      "body": {"lens":28,"exposure":{"brighter":-3}}
+    }
+  }
+}

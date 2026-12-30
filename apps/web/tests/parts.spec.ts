@@ -55,7 +55,7 @@ test.describe("what comes first", () => {
       );
     });
     await page.goto("/");
-    await expect(page.getByRole("status").first()).toHaveText("First film");
+    await expect(page.getByRole("status").first()).toHaveText("First light");
     await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
     const frame = page.getByLabel("Frame", { exact: true });
     await expect.poll(async () => +(await frame.inputValue())).toBeGreaterThan(0);

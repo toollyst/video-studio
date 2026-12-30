@@ -1,0 +1,24 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna03e008000000000003",
+  "name": "Ground",
+  "order": "a0",
+  "category": "background",
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.16,0.15,0.16]},
+        "specular_roughness": 0.42
+      }
+    }
+  },
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {
+        "shape": "plane",
+        "params": {"size":[6000,6000]}
+      }
+    }
+  }
+}

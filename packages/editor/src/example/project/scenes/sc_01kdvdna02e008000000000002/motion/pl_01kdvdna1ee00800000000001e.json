@@ -1,0 +1,38 @@
+{
+  "format": "motion/12",
+  "placement": "pl_01kdvdna1ee00800000000001e",
+  "active": "tk_01kdvdna1fe00800000000001f",
+  "takes": [
+    {
+      "id": "tk_01kdvdna1fe00800000000001f",
+      "range": [0,15099840000],
+      "layers": [
+        {
+          "id": "ly_01kdvdna1ge00800000000001g",
+          "facing": {
+            "axes": {
+              "y": {
+                "keys": [
+                  {"t":0,"v":0},
+                  {"t":6350400000,"v":0},
+                  {"t":15099840000,"v":-540}
+                ]
+              }
+            }
+          },
+          "channels": [
+            {
+              "field": "materials.light.base.emission_luminance",
+              "keys": [
+                {"t":4374720000,"v":0},
+                {"t":4727520000,"v":5000},
+                {"t":5150880000,"v":1500},
+                {"t":10584000000,"v":9000}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

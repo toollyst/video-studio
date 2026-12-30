@@ -364,17 +364,17 @@ test("the example is there once, until somebody changes it", async ({ page }, in
   test.setTimeout(120_000);
   // Somebody who was never here before.
   await page.addInitScript(() => localStorage.removeItem("kopfkino.example"));
-  const example = rows(page, "First film");
+  const example = rows(page, "First light");
   const again = async () => {
     await press(page, "Open the example");
-    await expect(title(page)).toHaveText("First film");
+    await expect(title(page)).toHaveText("First light");
     await expect(saved(page)).toHaveText("Saved");
     await expect(button(page, "Undo")).toBeDisabled();
     await list(page);
-    await expect(rows(page, "Open now")).toContainText("First film");
+    await expect(rows(page, "Open now")).toContainText("First light");
   };
   await start(page);
-  await expect(title(page)).toHaveText("First film");
+  await expect(title(page)).toHaveText("First light");
   await expect(saved(page)).toHaveText("Saved");
   for (let n = 1; n <= 10; n++) {
     // It is still open, or another one is, or the page is a new one.

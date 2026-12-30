@@ -1,14 +1,21 @@
 {
   "format": "entity/9",
   "id": "en_01kdvdna05e008000000000005",
-  "name": "Low sun",
-  "order": "a1",
-  "category": "light",
-  "forward": [0,0,-1],
+  "name": "Stone",
+  "order": "a2",
+  "category": "background",
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.13,0.13,0.15]},
+        "specular_roughness": 0.55
+      }
+    }
+  },
   "parts": {
     "main": {
-      "kind": "light",
-      "body": {"shape":"sun","params":{"power":60000}}
+      "kind": "shape",
+      "body": {"shape":"box","origin":"floor","params":{"round":0.02}}
     }
   }
 }

@@ -1,0 +1,25 @@
+{
+  "format": "entity/9",
+  "id": "en_01kdvdna1ne00800000000001n",
+  "name": "Stairs",
+  "order": "a4",
+  "category": "background",
+  "materials": {
+    "main": {
+      "base": {
+        "base_color": {"space":"srgb","v":[0.2,0.2,0.22]},
+        "specular_roughness": 0.5
+      }
+    }
+  },
+  "parts": {
+    "main": {
+      "kind": "shape",
+      "body": {
+        "shape": "stairs",
+        "origin": "floor",
+        "params": {"size":[18,3,12]}
+      }
+    }
+  }
+}

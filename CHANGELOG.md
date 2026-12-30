@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **A new film to begin with.** "First light" is 23 seconds in four shots, with sound: somebody walks to a gate that wakes up, and the sun rises in the middle of it. Everything in it is made of basic shapes, parts, lamps, fog and a sky at an hour, and all of it can be changed. *Try:* "Open the example", then choose the ring or the traveller.
+  **새 첫 영화.** "First light"는 샷 네 개, 23초, 소리까지 있습니다. 깨어나는 고리 문으로 한 사람이 걸어가고 그 한가운데로 해가 뜹니다. 전부 기본 도형, 부품, 전등, 안개, 시각이 있는 하늘로 만들었고 하나하나 고칠 수 있습니다. *해 보기:* "Open the example"을 누르고 고리나 사람을 골라 봅니다.
 - **Anything can be made of several parts.** An entity can be empty and take in shapes, lights, cameras and points, which then move as one: a torch, a car with headlights, a camera with a lamp on it. *Try:* "+ Make", "Empty", then "+ Attach" next to its values. "Where it is in …" places, turns and detaches each part.
   **무엇이든 여러 부품으로 조립합니다.** 빈 엔티티에 모양·조명·카메라·표시점을 붙이면 하나로 움직입니다. *해 보기:* "+ Make" → "Empty" → 값 칸의 "+ Attach". 부품마다 "Where it is in …"에서 옮기고 돌리고 뗍니다.
 - **Every number that we chose is yours to change.** *Try:* "Defaults" at the bottom left: qualities, brightness, marks, lights, and all of it can be saved as a file.
