@@ -20,11 +20,14 @@ const car = (page: Page) =>
     .filter({ hasText: /^(Traveller|Bus) / });
 const frame = async (page: Page) => +(await page.getByLabel("Frame", { exact: true }).inputValue());
 
+/** Without a graphics card and with little else a picture of it can take seconds. */
+const SLOW = { timeout: 45_000 };
+
 async function plays(page: Page) {
   await expect(page.getByRole("status").first()).toHaveText("First light");
   await expect(button(page, "Stop")).toBeVisible();
   const before = await frame(page);
-  await expect.poll(() => frame(page)).toBeGreaterThan(before);
+  await expect.poll(() => frame(page), SLOW).toBeGreaterThan(before);
 }
 
 /** Opens the page once more, when all is saved, as if nobody saw the example. Nothing plays. */
@@ -54,9 +57,8 @@ test("the example plays for whoever is here first, in a folder of a site too", a
   await plays(page);
   const canvas = page.locator("[data-panel=view] canvas");
   const before = await canvas.screenshot();
-  // Without a graphics card and with little else a picture of it can take seconds.
   const same = async () => (await canvas.screenshot()).equals(before);
-  await expect.poll(same, { timeout: 45_000 }).toBe(false);
+  await expect.poll(same, SLOW).toBe(false);
   await server.close();
 });
 
@@ -90,7 +92,7 @@ test("whoever comes back finds what was open last, and it stands", async ({ page
 
 test("the example opens as new as it was, and what was open stays", async ({ page }) => {
   await page.goto("/");
-  await expect.poll(() => frame(page)).toBeGreaterThan(30);
+  await expect.poll(() => frame(page), SLOW).toBeGreaterThan(30);
   await button(page, "Open the example").click();
   await expect.poll(() => frame(page), { intervals: [100] }).toBeLessThan(20);
   await plays(page);

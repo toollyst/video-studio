@@ -15,7 +15,17 @@ export async function call(page: Page, name: string, args: object = {}): Promise
 
 export type Disk = Record<string, string>;
 /** Every file of ours inside the browser. Every letter stands for one byte. */
-export const disk = (page: Page): Promise<Disk> =>
+export async function disk(page: Page): Promise<Disk> {
+  try {
+    return await walked(page);
+  } catch (error) {
+    // One of them got another name while they were read, as it does when it is saved.
+    if (!String(error).includes("NotFoundError")) throw error;
+    return disk(page);
+  }
+}
+
+const walked = (page: Page): Promise<Disk> =>
   page.evaluate(async () => {
     const all: Record<string, string> = {};
     const walk = async (folder: FileSystemDirectoryHandle, inside: string) => {
