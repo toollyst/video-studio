@@ -92,7 +92,7 @@ test("what another window changed is there before this one changes anything", as
   other.keepDefaults(other.withDefault("new/fog/falloff", 33));
   expect(one.hearOthers()).toBe(true);
   for (const { defaults } of [one, other, await opened()]) {
-    expect(defaults.value.new.fog).toEqual({ density: 0.05, falloff: 33 });
+    expect(defaults.value.new.fog).toEqual({ density: 0.05, dims: 1, falloff: 33 });
   }
 });
 

@@ -31,6 +31,8 @@ pub(crate) struct Lamps {
     /// Four times four numbers for each, and behind them two such rows for each slice that a light
     /// looks at.
     pub(crate) rows: Vec<[f32; 16]>,
+    /// How many of these are lights.
+    pub(crate) count: usize,
     /// What to do with a place to find its cell.
     pub(crate) cells: [f32; 4],
     /// The bits of all cells, and how many numbers each has.
@@ -118,6 +120,7 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     all.around = around.unwrap_or_default();
     all.words = all.rows.len().div_ceil(32);
     let count = all.rows.len();
+    all.count = count;
     for row in &mut all.rows {
         row[12] = (count as f32) + 2.0 * row[12];
     }

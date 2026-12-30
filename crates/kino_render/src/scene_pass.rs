@@ -1,14 +1,15 @@
 use std::cell::RefCell;
-use std::f64::consts::FRAC_1_PI;
+use std::f64::consts::{FRAC_1_PI, LN_2};
 use std::rc::Rc;
 
-use kino_frame::{Behind, Camera, Light, Moment, PaintKey, Photo, PictureShape};
+use kino_frame::{Behind, Camera, Fog, Light, Moment, PaintKey, Photo, PictureShape};
 use kino_gpu::{Gpu, wgpu};
+use kino_math::color::Space;
 use kino_math::{cos, dot, sin};
 use kino_shade::Paint;
 
 use crate::around::{self, Around, Shines};
-use crate::lamps::{self, lamps};
+use crate::lamps::{self, Lamps, lamps};
 use crate::marks::{Marks, runs};
 use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
@@ -50,7 +51,7 @@ pub struct Skipped {
 }
 
 /// How many bytes the input of the shaders has.
-pub(crate) const INPUT: u64 = 9 * 16;
+pub(crate) const INPUT: u64 = 12 * 16;
 
 /// How much is done for a picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +109,8 @@ pub struct ScenePass {
     sky: sky::Drawn,
     photo: photo::Drawn,
     fog: fog::Drawn,
+    /// What drew the fog of the last picture.
+    over: Option<fog::Ready>,
     /// The light of the skies, which is there once for all, and that of the last picture.
     skies: Rc<RefCell<around::Kept>>,
     around: Option<Around>,
@@ -224,6 +227,7 @@ impl ScenePass {
             sky,
             photo,
             fog,
+            over: None,
             skies,
             around: None,
             lit: ([0.0; 3], 0.0),
@@ -354,6 +358,7 @@ impl ScenePass {
         if self.begins(&mut pass) {
             let shaded = self.plan.has_shadows();
             let under_sky = self.around.is_some();
+            let foggy = dims(moment).is_some();
             let like = |run: &Run| self.list.get(run.like);
             let near = self.list.near(&Eye::of(&moment.camera, aspect), meshes);
             let paint = |a: &Run, b: &Run| like(a).paint == like(b).paint;
@@ -373,6 +378,7 @@ impl ScenePass {
                         let way = Way {
                             shaded,
                             under_sky,
+                            foggy,
                             sides: self.list.sides(run, &near, meshes, &self.paints),
                             pictured: !list.is_empty(),
                             holes: one.holes,
@@ -411,7 +417,7 @@ impl ScenePass {
         }
         drop(pass);
         gpu.drew(meshes.drawn()[0] - count);
-        if let Some((pipeline, group)) = fog {
+        if let Some(fog) = &fog {
             let time = gpu.timed("fog");
             gpu.drew(1);
             let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -431,10 +437,11 @@ impl ScenePass {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&pipeline);
-            pass.set_bind_group(0, &group, &[]);
+            pass.set_pipeline(&fog.over);
+            pass.set_bind_group(0, &fog.group, &[]);
             pass.draw(0..3, 0..1);
         }
+        self.over = fog;
         if is_first {
             let part = self.marks.part(&self.list, meshes, &moment.camera, size);
             let on_card = (meshes, pictures);
@@ -528,8 +535,8 @@ impl ScenePass {
         view: &wgpu::TextureView,
         moment: &Moment,
         depth: &wgpu::TextureView,
-    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
-        let is = fog::fog_of(moment)?;
+    ) -> Option<fog::Ready> {
+        let is = moment.seen_fog()?;
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let (lens, _, axes) = lens(&moment.camera, aspect)?;
@@ -545,6 +552,36 @@ impl ScenePass {
             self.fog
                 .ready(gpu, format, (moment, is), seen, (depth, lit)),
         )
+    }
+
+    /// Draws how much is left of what is behind everything in the last picture, where nothing else
+    /// is: 1 where all of it is seen, and 0 where the fog hides it or something stands there. That
+    /// is a picture of one 16 bit float.
+    pub fn draw_left(&self, gpu: &Gpu, view: &wgpu::TextureView) {
+        let mut work = gpu.device.create_command_encoder(&Default::default());
+        let time = gpu.timed("fog");
+        let mut pass = work.begin_render_pass(&wgpu::RenderPassDescriptor {
+            timestamp_writes: time.writes(),
+            label: Some("left"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        if let Some(fog) = &self.over {
+            gpu.drew(1);
+            pass.set_pipeline(&fog.left);
+            pass.set_bind_group(0, &fog.group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        drop(pass);
+        gpu.queue.submit([work.finish()]);
     }
 
     /// What it took to draw the last picture.
@@ -622,7 +659,8 @@ impl ScenePass {
                 white,
                 shadows: &self.plan,
             };
-            let (lit, left_out) = lamps(&moment.lights, &seen);
+            let (mut lit, left_out) = lamps(&moment.lights, &seen);
+            let fog = in_fog(moment, &mut lit);
             skipped.lights += left_out;
             let around = self.light_around(gpu, moment, is_picture.then_some(pictures));
             self.lit = around.unwrap_or((lit.around, 0.0));
@@ -642,7 +680,10 @@ impl ScenePass {
             let turned = f64::from(self.n) * 0.618_033_988_749_894_8 % 1.0;
             let turned = (turned * std::f64::consts::TAU) as f32;
             let moved = [moved[0], moved[1], turned, 0.0];
-            let input = [lens, deep, around, lit.cells, right, up, back, turn, moved];
+            let [thick, color, suns] = fog;
+            let input = [
+                lens, deep, around, lit.cells, right, up, back, turn, moved, thick, color, suns,
+            ];
             let bits = lit.bits.iter().flat_map(|x| x.to_le_bytes()).collect();
             let rows = bytes(lit.rows.as_flattened());
             self.write_lamps(gpu, [rows, bits]);
@@ -708,6 +749,39 @@ impl ScenePass {
             self.bind(gpu);
         }
     }
+}
+
+/// The fog of this moment, when light gets lost in it, and which part of that on each metre.
+fn dims(moment: &Moment) -> Option<(&Fog, f64)> {
+    let fog = moment.seen_fog()?;
+    let much = (fog.density * fog.dims).min(1e30);
+    (much > 0.0).then_some((fog, much))
+}
+
+/// What the shader has to know of the fog. Its suns come behind all that is in the rows.
+fn in_fog(moment: &Moment, lit: &mut Lamps) -> [[f32; 4]; 3] {
+    let Some((fog, much)) = dims(moment) else {
+        return [[0.0; 4]; 3];
+    };
+    let first = lit.rows.len();
+    let suns = lit.rows[..lit.count].iter().filter(|row| row[3] < 0.0);
+    let suns: Vec<_> = suns.copied().collect();
+    let color = fog.color.map(|color| {
+        let light = Space::Linear.to_acescg(color.map(f64::from));
+        light.map(|x| x as f32)
+    });
+    let [r, g, b] = color.unwrap_or_default();
+    let eye = moment.camera.place.at[1];
+    let less = fog.falloff.map_or(0.0, |half| LN_2 / half.max(1e-6));
+    let thick = [much, fog.height - eye, less, fog.max.clamp(0.0, 1.0)];
+    let glow = fog.sun_glow.clamp(0.0, 1.0);
+    let count = if color.is_some() { 0 } else { suns.len() };
+    lit.rows.extend(suns);
+    [
+        thick.map(|x| x as f32),
+        [r, g, b, f32::from(u8::from(color.is_some()))],
+        [first as f32, count as f32, glow as f32, eye as f32],
+    ]
 }
 
 /// What shaders read numbers from.
@@ -823,11 +897,7 @@ fn behind(moment: &Moment) -> wgpu::Color {
             let [r, g, b] = [light.clamp(0.0, MOST); 3];
             return wgpu::Color { r, g, b, a: 1.0 };
         }
-        // A fog with a color of its own is all that can be there.
-        _ => {
-            let [r, g, b] = fog::color_of(moment).unwrap_or([0.0; 3]);
-            return wgpu::Color { r, g, b, a: 0.0 };
-        }
+        _ => return wgpu::Color::TRANSPARENT,
     };
     let more = moment.brighter();
     let [r, g, b] = color.map(|x| (f64::from(x) * more).clamp(-MOST, MOST));

@@ -65,7 +65,7 @@ record! {
     /// dot, as a part of the width of the plan.
     Plan { colors: BTreeMap<String, [f64; 3]>, dot: f64, }
     /// As in a scene.
-    UsualFog { density: f64, falloff: f64, }
+    UsualFog { density: f64, falloff: f64, dims: f64, }
     /// How late it comes, and how long it takes to change over, in seconds.
     UsualFollow { soft: f64, blend: f64, }
     /// How long it takes to change over from one to the next, in seconds.
@@ -292,7 +292,11 @@ impl Usual {
         if !is.speeds.contains_key("others") {
             return Err("\"speeds\" needs \"others\"".into());
         }
-        let fog = [("density", is.fog.density), ("falloff", is.fog.falloff)];
+        let fog = [
+            ("density", is.fog.density),
+            ("falloff", is.fog.falloff),
+            ("dims", is.fog.dims),
+        ];
         if let Some(limit) = fog
             .iter()
             .flat_map(|(name, is)| range::fog(name, *is))

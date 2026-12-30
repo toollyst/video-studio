@@ -157,13 +157,16 @@ record! {
     /// `falloff` it is the same everywhere. It begins `start` meters in front of the camera, and
     /// `max` is the largest part of anything that it hides. It has the color of the sky there, and
     /// the light of the sun: with a `sun_glow` of 0 that comes from everywhere, with 1 mostly from
-    /// where the sun is. With a `color` it has just that one.
+    /// where the sun is. With a `color` it is just that one in the picture, whatever is done to the
+    /// light. For the light of suns and lamps on its way to a thing, and what comes from all
+    /// around, it is `dims` times as thick: with 0 it only hides what is far away.
     Fog {
         density: Value<f64> = Value::Fixed(0.0), color: Option<Json> = None,
         height: Value<f64> = Value::Fixed(0.0), falloff: Option<Value<f64>> = None,
         start: Value<f64> = Value::Fixed(0.0),
         sun_glow as "sunGlow": Value<f64> = Value::Fixed(0.5),
         max: Value<f64> = Value::Fixed(1.0),
+        dims: Value<f64> = Value::Fixed(1.0),
     }
     /// How much darker it is where little of the light from all around arrives, as in corners and
     /// where things touch. Everything within `reach` meters counts, and less the further away it
@@ -342,8 +345,9 @@ impl Fog {
     pub const SIGHT: f64 = 3.912;
 
     /// What of it can change with time.
-    pub const VALUES: [&'static str; 6] =
-        ["density", "height", "start", "sunGlow", "max", "falloff"];
+    pub const VALUES: [&'static str; 7] = [
+        "density", "height", "start", "sunGlow", "max", "dims", "falloff",
+    ];
 
     /// All of those that it has, with what they are called.
     pub fn values(&self) -> impl Iterator<Item = (&'static str, &Value<f64>)> {
@@ -355,9 +359,10 @@ impl Fog {
             start,
             sun_glow,
             max,
+            dims,
             unknown: _,
         } = self;
-        let all = [density, height, start, sun_glow, max]
+        let all = [density, height, start, sun_glow, max, dims]
             .into_iter()
             .chain(falloff);
         Self::VALUES.into_iter().zip(all)
@@ -373,9 +378,10 @@ impl Fog {
             start,
             sun_glow,
             max,
+            dims,
             unknown: _,
         } = self;
-        let all = [density, height, start, sun_glow, max]
+        let all = [density, height, start, sun_glow, max, dims]
             .into_iter()
             .chain(falloff);
         Self::VALUES.into_iter().zip(all)

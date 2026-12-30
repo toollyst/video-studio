@@ -113,6 +113,7 @@ fog.falloff | scene.setFog {"scene":"$scene","falloff":0} | {"of":"$scene","path
 fog.start | scene.setFog {"scene":"$scene","start":-1} | {"of":"$scene","path":["fog"],"to":{"start":-1}}
 fog.glow | scene.setFog {"scene":"$scene","sunGlow":2} | {"of":"$scene","path":["fog"],"to":{"sunGlow":2}}
 fog.max | scene.setFog {"scene":"$scene","max":1.5} | {"of":"$scene","path":["fog"],"to":{"max":1.5}}
+fog.dims | scene.setFog {"scene":"$scene","dims":-1} | {"of":"$scene","path":["fog"],"to":{"dims":-1}}
 earth.lat | location.setEarth {"location":"$place","latlong":[91,0]} | {"of":"$place","path":["latlong"],"to":[91,0]}
 earth.long | location.setEarth {"location":"$place","latlong":[0,181]} | {"of":"$place","path":["latlong"],"to":[0,181]}
 earth.north | location.setEarth {"location":"$place","north":361} | {"of":"$place","path":["north"],"to":361}

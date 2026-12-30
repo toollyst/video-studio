@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 82] = [
+pub const LIMITS: [&str; 83] = [
     "power",
     "size.box",
     "size.plane",
@@ -90,6 +90,7 @@ pub const LIMITS: [&str; 82] = [
     "fog.start",
     "fog.glow",
     "fog.max",
+    "fog.dims",
     "corners.reach",
     "corners.amount",
     "earth.lat",
@@ -392,6 +393,7 @@ pub fn fog(name: &str, is: f64) -> Vec<Limit> {
         "falloff" => ("fog.falloff", [0.01, far]),
         "start" => ("fog.start", [0.0, far]),
         "sunGlow" => ("fog.glow", [0.0, 1.0]),
+        "dims" => ("fog.dims", [0.0, 1000.0]),
         _ => ("fog.max", [0.0, 1.0]),
     };
     between(limit, "", name, &[is], range)

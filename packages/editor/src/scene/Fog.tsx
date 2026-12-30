@@ -32,7 +32,7 @@ export function Fog({ engine, scene, now }: Props) {
   const said = next ?? last;
   if (!said || "refused" in said) return null;
 
-  const { is, density, sight, height, falloff, start, sunGlow, max, color, keys } = said;
+  const { is, density, sight, height, falloff, start, sunGlow, max, dims, color, keys } = said;
   const does = "scene.setFog";
   const runs = keys.length > 0;
   const moment = isHere ? now.moment?.when : { t };
@@ -89,7 +89,8 @@ export function Fog({ engine, scene, now }: Props) {
               args={([to = Number.NaN]) => its({ sight: Number.isNaN(to) ? null : to })}
             />{" "}
             {field("It begins after", start, "start", { unit: "m" })}{" "}
-            {field("It hides at most", max, "max", { step: 0.01, max: 1 })}
+            {field("It hides at most", max, "max", { step: 0.01, max: 1 })}{" "}
+            {field("It takes from lights", dims, "dims", { unit: "times", max: 1000 })}
           </p>
           <p>
             {falloff !== null && (
@@ -123,7 +124,7 @@ export function Fog({ engine, scene, now }: Props) {
           </p>
           {check("The fog changes over time", runs, (to) => {
             const all = { density, height, ...(falloff !== null && { falloff }) };
-            if (!to) return run(does, { ...all, start, sunGlow, max });
+            if (!to) return run(does, { ...all, start, sunGlow, max, dims });
             run(does, { density, ...moment }, isHere ? now.moment?.shot : undefined);
           })}
           {runs && (
@@ -138,6 +139,7 @@ export function Fog({ engine, scene, now }: Props) {
                         : "one sees without end"),
                     key.start !== null && `after ${brief(key.start, 2)} m`,
                     key.max !== null && `at most ${brief(key.max, 2)}`,
+                    key.dims !== null && `${brief(key.dims, 2)} times from lights`,
                     key.height !== null && `up to ${brief(key.height, 2)} m`,
                     key.falloff !== null && `half after ${brief(key.falloff, 2)} m more`,
                     key.sunGlow !== null && `around the sun ${brief(key.sunGlow, 2)}`,

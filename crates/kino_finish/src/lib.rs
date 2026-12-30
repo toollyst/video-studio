@@ -23,7 +23,7 @@ use kino_math::color::{AP1, REC709, Rows, between, on_screen, through};
 pub const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 const CODE: &str = kino_shade::wgsl!("finish.wgsl");
-const NUMBERS: u64 = 272;
+const NUMBERS: u64 = 288;
 const ACES_NUMBERS: u64 = 224 + 16 * (aces2::ROWS as u64 + 91);
 
 /// The colour that a point of a picture gets, from 0 to 1 for red, green and blue. `light` is
@@ -49,6 +49,10 @@ pub fn finish(light: [f64; 3], how: &Finish) -> [f64; 3] {
 /// nothing where only the colour behind everything is. 1 is white.
 pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 
+/// How much is left of what is behind everything, where a fog with a colour of its own lies over
+/// it: 1 where all of it is seen, and 0 where something stands there.
+const LEFT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
+
 /// Puts one more picture into a mean of several, by as much as it counts.
 const MIXED: wgpu::BlendComponent = wgpu::BlendComponent {
     src_factor: wgpu::BlendFactor::Constant,
@@ -57,8 +61,9 @@ const MIXED: wgpu::BlendComponent = wgpu::BlendComponent {
 };
 
 /// The format of the picture, the transform, whether strong colours are pulled in, whether the
-/// contrast changes, and whether there are stripes.
-type Way = (wgpu::TextureFormat, Transform, bool, bool, bool);
+/// contrast changes, whether there are stripes, and whether something is seen through a fog with a
+/// colour of its own.
+type Way = (wgpu::TextureFormat, Transform, [bool; 4]);
 
 type Pipelines = Vec<(Way, wgpu::RenderPipeline)>;
 
@@ -72,9 +77,29 @@ pub struct Finishing {
     pipelines: Arc<Mutex<Pipelines>>,
     input: wgpu::Buffer,
     aces: wgpu::Buffer,
-    light: Option<(wgpu::Texture, wgpu::BindGroup)>,
+    light: Option<Lit>,
     /// The mean of several pictures of the same moment.
-    mean: Option<(wgpu::Texture, wgpu::BindGroup)>,
+    mean: Option<Lit>,
+}
+
+/// A picture for the light, one for what is left of what is behind everything when that is needed,
+/// and what the shader sees of them.
+#[derive(Clone)]
+struct Lit(wgpu::Texture, Option<wgpu::Texture>, wgpu::BindGroup);
+
+impl Lit {
+    /// Whether it can be used for pictures of this size.
+    fn fits(&self, size: wgpu::Extent3d, through: bool) -> bool {
+        self.0.size() == size && self.1.is_some() == through
+    }
+
+    /// A browser keeps what is only dropped until it clears away.
+    fn forget(self) {
+        self.0.destroy();
+        if let Some(left) = self.1 {
+            left.destroy();
+        }
+    }
 }
 
 impl Finishing {
@@ -91,7 +116,7 @@ impl Finishing {
             view_dimension: wgpu::TextureViewDimension::D2,
             multisampled: false,
         };
-        let entries = [(0, numbers), (1, light), (2, numbers)];
+        let entries = [(0, numbers), (1, light), (2, numbers), (3, light)];
         let entries = entries.map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -152,7 +177,7 @@ impl Finishing {
     }
 
     fn pipeline(&self, gpu: &Gpu, way: Way) -> wgpu::RenderPipeline {
-        let (format, transform, strong, contrasts, stripes) = way;
+        let (format, transform, [strong, contrasts, stripes, through]) = way;
         let layout = gpu
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -165,6 +190,7 @@ impl Finishing {
         let (shader, point) = match transform {
             _ if format == METER => (&self.shader, "meter"),
             _ if format == LIGHT => (&self.shader, "same"),
+            _ if format == LEFT => (&self.shader, "same_left"),
             Transform::Plain => (&self.shader, "plain"),
             Transform::Aces2 => (&aces2(), "aces2"),
             Transform::Agx => (&self.shader, "agx"),
@@ -173,6 +199,7 @@ impl Finishing {
             ("strong", f64::from(u8::from(strong))),
             ("contrasts", f64::from(u8::from(contrasts))),
             ("stripes", f64::from(u8::from(stripes))),
+            ("through", f64::from(u8::from(through))),
         ];
         gpu.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -195,7 +222,7 @@ impl Finishing {
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {
-                        blend: (format == LIGHT).then_some(wgpu::BlendState {
+                        blend: (format == LIGHT || format == LEFT).then_some(wgpu::BlendState {
                             color: MIXED,
                             alpha: MIXED,
                         }),
@@ -208,7 +235,9 @@ impl Finishing {
     }
 
     /// Lets `before` draw the light of `moment`, and makes the picture on `view` of it. Where
-    /// `before` leaves an opacity of 0, the picture has the colour that is behind everything.
+    /// `before` leaves an opacity of 0, the picture has the colour that is behind everything, or
+    /// that of a fog which has one. When both have a colour, `before` gets a second picture, for
+    /// how much is left there of the one behind everything.
     /// When this is the `n`th picture of the same moment, it is the mean of all since number 0.
     pub fn draw<T>(
         &mut self,
@@ -216,21 +245,24 @@ impl Finishing {
         view: &wgpu::TextureView,
         moment: &Moment,
         n: Option<u32>,
-        before: impl FnOnce(&wgpu::TextureView) -> T,
+        before: impl FnOnce(&wgpu::TextureView, Option<&wgpu::TextureView>) -> T,
     ) -> T {
         let how = &moment.finish;
         let format = view.texture().format();
         let contrasts = how.contrast != 1.0;
-        let way = (format, how.transform, how.compress, contrasts, how.stripes);
+        let through = colors(moment)[1].is_some();
+        let is = [how.compress, contrasts, how.stripes, through];
+        let way = (format, how.transform, is);
         let pipeline = self.ready(gpu, way);
         let input = bytes(&numbers(moment));
         gpu.queue.write_buffer(&self.input, 0, &input);
         let size = view.texture().size();
-        let fits = self.light.take().filter(|(light, _)| light.size() == size);
-        let light = fits.unwrap_or_else(|| self.light_of(gpu, size));
+        let fits = self.light.take().filter(|light| light.fits(size, through));
+        let light = fits.unwrap_or_else(|| self.light_of(gpu, size, through));
         // Clones are the same thing on the card.
-        let (light, bindings) = &self.light.insert(light).clone();
-        let result = before(&light.create_view(&Default::default()));
+        let Lit(light, left, bindings) = &self.light.insert(light).clone();
+        let view_of = |of: &wgpu::Texture| of.create_view(&Default::default());
+        let result = before(&view_of(light), left.as_ref().map(view_of).as_ref());
 
         let mut work = gpu.device.create_command_encoder(&Default::default());
         let mut whole = |view: &wgpu::TextureView, pipeline, bindings, load, counts: f64| {
@@ -258,20 +290,27 @@ impl Finishing {
         };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
         let Some(n) = n else {
-            if let Some((mean, _)) = self.mean.take() {
-                mean.destroy();
+            if let Some(mean) = self.mean.take() {
+                mean.forget();
             }
             whole(view, &pipeline, bindings, clear, 1.0);
             gpu.queue.submit([work.finish()]);
             return result;
         };
-        let mean = self.mean.take().filter(|(mean, _)| mean.size() == size);
-        let mean = mean.unwrap_or_else(|| self.light_of(gpu, size));
-        let mixes = self.ready(gpu, (LIGHT, Transform::Plain, false, false, false));
-        let view_of = mean.0.create_view(&Default::default());
+        let mean = self.mean.take().filter(|mean| mean.fits(size, through));
+        let mean = mean.unwrap_or_else(|| self.light_of(gpu, size, through));
         let load = if n == 0 { clear } else { wgpu::LoadOp::Load };
-        whole(&view_of, &mixes, bindings, load, 1.0 / f64::from(n + 1));
-        whole(view, &pipeline, &mean.1, clear, 1.0);
+        let mixes = |format| self.ready(gpu, (format, Transform::Plain, [false; 4]));
+        let (light, left) = (
+            mixes(LIGHT),
+            mean.1.as_ref().map(|left| (left, mixes(LEFT))),
+        );
+        let part = 1.0 / f64::from(n + 1);
+        whole(&view_of(&mean.0), &light, bindings, load, part);
+        if let Some((to, mixes)) = &left {
+            whole(&view_of(to), mixes, bindings, load, part);
+        }
+        whole(view, &pipeline, &mean.2, clear, 1.0);
         self.mean = Some(mean);
         gpu.queue.submit([work.finish()]);
         result
@@ -280,32 +319,41 @@ impl Finishing {
     /// How many bytes the picture for the light has on the card.
     #[must_use]
     pub fn bytes(&self) -> u64 {
-        let of = |light: &wgpu::Texture| u64::from(light.width()) * u64::from(light.height()) * 8;
+        let of = |light: &wgpu::Texture, bytes| {
+            u64::from(light.width()) * u64::from(light.height()) * bytes
+        };
         let all = [&self.light, &self.mean].into_iter().flatten();
-        all.map(|(light, _)| of(light)).sum()
+        all.map(|Lit(light, left, _)| of(light, 8) + left.as_ref().map_or(0, |is| of(is, 2)))
+            .sum()
     }
 
-    /// A picture for the light, and what the shader sees of it.
-    fn light_of(&self, gpu: &Gpu, size: wgpu::Extent3d) -> (wgpu::Texture, wgpu::BindGroup) {
-        let light = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("light"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: LIGHT,
-            // Copying into it is only for tests.
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
+    fn light_of(&self, gpu: &Gpu, size: wgpu::Extent3d, through: bool) -> Lit {
+        let texture = |format| {
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("light"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                // Copying into it is only for tests.
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            })
+        };
+        let (light, left) = (texture(LIGHT), through.then(|| texture(LEFT)));
         let view = light.create_view(&Default::default());
+        // Where nobody looks at it anything can stand.
+        let seen = left.as_ref().unwrap_or(&light);
+        let seen = seen.create_view(&Default::default());
         let resources = [
             self.input.as_entire_binding(),
             wgpu::BindingResource::TextureView(&view),
             self.aces.as_entire_binding(),
+            wgpu::BindingResource::TextureView(&seen),
         ];
         let entries: Vec<_> = resources
             .into_iter()
@@ -317,7 +365,7 @@ impl Finishing {
             layout: &self.bindings,
             entries: &entries,
         });
-        (light, bindings)
+        Lit(light, left, bindings)
     }
 }
 
@@ -334,6 +382,21 @@ fn rows(of: &Rows) -> impl Iterator<Item = f32> {
     rows.flat_map(|[x, y, z]| [*x as f32, *y as f32, *z as f32, 0.0])
 }
 
+/// The colour that is on the screen where no light is, and what is seen through it when that is a
+/// fog with a colour of its own and a colour is behind everything too.
+fn colors(moment: &Moment) -> [Option<[f32; 3]>; 2] {
+    let fog = moment.seen_fog().and_then(|fog| fog.color);
+    let behind = match moment.background {
+        Behind::Screen(color) => Some(color),
+        _ => None,
+    };
+    if fog.is_some() {
+        [fog, behind]
+    } else {
+        [behind, None]
+    }
+}
+
 /// What the shader calls `Input`.
 fn numbers(moment: &Moment) -> Vec<f32> {
     let how = &moment.finish;
@@ -341,14 +404,14 @@ fn numbers(moment: &Moment) -> Vec<f32> {
     let matrices = [grade::balance(how), between(AP1, REC709), before, behind];
     let mut all: Vec<f32> = matrices.iter().flat_map(rows).collect();
     all.extend(agx::curve().map(|x| x as f32));
-    let color = match moment.background {
-        Behind::Screen(color) if color.iter().all(|x| x.is_finite()) => {
-            color.map(|x| on_screen(f64::from(x).clamp(0.0, 1.0)))
-        }
-        _ => [0.0; 3],
-    };
+    let [near, far] = colors(moment).map(|color| {
+        let color = color.filter(|color| color.iter().all(|x| x.is_finite()));
+        let color = color.unwrap_or_default();
+        color.map(|x| on_screen(f64::from(x).clamp(0.0, 1.0)))
+    });
     let [free, over] = grade::pull();
-    all.extend(rows(&[free, over, color]));
+    all.extend(rows(&[free, over, near]));
+    all.extend(rows(&[far, [0.0; 3], [0.0; 3]]).take(4));
     all.push(how.contrast as f32);
     all
 }

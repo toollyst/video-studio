@@ -236,6 +236,72 @@ fn a_color_behind_everything_stays_as_it_was_chosen() {
     assert!(lit[1] > lit[0] && lit[2] < lit[0], "{lit:?}");
 }
 
+/// The same for a fog, in front of a sky as well as in front of another color. As much of that is
+/// left as the fog lets through, and at an edge nothing gets darker or brighter than both.
+#[test]
+fn a_fog_has_just_the_color_that_was_chosen() {
+    let Some(mut stage) = stage() else { return };
+    let scene = *stage.engine.project.scenes.keys().next().unwrap();
+    let fog = |more: &str| {
+        let color = r#""color":{"space":"srgb","v":[0.8,0.2,0.1]}"#;
+        format!(r#""scene":"{scene}",{color},{more}"#)
+    };
+    let red = [204, 51, 26, 255];
+    let all = |stage: &mut Stage| {
+        let picture = stage.picture(0);
+        picture.rgba.as_chunks::<4>().0.to_vec()
+    };
+    for sky in [
+        r#"{"kind":"hour"}"#,
+        r#"{"kind":"color","color":{"space":"srgb","v":[0.2,0.6,0.3]}}"#,
+        r#"{"kind":"day"}"#,
+    ] {
+        stage.run("scene.setSky", &format!(r#""scene":"{scene}","sky":{sky}"#));
+        stage.run(
+            "scene.setFog",
+            &fog(r#""density":10,"falloff":null,"max":1"#),
+        );
+        for brighter in [0, 3, -3] {
+            stage.set(&format!(r#""brighter":{brighter}"#));
+            let is = all(&mut stage);
+            assert!(is.iter().all(|point| *point == red), "{sky} {brighter}");
+        }
+        stage.set(r#""brighter":0"#);
+    }
+    stage.run(
+        "scene.setSky",
+        &format!(
+            r#""scene":"{scene}","sky":{}"#,
+            r#"{"kind":"color","color":{"space":"srgb","v":[0.2,0.6,0.3]}}"#
+        ),
+    );
+    // Half of the color behind is left, and things are there as well.
+    stage.run("scene.setFog", &fog(r#""max":0.5"#));
+    let is = all(&mut stage);
+    let half = [(51 + 204) / 2, (153 + 51) / 2, (77 + 26) / 2];
+    let near = |is: &[u8; 4]| (0..3).all(|i| (i32::from(is[i]) - half[i]).abs() <= 1);
+    assert!(near(&is[0]), "{:?} {half:?}", is[0]);
+    let others = is.iter().filter(|is| !near(is)).count();
+    assert!(others > 1000 && others < is.len() * 3 / 4, "{others}");
+
+    // What stands in half of a fog is half of it and half of that, whatever makes the colors.
+    let film = stage.film;
+    for transform in ["plain", "aces2", "agx"] {
+        let grade = format!(r#""film":"{film}","transform":"{transform}""#);
+        stage.run("film.setGrade", &grade);
+        stage.run("scene.deleteFog", &format!(r#""scene":"{scene}""#));
+        let bare = all(&mut stage);
+        let lies = r#""density":10,"falloff":null,"max":0.5,"dims":0"#;
+        stage.run("scene.setFog", &format!(r#""scene":"{scene}",{lies}"#));
+        let green = [51, 153, 77];
+        for (is, bare) in all(&mut stage).iter().zip(bare) {
+            let half = |i: usize| i32::from(bare[i]).midpoint(green[i]);
+            let near = (0..3).all(|i| (i32::from(is[i]) - half(i)).abs() <= 1);
+            assert!(near, "{transform} {is:?} {bare:?}");
+        }
+    }
+}
+
 /// Stripes are only for whoever makes it, and where all is white.
 #[test]
 fn what_is_too_bright_has_stripes_only_where_somebody_wants_them() {

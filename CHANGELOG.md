@@ -4,6 +4,12 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **Fog takes the light as well.** In thick fog the sun throws no sharp shadow any more, its light comes from all around, lamps reach less far, and mirrors show fog. How much of it the lights lose is a number, and it can change over time. *Try:* the example now begins its sunrise in a thick fog that lifts. Then "Fog", "One sees" 40, and "It takes from lights" from 0 to 4. Older films stay as they were: there it is 0.
+  **안개가 빛도 가져갑니다.** 짙은 안개에서는 해의 그림자가 옅어지고 빛이 사방에서 오며, 전등은 덜 멀리 닿고, 거울에는 안개가 비칩니다. 빛이 얼마나 줄지는 숫자 하나이고 시간에 따라 바꿀 수 있습니다. *해 보기:* 예제의 해돋이가 짙은 안개 속에서 시작해 걷힙니다. "Fog"에서 "One sees"를 40으로, "It takes from lights"를 0에서 4까지. 앞 판에서 만든 영화는 0이라 그대로입니다.
+- **A fog of your own color has just that color**, whatever the camera is set to. This also holds for older films, whose fog then looks brighter or darker than before. What stands in front of one color has no dark edges any more. *Try:* "Fog", "A color of its own".
+  **안개의 색이 고른 그대로 나옵니다.** 카메라 노출과 상관없습니다. 앞 판의 영화도 고른 색이 되므로 전보다 밝거나 어둡게 보일 수 있습니다. 한 가지 색 앞에 선 것의 가장자리가 어둡던 것도 고쳤습니다. *해 보기:* "Fog" → "A color of its own".
+- **What cannot be is said at once.** A part of an entity cannot have the size 0; a camera that begins to shake shakes, also without any number; "Defaults" refuses numbers without sense for a shake, and a quality with a name that is already in the list.
+  **안 되는 것은 바로 말합니다.** 부품의 크기 0은 받지 않고, 숫자 없이 흔들기를 켜도 카메라가 흔들립니다. "Defaults"는 말이 안 되는 흔들기 숫자와 이미 있는 이름의 화질을 받지 않습니다.
 - **Your own film can be begun right away.** Whoever pressed "New: 3D" in the moment in which the example began to play got a page that waited forever for its right side. *Try:* open the demo in a private window and press "New: 3D" as soon as it is there.
   **처음 열자마자 내 영화를 시작할 수 있습니다.** 예제가 막 움직이기 시작할 때 "New: 3D"를 누르면 오른쪽이 영영 비어 있던 고장을 고쳤습니다. *해 보기:* 새 비공개 창에서 데모를 열고 보이자마자 "New: 3D"를 누릅니다.
 - **The sky is made of whatever you put into it.** As many suns and moons as you want, each with its own light, color, size and way; days of any length; a sun that is not as strong each time; the air, the dust in it, or none at all. Earth, Mars, a sun as far as Jupiter has it, a place without air, two suns and a day of 40 hours are there to begin with, made of the same numbers. *Try:* the example has a new moon and a larger sun. Then "Behind everything": "The sky at an hour", open "Made of:", press "Two suns" or "Mars", or "One more sun". Any number under "It changes over time" can be another one at each moment.

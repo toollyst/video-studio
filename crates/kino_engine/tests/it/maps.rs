@@ -648,8 +648,8 @@ fn a_photo_in_an_older_set_is_not_turned_again() {
     let from = Shown::files(BOX, WHITE, &format!(r#""emission_color":{on}"#));
     let before = shown.draw_files(&from, 256);
     let set = set_of(&from, "Scene 1").unwrap().text;
-    assert!(set.contains("\"set/26\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
-    let set = without_parts(&set.replace("\"set/26\"", "\"set/3\"")).replace('\n', " ");
+    assert!(set.contains("\"set/27\"") && set.contains("\"calc\"") && !set.contains("\"way\""));
+    let set = without_parts(&set.replace("\"set/27\"", "\"set/3\"")).replace('\n', " ");
     let lines = format!(
         r#"
 set = scene.create {{"name":"Scene 1"}}

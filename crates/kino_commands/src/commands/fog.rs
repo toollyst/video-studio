@@ -36,8 +36,13 @@ define! {
         sun_glow as "sunGlow": Option<f64> => ["0.8"],
         /// The largest part of anything that it hides, up to 1.
         max: Option<f64> => ["0.9"],
-        /// Its own color. With `null` it has the light of the sky and of the sun, and in front of
-        /// one color things fade into that. This is the same all the time.
+        /// How many times as thick it is for light on its way to a thing as for the eyes. With 1
+        /// shadows get paler the thicker it is, and what suns lose comes from all around. With 0
+        /// lights lose nothing, and it only hides what is far away.
+        dims: Option<f64> => ["0.5"],
+        /// Its own color, which is just that in the picture whatever the camera is set to. With
+        /// `null` it has the light of the sky and of the suns, and in front of one color things
+        /// fade into that. This is the same all the time.
         color: Option<OrNull<Json>> => [r#"{"space":"srgb","v":[0.8,0.85,0.9]}"#],
         /// The moment of the scene at which the numbers are so. Between two such moments they go
         /// evenly from the one to the other. Said for the first time, it is where the shot on
@@ -78,6 +83,7 @@ fn set_fog(work: &mut Work, args: SetFog) -> Done {
     let mut fog = is_there.unwrap_or_else(|| Fog {
         density: Value::Fixed(usual.density),
         falloff: Some(Value::Fixed(usual.falloff)),
+        dims: Value::Fixed(usual.dims),
         ..Fog::default()
     });
     let falloff = args.falloff.as_ref().and_then(|is| is.0);
@@ -96,6 +102,7 @@ fn set_fog(work: &mut Work, args: SetFog) -> Done {
         ("start", args.start),
         ("sunGlow", args.sun_glow),
         ("max", args.max),
+        ("dims", args.dims),
     ];
     for (name, is) in all {
         if let Some(is) = is {

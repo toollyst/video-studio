@@ -1235,6 +1235,7 @@ pub(crate) const FOG_AT: Shape = named!["FogNow":
     start: Number,
     sunGlow: Number,
     max: Number,
+    dims: Number,
     /// `null` when that comes from the sky and the sun.
     color: OrNull(&Any),
     /// The moments of the scene for which something is said, and what.
@@ -1246,6 +1247,7 @@ pub(crate) const FOG_AT: Shape = named!["FogNow":
         start: OrNull(&Number),
         sunGlow: OrNull(&Number),
         max: OrNull(&Number),
+        dims: OrNull(&Number),
     ])),
 ];
 

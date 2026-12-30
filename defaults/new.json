@@ -1,5 +1,5 @@
 {
-  "fog": { "density": 0.01, "falloff": 20 },
+  "fog": { "density": 0.01, "falloff": 20, "dims": 1 },
   "follow": { "soft": 0.5, "blend": 0.5 },
   "rig": { "blend": 0.5 },
   "shake": { "size": 0.01, "roll": 0.3, "waves": [[0.4, 1], [1.1, 0.6], [2.6, 0.25], [6, 0.08]] },

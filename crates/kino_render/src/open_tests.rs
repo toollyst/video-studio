@@ -214,7 +214,13 @@ fn there_is_no_bright_line_in_front_of_a_fog() {
     scene.2.set_quality(BEST);
     let mut moment = slanted();
     moment.things[0].surface.base_color = [0.0; 3];
+    moment.things[0].surface.specular_weight = 0.0;
     moment.background = Behind::Light([1.0; 3]);
+    let white = moment.camera.white() as f32;
+    moment.lights = vec![Light::Around {
+        lux: 0.5 * std::f32::consts::PI * white,
+        color: [1.0; 3],
+    }];
     moment.fog = Some(Fog {
         density: 0.5,
         height: 0.0,
@@ -222,7 +228,8 @@ fn there_is_no_bright_line_in_front_of_a_fog() {
         start: 6.0,
         sun_glow: 0.0,
         max: 1.0,
-        color: Some([0.5; 3]),
+        dims: 0.0,
+        color: None,
     });
     moment.camera.ev = moment.ev;
     let (picture, _) = scene.draw(&moment);

@@ -49,7 +49,7 @@ impl Card {
             ..Moment::default()
         };
         let picture = gpu.picture(light.len() as u32, 1, |view| {
-            finishing.draw(gpu, view, &moment, None, |light| {
+            finishing.draw(gpu, view, &moment, None, |light, _| {
                 let to = light.texture();
                 let (all, rows) = (to.as_image_copy(), Default::default());
                 gpu.queue.write_texture(all, &bytes, rows, to.size());

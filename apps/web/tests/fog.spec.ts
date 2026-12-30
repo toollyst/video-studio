@@ -70,6 +70,13 @@ test("a fog comes, changes over time and goes", async ({ page }, info) => {
   await field(page, "The same at any height").click();
   await expect.poll(() => looks(page)).toBe(thick);
 
+  // How much of it lies between the lights and things is another number.
+  await expect(field(page, "It takes from lights")).toHaveValue("1");
+  await types(page, "It takes from lights", "0");
+  await another(page, thick);
+  await types(page, "It takes from lights", "1");
+  await expect.poll(() => looks(page)).toBe(thick);
+
   // A color of its own has nothing of the sun.
   await field(page, "A color of its own").click();
   await expect(field(page, "Color of the fog")).toHaveValue("#ccd9e6");

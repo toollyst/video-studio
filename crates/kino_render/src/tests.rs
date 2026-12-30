@@ -70,8 +70,9 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
         gpu.queue.write_buffer(&buffer, 0, &bytes);
         buffer
     });
-    // Without a sky nothing is read from these.
+    // Without a sky and a fog nothing is read from these.
     let nothing = buffer(crate::scene_pass::INPUT, wgpu::BufferUsages::UNIFORM);
+    let no_lamps = buffer(64, wgpu::BufferUsages::STORAGE);
     let sent = buffer(
         size,
         wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
@@ -101,6 +102,7 @@ fn on_card(gpu: &Gpu, cases: &[Case]) -> Vec<f64> {
             entry(0, nothing.as_entire_binding()),
             entry(19, rows.as_entire_binding()),
             entry(2, wgpu::BindingResource::TextureView(&table)),
+            entry(4, no_lamps.as_entire_binding()),
             entry(6, there.as_entire_binding()),
             entry(7, sent.as_entire_binding()),
             entry(9, wgpu::BindingResource::TextureView(&sky)),

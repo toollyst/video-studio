@@ -1,12 +1,13 @@
 //! How much a fog hides, next to what comes out when all of a way is added up piece by piece.
 
+use std::f64::consts::PI;
 use std::sync::Arc;
 
-use kino_frame::{Behind, Fog, Moment, Surface};
+use kino_frame::{Behind, Fog, Light, Moment, Surface};
 use kino_math::{Mat3, cos, exp, pow, sin, sqrt};
 
 use crate::Skipped;
-use crate::around_tests::{plate_alone, skies};
+use crate::around_tests::{matte, metal, plate_alone, sent, skies};
 use crate::tests::Scene;
 
 const SIZE: u32 = 16;
@@ -17,6 +18,7 @@ const FOG: Fog = Fog {
     start: 0.0,
     sun_glow: 0.5,
     max: 1.0,
+    dims: 0.0,
     color: Some([1.0; 3]),
 };
 
@@ -97,13 +99,12 @@ fn a_fog_hides_as_much_as_there_is_of_it() {
                     let much = [0.5, 1.0, 2.0][n % 3];
                     fog.density = (much / added_up(&fog, high, way, long)).min(1e12);
                     let wanted = 1.0 - exp(-added_up(&fog, high, way, long));
-                    let bright = 0.9 / wanted;
-                    fog.color = Some([bright as f32; 3]);
                     moment.fog = Some(fog);
-                    let is = f64::from(middle(&mut scene, &moment)[0]) / 255.0 / bright;
-                    let off = (is / wanted - 1.0).abs();
-                    // Half a number of the picture is 0.22% of that.
-                    assert!(off < 0.005, "{high} {far} {up} {fog:?}: {is} {wanted}");
+                    // Where it hides something with its own color, that is not there.
+                    let is = 1.0 - f64::from(middle(&mut scene, &moment)[3]) / 255.0;
+                    let off = (is - wanted).abs();
+                    // Half a number of the picture is 0.002.
+                    assert!(off < 0.0025, "{high} {far} {up} {fog:?}: {is} {wanted}");
                 }
             }
         }
@@ -122,7 +123,7 @@ fn nothing_jumps_on_the_way_through_a_fog() {
             moment.background = Behind::Light([0.0; 3]);
             moment.fog = Some(FOG);
             let is = middle(&mut scene, &moment);
-            let jump = last.map_or(0, |last| last[0].abs_diff(is[0]));
+            let jump = last.map_or(0, |last| last[3].abs_diff(is[3]));
             assert!(jump < 5, "{up} {far} {step}: {jump}");
             last = Some(is);
         }
@@ -160,7 +161,7 @@ fn no_fog_is_no_fog() {
     // It never hides more than it may.
     let (mut moment, ..) = stage(0.0, 0.0, 50_000.0);
     moment.fog = Some(Fog { max: 0.6, ..FOG });
-    assert_eq!(middle(&mut scene, &moment)[0], 153);
+    assert_eq!(middle(&mut scene, &moment)[3], 102);
 }
 
 /// What is far away in it and what is behind everything look the same, whatever that is.
@@ -188,8 +189,133 @@ fn far_things_go_over_into_what_is_behind_them() {
             seen.push(far);
         }
     }
-    // The color of a screen is not made of light, so nothing of it is left to be drawn there.
-    assert_eq!(seen[4][3], 0);
-    assert!(near(seen[5], seen[3]));
-    assert!(seen[0] != seen[1] && seen[0][0] > 0);
+    // A color of a screen is not made of light, so nothing is left to be drawn there.
+    assert!(
+        [1, 3, 4, 5].iter().all(|at| seen[*at] == [0; 4]),
+        "{seen:?}"
+    );
+    assert!(seen[0][0] > 0);
+}
+
+/// A plate that faces up, seen from above, so high above 0. Nothing is between it and the camera.
+fn floor(high: f64, lights: Vec<Light>) -> Moment {
+    let mut moment = plate_alone([0.0, 1.0, 0.0], matte());
+    moment.things[0].place.at[1] = high - 0.35;
+    moment.camera.place.at[1] = high + 5.0;
+    moment.background = Behind::Light([0.0; 3]);
+    moment.lights = lights;
+    moment
+}
+
+fn sun(up: f64, size: f32) -> Light {
+    let up = up.to_radians();
+    Light::Sun {
+        toward: [cos(up) as f32, sin(up) as f32, 0.0],
+        lux: 100_000.0,
+        color: [1.0; 3],
+        size,
+        shadows: false,
+    }
+}
+
+/// What a fog that is black itself takes from a light, which is then all there is.
+#[test]
+fn a_light_loses_what_lies_on_its_way() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let fog = Fog {
+        start: 1e4,
+        dims: 0.5,
+        sun_glow: 0.0,
+        color: Some([0.0; 3]),
+        ..FOG
+    };
+    let lamp = |high: f64, far: f64| {
+        Light::Lamp(kino_frame::Lamp {
+            at: [0.0, high + far, 0.0],
+            candela: 1000.0,
+            color: [1.0; 3],
+            size: 0.01,
+            reach: Some(1000.0),
+            cone: None,
+            shadows: false,
+        })
+    };
+    let mut count = 0;
+    for high in [-3.0, 0.0, 0.8, 2.0, 9.0] {
+        for (light, up, far) in [
+            (sun(90.0, 0.5), 1.0, 3000.0),
+            (sun(40.0, 0.5), sin(40.0_f64.to_radians()), 3000.0),
+            (sun(8.0, 0.5), sin(8.0_f64.to_radians()), 3000.0),
+            (lamp(high, 2.0), 1.0, 2.0),
+            (lamp(high, 12.0), 1.0, 12.0),
+        ] {
+            for falloff in [Some(3.0), Some(40.0)] {
+                let mut fog = Fog { falloff, ..fog };
+                fog.density = 1.0;
+                let start = std::mem::replace(&mut fog.start, 0.0);
+                fog.density = 0.9 / (fog.dims * added_up(&fog, high, up, far));
+                let wanted = exp(-fog.dims * added_up(&fog, high, up, far));
+                fog.start = start;
+                let mut moment = floor(high, vec![light]);
+                let about = match light {
+                    Light::Lamp(_) => 1000.0 / far / far,
+                    _ => 100_000.0 * up,
+                };
+                let clear = sent(&mut scene, &mut moment, about / PI);
+                moment.fog = Some(fog);
+                let is = sent(&mut scene, &mut moment, clear * wanted) / clear;
+                // Half a number of the picture is 0.3% of that.
+                assert!(
+                    (is / wanted - 1.0).abs() < 0.01,
+                    "{high} {up} {far} {fog:?}: {is} {wanted}"
+                );
+                count += 1;
+            }
+        }
+    }
+    assert_eq!(count, 50);
+}
+
+/// Deep in a fog all is as bright as the fog, whatever it is made of and wherever the suns are.
+#[test]
+fn in_a_thick_fog_there_is_nothing_but_fog() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let sky = Arc::new(skies()[1].clone());
+    let suns = vec![sun(60.0, 0.5), sun(20.0, 0.5)];
+    for (behind, color) in [
+        (Behind::Light([0.0; 3]), None),
+        (Behind::Sky(sky, 60_000.0), None),
+    ] {
+        for surface in [metal(0.0), metal(1.0), matte()] {
+            let mut moment = floor(0.0, suns.clone());
+            moment.things[0].surface = surface;
+            moment.background = behind.clone();
+            let fog = Fog {
+                density: 50.0,
+                falloff: None,
+                start: 0.0,
+                sun_glow: 0.0,
+                dims: 1.0,
+                color,
+                ..FOG
+            };
+            // All that is seen is the fog in front, and then only what it does to the plate.
+            moment.fog = Some(fog);
+            let fog_itself = sent(&mut scene, &mut moment, 60_000.0);
+            moment.fog = Some(Fog { start: 1e4, ..fog });
+            let plate = sent(&mut scene, &mut moment, 60_000.0);
+            let off = (plate / fog_itself - 1.0).abs();
+            assert!(off < 0.02, "{behind:?} {surface:?}: {plate} {fog_itself}");
+            moment.fog = None;
+            let clear = sent(&mut scene, &mut moment, 60_000.0);
+            assert!(
+                (clear / fog_itself - 1.0).abs() > 0.1,
+                "{clear} {fog_itself}"
+            );
+        }
+    }
 }

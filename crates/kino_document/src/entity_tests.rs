@@ -364,3 +364,30 @@ fn every_value_of_a_material_has_one_name() {
         assert!(one.usual.iter().all(|x| *x == one.within(*x)));
     }
 }
+
+/// Lights got through a fog of an older film as if it was not there.
+#[test]
+fn a_fog_of_before_only_hides() {
+    let mut files = Project::open(&with("\"locked\":false"))
+        .unwrap()
+        .0
+        .to_files();
+    let mut dims = |format: u32, fog: &str| {
+        let text = format!(
+            "{{\"format\":\"scene/{format}\",\"id\":\"sc_00000000000000000000000001\",\"name\":\"\",\
+             \"number\":\"1\",\"order\":\"a0\",\"location\":\"lo_00000000000000000000000001\"{fog}}}"
+        );
+        let path = "scenes/sc_00000000000000000000000001/scene.json";
+        files.insert(path.into(), text.into());
+        let project = Project::open(&files).unwrap().0;
+        assert_eq!(Project::open(&project.to_files()).unwrap().0, project);
+        let fog = project.scenes.values().next().unwrap().fog.clone();
+        fog.map(|fog| fog.dims)
+    };
+    for fog in [r#","fog":{"density":0.1}"#, r#","fog":{}"#] {
+        assert_eq!(dims(8, fog), Some(Value::Fixed(0.0)));
+        assert_eq!(dims(10, fog), Some(Value::Fixed(0.0)));
+        assert_eq!(dims(11, fog), Some(Value::Fixed(1.0)));
+    }
+    assert_eq!(dims(10, ""), None);
+}

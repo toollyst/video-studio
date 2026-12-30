@@ -1,5 +1,5 @@
 {
-  "format": "scene/10",
+  "format": "scene/11",
   "id": "sc_01kdvdna02e008000000000002",
   "name": "Plain",
   "number": "001",
@@ -89,7 +89,20 @@
       }
     }
   },
-  "fog": {"density":0.0030092307692307693,"height":3,"falloff":14,"start":3,"sunGlow":0.85},
+  "fog": {
+    "density": {
+      "keys": [
+        {"t":0,"v":0.0030092307692307693,"shape":"line"},
+        {"t":10572240000,"v":0.0030092307692307693,"shape":"line"},
+        {"t":10584000000,"v":0.0163,"shape":"line"},
+        {"t":14112000000,"v":0.002608,"shape":"line"}
+      ]
+    },
+    "height": 3,
+    "falloff": 14,
+    "start": 3,
+    "sunGlow": 0.85
+  },
   "exposureAuto": true,
   "has": ["placements"]
 }

@@ -10,14 +10,14 @@ use kino_gpu::{Gpu, wgpu};
 use kino_shade::{CHECKS, LIGHT, PLAIN, Paint, Programs, SPLIT_SIDE, Wrong, split};
 
 use crate::around::{self, Around};
-use crate::open;
 use crate::pictures::{Blank, Pictures, primaries};
 use crate::scene_pass::{INPUT, POINT, THING};
 use crate::shadows;
+use crate::{fog, open};
 
 /// What draws, for every paint.
 pub(crate) static REST: LazyLock<String> =
-    LazyLock::new(|| primaries() + kino_shade::wgsl!("scene_pass.wgsl"));
+    LazyLock::new(|| primaries() + fog::WAYS + kino_shade::wgsl!("scene_pass.wgsl"));
 
 /// A paint that cannot be used. Things that have it are grey squares.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -56,12 +56,21 @@ pub(crate) struct Way {
     pub(crate) shaded: bool,
     /// Whether the light from all around is that of a sky.
     pub(crate) under_sky: bool,
+    /// Whether there is a fog in which light gets lost.
+    pub(crate) foggy: bool,
     pub(crate) sides: Sides,
     pub(crate) pictured: bool,
     /// Whether there can be holes in it.
     pub(crate) holes: bool,
     /// How many samples each point of the picture has.
     pub(crate) samples: u32,
+}
+
+impl Way {
+    /// What there is of what light has to do with.
+    fn light(self) -> [bool; 3] {
+        [self.shaded, self.under_sky, self.foggy]
+    }
 }
 
 /// What draws surfaces with a paint. Each is only made once somebody needs it, because a card can
@@ -108,9 +117,9 @@ struct Shared {
     pictured: wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
     /// What is drawn while the card still reads a paint, and what when that is wrong, without
-    /// shadows and with them, each without a sky and with one, and all of them for one sample at
+    /// shadows and with them, without a sky and with one, without a fog and with one, for one sample at
     /// every point and for more. These are always good.
-    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 8]; 2]>,
+    fixed: RefCell<[[Option<wgpu::RenderPipeline>; 16]; 2]>,
     /// How many samples most pictures have.
     samples: Cell<u32>,
     places: RefCell<Vec<Place>>,
@@ -270,7 +279,7 @@ impl Paints {
         let point = Some((point(paint.cuts()), Some(self.0.format)));
         let sides = first([paint.pushes(), paint.cuts()]);
         let samples = self.0.samples.get();
-        let how = (&whole, [false; 2], sides, samples);
+        let how = (&whole, [false; 3], sides, samples);
         let pipeline = pipeline(gpu, &self.0.bare, point, how);
         let answer = answer(programs, [alone, whole], scope.pop());
         State::Waiting(Box::pin(answer), samples, pipeline)
@@ -291,6 +300,7 @@ impl Paints {
                         let way = Way {
                             shaded: false,
                             under_sky: false,
+                            foggy: false,
                             sides: first(*does),
                             pictured: false,
                             holes: does[1],
@@ -327,7 +337,7 @@ impl Paints {
     /// One that was never put here is wrong too.
     pub(crate) fn now(&self, gpu: &Gpu, key: PaintKey, way: Way) -> Now {
         let All { names, made } = &mut *self.0.all.borrow_mut();
-        let light = ([way.shaded, way.under_sky], way.samples);
+        let light = (way.light(), way.samples);
         let wrong = |name: &str, Wrong { line, why }| {
             let name = name.into();
             Now::Wrong(self.fixed(gpu, true, light), WrongPaint { name, line, why })
@@ -356,11 +366,11 @@ impl Paints {
         &self,
         gpu: &Gpu,
         is_wrong: bool,
-        (light, samples): ([bool; 2], u32),
+        (light, samples): ([bool; 3], u32),
     ) -> wgpu::RenderPipeline {
         let there = &mut self.0.fixed.borrow_mut()[usize::from(is_wrong)];
-        let which = [light[0], light[1], samples > 1].map(usize::from);
-        let there = &mut there[which[0] + 2 * which[1] + 4 * which[2]];
+        let which = [light[0], light[1], light[2], samples > 1];
+        let there = &mut there[which.iter().rfold(0, |at, is| 2 * at + usize::from(*is))];
         let make = || {
             let how = if is_wrong { CHECKS } else { PLAIN };
             let programs = Paint::default().programs(how, &REST, false);
@@ -393,7 +403,7 @@ impl Paints {
             gpu,
             layout,
             point,
-            (&shader, [way.shaded, way.under_sky], way.sides, way.samples),
+            (&shader, way.light(), way.sides, way.samples),
         )
     }
 
@@ -432,7 +442,12 @@ impl Paints {
             false => &self.0.bare,
         };
         let shader = shader(gpu, "places", whole);
-        let pipeline = pipeline(gpu, layout, point, (&shader, [true, false], Sides::Both, 1));
+        let pipeline = pipeline(
+            gpu,
+            layout,
+            point,
+            (&shader, [true, false, false], Sides::Both, 1),
+        );
         places.push((which, pipeline.clone()));
         (pipeline, is_pictured)
     }
@@ -590,11 +605,17 @@ fn pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     point: Option<(&str, Option<wgpu::TextureFormat>)>,
-    (shader, [shaded, under_sky], sides, samples): (&wgpu::ShaderModule, [bool; 2], Sides, u32),
+    (shader, [shaded, under_sky, foggy], sides, samples): (
+        &wgpu::ShaderModule,
+        [bool; 3],
+        Sides,
+        u32,
+    ),
 ) -> wgpu::RenderPipeline {
     let constants = [
         ("kino_has_shadows", f64::from(u8::from(shaded))),
         ("kino_has_sky", f64::from(u8::from(under_sky))),
+        ("kino_has_fog", f64::from(u8::from(foggy))),
     ];
     let target = point.and_then(|(_, format)| format);
     let target = target.map(wgpu::ColorTargetState::from);

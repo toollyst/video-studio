@@ -669,7 +669,7 @@ export type Args = {
     on?: boolean | null | undefined;
     /** Which part of the level, from 0. Not needed when there is only one. */
     span?: number | null | undefined;
-    /** What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one. */
+    /** What the part does: `path` or `stay` for the base, `arm`, `look` or `turn` for the head, `shake`, and `add` for the last one. What did not shake before does it as is usual, where nothing else is said. */
     kind?: "path" | "stay" | "arm" | "look" | "turn" | "shake" | "add" | null | undefined;
     /** The moment of the scene at which it begins. */
     t?: number | null | undefined;
@@ -2347,7 +2347,9 @@ export type Args = {
     sunGlow?: number | null | undefined;
     /** The largest part of anything that it hides, up to 1. */
     max?: number | null | undefined;
-    /** Its own color. With `null` it has the light of the sky and of the sun, and in front of one color things fade into that. This is the same all the time. */
+    /** How many times as thick it is for light on its way to a thing as for the eyes. With 1 shadows get paler the thicker it is, and what suns lose comes from all around. With 0 lights lose nothing, and it only hides what is far away. */
+    dims?: number | null | undefined;
+    /** Its own color, which is just that in the picture whatever the camera is set to. With `null` it has the light of the sky and of the suns, and in front of one color things fade into that. This is the same all the time. */
     color?: unknown | null | undefined;
     /** The moment of the scene at which the numbers are so. Between two such moments they go evenly from the one to the other. Said for the first time, it is where the shot on screen begins as it was. Without it they are the same all the time. */
     t?: number | null | undefined;
@@ -3997,6 +3999,7 @@ export type FogNow = {
   start: number;
   sunGlow: number;
   max: number;
+  dims: number;
   /** `null` when that comes from the sky and the sun. */
   color: unknown | null;
   /** The moments of the scene for which something is said, and what. */
@@ -4008,6 +4011,7 @@ export type FogNow = {
     start: number | null;
     sunGlow: number | null;
     max: number | null;
+    dims: number | null;
   }[];
 };
 

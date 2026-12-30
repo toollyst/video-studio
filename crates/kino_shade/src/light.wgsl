@@ -222,6 +222,12 @@ fn kino_ready(s: Surface, n: vec3f, v: vec3f, around: vec3f, at: vec2f) -> kino_
     return is;
 }
 
+// How much it sends to the camera of what is matte in it, for light that comes from everywhere.
+fn kino_even(is: kino_Ready) -> vec3f {
+    let matte = is.through * kino_matte_around(is.matte, is.once);
+    return is.reaches * matte * (1.0 - is.metalness);
+}
+
 // How much of a light from there it sends to the camera. A white, matte surface that faces the
 // light sends 1.
 fn kino_from(is: kino_Ready, toward: vec3f) -> vec3f {

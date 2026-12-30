@@ -157,8 +157,12 @@ impl Drawing {
     ) -> Skipped {
         self.scene.mark(marked);
         self.scene.set_nth(n.unwrap_or(0));
-        let skipped = self.finishing.draw(gpu, view, moment, n, |light| {
-            self.scene.draw(gpu, light, moment, meshes, pictures)
+        let skipped = self.finishing.draw(gpu, view, moment, n, |light, left| {
+            let skipped = self.scene.draw(gpu, light, moment, meshes, pictures);
+            if let Some(left) = left {
+                self.scene.draw_left(gpu, left);
+            }
+            skipped
         });
         self.scene.draw_marks(gpu, view);
         skipped

@@ -76,6 +76,14 @@ impl Moment {
         pow(2.0, self.ev - self.camera.ev)
     }
 
+    /// The fog that a picture of this moment has, when it has one.
+    #[must_use]
+    pub fn seen_fog(&self) -> Option<&Fog> {
+        let fog = self.fog.as_ref()?;
+        // In a plan it would only be in the way.
+        (self.camera.flat.is_none() && fog.density > 0.0 && fog.max > 0.0).then_some(fog)
+    }
+
     /// Everything that can be seen, in the order of the numbers.
     pub fn all(&self) -> impl Iterator<Item = &Thing> + Clone {
         let mut things = self.things.iter().peekable();
@@ -171,8 +179,12 @@ pub struct Fog {
     pub sun_glow: f64,
     /// The largest part of anything that it hides.
     pub max: f64,
-    /// The light that it has, as that of [`Behind::Light`]. Without this it has that of the sky and
-    /// of the sun, and in front of a color of the screen what fades becomes that.
+    /// How many times as thick it is for light on its way to a thing as for what is seen in it.
+    /// With 0 it only hides, and with 1 lights lose as much as things do.
+    pub dims: f64,
+    /// The colour that it has on a screen, as that of [`Behind::Screen`], whatever is done to the
+    /// light. Without this it has the light of the sky and of the suns, and in front of a color of
+    /// the screen what fades becomes that.
     pub color: Option<[f32; 3]>,
 }
 

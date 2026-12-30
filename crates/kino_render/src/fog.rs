@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::f64::consts::LN_2;
 use std::rc::Rc;
 
-use kino_frame::{Behind, Fog, Light, Moment};
+use kino_frame::{Behind, Fog, Light, Moment, Sky};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{cos, sin, unit};
 
@@ -14,12 +14,17 @@ use crate::paints::shader;
 use crate::scene_pass::{Axes, bytes};
 use crate::sky::pipeline;
 
-const INPUT: u64 = 8 * 16;
+/// How much of a fog is where, for all who have to know it.
+pub(crate) const WAYS: &str = kino_shade::wgsl!("fog_ways.wgsl");
+const INPUT: u64 = (8 + 2 * Sky::MOST as u64) * 16;
+/// What is drawn that says how much is left of what is behind everything.
+const LEFT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 struct Tools {
     layout: wgpu::BindGroupLayout,
     /// One that has a color, and one that lets what is behind everything through.
     pipelines: [wgpu::RenderPipeline; 2],
+    left: wgpu::RenderPipeline,
     /// Where nothing is known of where the light comes from.
     none: wgpu::TextureView,
     sampler: wgpu::Sampler,
@@ -43,34 +48,32 @@ pub(crate) struct Lit<'a> {
     pub turn: f64,
 }
 
-/// The fog that a picture of this moment has, when it has one.
-pub(crate) fn fog_of(moment: &Moment) -> Option<&Fog> {
-    let fog = moment.fog.as_ref()?;
-    // In a plan it would only be in the way.
-    (moment.camera.flat.is_none() && fog.density > 0.0 && fog.max > 0.0).then_some(fog)
-}
-
-/// What the light of the fog is where nothing is, when it has a color of its own.
-pub(crate) fn color_of(moment: &Moment) -> Option<[f64; 3]> {
-    let color = fog_of(moment)?.color?;
-    Some(color.map(|x| f64::from(x) * moment.brighter()))
-}
-
-/// The brightest sun: the way to it, and what a white surface sends of its light.
-fn sun_of(moment: &Moment) -> Option<([f64; 3], [f32; 3])> {
-    let mut best: Option<(f32, _)> = None;
-    for light in &moment.lights {
-        if let Light::Sun {
+/// What a white surface sends of the light of each sun, the brightest first, and the way to it. A
+/// card has room for so many, and nobody would see more.
+fn suns_of(moment: &Moment) -> Vec<[f32; 8]> {
+    let suns = moment.lights.iter().filter_map(|light| {
+        let Light::Sun {
             toward, lux, color, ..
         } = light
-            && best.as_ref().is_none_or(|(most, _)| lux > most)
-            && let Some(way) = unit(toward.map(f64::from))
-            && let Some(sent) = sent(*lux, *color, moment.camera.white())
-        {
-            best = Some((*lux, (way, sent)));
-        }
-    }
-    best.map(|(_, is)| is)
+        else {
+            return None;
+        };
+        let [x, y, z] = unit(toward.map(f64::from))?.map(|x| x as f32);
+        let [r, g, b] = sent(*lux, *color, moment.camera.white())?;
+        (*lux > 0.0).then_some((*lux, [x, y, z, 0.0, r, g, b, 0.0]))
+    });
+    let mut suns: Vec<_> = suns.collect();
+    suns.sort_by(|a, b| b.0.total_cmp(&a.0));
+    suns.truncate(Sky::MOST);
+    suns.into_iter().map(|(_, sun)| sun).collect()
+}
+
+/// What draws the fog over a picture, and what draws how much is left of what is behind
+/// everything.
+pub(crate) struct Ready {
+    pub(crate) over: wgpu::RenderPipeline,
+    pub(crate) left: wgpu::RenderPipeline,
+    pub(crate) group: wgpu::BindGroup,
 }
 
 impl Drawn {
@@ -91,7 +94,7 @@ impl Drawn {
         (moment, fog): (&Moment, &Fog),
         (axes, lens): (&Axes, [f32; 3]),
         (depth, lit): (&wgpu::TextureView, Lit<'_>),
-    ) -> (wgpu::RenderPipeline, wgpu::BindGroup) {
+    ) -> Ready {
         let mut tools = self.tools.borrow_mut();
         let tools = tools[usize::from(how.1 > 1)].get_or_insert_with(|| Tools::new(gpu, how));
         let input = self.input.get_or_insert_with(|| {
@@ -102,11 +105,11 @@ impl Drawn {
                 mapped_at_creation: false,
             })
         });
-        let own = color_of(moment).map(|color| color.map(|x| x as f32));
-        let sun = sun_of(moment).filter(|_| own.is_none());
-        let (toward, [r, g, b]) = sun.unwrap_or(([0.0, 1.0, 0.0], [0.0; 3]));
+        // The last step of a picture puts a color of its own where this only hides.
+        let is_own = fog.color.is_some();
+        let suns = if is_own { Vec::new() } else { suns_of(moment) };
         let glow = fog.sun_glow.clamp(0.0, 1.0);
-        let [x, y, z] = own.unwrap_or(lit.much);
+        let [x, y, z] = lit.much;
         let falloff = fog.falloff.map_or(0.0, |half| LN_2 / half.max(1e-6));
         let turn = lit.turn.to_radians();
         let high = fog.height - moment.camera.place.at[1];
@@ -117,11 +120,11 @@ impl Drawn {
         }
         numbers.extend([fog.density, high, falloff, fog.start].map(|x| x as f32));
         numbers.extend([x, y, z, fog.max as f32]);
-        numbers.extend(toward.map(|x| x as f32));
-        numbers.extend([glow as f32, r, g, b, 0.0]);
-        let around = lit.sky.filter(|_| own.is_none());
+        let around = lit.sky.filter(|_| !is_own);
         let has_sky = f32::from(u8::from(around.is_some()));
         numbers.extend([cos(turn) as f32, sin(turn) as f32, has_sky, 0.0]);
+        numbers.extend([glow as f32, suns.len() as f32, 0.0, 0.0]);
+        numbers.extend(suns.as_flattened());
         gpu.queue.write_buffer(input, 0, &bytes(&numbers));
         let around = around.map_or(&tools.none, |is| &is.mirrored);
         let view = wgpu::BindingResource::TextureView;
@@ -139,8 +142,12 @@ impl Drawn {
             entries: &entries,
         });
         // What fades away in front of a color of the screen becomes that color.
-        let fades = own.is_none() && matches!(moment.background, Behind::Screen(_));
-        (tools.pipelines[usize::from(fades)].clone(), group)
+        let fades = is_own || matches!(moment.background, Behind::Screen(_));
+        Ready {
+            over: tools.pipelines[usize::from(fades)].clone(),
+            left: tools.left.clone(),
+            group,
+        }
     }
 }
 
@@ -178,26 +185,19 @@ impl Tools {
             dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
             operation: wgpu::BlendOperation::Add,
         };
-        let stays = wgpu::BlendComponent {
-            src_factor: wgpu::BlendFactor::Zero,
-            ..wgpu::BlendComponent::REPLACE
-        };
         let over = wgpu::BlendState {
             color: less(wgpu::BlendFactor::One),
             alpha: less(wgpu::BlendFactor::One),
         };
         let fades = wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                dst_factor: wgpu::BlendFactor::One,
-                ..stays
-            },
+            color: less(wgpu::BlendFactor::Zero),
             alpha: less(wgpu::BlendFactor::Zero),
         };
         // Of a point where two things meet, each part is as far away as what is there. Without
         // that there would be a bright line around what stands in front of the fog.
-        let text: &str = kino_shade::wgsl!("fog.wgsl");
+        let text = [WAYS, kino_shade::wgsl!("fog.wgsl")].concat();
         let (text, point) = match samples {
-            1 => (text.into(), "kino_seen"),
+            1 => (text, "kino_seen"),
             _ => (
                 text.replace("depth_2d", "depth_multisampled_2d"),
                 "kino_seen_often",
@@ -211,9 +211,17 @@ impl Tools {
             };
             pipeline(gpu, &shader, &layout, (point, (target, true, samples), &[]))
         });
+        let count = [("kino_samples", f64::from(samples))];
+        let left = pipeline(
+            gpu,
+            &shader,
+            &layout,
+            ("kino_left", (LEFT.into(), true, 1), &count),
+        );
         Self {
             layout,
             pipelines,
+            left,
             none: around::none(gpu),
             sampler: around::evenly(gpu),
         }

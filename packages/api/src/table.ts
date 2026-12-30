@@ -2322,7 +2322,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/26\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/27\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.corners", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -2447,12 +2447,13 @@ export const TABLE = [
       { name: "start", is: "a number", needed: false },
       { name: "sunGlow", is: "a number", needed: false },
       { name: "max", is: "a number", needed: false },
+      { name: "dims", is: "a number", needed: false },
       { name: "color", is: "as in the example or null", needed: false },
       { name: "t", is: "a time in flicks", needed: false },
       { name: "T", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"density\":0.02,\"sight\":200,\"height\":2,\"falloff\":10,\"start\":5,\"sunGlow\":0.8,\"max\":0.9,\"color\":{\"space\":\"srgb\",\"v\":[0.8,0.85,0.9]},\"t\":705600000}",
+    example: "{\"scene\":\"sc_…\",\"density\":0.02,\"sight\":200,\"height\":2,\"falloff\":10,\"start\":5,\"sunGlow\":0.8,\"max\":0.9,\"dims\":0.5,\"color\":{\"space\":\"srgb\",\"v\":[0.8,0.85,0.9]},\"t\":705600000}",
   },
   {
     name: "scene.setHour", kind: "command", permission: "edit", cost: "quick", cancel: false,

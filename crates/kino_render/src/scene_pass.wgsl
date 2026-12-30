@@ -25,6 +25,13 @@ struct kino_Input {
     // By how much this picture lies beside where it should, in halves of a picture, and by how
     // much the samples of shadows are turned. Several of the same moment are other ones.
     moved: vec4f,
+    // The fog, as light gets lost in it, and the most of that. The light of the fog itself when it
+    // has a color, and whether it has. Then which of the lamps is the first of its suns, how many
+    // there are, how much of their light goes straight on, and how high above the ground at 0 the
+    // camera is.
+    fog: vec4f,
+    fog_color: vec4f,
+    fog_suns: vec4f,
 }
 
 // One light.
@@ -382,12 +389,97 @@ fn kino_in_sky(v: vec3f) -> vec3f {
     return vec3f(dot(way.xz, turn), way.y, dot(way.zx, vec2f(turn.x, -turn.y)));
 }
 
-// How much more of the light from all around something matte gets that faces `n`.
-fn kino_evenly_lit(n: vec3f) -> vec3f {
-    if !kino_has_sky {
-        return kino_open_matte;
+// Without a fog that light gets lost in, nobody pays for one.
+override kino_has_fog = false;
+// Where the point is that is lit.
+var<private> kino_here: vec3f;
+
+// Nothing goes further than that through a fog that lies on the ground, which is round.
+const kino_ROUND = 1e5;
+
+fn kino_upward(v: vec3f) -> f32 {
+    return dot(v, vec3f(kino_input.right.y, kino_input.up.y, kino_input.back.y));
+}
+
+// How much fog there is on a way from the point.
+fn kino_fog_on(way: vec3f, far: f32) -> f32 {
+    let high = kino_upward(kino_here) - kino_input.fog.y;
+    return kino_before(kino_input.fog, high, kino_upward(way), far);
+}
+
+fn kino_left_of(much: f32) -> f32 {
+    return max(exp(-much), 1.0 - kino_input.fog.w);
+}
+
+// How much of the light from all around comes through to a matte surface, half of which it is that
+// fog lies so thick above. For one that faces up that is twice the third exponential integral,
+// and for one that faces aside there is no name. Both are within 0.03 of what they stand for.
+fn kino_from_above(much: f32) -> f32 {
+    return exp(-much * (1.0 + 1.0 / (1.0 + 0.934 * pow(much, 0.67))));
+}
+fn kino_from_aside(much: f32) -> f32 {
+    return exp(-much - 1.161 * pow(much, 0.57));
+}
+fn kino_left_for_matte(n: vec3f) -> f32 {
+    let up = kino_upward(n);
+    let high = kino_upward(kino_here) - kino_input.fog.y;
+    let ground = max(kino_upward(kino_here) + kino_input.fog_suns.w, 0.0);
+    let above = kino_before(kino_input.fog, high, 1.0, kino_ROUND);
+    let below = kino_before(kino_input.fog, high, -1.0, ground);
+    let left = mix(
+        mix(kino_from_aside(below), kino_from_above(below), max(-up, 0.0)),
+        mix(kino_from_aside(above), kino_from_above(above), max(up, 0.0)),
+        0.5 + 0.5 * up,
+    );
+    return max(left, 1.0 - kino_input.fog.w);
+}
+
+// The same for a mirror that sees most from there. What is below is the ground.
+fn kino_left_for_mirror(way: vec3f, n: vec3f, r: f32) -> f32 {
+    let up = kino_upward(way);
+    let ground = max(kino_upward(kino_here) + kino_input.fog_suns.w, 0.0);
+    let far = select(kino_ROUND, min(ground / max(-up, 1e-9), kino_ROUND), up < 0.0);
+    return mix(kino_left_of(kino_fog_on(way, far)), kino_left_for_matte(n), r * r);
+}
+
+// The light of the fog itself from there, as something sees it that is rough and faces `n`.
+fn kino_fog_light(way: vec3f, n: vec3f, r: f32) -> vec3f {
+    if kino_input.fog_color.w > 0.0 {
+        return kino_input.fog_color.rgb;
     }
-    return textureSampleLevel(kino_mattes, kino_evenly, kino_in_sky(n), 0.0).rgb * kino_open_matte;
+    var all = kino_input.around.rgb;
+    if kino_has_sky {
+        let level = f32(textureNumLevels(kino_mirrors) - 1u);
+        let to = kino_dim_sky(kino_in_sky(way));
+        all *= textureSampleLevel(kino_mirrors, kino_evenly, to, level).rgb;
+    }
+    let first = u32(kino_input.fog_suns.x);
+    for (var at = first; at < first + u32(kino_input.fog_suns.y); at++) {
+        let sun = kino_lamps[at];
+        // What something matte gets of it is known without looking everywhere (Ramamoorthi and
+        // Hanrahan, "An efficient representation for irradiance environment maps", 2001).
+        let c = dot(n, sun.at.xyz);
+        const G = kino_AHEAD;
+        let even = 1.0 + 2.0 * G * c + 1.25 * G * G * (1.5 * c * c - 0.5)
+            - 0.046875 * G * G * G * G * (35.0 * c * c * c * c - 30.0 * c * c + 3.0);
+        let ahead = mix(kino_ahead(dot(way, sun.at.xyz)), even, r * r);
+        all += sun.color.rgb * 0.25 * mix(1.0, ahead, kino_input.fog_suns.z);
+    }
+    return all;
+}
+
+// How much more of the light from all around something matte gets that faces `n`. In a fog it is
+// all that it gets, and not how much more.
+fn kino_evenly_lit(n: vec3f) -> vec3f {
+    var light = vec3f(1.0);
+    if kino_has_sky {
+        light = textureSampleLevel(kino_mattes, kino_evenly, kino_in_sky(n), 0.0).rgb;
+    }
+    if kino_has_fog {
+        let sky = light * kino_input.around.rgb;
+        light = mix(kino_fog_light(n, n, 1.0), sky, kino_left_for_matte(n));
+    }
+    return light * kino_open_matte;
 }
 
 // The same for a mirror that is as rough as `r`.
@@ -395,7 +487,7 @@ fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
     // The sharper it is, the less it matters what stands beside (Lagarde and de Rousiers, 2014).
     let more = pow(max(dot(n, v), 1e-4) + kino_open, exp2(-16.0 * r * r - 1.0));
     let is_open = saturate(more - 1.0 + kino_open);
-    if !kino_has_sky {
+    if !kino_has_sky && !kino_has_fog {
         return vec3f(is_open);
     }
     // A rough one sends most of what comes from closer to where it faces (Lagarde and de
@@ -407,7 +499,18 @@ fn kino_mirrored(n: vec3f, v: vec3f, r: f32) -> vec3f {
     let first = min(floor(r * 4.0), 3.0);
     let part = (r * r * 16.0 - first * first) / (2.0 * first + 1.0);
     let level = first + select(part, part * part, first == 0.0);
-    let light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_sky(way), level).rgb;
+    var light = vec3f(1.0);
+    if kino_has_sky {
+        light = textureSampleLevel(kino_mirrors, kino_evenly, kino_in_sky(way), level).rgb;
+    }
+    if kino_has_fog {
+        let from_there = normalize(way);
+        let sky = light * kino_input.around.rgb;
+        light = mix(kino_fog_light(from_there, n, r), sky, kino_left_for_mirror(from_there, n, r));
+        if !kino_has_sky {
+            return light * is_open;
+        }
+    }
     // Nothing comes through the thing itself.
     let open = saturate(1.0 + dot(normalize(way), kino_faces));
     return light * open * open * is_open;
@@ -433,6 +536,19 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
             let way = kino_way(lamp, here);
             if way.w > 0.0 {
                 var sent = kino_from(is, way.xyz) * lamp.color.rgb * way.w;
+                if kino_has_fog {
+                    let is_sun = lamp.at.w < 0.0;
+                    let far = select(distance(lamp.at.xyz, here), kino_ROUND, is_sun);
+                    let much = kino_fog_on(way.xyz, far);
+                    let left = kino_left_of(much);
+                    sent *= left;
+                    // What a sun loses is in the light of the fog. Of a lamp a part goes on nearly
+                    // as before, and comes from all around.
+                    let lost = kino_left_of(much * (1.0 - kino_AHEAD * kino_input.fog_suns.z)) - left;
+                    if !is_sun && lost > 0.0 {
+                        all += kino_even(is) * lamp.color.rgb * way.w * 0.25 * lost;
+                    }
+                }
                 if kino_has_shadows && lamp.shadow.y > 0.0 && dot(sent, vec3f(1.0)) != 0.0 {
                     sent *= kino_shadow(lamp, here, faces, turn);
                 }
@@ -495,9 +611,11 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     let once = (kino_open * (2.0404 * color - 0.3324) - 4.7951 * color + 0.6417) * kino_open;
     let again = (once + 2.7552 * color + 0.6903) * kino_open;
     kino_open_matte = clamp(again, vec3f(kino_open), vec3f(1.0));
+    kino_here = in.here;
     let ready = kino_ready(
         s, select(-normal, normal, front != is_behind),
-        normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)), kino_input.around.rgb,
+        normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)),
+        select(kino_input.around.rgb, vec3f(1.0), kino_has_fog),
         in.position.xy,
     );
     let light = kino_lit(ready, in.here, faces, in.position.xy);

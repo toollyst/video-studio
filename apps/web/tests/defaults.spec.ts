@@ -203,7 +203,7 @@ test("two windows change two of them, and both stay", async ({ page, context }) 
   for (const one of [page, other]) {
     await expect(async () => {
       const { all } = JSON.parse(await call(one, "defaults.list"));
-      expect(all.new.fog).toEqual({ density: 0.05, falloff: 33 });
+      expect(all.new.fog).toEqual({ density: 0.05, dims: 1, falloff: 33 });
     }).toPass();
   }
 });

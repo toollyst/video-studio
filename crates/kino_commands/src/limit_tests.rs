@@ -29,7 +29,7 @@ scene.setSkyPhoto: sky.turn sky.lux
 sky.setWorld sky.addSun sky.setSun: world.light world.warm world.size world.angle world.long world.every
 sky.setWorld: world.suns world.far world.takes world.ahead world.part world.darker
 scene.setCorners: corners.reach corners.amount
-scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max
+scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max fog.dims fog.dims
 location.setEarth: earth.lat earth.long earth.north earth.zone
 audio.addClip audio.setClip: loud
 audio.setClip: fade
