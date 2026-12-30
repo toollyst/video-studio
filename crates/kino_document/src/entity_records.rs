@@ -67,7 +67,7 @@ record! {
     }
     /// Where it came from. `license` is a name or an expression of SPDX, but any text is kept.
     /// `date` is when it was received, and `from` says of which project or library it is. `made`
-    /// is one of [`CameFrom::MADE`]. `notice` is the text of the copyright, and `changed` whether
+    /// says who did: `human`, `mixed`, `ai` or `unknown`. `notice` is the text of the copyright, and `changed` whether
     /// it is not as it was received.
     CameFrom {
         by: String = String::new(), license: String = String::new(), url: String = String::new(),
@@ -293,11 +293,6 @@ pub fn too_long(code: &str) -> Option<u32> {
     let before = code.as_bytes().get(..LONGEST_CODE)?;
     let lines = before.iter().filter(|byte| **byte == b'\n').count() as u32;
     (code.len() > LONGEST_CODE).then_some(1 + lines)
-}
-
-impl CameFrom {
-    /// Who made it: people, people and a model, a model, or nobody knows.
-    pub const MADE: [&str; 4] = ["human", "mixed", "ai", "unknown"];
 }
 
 impl Entity {

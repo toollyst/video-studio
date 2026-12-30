@@ -113,6 +113,23 @@ fn args(id: PlacementId, layer: usize, more: &str) -> String {
 }
 
 #[test]
+fn a_layer_is_only_about_what_there_is() {
+    let (mut world, id) = stacked(&mut Dice(5), 2);
+    let before = world.project.to_files();
+    for wrong in ["evening", "", r#"position","at.z"#] {
+        let args = args(id, 0, &format!(r#""fields":["{wrong}"]"#));
+        let why = world.run("layer.set", &args).expect_err(wrong);
+        assert_eq!(why.code, Code::BadValue, "{why:?}");
+        assert!(why.say.starts_with("a layer cannot be about \""), "{why:?}");
+    }
+    assert!(world.project.to_files() == before);
+    for right in ["", r#""position""#, r#""facing","at.s""#] {
+        let args = args(id, 0, &format!(r#""fields":[{right}]"#));
+        world.run("layer.set", &args).expect(right);
+    }
+}
+
+#[test]
 fn switching_layers_changes_no_other_and_all_comes_back() {
     let mut dice = Dice(11);
     let (mut world, id) = stacked(&mut dice, 10);

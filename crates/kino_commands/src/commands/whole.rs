@@ -743,11 +743,7 @@ fn mirror(
     let glass = Glass(match axis.as_deref() {
         None | Some("x") => 0,
         Some("y") => 1,
-        Some("z") => 2,
-        Some(other) => {
-            let why = format!("there is no axis \"{other}\"");
-            return Err(Refusal::bad(why).fix("x, y or z"));
-        }
+        _ => 2,
     });
     let mut whole = Whole::of(work, id)?;
     let (scene, is) = work.placement(id)?;
@@ -827,12 +823,8 @@ fn mirror(
 
 fn paste(work: &mut Work, args: Paste) -> Done {
     let (from, keeps) = match args.place.as_deref() {
-        None | Some("start") => (args.from, false),
         Some("keep") => (args.from, true),
-        Some(other) => {
-            let why = format!("there is no \"{other}\"");
-            return Err(Refusal::bad(why).fix("start or keep"));
-        }
+        _ => (args.from, false),
     };
     let mut seen = BTreeSet::from([from]);
     let whole = Whole::of(work, from)?;

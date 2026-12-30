@@ -77,6 +77,42 @@ fn everything_is_described() {
 }
 
 #[test]
+fn a_word_that_is_none_of_those_there_are_is_refused() {
+    let mut world = World::new();
+    let before = world.project.to_files();
+    let mut count = 0;
+    for one in about().filter(|one| one.kind == Kind::Command) {
+        for arg in one.args {
+            let Shape::Word(words) = arg.is else {
+                continue;
+            };
+            count += 1;
+            for wrong in ["evening", " ", &words[0].to_uppercase()] {
+                if words.contains(&wrong) {
+                    continue;
+                }
+                // Nothing else is there, so it is refused before anybody looks for the rest.
+                let args = format!(r#"{{"{}":"{wrong}"}}"#, arg.name);
+                let why = world.run(one.name, &args).expect_err(one.name);
+                let say = format!("\"{}\" cannot be \"{wrong}\"", arg.name);
+                assert_eq!((why.code, why.say), (Code::BadValue, say), "{}", one.name);
+                let fix = why.fix.unwrap();
+                assert!(words.iter().all(|word| fix.contains(word)), "{fix}");
+            }
+        }
+    }
+    assert!(count > 40, "{count}");
+    assert!(world.project.to_files() == before);
+    for name in ["project.setCalc", "project.tryCalc"] {
+        let one = about().find(|one| one.name == name).unwrap();
+        let Shape::Word(words) = one.args[0].is else {
+            panic!("{name}")
+        };
+        assert_eq!(words, kino_document::WAYS.map(|way| way.name), "{name}");
+    }
+}
+
+#[test]
 fn what_is_refused_leaves_no_trace() {
     refused_leaves_no_trace(2);
 }
@@ -231,13 +267,13 @@ film.setFormat {"film":"$film","startTimecode":"00:00:00;00"} | badValue | "star
 film.setFormat {"film":"$film","fps":[30000,1001],"startTimecode":"00:01:00;00"} | badValue | "startTimecode" should not be "00:01:00;00": it is left out in drop frame
 film.setFormat {"film":"$film","fps":[24,0]} | badValue | "fps" should be a list of 2, each a whole number from 1 to 4294967295
 film.setGrade {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
-film.setGrade {"film":"$film","bright":1,"transform":"film"} | badValue | there is no color transform "film"
+film.setGrade {"film":"$film","bright":1,"transform":"film"} | badValue | "transform" cannot be "film"
 film.setGrade {"film":"$film","transform":"agx","bright":20.1} | outOfRange | "bright" goes from -20 to 20
 film.setGrade {"film":"$film","contrast":-0.1} | outOfRange | "contrast" goes from 0 to 10
 film.setGrade {"film":"$film","temperature":999} | outOfRange | "temperature" goes from 1000 to 15000
 film.setGrade {"film":"$film","tint":151} | outOfRange | "tint" goes from -150 to 150
 film.setFormat {"film":"fi_00000000000000000000000000"} | unknownId | there is no film fi_00000000000000000000000000
-entity.create {"name":"a","kind":"smoke"} | badValue | nothing of the kind "smoke" can be made
+entity.create {"name":"a","kind":"smoke"} | badValue | "kind" cannot be "smoke"
 entity.create {"name":"a","kind":"shape"} | badValue | "body" is missing
 entity.create {"name":"a","kind":"shape","body":{"shape":"torus"}} | badValue | there is no such "shape" in the body
 entity.create {"name":"a","kind":"shape","body":{"shape":"ball","params":{"size":1}}} | badValue | "size" is not known in this body
@@ -289,7 +325,7 @@ camera.createFromView {"scene":"$set","name":"a","view":{"p":[0,0,0],"sensor":[0
 scene.setSky {"scene":"$set"} | badValue | "sky" is missing
 scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,2]}}} | outOfRange | each number of "color" goes from 0 to 1
 scene.setSky {"scene":"$set","sky":{"kind":"color","color":{"space":"p3","v":[0,0,1],"nits":0}}} | badValue | "nits" in "color" is how bright a color on the screen is, and more than 0
-scene.setSky {"scene":"$set","sky":{"kind":"dusk"}} | badValue | "sky" should say its "kind"
+scene.setSky {"scene":"$set","sky":{"kind":"dusk"}} | badValue | there is no sky of the "kind" "dusk"
 scene.create {"name":"a","newLocation":"lo_00000000000000000000000000","location":"lo_01kdvdna03e008000000000003"} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","newLocation":null} | badValue | a scene needs either "location" or "newLocation"
 scene.create {"name":"a","location":"lo_00000000000000000000000000"} | unknownId | there is no location lo_00000000000000000000000000
@@ -323,7 +359,7 @@ shot.setNumber {"shot":"sh_01kdvdna0pe00800000000000p","number":"001-0020"} | nu
 batch {"name":"a","commands":[{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"Hero"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0qe00800000000000q","number":"2"}},{"name":"shot.setNumber","args":{"shot":"sh_01kdvdna0pe00800000000000p","number":"hero"}}]} | numberTaken | command 3: "hero" was the number of a shot before
 scene.setNumber {"scene":"$set","number":""} | badValue | "number" should be a text in one line that is not empty
 scene.setNumber {"scene":"sc_00000000000000000000000000","number":"1"} | unknownId | there is no scene sc_00000000000000000000000000
-project.setShotNumbers {"style":"roman"} | badValue | shots cannot be numbered in "roman"
+project.setShotNumbers {"style":"roman"} | badValue | "style" cannot be "roman"
 batch {"name":"a","commands":[{"name":"batch","args":{"name":"b","commands":[{"name":"history.undo"}]}}]} | badValue | command 1: command 1: history.undo cannot be part of a batch
 history.undo {"steps":2} | badValue | "steps" is not known here
 entity.rename {"entity":"$nobody","name":"a"} | unknownId | no line before this one makes "nobody"

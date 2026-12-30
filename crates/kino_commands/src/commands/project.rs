@@ -11,7 +11,7 @@ define! {
         ["계산법 바꾸기", "Change a way of calculating"],
     SetCalc {
         /// What is calculated.
-        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr"],
+        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr", "lens"],
         /// The number of the way. `project.calc` says which ones there are.
         to: i64 => ["1"],
     }

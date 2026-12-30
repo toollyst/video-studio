@@ -289,10 +289,7 @@ fn clear(work: &mut Work, args: Clear) -> Done {
             let all = &mut Kept::default();
             stays = all.rests_at(work.project, id, t).map_err(why)?;
         }
-        None | Some("start") => {}
-        Some(other) => {
-            return Err(Refusal::bad(format!("there is no \"{other}\"")).fix("now or start"));
-        }
+        _ => {}
     }
     if let Some(motion) = work.project.motions.get(&(scene, id)) {
         let (at, mut takes) = (Place::Motion(scene, id), motion.takes.clone());

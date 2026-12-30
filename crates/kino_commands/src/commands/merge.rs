@@ -15,7 +15,7 @@ use kino_evaluate::{
 };
 use kino_math::{AxisOrder, FLICKS_PER_SECOND, Quat, Time};
 
-use super::layer::{ADD_BY, MODE, One, known};
+use super::layer::One;
 use super::motion::Spot;
 use crate::about::define;
 use crate::envelope::{Code, Refusal};
@@ -1281,8 +1281,6 @@ fn merge_down(work: &mut Work, args: MergeDown) -> Done {
 }
 
 fn convert(work: &mut Work, args: Convert) -> Done {
-    known(MODE, Some(&args.mode))?;
-    known(ADD_BY, args.add_by.as_ref())?;
     let one = begin(work, args.placement, args.layer)?;
     is_free(&one.is)?;
     if one.is.mode == args.mode {

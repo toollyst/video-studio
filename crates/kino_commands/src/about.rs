@@ -160,7 +160,7 @@ const fn same(a: &[u8], b: &[u8]) -> bool {
 ///
 /// This makes `struct Rename`, reads it from what somebody sent, and calls
 /// `rename(work, Rename { … })`. An `Option` may be left out. After the type there can be
-/// `where ["a", "b"]` for the only texts it can be, `= new` for the id of something that is
+/// `where ["a", "b"]` for the only texts it can be, which is made sure of, `= new` for the id of something that is
 /// made, and `=> ["{}"]` for examples. `-> SHAPE` after the name is what the answer looks like,
 /// and `when ["joint"]` after the titles is what has to be so before it can be done.
 macro_rules! define {
@@ -185,6 +185,10 @@ macro_rules! define {
                 /// When something is wrong, missing or not known.
                 #[allow(unused_mut)]
                 pub fn read(mut args: $crate::args::Args) -> $crate::work::Done<Self> {
+                    $($crate::about::define!(
+                        @one_of args, $crate::about::define!(@name $field $($written)?),
+                        $($($word)+)?
+                    );)*
                     let all = Self { $($field: <$type as $crate::shape::Arg>::take(
                         &mut args,
                         $crate::about::define!(@name $field $($written)?),
@@ -234,6 +238,10 @@ macro_rules! define {
     };
     (@name $field:ident) => { stringify!($field) };
     (@name $field:ident $written:literal) => { $written };
+    (@one_of $args:ident, $name:expr,) => {};
+    (@one_of $args:ident, $name:expr, $($word:literal)+) => {
+        $args.one_of($name, &[$($word),+])?
+    };
     (@is $type:ty) => { <$type as $crate::shape::Arg>::SHAPE };
     (@is $type:ty, $($word:literal)+) => { $crate::shape::Shape::Word(&[$($word),+]) };
     (@new $type:ty, $name:expr) => { None };

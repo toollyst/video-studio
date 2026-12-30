@@ -342,8 +342,8 @@ const REFUSED: &str = r##"
 "target":"$none" | UnknownId | no placement
 "soft":1 | BadValue | "target" is missing
 "kind":"drag","target":"$box" | BadValue | drag
-"target":"$box","side":"above" | BadValue | the side "above"
-"target":"$box","when":"soon" | BadValue | the when "soon"
+"target":"$box","side":"above" | BadValue | "side" cannot be "above"
+"target":"$box","when":"soon" | BadValue | "when" cannot be "soon"
 "target":"$box","soft":-1 | OutOfRange | soft
 "target":"$box","limit":-1 | OutOfRange | limit
 "target":"$box","distance":-1 | OutOfRange | distance

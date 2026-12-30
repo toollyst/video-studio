@@ -2125,7 +2125,7 @@ export const TABLE = [
     name: "project.setCalc", kind: "command", permission: "person", cost: "quick", cancel: false,
     title: { ko: "계산법 바꾸기", en: "Change a way of calculating" },
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\"", needed: true },
       { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],
@@ -2151,7 +2151,7 @@ export const TABLE = [
     name: "project.tryCalc", kind: "question", permission: "see", cost: "long", cancel: false,
     title: { ko: "계산법 바꾸면 달라지는 것", en: "What another way of calculating changes" },
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\"", needed: true },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\"", needed: true },
       { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    Body, CameFrom, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR,
-    Place, PlacementId, Project, Property, Step, Value, range,
+    Body, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Place,
+    PlacementId, Project, Property, Step, Value, range,
 };
 use kino_math::Time;
 
@@ -214,7 +214,7 @@ fn create(work: &mut Work, args: Create) -> Done {
             let empty = || Is::Object(Vec::new()).into();
             (&*kind, body.unwrap_or_else(empty))
         }
-        "light" => {
+        _ => {
             let sun = || {
                 Json::from(Is::Object(vec![(
                     "shape".into(),
@@ -223,15 +223,8 @@ fn create(work: &mut Work, args: Create) -> Done {
             };
             ("light", body.unwrap_or_else(sun))
         }
-        _ => {
-            let why = format!("nothing of the kind \"{kind}\" can be made");
-            return Err(Refusal::bad(why).fix("the kinds are shape, point, camera and light"));
-        }
     };
-    let category = match category {
-        Some(category) => counted(category)?,
-        None => category_of_kind.into(),
-    };
+    let category = category.unwrap_or_else(|| category_of_kind.into());
     let body = known(&kind, body)?;
     add(work, id, name.some()?, kind, category, body)
 }
@@ -261,33 +254,10 @@ fn rename(work: &mut Work, Rename { entity: id, name }: Rename) -> Done {
     work.set(Place::Entity(id), &[Step::Field("name")], &name.some()?)
 }
 
-/// What there is to be found in the library.
-const CATEGORIES: [&str; 9] = [
-    "person",
-    "vehicle",
-    "prop",
-    "background",
-    "light",
-    "camera",
-    "sound",
-    "title",
-    "point",
-];
-
-fn counted(category: String) -> Done<String> {
-    if CATEGORIES.contains(&&*category) {
-        return Ok(category);
-    }
-    let why = format!("nothing counts as \"{category}\"");
-    let known = CATEGORIES.join(", ");
-    Err(Refusal::bad(why).fix(format!("these are known: {known}")))
-}
-
 fn set_category(work: &mut Work, args: SetCategory) -> Done {
     work.entity(args.entity)?;
-    let category = counted(args.category)?;
     let at = Place::Entity(args.entity);
-    work.set(at, &[Step::Field("category")], &category)
+    work.set(at, &[Step::Field("category")], &args.category)
 }
 
 fn set_cruise(work: &mut Work, args: SetCruise) -> Done {
@@ -636,12 +606,6 @@ fn property(name: &str, of: &str) -> Done<&'static Property> {
 fn set_source(work: &mut Work, args: SetSource) -> Done {
     let id = args.entity;
     let mut source = work.entity(id)?.source.clone();
-    if let Some(made) = &args.made
-        && !CameFrom::MADE.contains(&made.as_str())
-    {
-        let why = format!("\"made\" cannot be \"{made}\"");
-        return Err(Refusal::bad(why).fix(format!("it is one of {}", CameFrom::MADE.join(", "))));
-    }
     for (to, is) in [
         (&mut source.by, args.by),
         (&mut source.license, args.license),

@@ -1,7 +1,8 @@
 //! What lies on what when several layers move one thing.
 
 use kino_document::{
-    Change, Field, Json, Key, Keyed, Keys, Layer, LayerId, Place, PlacementId, Step, TakeId, Value,
+    Change, Field, Json, Key, Keyed, Keys, Layer, LayerId, Own, Place, PlacementId, Step, TakeId,
+    Value,
 };
 use kino_evaluate::cut;
 use kino_math::Time;
@@ -166,24 +167,26 @@ impl One {
     }
 }
 
-/// Whether a word is one of the two that there are.
-pub fn known((name, all): (&str, [&str; 2]), is: Option<&String>) -> Done {
-    match is.filter(|is| !all.contains(&is.as_str())) {
-        Some(is) => {
-            let why = format!("\"{name}\" cannot be \"{is}\"");
-            Err(Refusal::bad(why).fix(all.join(" or ")))
-        }
-        None => Ok(()),
-    }
+/// Whether a layer can be about all of these: where something is, how it is turned, and what has
+/// keys. What it is about already is allowed too.
+fn can_be_about(work: &Work, id: PlacementId, is: &Layer, fields: &[String]) -> Done {
+    let placement = &work.placement(id)?.1;
+    let own = Own::of(placement, work.entity(placement.entity)?);
+    let there = is.channels.iter().map(|row| &row.field).chain(&is.fields);
+    let there: Vec<_> = there.collect();
+    let wrong = |field: &&String| {
+        let can = ["position", "facing"].contains(&field.as_str()) || there.contains(field);
+        !can && own.keyed(field).is_none()
+    };
+    let Some(field) = fields.iter().find(wrong) else {
+        return Ok(());
+    };
+    let why = format!("a layer cannot be about \"{field}\" here");
+    Err(Refusal::bad(why).fix("position, facing or a value that can have keys"))
 }
-
-pub const MODE: (&str, [&str; 2]) = ("mode", ["add", "over"]);
-pub const ADD_BY: (&str, [&str; 2]) = ("addBy", ["layer", "axes"]);
 
 fn add(work: &mut Work, args: Add) -> Done {
     let id = args.placement;
-    known(MODE, args.mode.as_ref())?;
-    known(ADD_BY, args.add_by.as_ref())?;
     let mode = args.mode.unwrap_or_else(|| "add".into());
     let usual = if mode == "add" { "layer" } else { "" };
     let at = Place::Motion(work.placement(id)?.0, id);
@@ -203,8 +206,6 @@ fn add(work: &mut Work, args: Add) -> Done {
 
 fn set(work: &mut Work, args: SetLayer) -> Done {
     let one = One::of(work, args.placement, args.layer)?;
-    known(MODE, args.mode.as_ref())?;
-    known(ADD_BY, args.add_by.as_ref())?;
     let mut by = args.add_by;
     if let Some(mode) = &args.mode {
         one.put(work, "mode", mode)?;
@@ -218,6 +219,7 @@ fn set(work: &mut Work, args: SetLayer) -> Done {
         one.put(work, "name", &name.0)?;
     }
     if let Some(fields) = &args.fields {
+        can_be_about(work, args.placement, &one.is, fields)?;
         one.put(work, "fields", fields)?;
     }
     for (name, to) in [
@@ -298,14 +300,7 @@ fn fade(work: &mut Work, args: Fade) -> Done {
     let when = When::own(work, args.placement, args.t, args.film_t)?;
     when.placed()?;
     let t = when.t;
-    let before = match args.side.as_deref() {
-        None | Some("after") => false,
-        Some("before") => true,
-        Some(side) => {
-            let why = format!("there is no side \"{side}\"");
-            return Err(Refusal::bad(why).fix("after or before"));
-        }
-    };
+    let before = args.side.as_deref() == Some("before");
     if args.len.flicks() <= BRIEF {
         return Err(Refusal::range("\"len\" is at least a millisecond"));
     }

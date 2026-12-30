@@ -2054,7 +2054,7 @@ export type Args = {
   /** Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done. */
   "project.setCalc": {
     /** What is calculated. */
-    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr";
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens";
     /** The number of the way. `project.calc` says which ones there are. */
     to: number;
   };
@@ -2068,7 +2068,7 @@ export type Args = {
   /** How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found. */
   "project.tryCalc": {
     /** What is calculated. */
-    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr";
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens";
     /** The number of the way. */
     to: number;
   };

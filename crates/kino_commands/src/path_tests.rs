@@ -354,7 +354,6 @@ const REFUSED: &str = r#"
 movePoints "points":["F","N"],"by":[1,0,0] UnknownId
 movePoints "points":["F"],"by":[1.7e308,0,0] OutOfRange
 setPointShape "point":"N","shape":"auto" UnknownId
-setPointShape "point":"F","shape":"round" BadValue
 setPointShape "point":"F","shape":"auto","in":[1,0,0] BadValue
 insertPoint "after":"N","u":0.5,"point":"N" UnknownId
 insertPoint "after":"F","u":0,"point":"N" BadValue

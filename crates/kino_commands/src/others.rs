@@ -630,7 +630,7 @@ define! {
         ["계산법 바꾸면 달라지는 것", "What another way of calculating changes"],
     TryCalc {
         /// What is calculated.
-        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr"],
+        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr", "lens"],
         /// The number of the way.
         to: i64 => ["1"],
     }

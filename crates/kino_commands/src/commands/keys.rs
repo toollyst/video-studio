@@ -699,10 +699,6 @@ fn set_key_shape(work: &mut Work, args: SetKeyShape) -> Done {
     let when = When::said(work, row.id, [args.t, args.film_t, args.own])?;
     let key = row.needed(work, &when)?;
     if let Some(shape) = &args.shape {
-        let fix = "auto, line, step, jump or free";
-        if !["auto", "line", "step", "jump", "free"].contains(&shape.as_str()) {
-            return Err(Refusal::bad(format!("there is no \"{shape}\"")).fix(fix));
-        }
         if row.keyed == Keyed::Switch && !["step", "jump"].contains(&shape.as_str()) {
             let why = format!("there is nothing between on and off for \"{}\"", row.field);
             return Err(Refusal::bad(why).fix("step or jump"));

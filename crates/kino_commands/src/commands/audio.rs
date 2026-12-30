@@ -169,10 +169,6 @@ fn push(work: &mut Work, film: FilmId, list: &'static str, index: usize, is: Jso
 /// The bus of the film for this kind of sounds. When there is none it is made, and the one of the
 /// whole film before it.
 fn bus_for(work: &mut Work, film: FilmId, kind: &str, new: [BusId; 2]) -> Done<BusId> {
-    if !["dialogue", "effects", "ambience", "music"].contains(&kind) {
-        let why = format!("there is no bus for \"{kind}\"");
-        return Err(Refusal::bad(why).fix("they are dialogue, effects, ambience and music"));
-    }
     let mut to = None;
     for (kind, id) in ["master", kind].into_iter().zip([new[1], new[0]]) {
         let buses = &work.film(film)?.audio.buses;
@@ -332,15 +328,11 @@ fn set_clip(work: &mut Work, args: SetClip) -> Done {
         let begins = begins(work.project, film, &is).map_err(Refusal::bad)?;
         let anchor = match to.as_str() {
             "shot" => on_shot(work, film, begins)?,
-            "film" => Anchor {
+            _ => Anchor {
                 to,
                 offset: begins,
                 ..Anchor::default()
             },
-            _ => {
-                let why = format!("a sound cannot go along with \"{to}\"");
-                return Err(Refusal::bad(why).fix("it can be shot or film"));
-            }
         };
         work.set(at, &[Step::Field("anchor")], &anchor)?;
     }
@@ -361,13 +353,6 @@ fn set_clip(work: &mut Work, args: SetClip) -> Done {
         work.set(at, &FADED, &faded)?;
     }
     let end = args.on_shot_end;
-    if let Some(end) = end
-        .as_ref()
-        .filter(|end| !["goOn", "cut"].contains(&end.as_str()))
-    {
-        let why = format!("\"{end}\" is nothing that can happen at the end of a shot");
-        return Err(Refusal::bad(why).fix("it can be goOn or cut"));
-    }
     let all: [Given; 5] = [
         ("name", name.as_ref().map(|is| is as _)),
         ("gain", gain.as_ref().map(|is| is as _)),

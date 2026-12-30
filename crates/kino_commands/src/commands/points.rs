@@ -184,15 +184,11 @@ fn set_shape(work: &mut Work, args: SetPointShape) -> Done {
             let why = "only a point that is \"free\" has \"in\" and \"out\"";
             return Err(Refusal::bad(why));
         }
-        "auto" | "corner" => {
+        _ => {
             for point in &mut line.points[corner] {
                 point.shape.clone_from(&args.shape);
                 (point.r#in, point.out) = (None, None);
             }
-        }
-        _ => {
-            let why = format!("there is no shape \"{}\"", args.shape);
-            return Err(Refusal::bad(why).fix("the shapes are auto, corner and free"));
         }
     }
     line.done(work, None)

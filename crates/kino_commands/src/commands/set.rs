@@ -10,6 +10,7 @@ use kino_document::{
 use kino_evaluate::{goes_somewhere, rig_shown};
 
 use super::motion::{Spot, widen};
+use super::scene::is_kind_of_sky;
 use crate::about::define;
 use crate::args::Args;
 use crate::envelope::Refusal;
@@ -334,6 +335,9 @@ fn apply(work: &mut Work, args: ApplySet) -> Done {
     }
     if let Some(sky) = set.raw("sky") {
         let sky: Sky = sky.to().map_err(|problem| problem.named("sky"))?;
+        if sky.kind.is_some() {
+            is_kind_of_sky(sky.kind.as_deref())?;
+        }
         for light in [sky.sun, sky.moon].into_iter().flatten() {
             if !made.contains(&Place::Placement(scene, light)) {
                 let id = old(&light.to_string());

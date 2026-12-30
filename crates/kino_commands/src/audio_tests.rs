@@ -457,17 +457,17 @@ fn what_cannot_be_is_said() {
         (
             "audio.setClip",
             format!(r#"{{"clip":"{sound}","to":"bar"}}"#),
-            "cannot go along",
+            "\"to\" cannot be",
         ),
         (
             "audio.setClip",
             format!(r#"{{"clip":"{sound}","onShotEnd":"fade"}}"#),
-            "nothing that can happen",
+            "\"onShotEnd\" cannot be",
         ),
         (
             "audio.setTrack",
             format!(r#"{{"film":"{film}","track":"{track}",{new},"bus":"master"}}"#),
-            "no bus",
+            "\"bus\" cannot be",
         ),
         (
             "batch",

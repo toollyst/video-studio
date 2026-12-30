@@ -387,6 +387,12 @@ fn the_camera_that_is_there_goes_to_where_the_set_has_its_own() {
         };
     let given = |id: PlacementId| format!(r#"{},"camera":"{id}""#, with(SEED));
 
+    let evening = SMALL.replace(r#""kind":"color""#, r#""kind":"evening""#);
+    assert!(evening != SMALL);
+    let why = put(&mut world, scene, &evening, &given(camera)).unwrap_err();
+    assert_eq!(why.say, r#"there is no sky of the "kind" "evening""#);
+    assert!(world.project.to_files() == before);
+
     put(&mut world, scene, SMALL, &given(camera)).unwrap();
     let now = &world.project;
     assert_eq!(

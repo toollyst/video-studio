@@ -137,19 +137,24 @@ pub fn put_sky(work: &mut Work, id: SceneId, sky: &Sky) -> Done {
     work.set(at, &[Step::Field("sky")], sky)
 }
 
+pub fn is_kind_of_sky(kind: Option<&str>) -> Done {
+    if let Some("day" | "hour" | "photo" | "color") = kind {
+        return Ok(());
+    }
+    let why = kind.map_or("\"sky\" should say its \"kind\"".into(), |kind| {
+        format!("there is no sky of the \"kind\" \"{kind}\"")
+    });
+    Err(Refusal::bad(why).fix("the kinds are day, hour, photo and color"))
+}
+
 /// A sky of which this version knows everything.
 fn known_sky(sky: Json) -> Done<Sky> {
     let Is::Object(all) = &sky.is else {
         return Err(Refusal::bad("\"sky\" should be a group in { }"));
     };
-    let has_color = match sky.get("kind").and_then(|kind| kind.is.text()) {
-        Some("day" | "hour" | "photo") => false,
-        Some("color") => true,
-        _ => {
-            let why = "\"sky\" should say its \"kind\"";
-            return Err(Refusal::bad(why).fix("the kinds are day, hour, photo and color"));
-        }
-    };
+    let kind = sky.get("kind").and_then(|kind| kind.is.text());
+    is_kind_of_sky(kind)?;
+    let has_color = kind == Some("color");
     if all.len() != 1 + usize::from(has_color) {
         return Err(Refusal::bad("something in this \"sky\" is not known"));
     }

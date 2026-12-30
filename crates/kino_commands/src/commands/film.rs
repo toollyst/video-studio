@@ -80,10 +80,6 @@ fn rename_project(work: &mut Work, RenameProject { name }: RenameProject) -> Don
 }
 
 fn set_shot_numbers(work: &mut Work, SetShotNumbers { style }: SetShotNumbers) -> Done {
-    if style != "tens" && style != "letters" {
-        let why = format!("shots cannot be numbered in \"{style}\"");
-        return Err(Refusal::bad(why).fix("tens is 012-0030, letters is 12A"));
-    }
     work.set(Place::Project, &[Step::Field("shotNumbers")], &style)
 }
 
@@ -127,10 +123,6 @@ fn set_grade(work: &mut Work, args: SetGrade) -> Done {
     let id = args.film;
     work.film(id)?;
     if let Some(name) = args.transform {
-        if !Output::KNOWN.iter().any(|(is, _)| *is == name) {
-            let why = format!("there is no color transform \"{name}\"");
-            return Err(Refusal::bad(why).fix("they are aces2, agx and plain"));
-        }
         let output = Output::newest(&name);
         work.set(Place::Film(id), &[Step::Field("output")], &output)?;
     }

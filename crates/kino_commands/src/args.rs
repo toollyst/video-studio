@@ -29,6 +29,23 @@ impl Args {
         Some(self.0.remove(at).1).filter(|json| json.is != Is::Nothing)
     }
 
+    /// Makes sure that a text is one of those there are. Otherwise a word that is typed wrong
+    /// would be taken as something that nobody said.
+    ///
+    /// # Errors
+    /// When it is another one.
+    pub fn one_of(&self, name: &str, all: &[&'static str]) -> Done {
+        let is = self.0.iter().find(|(is, _)| is == name);
+        let is = is.and_then(|(_, json)| json.is.text());
+        match is.filter(|is| !all.contains(is)) {
+            Some(is) => {
+                let why = format!("\"{name}\" cannot be \"{is}\"");
+                Err(Refusal::bad(why).fix(either(all)))
+            }
+            None => Ok(()),
+        }
+    }
+
     /// `None` when it is not there.
     ///
     /// # Errors
@@ -77,6 +94,16 @@ pub fn within(all: Vec<Limit>) -> Done {
         _ => Code::OutOfRange,
     };
     Err(Refusal::new(code, first.say).fix(first.fix))
+}
+
+/// `x, y or z`.
+fn either(all: &[&'static str]) -> String {
+    let word = |word: &&'static str| if word.is_empty() { "\"\"" } else { word };
+    let all: Vec<_> = all.iter().map(word).collect();
+    match &all[..] {
+        [all @ .., last] if !all.is_empty() => format!("{} or {last}", all.join(", ")),
+        _ => all.concat(),
+    }
 }
 
 pub fn missing(name: &str) -> Refusal {

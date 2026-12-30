@@ -118,7 +118,7 @@ pub fn set_facing(work: &mut Work, args: SetFacing) -> Done {
             within(range::reach(along.reach))?;
             facing.along = Some(along);
         }
-        "at" => {
+        _ => {
             let target = args.target.ok_or_else(|| missing("target"))?;
             if target == id {
                 return Err(Refusal::bad("it cannot look at itself"));
@@ -129,10 +129,6 @@ pub fn set_facing(work: &mut Work, args: SetFacing) -> Done {
             let mut at = LookAt::default();
             (at.target.placement, at.target.part) = (Some(target), args.part);
             facing.at = Some(at);
-        }
-        kind => {
-            let why = format!("there is no \"{kind}\"");
-            return Err(Refusal::bad(why).fix("stand, along or at"));
         }
     }
 
@@ -186,11 +182,7 @@ fn says_early(work: &Work, args: &SetFacing) -> Done<Option<(Spot, Option<Early>
             when.placed()?;
             Some(Early::At(when.t))
         }
-        word @ (Early::START | Early::ALWAYS) => Some(Early::Word(word.into())),
-        word => {
-            let why = format!("there is no \"{word}\" for \"early\"");
-            return Err(Refusal::bad(why).fix("usual, start, always or here"));
-        }
+        word => Some(Early::Word(word.into())),
     };
     let scene = work.placement(args.placement)?.0;
     let motion = work.project.motions.get(&(scene, args.placement));
