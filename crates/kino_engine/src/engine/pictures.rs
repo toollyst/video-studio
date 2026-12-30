@@ -32,6 +32,8 @@ pub(crate) struct State {
     pub smaller: Option<[u32; 2]>,
     /// Whether somebody is bringing some of its levels.
     coming: bool,
+    /// Whether its file came while somebody was still looking for it.
+    came: bool,
     /// The path of its file, when that is not what it was, and what is wrong with it.
     pub wrong: Option<(String, Broken)>,
 }
@@ -277,11 +279,16 @@ impl Album {
             Some(_) => Ok(()),
             None => Err("not all of it could be read".into()),
         });
+        let again = std::mem::take(&mut state.came) && end.is_err();
         if end.is_err() {
             self.on_card.is_wrong(key);
             self.known.remove(&key);
         }
         state.end = Some(end);
+        if again {
+            // It was not found there before, and now it is asked for again.
+            self.all.remove(&key);
+        }
     }
 
     /// Nobody brings this one any more. What is there of it stays, and whoever needs more asks
@@ -610,11 +617,16 @@ impl Engine {
         Some(say)
     }
 
-    /// A file came into the folder of the project. Where it was missing, it is asked for again.
+    /// A file came into the folder of the project. Where it was missing, it is asked for again,
+    /// also when somebody who began to look for it before finds nothing.
     pub fn picture_came(&mut self, asset: &str) {
         let wrong = |state: &State| matches!(state.end, Some(Err(_)));
         let all = &mut self.album.get_mut().all;
-        all.retain(|_, (file, state)| file.asset != asset || !wrong(state));
+        all.retain(|_, (file, state)| {
+            let is = file.asset == asset;
+            state.came |= is && state.coming;
+            !is || !wrong(state)
+        });
         self.still = None;
     }
 

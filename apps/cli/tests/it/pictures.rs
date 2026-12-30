@@ -219,7 +219,12 @@ fn a_frame_is_named_by_its_number_or_a_moment() {
     if !has_card(&folder) {
         return;
     }
-    let draw = |words: &str| draw(&folder, &format!("--size 32x18 --samples 1 --ways 0 {words}"));
+    let draw = |words: &str| {
+        draw(
+            &folder,
+            &format!("--size 32x18 --samples 1 --ways 0 {words}"),
+        )
+    };
     for (at, n) in [
         ("1764000000", "60"),
         ("2.499s", "59"),
@@ -312,8 +317,8 @@ fn a_scene_made_by_hand_is_the_picture_it_was_there() {
         return;
     }
     let project = root().join("tests/projects/by-hand");
-    // What is on screen is made with less than a file.
-    let words = "--frame 0 --size 960x540 --ways 1 -o a.PNG";
+    // The page draws it like that in its test.
+    let words = "--frame 0 --size 960x540 --samples 1 --ways 0 -o a.PNG";
     let (number, _, beside) = said(kino(&folder, "picture").arg(project).args(words.split(' ')));
     assert_eq!((number, beside.as_str()), (0, ""));
     let expected = root().join("tests/images/by-hand.png");

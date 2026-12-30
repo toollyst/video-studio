@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use kino_engine::{
-    Camera, Engine, Files, Folder, Is, Json, Picture, Project, Small, Through, picture_file,
-    run_file, set_of, sum,
+    Camera, Engine, Files, Folder, Is, Json, Picture, PictureKey, Project, Small, Through,
+    picture_file, run_file, set_of, sum,
 };
 use kino_math::color::Space;
 use kino_media::PngWriter;
@@ -728,6 +728,33 @@ fn a_small_picture_is_drawn_again_when_its_file_comes() {
         "{before:?} {after:?}"
     );
     assert!(draw(&mut shown, Some(print)).is_none());
+}
+
+/// Whoever brings files looks for one and finds nothing, and says so only after the file came.
+#[test]
+fn a_file_that_comes_while_it_is_looked_for_is_asked_for_again() {
+    let Some(engine) = engine() else { return };
+    let folder = folder("map-late").1;
+    let mut shown = Shown { engine, folder };
+    let asset = "a".repeat(64);
+    let on = format!(r#""emission_color":{}"#, map(&asset, ""));
+    let mut asked = |came: bool| {
+        shown.draw(BOX, "", &on, 8);
+        let wanted = shown.engine.take_wanted();
+        let key = wanted
+            .split(r#""key":""#)
+            .nth(1)
+            .and_then(|key| u64::from_str_radix(key.split('"').next()?, 16).ok());
+        let key = PictureKey(key.unwrap_or_else(|| panic!("nothing is wanted: {wanted}")));
+        if came {
+            shown.engine.picture_came(&asset);
+        }
+        let missing = Err("its file is missing".to_owned());
+        shown.engine.picture_ends(key, missing);
+        shown.engine.bad_pictures().len()
+    };
+    assert_eq!(asked(true), 0);
+    assert_eq!(asked(false), 1);
 }
 
 #[test]
