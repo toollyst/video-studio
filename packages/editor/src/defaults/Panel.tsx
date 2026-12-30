@@ -1,7 +1,7 @@
 import { entered } from "@kopfkino/ui";
 import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
-import type { Engine } from "../bridge/engine.ts";
+import { chooseFiles, type Engine } from "../bridge/engine.ts";
 import type { Refused } from "../bridge/messages.ts";
 import { zip } from "../bridge/zip.ts";
 import { fromHex, toHex } from "../colors.ts";
@@ -58,17 +58,6 @@ async function taken(next: All | Refused, engine: Engine | undefined) {
   const wrong = wrongDefaults(next) ?? (await engine?.setUsual(next));
   if (wrong) return refused("badValue", wrong);
   keepDefaults(next);
-}
-
-/** Lets somebody choose files. Nothing when they do not. */
-function choose(): Promise<File[]> {
-  const input = document.createElement("input");
-  Object.assign(input, { type: "file", accept: ".json,.txt", multiple: true });
-  return new Promise((chosen) => {
-    input.onchange = () => chosen([...(input.files ?? [])]);
-    input.oncancel = () => chosen([]);
-    input.click();
-  });
 }
 
 /** All with what is in these files instead. */
@@ -137,7 +126,7 @@ export function Defaults({ ref, engine }: Props) {
       tell(take(() => (path ? withDefault(path, at(app, path)) : APP), engine)),
     "defaults.download": download,
     "defaults.open": async () => {
-      const files = await choose();
+      const files = await chooseFiles(".json,.txt");
       if (files.length === 0) return;
       const next = await withFiles(files);
       return tell(take(() => next, engine));

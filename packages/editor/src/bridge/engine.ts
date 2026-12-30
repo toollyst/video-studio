@@ -87,16 +87,26 @@ const ACCEPT = {
   sound: ".wav,.wave,.flac,.mp3,.m4a,.aac,.ogg,.oga,.opus",
 };
 
-/** Asks for the file of one of these. Gives nothing when nobody chose one. */
-export function chooseFile(of: keyof typeof ACCEPT): Promise<File | undefined> {
+/** Asks for files with one of these ends. Gives none when nobody chose any. */
+export async function chooseFiles(accept: string, multiple = true): Promise<File[]> {
   const input = document.createElement("input");
-  Object.assign(input, { type: "file", accept: ACCEPT[of] });
-  return new Promise((chosen) => {
-    input.onchange = () => chosen(input.files?.[0]);
-    input.oncancel = () => chosen(undefined);
-    input.click();
-  });
+  Object.assign(input, { type: "file", accept, multiple, hidden: true });
+  // A browser forgets one that is in no page while somebody still looks for a file.
+  document.body.append(input);
+  try {
+    return await new Promise((chosen) => {
+      input.onchange = () => chosen([...(input.files ?? [])]);
+      input.oncancel = () => chosen([]);
+      input.click();
+    });
+  } finally {
+    input.remove();
+  }
 }
+
+/** Asks for the file of one of these. Gives nothing when nobody chose one. */
+export const chooseFile = async (of: keyof typeof ACCEPT): Promise<File | undefined> =>
+  (await chooseFiles(ACCEPT[of], false))[0];
 
 /** What has no size is folded away. */
 const sized = (size: Size): ViewChange =>

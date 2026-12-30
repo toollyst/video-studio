@@ -139,6 +139,8 @@ test("all of them can be downloaded, changed and opened", async ({ page }, info)
   const open = async (path: string) => {
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("button", { name: "Open files" }).click();
+    const input = (await chooser).element();
+    expect(await input.evaluate((input) => input.isConnected)).toBe(true);
     await (await chooser).setFiles(path);
   };
   await open(file);

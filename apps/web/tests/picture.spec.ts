@@ -21,7 +21,11 @@ const box = (page: Page) => page.getByRole("button", { name: "Box (prop)", exact
 async function choose(page: Page, button: Locator, file: Parameters<Locator["setInputFiles"]>[0]) {
   const chooser = page.waitForEvent("filechooser");
   await button.click();
+  // A browser forgets one that is in no page while somebody looks for a file.
+  const field = (await chooser).element();
+  expect(await field.evaluate((input) => input.isConnected)).toBe(true);
   await (await chooser).setFiles(file);
+  await expect.poll(() => field.evaluate((input) => input.isConnected)).toBe(false);
 }
 
 /** The same picture without what it says about its colors. */
