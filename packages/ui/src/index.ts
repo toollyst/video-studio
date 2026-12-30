@@ -5,5 +5,5 @@ export { type Slide, useHand } from "./hand.ts";
 export { type Letter, LongList } from "./LongList.tsx";
 export { type Mark, NumberCells, type Pull } from "./NumberCells.tsx";
 export { Texts } from "./Texts.tsx";
-export { entered, useTyped } from "./typed.ts";
+export { allSent, entered, useTyped } from "./typed.ts";
 export { useSame, useSteady } from "./use.ts";

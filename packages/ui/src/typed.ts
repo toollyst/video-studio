@@ -33,6 +33,11 @@ export type Typed = {
 /** By then the answer is there, or what was typed is only another way to write what is there. */
 const ANSWERED = 1000;
 
+/** What was typed and is on its way, also when it still waits for what was typed before it. */
+const underway = new Set<Promise<boolean>>();
+/** When all that was typed until now is done, or was refused. */
+export const allSent = async (): Promise<void> => void (await Promise.allSettled(underway));
+
 /** Whether the new value is seen, maybe written in another way. */
 const isThere = ({ text, over }: Typed, is: string) => is === text || !over.includes(is);
 
@@ -75,7 +80,9 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
       const { text } = mine;
       going.current = text;
       done.current = undefined;
-      const isDone = await mine.send(text, alone);
+      const sending = mine.send(text, alone);
+      underway.add(sending);
+      const isDone = await sending.finally(() => underway.delete(sending));
       if (!isDone) going.current = undefined;
       if (!isDone && keeps) return;
       if (!isDone || isThere(mine, newest.current)) return drop(mine);

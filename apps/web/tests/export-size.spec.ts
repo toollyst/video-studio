@@ -58,6 +58,25 @@ for (const size of [
   });
 }
 
+test("both sides count when the first one is still on its way", async ({ page }, info) => {
+  test.skip(!canLook, "there is no ffmpeg");
+  // Everything that changes the film takes a while, and so does what is asked after it.
+  await page.addInitScript(() => {
+    const post = Worker.prototype.postMessage;
+    let last = Promise.resolve();
+    Worker.prototype.postMessage = function (ask, ...more) {
+      const slow = `${ask.command}`.includes("film.setFormat") ? 300 : 0;
+      last = last
+        .then(() => new Promise<void>((done) => (slow ? setTimeout(done, slow) : done())))
+        .then(() => Reflect.apply(post, this, [ask, ...more]));
+    };
+  });
+  await start(page, info, 0, 2 * FRAME, "", [1920, 804]);
+  await type(page, [640, 480]);
+  await on(page).pictures.click();
+  expect(await next(info, "zip")).toEqual([640, 480, 2]);
+});
+
 test("where the size of a film cannot be done it says why, and does what is nearest", async ({
   page,
 }, info) => {

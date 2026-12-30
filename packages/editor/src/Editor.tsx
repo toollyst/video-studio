@@ -1,4 +1,4 @@
-import { useSame, useSteady } from "@kopfkino/ui";
+import { allSent, useSame, useSteady } from "@kopfkino/ui";
 import { same } from "@kopfkino/ui/same";
 import {
   useCallback,
@@ -2074,6 +2074,8 @@ export function Editor() {
     if (isTyping()) {
       // A number is read before it is sent.
       await idle();
+      // And one of a row waits for the others of it before that.
+      await allSent();
       await running.current?.ask("engine.card");
     }
     return does();
