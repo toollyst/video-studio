@@ -299,7 +299,8 @@ impl<S> Views<S> {
     /// ```json
     /// {"stamp":41, "evaluated":41, "shapes":{"count":5,"bytes":91234}, "gone":[],
     ///  "views":[{"id":"main","size":[960,540],"stamp":41,"drawn":40,"say":null,
-    ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4}}],
+    ///            "cost":{"uploaded":244,"draws":5,"triangles":1200,"moving":1,"still":4,
+    ///                    "unseen":2}}],
     ///  "card":{"shapes":91234,"pictures":0,"shadows":0,"views":9331200,"limit":1500000000},
     ///  "waiting":0, "better":0, "wrong":[{"name":"Rust","line":3,"why":"…"}], "pictures":0,
     ///  "badPictures":[{"name":"brick.jpg","why":"…"}]}
@@ -463,6 +464,7 @@ pub(super) fn costs(is: Report) -> Json {
         ("triangles", is.triangles),
         ("moving", is.moving),
         ("still", is.still),
+        ("unseen", is.unseen),
     ];
     object(all.map(|(name, count)| (name, (count as i64).write())))
 }

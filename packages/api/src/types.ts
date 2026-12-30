@@ -5033,6 +5033,8 @@ export type Views = {
       /** How many things may move, and how many stand still in the whole scene. */
       moving: number;
       still: number;
+      /** How many of both are not in the picture, so that they were not drawn. */
+      unseen: number;
     };
     /** Why it does not show what was wanted, or `null`. */
     say: string | null;

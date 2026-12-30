@@ -36,6 +36,8 @@ mod sky;
 mod test_card;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unseen_tests;
 
 pub use kino_shade::Paint;
 pub use marks::{Ghost, MarkLook, Marked, Stroke};

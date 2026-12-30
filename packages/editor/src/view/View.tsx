@@ -264,9 +264,10 @@ function Costs({ engine }: { engine: Engine | undefined }) {
   const views = engine?.views;
   const said = useSyncExternalStore(views?.subscribe ?? never, () => {
     const all = (views?.value?.views ?? []).filter(({ stamp }) => stamp > 0);
-    const lines = all.map(({ size, cost: { uploaded, draws, triangles, moving, still } }) => {
+    const lines = all.map(({ size, cost }) => {
+      const { uploaded, draws, triangles, moving, still, unseen } = cost;
       const drawn = `${count(triangles)} triangles in ${count(draws)} draws`;
-      const things = `${count(still)} standing still, ${count(moving)} that may move`;
+      const things = `${count(still)} standing still, ${count(moving)} that may move, ${count(unseen)} of them not in the picture`;
       return `${size.join(" × ")}: ${drawn} · ${things} · ${count(uploaded)} bytes sent`;
     });
     const card = views?.value?.card;

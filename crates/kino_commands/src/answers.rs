@@ -1380,6 +1380,8 @@ pub(crate) const VIEWS: Shape = named!["Views":
             /// How many things may move, and how many stand still in the whole scene.
             moving: Whole,
             still: Whole,
+            /// How many of both are not in the picture, so that they were not drawn.
+            unseen: Whole,
         ]),
         /// Why it does not show what was wanted, or `null`.
         say: OrNull(&Text),

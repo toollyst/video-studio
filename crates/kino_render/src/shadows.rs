@@ -222,7 +222,7 @@ pub(crate) fn plan(
         lamp.shadows.then_some((at, lamp))
     });
     let lamps: Vec<_> = lamps.collect();
-    if (suns.is_empty() && lamps.is_empty()) || !ready.iter().any(|one| one.shadow) {
+    if (suns.is_empty() && lamps.is_empty()) || !ready.every().any(|one| one.shadow) {
         return plan;
     }
 
@@ -235,7 +235,7 @@ pub(crate) fn plan(
         [0.0, 0.0, -1.0, -near],
     ];
     let mut pushing: Option<(PaintKey, bool)> = None;
-    let boxes = ready.iter().map(|one| {
+    let boxes = ready.every().map(|one| {
         let pushes = match pushing {
             Some((paint, is)) if paint == one.paint => is,
             _ => paints.does(one.paint)[0],
@@ -303,7 +303,7 @@ fn add_suns(plan: &mut Plan, suns: &[(usize, Axes)], seen: &Seen<'_>, things: &T
         plan.of[*light] = [plan.slices.len(), used.len()];
         let turn = axes.map(|axis| seen_from(seen.axes, axis).map(f64::from));
         let casters = things.boxes.iter().enumerate();
-        let casters = casters.filter(|(at, _)| things.ready.get(*at).shadow);
+        let casters = casters.filter(|(at, _)| things.ready.any(*at).shadow);
         let casters = casters.filter_map(|(at, corners)| {
             let corners = corners.as_ref()?;
             let turned = corners.map(|at| turn.map(|row| dot(row, at)));
@@ -450,7 +450,7 @@ fn add_lamps(
         if lit.is_empty() {
             continue;
         }
-        let casters = (0..things.ready.len()).filter(|at| things.ready.get(*at).shadow);
+        let casters = (0..things.boxes.len()).filter(|at| things.ready.any(*at).shadow);
         let casters: Vec<_> = casters.filter_map(close).collect();
 
         // One picture as wide as the cone, or six when that is too wide for one.
@@ -768,10 +768,10 @@ impl OnCard {
             // They are sorted by their paints and pictures already, and those without holes that
             // no paint pushes are all alike.
             let differs = |one: &Ready| one.holes || paints.does(one.paint)[0];
-            let differs: Vec<bool> = all.iter().map(|at| differs(ready.get(*at))).collect();
+            let differs: Vec<bool> = all.iter().map(|at| differs(ready.any(*at))).collect();
             let alike = all.iter().zip(&differs).filter(|(_, differs)| !**differs);
             let mut alike: Vec<usize> = alike.map(|(at, _)| *at).collect();
-            let key = |at: &usize| (ready.get(*at).mesh, ready.get(*at).number);
+            let key = |at: &usize| (ready.any(*at).mesh, ready.any(*at).number);
             kino_math::sort_by(&mut alike, |a, b| key(a).cmp(&key(b)));
             let count = alike.len();
             let mut others = differs.iter();
@@ -779,7 +779,7 @@ impl OnCard {
             alike.extend(all);
             let mut own: Vec<(Looks, MeshKey, Range<u32>)> = Vec::new();
             for (n, row) in alike.into_iter().enumerate() {
-                let one = ready.get(row);
+                let one = ready.any(row);
                 let at = things.len() as u32 / 4;
                 let looks = if n < count {
                     Looks::default()

@@ -13,7 +13,7 @@ use crate::lamps::{self, Lamps, lamps};
 use crate::marks::{Marks, runs};
 use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
-use crate::rows::{Eye, List, Run, Stills, Table, faint, prepare};
+use crate::rows::{Eye, List, Run, Stills, Table, View, faint, prepare};
 use crate::shadows::{self, Plan};
 use crate::{Meshes, WrongPaint, fog, open, photo, sky};
 
@@ -93,6 +93,8 @@ pub struct ScenePass {
     shadows: shadows::OnCard,
     /// Whether every point only looks at the lights that reach it.
     pub(crate) in_cells: bool,
+    /// Whether what is not in the picture is left out.
+    pub(crate) leaves_out: bool,
     /// What the shaders see of that.
     bindings: Option<wgpu::BindGroup>,
     /// How far away everything in the last picture is, for what is drawn over it.
@@ -131,6 +133,8 @@ pub struct Report {
     pub moving: u64,
     /// How many things stand still, and were ready.
     pub still: u64,
+    /// How many of both are not in the picture, and were not drawn.
+    pub unseen: u64,
 }
 
 impl ScenePass {
@@ -216,6 +220,7 @@ impl ScenePass {
             plan: Plan::default(),
             shadows: shadows::OnCard::new(maps),
             in_cells: true,
+            leaves_out: true,
             bindings: None,
             depth: None,
             quality: Quality::default(),
@@ -450,13 +455,14 @@ impl ScenePass {
         }
         gpu.queue.submit([work.finish()]);
         let [draws, triangles] = meshes.drawn();
-        let [moving, still] = self.list.counts().map(|count| count as u64);
+        let [moving, still, unseen] = self.list.counts().map(|count| count as u64);
         self.report = Report {
             uploaded: self.sent,
             draws: draws - before[0],
             triangles: triangles - before[1],
             moving,
             still,
+            unseen,
         };
         skipped
     }
@@ -631,8 +637,13 @@ impl ScenePass {
                 faint(&ghost.things, color, meshes, &self.paints)
             });
             let from = moment.camera.place.at;
+            let view = match self.leaves_out {
+                true => View::of(&moment.camera, lens, &axes, [size.width, size.height]),
+                false => View::default(),
+            };
+            let ghosts = ghosts.collect();
             self.list
-                .fill(still, moving, ghosts.collect(), from, on_card);
+                .fill(still, moving, ghosts, (from, &view), on_card);
             let ready = &self.list;
             // In a plan they would only be in the way.
             self.plan = if is_picture && moment.camera.flat.is_none() {

@@ -259,7 +259,9 @@ test("it says what is drawn, and what stands still is ready", async ({ page }) =
   await expect(said).toHaveCount(0);
   await page.getByText("What is drawn", { exact: true }).click();
   // The floor and the ball, and the box that drives.
-  await expect(said.first()).toContainText("2 standing still, 1 that may move");
+  await expect(said.first()).toContainText(
+    "2 standing still, 1 that may move, 0 of them not in the picture",
+  );
   await expect(said.first()).toContainText(
     /On the card: [\d.]+ of 1500\.0 MB \(pictures 0\.0, shadows [\d.]+, shapes [\d.]+, views [\d.]+\)/,
   );

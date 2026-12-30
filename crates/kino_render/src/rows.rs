@@ -48,7 +48,7 @@ pub(crate) struct Ready {
     pub(crate) holes: bool,
     /// Whether left and right are exchanged. Then its faces go around the other way.
     mirrored: bool,
-    /// All of it is within so far of its origin.
+    /// All of it is within so far of its origin. That is anywhere when a paint pushes it.
     reach: f64,
     /// Which row of the card it has.
     pub(crate) row: u32,
@@ -183,6 +183,50 @@ impl Eye {
     }
 }
 
+/// What a picture shows: all that is on the right side of each of these planes, where
+/// `dot(xyz, place) + w` is not below 0. How long `xyz` is does not matter.
+#[derive(Default)]
+pub(crate) struct View(Vec<[f64; 4]>);
+
+impl View {
+    /// `lens` is as the shader has it, and `axes` are those of the camera.
+    pub(crate) fn of(camera: &Camera, lens: [f32; 3], axes: &Axes, size: [u32; 2]) -> Self {
+        // Several pictures of one moment lie up to a point beside each other.
+        let more = |side: u32| 1.0 + 2.0 / f64::from(side.max(1));
+        let [sx, sy, near] = lens.map(f64::from);
+        let [sx, sy] = [sx / more(size[0]), sy / more(size[1])];
+        let deep = if camera.flat.is_some() { 0.0 } else { 1.0 };
+        let mut all = vec![
+            [-sx, 0.0, -deep, 1.0 - deep],
+            [sx, 0.0, -deep, 1.0 - deep],
+            [0.0, -sy, -deep, 1.0 - deep],
+            [0.0, sy, -deep, 1.0 - deep],
+        ];
+        if camera.flat.is_none() {
+            all.push([0.0, 0.0, -1.0, -near]);
+        }
+        for plane in &mut all {
+            let [x, y, z, w] = *plane;
+            let way = [0, 1, 2].map(|i| axes[0][i] * x + axes[1][i] * y + axes[2][i] * z);
+            let long = length(way).max(1e-300);
+            let way = way.map(|x| x / long);
+            *plane = [way[0], way[1], way[2], w / long - dot(way, camera.place.at)];
+        }
+        Self(all)
+    }
+
+    /// Whether some of that can be in the picture. The card counts with fewer digits, so what is
+    /// only just beside it is taken for seen.
+    fn shows(&self, [x, y, z, reach]: &Around) -> bool {
+        let far = x.abs() + y.abs() + z.abs() + reach;
+        self.0.iter().all(|[a, b, c, w]| {
+            let from = a * x + b * y + c * z + w;
+            // This is so as well when it reaches everywhere.
+            !(from < -reach - (far + w.abs()) * 1e-6)
+        })
+    }
+}
+
 fn largest(cofactors: &[[f64; 3]; 3]) -> f64 {
     let all = cofactors.iter().flatten();
     all.fold(0.0, |largest: f64, x| largest.max(x.abs()))
@@ -228,9 +272,10 @@ pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result
         return Err(|skipped| &mut skipped.hidden);
     }
     let mirrored = dot(columns[0], turn.cofactors()[0]) < 0.0;
+    let [pushes, _] = paints.does(thing.paint);
     Ok(Ready {
         mirrored,
-        reach,
+        reach: if pushes { f64::INFINITY } else { reach },
         paint: thing.paint,
         maps: thing.maps.clone(),
         mesh: thing.mesh,
@@ -460,7 +505,7 @@ pub(crate) struct Run {
     pub(crate) all: Range<u32>,
 }
 
-/// All that is drawn in a picture, in order.
+/// All that can be drawn, in order, and what of it is in a picture.
 #[derive(Default)]
 pub(crate) struct List {
     still: Option<Rc<Still>>,
@@ -468,10 +513,13 @@ pub(crate) struct List {
     moving: Vec<Ready>,
     /// How many of these are there faintly.
     ghosts: usize,
-    /// Which one is drawn when. From [`MOVES`] on they are of `moving`.
+    /// Which one comes when. From [`MOVES`] on they are of `moving`.
     order: Vec<u32>,
+    whole: Vec<Run>,
+    /// What of that is drawn, because the picture shows it.
+    shown: Vec<u32>,
     pub(crate) runs: Vec<Run>,
-    /// Goes up when the order does change.
+    /// Goes up when what is drawn does change.
     version: u64,
     /// What the card gets of those that may move.
     rows: Vec<Row>,
@@ -488,12 +536,23 @@ pub(crate) type Faint = (u32, Vec<Ready>);
 impl List {
     /// How many are drawn, without those that are there faintly.
     pub(crate) fn len(&self) -> usize {
-        self.order.len() - self.ghosts
+        self.shown.len() - self.ghosts
     }
 
     /// Which one is drawn as this one.
     pub(crate) fn get(&self, at: usize) -> &Ready {
+        self.which(self.shown[at])
+    }
+
+    /// The one at this place of [`List::every`].
+    pub(crate) fn any(&self, at: usize) -> &Ready {
         self.which(self.order[at])
+    }
+
+    /// All that there are, also what the picture does not show. It can throw a shadow into it.
+    pub(crate) fn every(&self) -> impl Iterator<Item = &Ready> {
+        let all = &self.order[..self.order.len() - self.ghosts];
+        all.iter().map(|which| self.which(*which))
     }
 
     fn which(&self, which: u32) -> &Ready {
@@ -533,7 +592,7 @@ impl List {
             return Sides::Both;
         }
         let Range { start, end } = run.all;
-        let all = &self.order[start as usize..end as usize];
+        let all = &self.shown[start as usize..end as usize];
         if !near.is_empty() && all.iter().any(|which| near.binary_search(which).is_ok()) {
             return Sides::Both;
         }
@@ -549,22 +608,23 @@ impl List {
 
     /// Those that are there faintly.
     pub(crate) fn faint(&self) -> Range<usize> {
-        self.len()..self.order.len()
+        self.len()..self.shown.len()
     }
 
-    /// How many can move, and how many cannot.
-    pub(crate) fn counts(&self) -> [usize; 2] {
+    /// How many can move, how many cannot, and how many of both the picture does not show.
+    pub(crate) fn counts(&self) -> [usize; 3] {
         let moving = self.moving.len() - self.ghosts;
-        [moving, self.len() - moving]
+        let all = self.order.len();
+        [moving, all - self.moving.len(), all - self.shown.len()]
     }
 
-    /// Takes in what is drawn next. `from` is where the camera is.
+    /// Takes in what is drawn next. `from` is where the camera is, and `view` what it sees.
     pub(crate) fn fill(
         &mut self,
         still: Rc<Still>,
         mut moving: Vec<Ready>,
         ghosts: Vec<Faint>,
-        from: [f64; 3],
+        (from, view): ([f64; 3], &View),
         on_card: OnCard<'_>,
     ) {
         let room = [still.rows.len(), still.takes.len()].map(|x| roomy(x as u64) as u32);
@@ -607,11 +667,38 @@ impl List {
         if !is_same {
             self.arrange();
         }
+        self.look(view, !is_same);
+    }
+
+    /// Finds what the picture shows.
+    fn look(&mut self, view: &View, is_new: bool) {
+        let still = self.still.as_ref().map_or(&[][..], |still| &still.around);
+        let ends = self.order.len() - self.ghosts;
+        let mut shown = Vec::with_capacity(self.shown.len().max(FEW as usize));
+        let mut runs = Vec::with_capacity(self.runs.len());
+        for run in &self.whole {
+            let first = shown.len();
+            let all = &self.order[run.all.start as usize..run.all.end as usize];
+            shown.extend(all.iter().filter(|which| match which.checked_sub(MOVES) {
+                Some(at) => view.shows(&self.moving[at as usize].around()),
+                None => view.shows(&still[**which as usize]),
+            }));
+            if shown.len() > first {
+                runs.push(Run {
+                    like: first,
+                    all: first as u32..shown.len() as u32,
+                });
+            }
+        }
+        shown.extend(&self.order[ends..]);
+        if is_new || self.shown != shown {
+            self.version += 1;
+            (self.shown, self.runs) = (shown, runs);
+        }
     }
 
     /// Finds the order.
     fn arrange(&mut self) {
-        self.version += 1;
         let still = self.still.as_ref().map_or(&[][..], |still| &still.things);
         let ends = self.moving.len() - self.ghosts;
         let (moving, _) = self.moving.split_at(ends);
@@ -627,17 +714,18 @@ impl List {
         order.extend((ends..self.moving.len()).map(|at| MOVES + at as u32));
         self.order = order;
         let mut runs: Vec<Run> = Vec::new();
-        for at in 0..self.len() {
-            let one = self.get(at);
+        for (at, one) in self.every().enumerate() {
             match runs.last_mut() {
-                Some(run) if self.get(run.like).is_drawn_like(one) => run.all.end += 1,
+                Some(run) if self.which(self.order[run.like]).is_drawn_like(one) => {
+                    run.all.end += 1;
+                }
                 _ => runs.push(Run {
                     like: at,
                     all: at as u32..at as u32 + 1,
                 }),
             }
         }
-        self.runs = runs;
+        self.whole = runs;
     }
 }
 
@@ -742,7 +830,7 @@ impl Table {
         send(takes, u64::from(list.room[1]) * 48, &taken);
         send(places, 0, &crate::scene_pass::bytes(zones.as_flattened()));
         if self.version != list.version {
-            let all = 0..list.order.len();
+            let all = 0..list.shown.len();
             let all: Vec<u32> = all.map(|at| list.get(at).row).collect();
             for part in different(&self.order, &all) {
                 send(order, part.start as u64 * 4, &words(&all[part]));

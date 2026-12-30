@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **What is not in the picture costs nothing.** Things behind the camera or beside the picture are not drawn any more, and the picture is the same to the last point. *Try:* "What is drawn" below the picture, and look at how many are not in it while you turn the camera.
+  **화면에 없는 것은 그리지 않습니다.** 카메라 뒤나 옆에 있는 것은 이제 안 그리며, 그림은 마지막 한 점까지 같습니다. *해 보기:* 그림 아래의 "What is drawn"을 열고 카메라를 돌리면 화면에 없는 것이 몇 개인지 나옵니다.
 - **Four more things that only the program knew are yours.** Which brightness contrast turns around, how close around the sun fog glows, what a plain day is like (its sun, the light from all around, the color of the sky), and what in a photo of a sky is taken for its sun. All of them have the numbers they had, so older films stay as they are. *Try:* the example is richer now, because its contrast turns around a brighter light: "Color", "Contrast turns around", and write 0.18 to see it as it was. Then "Fog", "How close to it" from -0.9 to 0.9, and in a scene with a plain day "What this day is like".
   **프로그램만 알던 것 넷이 이제 내 것입니다.** 대비가 어느 밝기를 한가운데로 도는지, 안개가 해 둘레 얼마나 가까이에서 빛나는지, 보통 낮이 어떤 낮인지(해, 사방의 빛, 하늘색), 하늘 사진에서 무엇을 해로 볼지. 처음 값은 전과 같아서 앞 판의 영화는 그대로입니다. *해 보기:* 예제의 색이 깊어졌습니다. "Color"의 "Contrast turns around"를 0.18로 적으면 전의 한가운데로 돌아갑니다. "Fog"의 "How close to it"을 -0.9에서 0.9까지, 보통 낮인 씬에서는 "What this day is like"를 엽니다.
 - **Stars do not go out all at once.** At dusk and dawn they were cut off while the brightest could still be seen. Now each fades into the sky.

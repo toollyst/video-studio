@@ -78,11 +78,14 @@ fn what_stands_still_goes_to_the_card_once() {
     let mut none = moment.clone();
     none.still = Arc::default();
     none.things = vec![moment.still[0].clone()];
+    none.things[0].place.at = [0.0, 0.0, -5.0];
     let first = report(&mut scene, &moment);
     assert!(first.uploaded > 10_000 * 176, "{first:?}");
     assert_eq!((first.moving, first.still), (0, 10_000));
     assert!(first.draws <= 41, "{first:?}");
-    assert_eq!(first.triangles, 10_000 * 12);
+    // The nearest ones at both sides are not in the picture.
+    assert!(first.unseen > 1000 && first.unseen < 5000, "{first:?}");
+    assert_eq!(first.triangles, (10_000 - first.unseen) * 12);
 
     let mut other = Scene::new().unwrap();
     other.1.put(&other.0, MeshKey(3), &block([0.33; 3]));
@@ -95,8 +98,11 @@ fn what_stands_still_goes_to_the_card_once() {
     for n in 1..4 {
         moment.camera.place.at[0] = f64::from(n) * 0.1;
         let next = report(&mut scene, &moment);
-        // The one of the other needs a row, a zone and a place in the order.
-        assert_eq!(next.uploaded, base - 176 - 4 + zones.len() as u64 * 16);
+        // The one of the other needs a row, a zone and a place in the order. Which ones are drawn
+        // is another one here, and that is four bytes for each.
+        let usual = base - 176 - 4 + zones.len() as u64 * 16;
+        assert!(next.uploaded >= usual && next.uploaded <= usual + 40_000);
+        assert_eq!(report(&mut scene, &moment).uploaded, usual);
     }
 }
 
