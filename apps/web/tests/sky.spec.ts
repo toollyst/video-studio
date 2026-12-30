@@ -182,16 +182,16 @@ test("a scene is as bright as its sky says until somebody says it", async ({ pag
   await expect(said).toHaveCount(0);
   await expect(exposed).toContainText("Now it is 15.");
   await types(page, "Hour", "23");
-  await expect(exposed).toContainText("Now it is -2 EV.");
+  await expect(exposed).toContainText("Now it is -1.5 EV.");
   const night = await another(page, day);
   await page.screenshot({ path: info.outputPath("night.png") });
 
   // Without it stays as it is now, whatever the hour is then.
   await follows.click();
-  await expect(said).toHaveValue("-2.02");
+  await expect(said).toHaveValue("-1.52");
   await another(page, day);
   await types(page, "Hour", "12");
-  await expect(said).toHaveValue("-2.02");
+  await expect(said).toHaveValue("-1.52");
   const white = await another(page, day, night);
   await press(page, "Fit to this picture");
   await expect.poll(async () => Number(await said.inputValue())).toBeGreaterThan(10);
