@@ -1,16 +1,15 @@
 //! What a camera does from a moment on: it goes on until something else comes, and a stand is
 //! where the camera is then.
 
-use std::path::Path;
-
 use kino_document::{Field, Files, PlacementId, Project, RigPart};
 use kino_evaluate::Kept;
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, cross, dot, length, subtract, unit};
 
 use crate::envelope::Envelope;
 use crate::rig_tests::{near, world};
+use crate::script::run_file;
 use crate::tests::World;
-use crate::value_tests::{line, read_all, world as open};
+use crate::value_tests::{line, world as open};
 
 const SECOND: i64 = FLICKS_PER_SECOND;
 const FRAME: i64 = SECOND / 24;
@@ -80,17 +79,11 @@ fn runs_back(world: &mut World, seconds: i64) {
     world.film("clock.set", &format!(r#""shift":{shift},"rate":[-1,1]"#));
 }
 
-/// The project that the page opens with, and its first camera, which goes from the left to the
-/// right for seven seconds. Its first shot begins after one of them.
-fn example() -> (World, PlacementId) {
-    let mut files = Files::new();
-    let root = "../../packages/editor/src/example/project";
-    read_all(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join(root),
-        "",
-        &mut files,
-    );
-    let world = open(&files);
+/// A project of its own, and its first camera, which goes from the left to the right for seven
+/// seconds. Its first shot begins after one of them.
+fn from_left() -> (World, PlacementId) {
+    let text = include_str!("../../../tests/commands/from-left.txt");
+    let world = open(&run_file(&Files::new(), text).unwrap().files);
     let shot = world.project.shots.values().next().unwrap();
     let camera = shot.1.camera.unwrap();
     (world, camera)
@@ -147,7 +140,7 @@ fn what_begins_here_goes_on_however_long_the_scene_gets() {
 
 #[test]
 fn a_camera_that_stays_stays_where_it_is_then() {
-    let (mut world, camera) = example();
+    let (mut world, camera) = from_left();
     let begin = world.project.to_files();
     let frame = 72;
     let there = world.place(camera, frame);

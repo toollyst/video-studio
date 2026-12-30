@@ -40,7 +40,13 @@ for (const [project, name] of [
     const all = page.locator(
       "[data-panel=values] input:not([type=checkbox], [type=color], [type=range])",
     );
-    await expect(page.locator("[data-panel=values]").getByLabel("turn x")).toBeVisible();
+    await expect(
+      page.locator("[data-panel=values]").getByLabel("turn x", { exact: true }),
+    ).toBeVisible();
+    // Some of them are only seen once somebody opens what they are in.
+    await page.locator("[data-panel=values] details").evaluateAll((all) => {
+      for (const is of all) (is as HTMLDetailsElement).open = true;
+    });
     const fields = await all.evaluateAll((all) =>
       (all as HTMLInputElement[]).map((is) => [is.getAttribute("aria-label") ?? "", is.value]),
     );

@@ -630,7 +630,7 @@ test("the values are those of what is chosen", async ({ page }) => {
   await here.getByRole("treeitem", { name: "Camera B (camera)" }).click();
   await expect(name).toHaveValue("Camera B");
   await expect(x).toHaveValue("12");
-  await expect(page.getByLabel("turn y")).toHaveValue("60");
+  await expect(page.getByLabel("turn y", { exact: true })).toHaveValue("60");
   // Nothing gets a camera to be bigger.
   await expect(page.getByLabel("size", { exact: true })).toHaveCount(0);
   await here.getByRole("treeitem", { name: "Box" }).click();

@@ -625,7 +625,7 @@ export const TABLE = [
       { name: "category", is: "\"person\" or \"vehicle\" or \"prop\" or \"background\" or \"light\" or \"camera\" or \"sound\" or \"title\" or \"point\"", needed: false },
     ],
     when: ["engine"],
-    example: "{\"id\":\"en_…\",\"name\":\"A\",\"body\":{\"shape\":\"box\",\"origin\":\"floor\",\"params\":{\"size\":[1,2,3],\"round\":0.05}}}",
+    example: "{\"id\":\"en_…\",\"name\":\"A\",\"kind\":\"shape\",\"body\":{\"shape\":\"box\",\"origin\":\"floor\",\"params\":{\"size\":[1,2,3],\"round\":0.05}}}",
   },
   {
     name: "entity.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,

@@ -2863,12 +2863,6 @@ export function Editor() {
         }
       >
         <SecondButtons open={second !== undefined} />
-        <a href="updates.html" target="_blank" rel="noreferrer">
-          What is new
-        </a>{" "}
-        <a href="speed.html" target="_blank" rel="noreferrer">
-          Measure the speed
-        </a>
         {!(later && has("values")) && <Undo />}
       </Top>
       <div className="middle">
@@ -2965,6 +2959,15 @@ export function Editor() {
                 carry={carryCamera}
               />
             )}
+            {/* At the top they would take a second line now and then, and the picture gets smaller. */}
+            <p>
+              <a href="updates.html" target="_blank" rel="noreferrer">
+                What is new
+              </a>{" "}
+              <a href="speed.html" target="_blank" rel="noreferrer">
+                Measure the speed
+              </a>
+            </p>
           </aside>
         )}
         {left && <Edge of="left" sizes={sizes} change={setSizes} />}

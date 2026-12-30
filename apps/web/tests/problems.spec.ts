@@ -175,22 +175,25 @@ test("a number that nothing can have is listed, corrected and not taken again", 
   await expect(heading).toHaveText("Problems (1)");
   await problems.getByRole("button", { name: '"power" cannot be below 0, in "Sun"' }).click();
   await expect(problems).toContainText("write 0 or more");
-  const body = page.getByRole("group", { name: "All fields" }).getByLabel("body", { exact: true });
-  const power = (to: number) => `{"shape":"sun","params":{"power":${to}}}`;
-  await expect(body).toHaveValue(power(-1));
+  const parts = page
+    .getByRole("group", { name: "All fields" })
+    .getByLabel("parts", { exact: true });
+  const power = (to: number) =>
+    `{"main":{"kind":"light","body":{"shape":"sun","params":{"power":${to}}}}}`;
+  await expect(parts).toHaveValue(power(-1));
   await page.screenshot({ path: info.outputPath("number.png") });
 
-  await body.fill(power(5));
-  await body.press("Enter");
+  await parts.fill(power(5));
+  await parts.press("Enter");
   await expect(heading).toHaveCount(0);
-  await body.fill(power(-1));
-  await body.press("Enter");
+  await parts.fill(power(-1));
+  await parts.press("Enter");
   const alert = page.getByRole("alert");
   await expect(alert).toContainText('"power" cannot be below 0, in "Sun"');
   await alert.getByText("How to fix").click();
   await expect(alert).toContainText("write 0 or more");
   await page.screenshot({ path: info.outputPath("number-refused.png") });
   await expect(heading).toHaveCount(0);
-  await body.press("Escape");
-  await expect(body).toHaveValue(power(5));
+  await parts.press("Escape");
+  await expect(parts).toHaveValue(power(5));
 });

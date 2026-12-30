@@ -27,7 +27,7 @@ define! {
         name: Called,
         /// What it is from the start, as its part `main`. Without it the entity is empty, and
         /// `entity.attach` puts into it what somebody wants.
-        kind: Option<String> where ["shape", "point", "camera", "light"],
+        kind: Option<String> where ["shape", "point", "camera", "light"] => ["\"shape\""],
         /// What that is made of, with its measures in meters. A shape needs one. `origin` says
         /// what of it is where it is put: its `middle`, or the `floor` that it stands on, which
         /// is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something

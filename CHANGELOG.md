@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-30
 
+- **The picture keeps its size.** Text at the top of the page no longer takes a second line and pushes the picture. "What is new" and "Measure the speed" are at the bottom left now.
+  **그림의 크기가 흔들리지 않습니다.** 위쪽 글이 두 줄이 되며 그림을 밀던 것을 고쳤습니다. "What is new"와 "Measure the speed"는 왼쪽 아래에 있습니다.
 - **A new film to begin with.** "First light" is 23 seconds in four shots, with sound: somebody walks to a gate that wakes up, and the sun rises in the middle of it. Everything in it is made of basic shapes, parts, lamps, fog and a sky at an hour, and all of it can be changed. *Try:* "Open the example", then choose the ring or the traveller.
   **새 첫 영화.** "First light"는 샷 네 개, 23초, 소리까지 있습니다. 깨어나는 고리 문으로 한 사람이 걸어가고 그 한가운데로 해가 뜹니다. 전부 기본 도형, 부품, 전등, 안개, 시각이 있는 하늘로 만들었고 하나하나 고칠 수 있습니다. *해 보기:* "Open the example"을 누르고 고리나 사람을 골라 봅니다.
 - **Anything can be made of several parts.** An entity can be empty and take in shapes, lights, cameras and points, which then move as one: a torch, a car with headlights, a camera with a lamp on it. *Try:* "+ Make", "Empty", then "+ Attach" next to its values. "Where it is in …" places, turns and detaches each part.
