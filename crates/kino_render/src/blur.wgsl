@@ -49,6 +49,12 @@ fn kino_circle(@builtin(position) at: vec4f) -> @location(0) vec4f {
     return vec4f(clamp(is, -most, most), 0.0, 0.0, 0.0);
 }
 
+// How much of a circle is gathered in the picture of half the size, by how wide it is in points of
+// the whole one. The rest is gathered from the picture itself.
+fn kino_is_wide(circle: f32) -> f32 {
+    return smoothstep(3.0, 4.0, circle);
+}
+
 struct kino_Apart {
     @location(0) far: vec4f,
     @location(1) near: vec4f,
@@ -65,17 +71,18 @@ fn kino_apart(@builtin(position) at: vec4f) -> kino_Apart {
         let there = min(vec2i(at.xy) * 2 + vec2i(n & 1, n >> 1), last);
         let light = textureLoad(kino_light, there, 0) * 0.25;
         // In points of the half picture from here on.
-        let circle = textureLoad(kino_circles, there, 0).r * 0.5;
-        let near = saturate(-2.0 * circle);
+        let whole = textureLoad(kino_circles, there, 0).r;
+        let circle = whole * 0.5;
+        let near = kino_is_wide(-whole);
         // What is sharp counts so little that nothing of it is seen beside it, however bright it
         // is. Only where there is nothing else it is what lies under something in front.
         let bright = max(light.r, max(light.g, light.b)) * 4.0;
         let least = (1.0 - near) * 0.002 / (1.0 + bright);
-        let far = max(smoothstep(0.25, 0.75, circle), least);
+        let far = max(kino_is_wide(whole), least);
         is.far += light * far;
         is.near += light * near;
-        is.much += 0.25 * vec4f(far, far * circle, near, near * -circle);
-        is.most = max(is.most, near * -circle);
+        is.much += 0.25 * vec4f(far, far * abs(circle), near, near * -circle);
+        is.most = max(is.most, -circle);
     }
     return is;
 }
@@ -145,102 +152,215 @@ fn kino_in(wide: f32, far: f32) -> f32 {
     return saturate(wide - far + 0.5);
 }
 
+// Eight rings of a lens that let as much light through as each other, from its middle to its rim:
+// which part of each lies between these two, where 1 is the rim.
+fn kino_rings(from_there: f32, to_there: f32) -> array<vec4f, 2> {
+    let from_ring = min(from_there, 1.0) * min(from_there, 1.0) * 8.0;
+    let to_ring = min(to_there, 1.0) * min(to_there, 1.0) * 8.0;
+    let rings = array(vec4f(0.0, 1.0, 2.0, 3.0), vec4f(4.0, 5.0, 6.0, 7.0));
+    return array(
+        saturate(to_ring - rings[0]) - saturate(from_ring - rings[0]),
+        saturate(to_ring - rings[1]) - saturate(from_ring - rings[1]),
+    );
+}
+
+struct kino_Seen {
+    light: vec4f,
+    // How much of the lens sees it, and how wide its circles are times that.
+    much: vec2f,
+}
+
+// What is seen through a lens in a point, on one side of the place where it is sharp. What is
+// seen through some part of the lens lies in that direction from the point, as much further out as
+// it is further away from that place. So whoever goes from the outside to the middle before that
+// place, and from the middle to the outside behind it, meets what is in front first, and that
+// covers what comes after it. `itself` is how wide the circle is of what is here.
+fn kino_through(at: vec2f, reach: f32, itself: f32, is_far: bool) -> kino_Seen {
+    var is = kino_Seen();
+    let size = vec2f(textureDimensions(kino_far));
+    let last = f32(textureNumLevels(kino_far) - 1u);
+    let wide = reach + 0.5;
+    let deep = max(round(sqrt(kino_input.circle.w * 0.5)), 2.0);
+    let ways = max(floor(kino_input.circle.w / deep), 3.0);
+    // Before the sharp place the narrow rings are outside, where what is in front is met.
+    let thinner = select(0.7, 1.0, is_far);
+    // What goes past everything there, and what is lost behind something.
+    var free = 0.0;
+    var lost = 0.0;
+    // What is seen behind that which is here, and its light.
+    var behind = vec2f();
+    var its = vec4f();
+    for (var way = 0.0; way < ways; way += 1.0) {
+        var open = array(vec4f(1.0), vec4f(1.0));
+        var hides = array(vec4f(), vec4f());
+        for (var step = 0.0; step < deep; step += 1.0) {
+            let n = select(deep - 1.0 - step, step, is_far);
+            let inner = wide * pow(n / deep, thinner);
+            let outer = wide * pow((n + 1.0) / deep, thinner);
+            let far = (inner + outer) * 0.5;
+            let turn = (way + fract(n * 0.618034 + kino_input.turned.x)) / ways * 6.2831853;
+            let there = clamp(at + far * vec2f(cos(turn), sin(turn)), vec2f(0.5), kino_input.size.zw - 0.5);
+            // It stands for all that is between the two and between two ways.
+            let level = clamp(log2(sqrt(3.14159265 * (outer * outer - inner * inner) / ways)), 0.0, last);
+            let all = textureSampleLevel(kino_much, kino_evenly, there / size, level);
+            let one = select(all.zw, all.xy, is_far);
+            if one.x > 0.0 {
+                let circle = max(one.y / one.x, 0.5);
+                let covers = kino_rings(inner / circle, outer / circle);
+                var past = kino_rings(outer / circle, 1.0);
+                if is_far {
+                    past = kino_rings(0.0, inner / circle);
+                }
+                // What two of them cover of one ring lies beside each other, as they do.
+                let first = min(open[0], covers[0] * one.x);
+                let second = min(open[1], covers[1] * one.x);
+                open[0] -= first;
+                open[1] -= second;
+                hides[0] = max(hides[0], past[0] * one.x);
+                hides[1] = max(hides[1], past[1] * one.x);
+                let part = dot(first + second, vec4f(1.0)) / (8.0 * ways);
+                if part > 0.0 {
+                    var light = vec4f();
+                    if is_far {
+                        light = textureSampleLevel(kino_far, kino_evenly, there / size, level) / one.x;
+                    } else {
+                        light = textureSampleLevel(kino_near, kino_evenly, there / size, level) / one.x;
+                    }
+                    is.light += light * part;
+                    is.much += vec2f(1.0, circle) * part;
+                    let own = max(itself, 0.5);
+                    let is_behind = part * (1.0 - smoothstep(0.6, 0.9, select(circle / own, own / circle, is_far)));
+                    behind += vec2f(1.0, circle) * is_behind;
+                    its += light * is_behind;
+                }
+            }
+        }
+        lost += (dot(open[0], hides[0]) + dot(open[1], hides[1])) / (8.0 * ways);
+        free += (dot(open[0], 1.0 - hides[0]) + dot(open[1], 1.0 - hides[1])) / (8.0 * ways);
+    }
+    // Nobody knows what is there. It is taken to be like what is seen of what lies behind. Behind
+    // the place where the lens is sharp there always is something.
+    if is_far {
+        lost += free;
+        free = 0.0;
+    }
+    if behind.x > 0.0 {
+        let part = lost / (behind.x + free);
+        is.light += its * part;
+        is.much += behind * part;
+    }
+    return is;
+}
+
 @fragment
 fn kino_gather(@builtin(position) at: vec4f) -> kino_Gathered {
     var is = kino_Gathered();
+    let own = textureLoad(kino_much, vec2u(at.xy), 0);
+    let reach = textureLoad(kino_reach, vec2u(at.xy) >> vec2u(3u), 0).r;
+    let itself = select(0.0, own.y / own.x, own.x > 0.0);
+    // Where something in front covers all of it, what lies behind is what is beside that.
+    if own.z > 0.0 {
+        is.far = kino_beside(at.xy, max(itself, reach * own.z), own.z);
+    } else if itself < 0.25 {
+        is.far = textureLoad(kino_far, vec2u(at.xy), 0) / max(own.x, 1e-9);
+        is.far *= select(0.0, 1.0, own.x > 0.0);
+    } else {
+        let seen = kino_through(at.xy, itself, itself, true);
+        is.far = seen.light / max(seen.much.x, 1e-9);
+    }
+    is.much.x = select(0.0, 1.0, is.far.a > 0.0);
+    // Nothing that is narrower than a point of this picture is gathered here.
+    if reach > 1.0 {
+        let seen = kino_through(at.xy, reach, select(0.0, own.w / own.z, own.z > 0.0), false);
+        is.near = seen.light;
+        is.much.y = seen.much.x;
+        is.much.z = seen.much.y;
+    }
+    return is;
+}
+
+// What is behind something in front that is `hidden` so much, from as far around as that reaches.
+fn kino_beside(at: vec2f, reach: f32, hidden: f32) -> vec4f {
     let size = vec2f(textureDimensions(kino_far));
     let count = kino_input.circle.w;
     let last = f32(textureNumLevels(kino_far) - 1u);
-    let own = textureLoad(kino_much, vec2u(at.xy), 0);
-    let reach = textureLoad(kino_reach, vec2u(at.xy) >> vec2u(3u), 0).r;
-    // Where something in front covers all of it, what lies behind is what is beside that.
-    let hidden = own.z;
-    var wide = max(select(0.0, own.y / own.x, own.x > 0.0), reach * hidden);
-    let alone = wide < 0.25;
     // The rim of a circle is half a point wide on both sides.
-    wide += 0.5;
-
+    let wide = reach + 0.5;
     // Each place stands for as much around it as there is for one of them.
     let each = max(wide / sqrt(count), 0.5);
     let level = clamp(log2(each * 1.77), 0.0, last);
+    var is = vec4f();
     var much = 0.0;
     for (var n = 0.0; n < count; n += 1.0) {
         let far = sqrt((n + 0.5) / count) * wide;
         let turn = n * 2.399963 + kino_input.turned.x;
-        let there = clamp(at.xy + far * vec2f(cos(turn), sin(turn)), vec2f(0.5), kino_input.size.zw - 0.5);
+        let there = clamp(at + far * vec2f(cos(turn), sin(turn)), vec2f(0.5), kino_input.size.zw - 0.5);
         let one = textureSampleLevel(kino_much, kino_evenly, there / size, level);
         if one.x > 0.0 {
             let circle = max(one.y / one.x, each);
             let seen = kino_in(circle, far) / (circle * circle);
             let part = mix(seen, 1.0 / (each * each + far * far), hidden);
             much += one.x * part;
-            is.far += textureSampleLevel(kino_far, kino_evenly, there / size, level) * part;
-        }
-        if alone {
-            break;
+            is += textureSampleLevel(kino_far, kino_evenly, there / size, level) * part;
         }
     }
-    if much > 0.0 {
-        is.far /= much;
-        is.much.x = 1.0;
-    }
-
-    if reach > 0.25 {
-        let wide = reach + 0.5;
-        let each = max(wide / sqrt(count), 0.5);
-        let level = clamp(log2(each * 1.77), 0.0, last);
-        for (var n = 0.0; n < count; n += 1.0) {
-            let far = sqrt((n + 0.5) / count) * wide;
-            let turn = n * 2.399963 + kino_input.turned.x;
-            let there = clamp(at.xy + far * vec2f(cos(turn), sin(turn)), vec2f(0.5), kino_input.size.zw - 0.5);
-            let one = textureSampleLevel(kino_much, kino_evenly, there / size, level);
-            if one.z > 0.0 {
-                let circle = max(one.w / one.z, each);
-                // The light of a point is spread over all of its circle.
-                let part = kino_in(circle, far) * wide * wide / (count * circle * circle);
-                is.near += textureSampleLevel(kino_near, kino_evenly, there / size, level) * part;
-                is.much.y += one.z * part;
-                is.much.z += one.w * part;
-            }
-        }
-    }
-    return is;
+    return is / max(much, 1e-9);
 }
 
-struct kino_Slight {
-    // The light of what is behind.
-    far: vec4f,
-    // That of what is in front, as much as there is of it, and how much that is.
-    near: vec4f,
-    much: f32,
-}
-
-// Circles that are only a few points wide are gathered from the picture itself.
-fn kino_slight(here: vec2i, own: f32) -> kino_Slight {
-    var is = kino_Slight();
+// Circles that are only a few points wide are gathered from the picture itself: first what lies
+// behind, and over that what is in front, the narrowest first.
+// `far_there` is what the picture of half the size has of what lies behind, and how much that counts.
+fn kino_slight(here: vec2i, own: f32, far_there: vec4f, counts: f32) -> vec4f {
     let last = vec2i(kino_input.size.xy) - 1;
+    var far_light = vec4f();
     var much = 0.0;
+    var before = vec4f();
+    var covers = 0.0;
+    // By how wide they are: up to a point, and more. What is wider still comes over all of it.
+    var light = array(vec4f(), vec4f());
+    var covered = vec3f();
     for (var y = -3; y <= 3; y++) {
         for (var x = -3; x <= 3; x++) {
             let far = length(vec2f(vec2i(x, y)));
             let there = clamp(here + vec2i(x, y), vec2i(0), last);
             let circle = textureLoad(kino_circles, there, 0).r;
-            let light = textureLoad(kino_light, there, 0);
+            let its = textureLoad(kino_light, there, 0);
             let near = saturate(-circle);
             let wide = max(abs(circle), 0.5);
             let part = near * kino_in(wide, far) / (3.14159265 * wide * wide);
-            is.near += light * part;
-            is.much += part;
-            // What is further away is only seen as far as this point is not sharp itself.
-            let seen = (1.0 - near) * kino_in(max(select(abs(circle), abs(own), circle > own), 0.5), far);
-            is.far += light * seen;
+            let wider = kino_is_wide(-circle);
+            let more = smoothstep(1.0, 2.0, -circle) * (1.0 - wider);
+            let parts = part * vec3f(1.0 - wider - more, more, wider);
+            light[0] += its * parts.x;
+            light[1] += its * parts.y;
+            covered += parts;
+            // What is behind the sharp place and before this point covers it as well.
+            let first = (1.0 - near) * saturate(own - circle) * (1.0 - kino_is_wide(circle));
+            let its_part = first * kino_in(wide, far) / (3.14159265 * wide * wide);
+            before += its * its_part;
+            covers += its_part;
+            // What is further away is only seen as far as this point is not sharp itself. Under
+            // something in front it is whatever lies behind that.
+            let under = max(1.0 - near, saturate(circle - own));
+            let seen = under * (1.0 - first) * kino_in(max(select(abs(circle), abs(own), circle > own), 0.5), far);
+            far_light += its * seen;
             much += seen;
         }
     }
+    var is = textureLoad(kino_light, here, 0);
     if much > 0.0 {
-        is.far /= much;
-    } else {
-        is.far = textureLoad(kino_light, here, 0);
+        is = far_light / much;
+    }
+    is = mix(is, far_there, counts);
+    if covers > 0.0 {
+        is = mix(is, before / covers, saturate(covers));
+    }
+    // How much there is of each where nothing wider is before it.
+    if covered.x > 0.0 {
+        is = mix(is, light[0] / covered.x, saturate(covered.x / max(1.0 - covered.y - covered.z, 0.1)));
+    }
+    if covered.y > 0.0 {
+        is = mix(is, light[1] / covered.y, saturate(covered.y / max(1.0 - covered.z, 0.1)));
     }
     return is;
 }
@@ -254,24 +374,18 @@ fn kino_together(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let there = clamp(at.xy * 0.5, vec2f(0.5), kino_input.size.zw - 0.5) / size;
     let much = textureSampleLevel(kino_much, kino_evenly, there, 0.0);
 
-    var is = kino_Slight();
+    var light = textureLoad(kino_light, here, 0);
     if abs(circle) > 0.5 || reach > 0.25 {
-        is = kino_slight(here, circle);
-    } else {
-        is.far = textureLoad(kino_light, here, 0);
-    }
-    let whole = smoothstep(2.0, 3.0, abs(circle));
-    if much.x > 0.0 && whole > 0.0 {
-        let far = textureSampleLevel(kino_far, kino_evenly, there, 0.0) / much.x;
-        is.far = mix(is.far, far, whole * much.x);
+        var far = vec4f();
+        let whole = kino_is_wide(abs(circle));
+        if much.x > 0.0 && whole > 0.0 {
+            far = textureSampleLevel(kino_far, kino_evenly, there, 0.0) / much.x;
+        }
+        light = kino_slight(here, circle, far, whole * much.x);
     }
     if much.y > 0.0 {
-        let part = smoothstep(2.0, 3.0, 2.0 * much.z / much.y);
-        is.near = mix(is.near, textureSampleLevel(kino_near, kino_evenly, there, 0.0), part);
-        is.much = mix(is.much, much.y, part);
+        let near = textureSampleLevel(kino_near, kino_evenly, there, 0.0);
+        light = mix(light, near / much.y, saturate(much.y));
     }
-    if is.much > 0.0 {
-        return mix(is.far, is.near / is.much, saturate(is.much));
-    }
-    return is.far;
+    return light;
 }

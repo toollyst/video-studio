@@ -171,3 +171,43 @@ fn no_circle_is_wider_than_the_widest() {
     let part = |row: &[f64]| falls_to(row, 0.15) - falls_to(row, 0.85);
     assert!((part(&is) - part(&wanted)).abs() < 0.9);
 }
+
+/// How soft something in front is only depends on where it is itself.
+#[test]
+fn what_stands_behind_does_not_make_an_edge_sharper() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let mut worst = 0.0;
+    for places in [32, 96] {
+        scene.2.set_quality(blur(places));
+        for (near, aperture, at) in [
+            (4.0, 1.4, 1000.0),
+            (4.0, 2.8, 1000.0),
+            (2.0, 2.8, 1000.0),
+            (8.0, 1.4, 1000.0),
+            (4.0, 1.4, 2.0),
+            (4.0, 1.4, 3.0),
+            (4.0, 2.8, 3.0),
+            (4.0, 1.4, 6.0),
+        ] {
+            let mut rows = Vec::new();
+            for far in [1.005, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 25.0, 250.0] {
+                let far = near * far;
+                let mut moment = half(far, at);
+                moment.things[0].place.at[0] = 0.0;
+                let mut before = half(near, at).things.remove(0);
+                before.surface.emission = [0.0; 3];
+                before.number = 1;
+                moment.things.push(before);
+                moment.camera.exposure.aperture = aperture;
+                rows.push(row(&mut scene, &moment));
+            }
+            for is in &rows {
+                let off = is.iter().zip(&rows[0]).map(|(a, b)| (a - b).abs());
+                worst = off.fold(worst, f64::max);
+            }
+        }
+    }
+    assert!(worst <= 12.0, "{worst}");
+}

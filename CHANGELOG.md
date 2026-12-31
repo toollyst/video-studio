@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **What is blurred is as soft as its own distance says.** The edge of a near thing got too sharp in front of a wall that was a little blurred too, and had a step where the floor behind it became sharp. The same is right now for things that are all behind the sharp place. *Try:* a ball close to the camera with the floor behind it, "Aperture" 1.4, sharp on something far away.
+  **흐림은 그것이 놓인 거리만 따릅니다.** 가까운 것의 가장자리가 조금 흐린 벽 앞에서는 너무 또렷했고, 뒤의 바닥이 또렷해지는 자리에서는 계단이 졌습니다. 초점보다 뒤에 있는 것끼리도 같이 고쳤습니다. *해 보기:* 카메라 가까이에 공을 두고 "Aperture"를 1.4로, 초점은 먼 것에 맞춥니다.
 - **The timeline gets wider, down to one frame.** Ctrl (⌘) and the wheel, or two fingers, make it wider around the mouse; the wheel alone goes along it. The shots, the sounds and all that moves go together, and it follows the picture while it plays. The new ruler above the shots says which frame is where, and a hand on it goes through the film. *Try:* "Wider", Ctrl and the wheel over the shots, Shift+Z for its full length, and drag the end of a shot by one frame.
   **타임라인을 한 프레임까지 늘려 봅니다.** Ctrl(⌘)을 누르고 휠을 돌리거나 두 손가락을 벌리면 마우스 자리를 중심으로 늘어나고, 휠만 돌리면 옆으로 갑니다. 샷, 소리, 움직이는 것이 모두 같이 움직이고, 재생하면 화면을 따라갑니다. 샷 위의 새 눈금자에 시각이 적혀 있고, 누른 채 끌면 영상을 훑습니다. *해 보기:* "Wider", 샷 위에서 Ctrl+휠, 전체 보기는 Shift+Z. 늘린 다음 샷의 끝을 한 프레임만 끌어 봅니다.
 - **All that moves is in the timeline.** Until now only the first ones had a row. Now all of them do, however many there are, with one more row at the top that says what the camera of each shot does. A name can be dragged up or down to put the rows in order. *Try:* the example, below the shots.
