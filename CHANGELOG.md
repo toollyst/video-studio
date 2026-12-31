@@ -4,6 +4,10 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **Bright things that are out of focus have a clean edge.** A lamp or a window in the background had a faint wide border when something dark was far behind it, and the edge of a near thing got too narrow in front of a wall that is only a little blurred. *Try:* something that shines 4 m away, sharp at 2 m, "Aperture" 1.4, with a dark wall far behind it.
+  **초점 밖의 밝은 것이 깨끗하게 번집니다.** 뒤쪽 멀리 어두운 것이 있으면 배경의 전등이나 창 둘레에 옅고 넓은 띠가 생겼고, 조금만 흐린 벽 앞에서는 가까운 것의 가장자리가 너무 좁았습니다. *해 보기:* 빛나는 것을 4m에 두고 초점은 2m, "Aperture" 1.4, 그 뒤 멀리 어두운 벽을 둡니다.
+- **Many projects in the browser no longer slow it down.** "New: 3D", "Find" and "Projects" read every file of every project that is kept in the browser, each time. Now only what changed is read. *Try:* "New: 3D" many times, then "Projects".
+  **브라우저에 프로젝트가 많아도 느려지지 않습니다.** "New: 3D", "Find", "Projects"가 누를 때마다 브라우저에 있는 모든 프로젝트의 모든 파일을 읽었습니다. 이제 바뀐 것만 읽습니다. *해 보기:* "New: 3D"를 여러 번 누른 다음 "Projects"를 엽니다.
 - **A sky is ready sooner, and so is every change.** The light of a sky takes nearly a third less time to work out, and nearly half where the air itself changes over time. What is changed in a project is written down nearly twice as quickly. Nothing looks different. *Try:* an hour of the day that passes in a shot, and play.
   **하늘도, 고친 것도 더 빨리 됩니다.** 하늘의 빛을 계산하는 시간이 거의 3분의 1 줄었고, 공기까지 시간에 따라 바뀔 때는 거의 절반이 됐습니다. 프로젝트에서 고친 것을 적는 일은 거의 두 배 빨라졌습니다. 보이는 것은 그대로입니다. *해 보기:* 샷 안에서 시각이 흐르게 하고 재생합니다.
 - **What is blurred is as soft as its own distance says.** The edge of a near thing got too sharp in front of a wall that was a little blurred too, and had a step where the floor behind it became sharp. The same is right now for things that are all behind the sharp place. *Try:* a ball close to the camera with the floor behind it, "Aperture" 1.4, sharp on something far away.

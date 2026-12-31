@@ -178,10 +178,12 @@ fn what_stands_behind_does_not_make_an_edge_sharper() {
     let Some(mut scene) = Scene::new() else {
         return;
     };
-    let mut worst = 0.0;
+    // With something dark before what shines, and with something that shines before the dark.
+    let (mut worst, mut all_of_it) = ([0.0; 2], [0.0; 2]);
     for places in [32, 96] {
         scene.2.set_quality(blur(places));
         for (near, aperture, at) in [
+            (2.0, 1.4, 1000.0),
             (4.0, 1.4, 1000.0),
             (4.0, 2.8, 1000.0),
             (4.0, 1.4, 2.0),
@@ -190,23 +192,38 @@ fn what_stands_behind_does_not_make_an_edge_sharper() {
             (4.0, 1.4, 6.0),
         ] {
             let mut rows = Vec::new();
-            for far in [1.005, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 10.0, 25.0, 250.0] {
+            // Between 1.7 and 2.8 a circle is gathered partly from the half picture.
+            let fars = [1.005, 1.5, 1.7, 1.85, 2.0, 2.1, 2.25, 2.5, 2.75, 3.0];
+            for far in fars.into_iter().chain([4.0, 6.0, 8.0, 10.0, 25.0, 250.0]) {
                 let far = near * far;
                 let mut moment = half(far, at);
                 moment.things[0].place.at[0] = 0.0;
                 let mut before = half(near, at).things.remove(0);
-                before.surface.emission = [0.0; 3];
                 before.number = 1;
                 moment.things.push(before);
                 moment.camera.exposure.aperture = aperture;
-                rows.push(row(&mut scene, &moment));
+                rows.push([1, 0].map(|dark| {
+                    let mut moment = moment.clone();
+                    moment.things[dark].surface.emission = [0.0; 3];
+                    // How far light goes that is much too bright is seen best.
+                    if dark == 0 {
+                        moment.things[1].surface.emission =
+                            moment.things[1].surface.emission.map(|x| x * 4.0);
+                    }
+                    row(&mut scene, &moment)
+                }));
             }
             for is in &rows {
-                let off = is.iter().zip(&rows[0]).map(|(a, b)| (a - b).abs());
-                worst = off.fold(worst, f64::max);
+                for n in [0, 1] {
+                    let off = is[n].iter().zip(&rows[0][n]).map(|(a, b)| (a - b).abs());
+                    all_of_it[n] = off.clone().sum::<f64>().max(all_of_it[n]);
+                    worst[n] = off.fold(worst[n], f64::max);
+                }
             }
         }
     }
     // Without saying who is in front it was 92. Each card rounds in its own way.
-    assert!(worst <= 16.0, "{worst}");
+    assert!(worst.iter().all(|is| *is <= 21.0), "{worst:?}");
+    // Before light had a circle of its own it was 170, because it went further than that.
+    assert!(all_of_it.iter().all(|is| *is <= 120.0), "{all_of_it:?}");
 }
