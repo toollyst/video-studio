@@ -60,6 +60,7 @@ crates/kino_engine/src/engine/lamps.rs | ROUND | precision | of how many pieces 
 crates/kino_engine/src/engine/onion.rs | DEEP | limit | things that are inside of each other would never end
 crates/kino_engine/src/engine/paths.rs | NEAR | precision | how many points of a picture a line can be off
 crates/kino_engine/src/engine/pictures.rs | PIECE | budget | how much goes to the card at once
+crates/kino_engine/src/engine/places.rs | SUNS LAMPS | agreement | Any two will do. They only have to stay, or the same film would come out a little different.
 crates/kino_engine/src/engine/room.rs | LIMIT | budget | how much memory of a card is used when it does not say how much it has
 crates/kino_engine/src/engine/room.rs | TAIL | budget | what stays of every picture
 crates/kino_engine/src/engine/shown.rs | * | budget | how much is drawn in one go to find out what is seen
