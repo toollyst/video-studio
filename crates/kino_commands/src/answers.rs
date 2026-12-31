@@ -1014,8 +1014,8 @@ pub(crate) const ROWS: Shape = named!["Rows":
         /// How many of them there are, each counted once.
         of: Whole,
     ])),
-    /// What the camera of each shot does during that shot. `null` when no shot has one, and when
-    /// a scene is seen alone, where cameras have rows like everything else.
+    /// What the camera of each shot does during that shot. `null` when none of them ever moves,
+    /// and when a scene is seen alone, where cameras have rows like everything else.
     cameras: OrNull(&Group(group![bars: List(&PAIR), marks: MARKS, of: Whole])),
     /// The first of these rows is the how manieth of all, from 0 on.
     first: Whole,

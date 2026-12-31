@@ -76,6 +76,7 @@ async function place(block: Locator) {
 
 /** Takes hold of something and lets go so many seconds later. */
 async function drag(page: Page, what: Locator, seconds: number, before?: () => Promise<unknown>) {
+  await what.scrollIntoViewIfNeeded();
   const line = await page.locator(".lane").first().boundingBox();
   const box = await what.boundingBox();
   if (!box || !line) throw new Error("it is not there");

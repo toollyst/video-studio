@@ -4824,7 +4824,7 @@ export type Rows = {
     /** How many of them there are, each counted once. */
     of: number;
   }[];
-  /** What the camera of each shot does during that shot. `null` when no shot has one, and when a scene is seen alone, where cameras have rows like everything else. */
+  /** What the camera of each shot does during that shot. `null` when none of them ever moves, and when a scene is seen alone, where cameras have rows like everything else. */
   cameras: {
     bars: [number, number][];
     marks: {

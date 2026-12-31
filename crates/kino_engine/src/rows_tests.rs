@@ -343,6 +343,9 @@ fn the_cameras_have_one_row_of_what_they_do_in_their_shots() {
     let scene = other.0;
     world.project.placements.insert(second, other);
     world.project.shots.get_mut(&ids[1]).unwrap().1.camera = Some(second);
+    // As long as none of them moves there is nothing to say.
+    let said = rows_of(&mut world, "");
+    assert!(matches!(get(&said, "cameras").is, Is::Nothing));
     // Only the second one moves, and the first shot does not look through it.
     let mut motion = world.project.motions.remove(&(scene, id)).unwrap();
     motion.placement = second;

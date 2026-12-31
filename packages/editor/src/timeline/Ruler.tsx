@@ -67,16 +67,17 @@ export function Ruler({ film, whole, count, does, go }: Props) {
 
 /** Makes everything in the timeline wider and narrower. */
 export function Widths() {
-  const times = useStretch()?.times ?? 1;
+  const isWide = (useStretch()?.times ?? 1) > 1;
+  const off = isWide ? undefined : "All of it is seen already";
   return (
     <span className="widths">
       <Do name="view.setTimeline" given={{ times: 2 }}>
         Wider
       </Do>{" "}
-      <Do name="view.setTimeline" given={{ times: 0.5 }} disabled={times === 1}>
+      <Do name="view.setTimeline" given={{ times: 0.5 }} off={off}>
         Narrower
       </Do>{" "}
-      <Do name="view.setTimeline" disabled={times === 1}>
+      <Do name="view.setTimeline" off={off}>
         Full length
       </Do>
     </span>

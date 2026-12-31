@@ -325,7 +325,10 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
         ])
     });
     let rows = Is::List(rows.collect()).into();
-    let through = alone.is_none() && !cameras.is_empty();
+    let motions = project.motions.iter();
+    let mut motions = motions.filter(|((_, id), _)| cameras.contains(id));
+    // Where no camera goes anywhere there is nothing to say about them.
+    let through = motions.any(|(_, motion)| says_a_moment(motion));
     let through = through.then(|| cameras_in(project, &shows, &cameras, &wanted));
     let used = alone.iter().flat_map(|_| shows[0].1.used());
     let used = used.map(|(shot, [from, to])| {
