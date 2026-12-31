@@ -248,7 +248,7 @@ fn what_is_heard_goes_with_its_picture() {
             let start = frames.rate.start_of(start).flicks();
             let rows = project.rows.values().map(|(_, row)| {
                 let Row::Sound(sound) = row else { panic!() };
-                let begins = begins(project, id, sound).unwrap().flicks();
+                let begins = begins(project, id, sound).unwrap().start.flicks();
                 let its = sound.anchor.of == Some(shot.to_string());
                 let at = Time::from_flicks(begins - start);
                 its.then(|| scene_time(&project.shots[&shot].1, at).flicks())

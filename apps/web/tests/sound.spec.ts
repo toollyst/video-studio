@@ -143,6 +143,86 @@ test("a file goes onto a track, and a hand moves it and takes away from its ends
   }
 });
 
+test("a sound goes along with its scene, a marker or a shot, and is heard with that", async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  await open(page);
+  await add(page, "door.wav", noise(1, 1), 24);
+  await expect(blocks(page)).toHaveCount(1);
+  await field(page, "Length").fill("12");
+  await field(page, "Length").press("Enter");
+  await expect.poll(() => place(blocks(page))).toEqual([1, 1.5]);
+  const panel = page.locator("[data-panel=sounds]");
+  const along = panel.getByRole("combobox", { name: "Goes along with", exact: true });
+  await along.selectOption("the scene there");
+  await expect(along).toHaveValue("scene");
+  expect(await place(blocks(page))).toEqual([1, 1.5]);
+
+  // Seen again it is heard again, and moved all of them are.
+  const [shot, camera] = ["sh_01kdvdna0pe00800000000000p", "pl_01kdvdna0de00800000000000d"];
+  await call(page, "shot.again", { id: "sh_01kdvdna0pe00800000000000z", shot, camera });
+  await page.locator('[data-do="all.show"]').click();
+  await expect(blocks(page)).toHaveCount(2);
+  await expect(panel).toContainText("It is heard 2 times");
+  const both = async () =>
+    (await Promise.all([0, 1].map((n) => place(blocks(page).nth(n))))).flat();
+  // The film is 6.5 seconds long now, and `place` counts as if it had 4.
+  const at = (...all: number[]) => all.map((x) => Math.round((x / 6.5) * 400) / 100);
+  await expect.poll(both).toEqual(at(1, 1.5, 3.5, 4));
+  await drag(page, blocks(page).nth(1), 4 / 6.5);
+  await expect.poll(both).toEqual(at(2, 2.5, 4.5, 5));
+  for (const _ of [1, 2]) await undo(page);
+  await expect(blocks(page)).toHaveCount(1);
+
+  // On the sound itself it is chosen too.
+  const film = "fi_01kdvdna01e008000000000001";
+  await call(page, "marker.add", {
+    id: "mk_01kdvdna0pe00800000000000p",
+    film,
+    name: "Knock",
+    to: "film",
+    t: 2 * 705_600_000,
+  });
+  await page.locator('[data-do="all.show"]').click();
+  await blocks(page).getByRole("combobox").selectOption("the marker Knock");
+  await expect(along.locator("option:checked")).toHaveText("the marker Knock");
+  expect(await place(blocks(page))).toEqual([1, 1.5]);
+  const flag = page.locator(".flags").getByRole("button", { name: "Knock" });
+  await drag(page, flag, 1);
+  await expect.poll(() => place(blocks(page))).toEqual([2, 2.5]);
+
+  // Its shot goes away, and it goes along with nothing or goes away too.
+  await blocks(page).getByRole("button").click();
+  await along.selectOption("the shot there");
+  await expect(panel).toContainText("after its first picture");
+  await page.locator("[data-room=shoot]").click();
+  await page.locator(`[data-shot="${shot}"]`).first().click();
+  await choice(page, "Take out, and its sounds").selectOption("go too");
+  await page.locator("[data-room=sound]").click();
+  await expect(blocks(page)).toHaveCount(0);
+  await expect(page.getByText("Not in the film as it is now")).toHaveCount(0);
+  for (const _ of [1, 2]) await undo(page);
+  await expect.poll(() => place(blocks(page))).toEqual([2, 2.5]);
+
+  // Without its shot it waits, and gets a place where somebody is.
+  await blocks(page).getByRole("button").click();
+  await along.selectOption("the shot there");
+  await expect(panel).toContainText("after its first picture");
+  await call(page, "shot.delete", { shot });
+  await page.locator('[data-do="all.show"]').click();
+  await expect(blocks(page)).toHaveCount(0);
+  const waits = page.getByText("Not in the film as it is now");
+  await waits.getByRole("button", { name: "door" }).click();
+  await expect(panel).toContainText("is not in the film");
+  await field(page, "Frame").fill("6");
+  await field(page, "Frame").blur();
+  await along.selectOption("the film");
+  await expect(blocks(page)).toHaveCount(1);
+  await expect(waits).toHaveCount(0);
+  await expect(field(page, "Begins")).toHaveValue("00:00:00:06");
+});
+
 /** What is in a WAV file of ours at these seconds of the film. */
 const between = (file: Buffer, from: number, to: number) =>
   file.subarray(HEAD + from * 48_000 * STEP, HEAD + to * 48_000 * STEP);
@@ -421,7 +501,14 @@ test("an MP3, a FLAC, an M4A, an OGG, an OPUS and what comes from a disc are hea
     await expect(blocks(page)).toHaveCount(i + 1);
   }
   // Each of them is silent for 3000 samples, and a third of a second long.
-  await expect(blocks(page)).toHaveText(["steady", "two", "phone", "slow", "song", "fine"]);
+  await expect(blocks(page).getByRole("button")).toHaveText([
+    "steady",
+    "two",
+    "phone",
+    "slow",
+    "song",
+    "fine",
+  ]);
   expect(await place(blocks(page).nth(1))).toEqual([0.75, 1.08]);
   const panel = page.locator("[data-panel=sounds]");
   await expect(panel).toContainText("Its first 31 ms are silent");

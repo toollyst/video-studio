@@ -154,8 +154,9 @@ export function useAdding(needs: Needs) {
       const its = all.sounds.find((one) => one.sound === tracked)?.track;
       const more = { tracks: all.tracks, track: track ?? its };
       const isShot = "frames" in shots && at < shots.frames;
+      const isScene = !!(outline && shotAt(outline, needs.film, at)?.scene);
       const t = startOf(at, fps);
-      if (!(await run(putSound({ id, film, file: is, t, isShot, ...more })))) return;
+      if (!(await run(putSound({ id, film, file: is, t, isShot, isScene, ...more })))) return;
       chooseSound(id);
       setAdded({ sound: id, silence: is.silence });
     } catch (error) {

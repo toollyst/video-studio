@@ -400,3 +400,111 @@ fn a_track_is_heard_alone_only_here() {
         .for_each(|is| is.solo = Some(is.id) == first);
     assert_eq!([false, true].map(|solo| count(&project, solo)), [2, 1]);
 }
+
+/// Two hundred shots, one of two scenes after the other, and a tone over all of the first scene:
+/// it comes and goes a hundred times without a click. What goes along with each of the shots
+/// sounds to its own end.
+#[test]
+fn a_cut_is_never_heard() {
+    let (mut project, film) = world(&mut Dice(3), 0);
+    let (_, usual) = project.shots.values().next().unwrap().clone();
+    let one = project.scenes.values().next().unwrap().clone();
+    let other = kino_document::SceneId::new(1, [4; 10]);
+    let here = one.id;
+    project
+        .scenes
+        .insert(other, kino_document::Scene { id: other, ..one });
+    project.shots.clear();
+    let mut order = None;
+    for n in 0..200 {
+        order = kino_document::Order::between(order.as_ref(), None);
+        let id = ShotId::new(n, [0; 10]);
+        let shot = kino_document::Shot {
+            id,
+            order: order.clone().unwrap(),
+            scene: Some(if n % 2 == 0 { here } else { other }),
+            length: Time::from_flicks((5 + n as i64 % 3) * 29_400_000),
+            time: Vec::new(),
+            ..usual.clone()
+        };
+        project.shots.insert(id, (film, shot));
+    }
+    let rows: Vec<_> = project.rows.values().cloned().collect();
+    let (home, Row::Sound(like)) = rows[0].clone() else {
+        panic!()
+    };
+    let like = kino_document::Sound {
+        from: Time::default(),
+        len: Some(Time::from_flicks(20 * 705_600_000)),
+        gain: Value::Fixed(0.0),
+        fade_in: Time::default(),
+        fade_out: Time::default(),
+        ..*like
+    };
+    let tone = |i: usize| (kino_math::sin(i as f64 * 0.013) * 0.1) as f32;
+    let mut file = wav_head(60 * 48_000, RATE, Depth::Float);
+    let samples: Vec<f32> = (0..60 * 48_000).flat_map(|i| [tone(i); 2]).collect();
+    write_samples(&samples, Depth::Float, &mut file);
+    let make = |project: &Project| -> Vec<f32> {
+        let sound = SoundFile::new(project, film, None, RATE, Depth::Float).unwrap();
+        let (bytes, said) = all_of(sound, Some(&file));
+        assert!(said.is_empty(), "{said:?}");
+        let sides = bytes.as_chunks::<8>().0.iter();
+        sides
+            .map(|both| f32::from_le_bytes([both[0], both[1], both[2], both[3]]))
+            .collect()
+    };
+    let with = |project: &mut Project, all: Vec<kino_document::Sound>| {
+        project.rows.clear();
+        for one in all {
+            let row = Row::Sound(Box::new(one.clone()));
+            project.rows.insert(RowId::Sound(one.id), (home, row));
+        }
+    };
+    let anchor = |to: &str, of: Option<String>, offset: i64| kino_document::Anchor {
+        to: to.into(),
+        of,
+        offset: Time::from_flicks(offset),
+        ..Default::default()
+    };
+
+    let mut over = like.clone();
+    over.anchor = anchor("scene", Some(here.to_string()), -705_600_000);
+    over.on_shot_end = "cut".into();
+    with(&mut project, vec![over]);
+    let all = make(&project);
+    let step = all
+        .windows(2)
+        .map(|two| (two[1] - two[0]).abs())
+        .fold(0.0, f32::max);
+    // The tone itself takes steps of 0.0013, and coming takes 240 samples.
+    assert!(step < 0.0021, "{step}");
+    let frames = FilmFrames::of(&project, film).unwrap();
+    let mut heard = [0, 0];
+    for (n, is) in frames.shots.iter().enumerate() {
+        let part = &all[is.first as usize * 2000..(is.first + is.frames) as usize * 2000];
+        heard[n % 2] += usize::from(part.iter().any(|x| x.abs() > 0.01));
+    }
+    assert_eq!(heard, [100, 0]);
+
+    // The same as if nobody had cut anything.
+    let sounds = |to_film: bool| -> Vec<_> {
+        let all = frames.shots.iter().enumerate();
+        all.map(|(n, is)| {
+            let mut one = like.clone();
+            one.id = SoundId::new(n as u64, [3; 10]);
+            one.len = Some(Time::from_flicks(705_600_000 / 2));
+            let first = frames.rate.start_of(is.first).flicks();
+            one.anchor = match to_film {
+                true => anchor("film", None, first + 70_560_000),
+                false => anchor("shot", Some(is.shot.to_string()), 70_560_000),
+            };
+            one
+        })
+        .collect()
+    };
+    with(&mut project, sounds(true));
+    let film = make(&project);
+    with(&mut project, sounds(false));
+    assert!(make(&project) == film);
+}

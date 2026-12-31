@@ -340,6 +340,25 @@ main .sound > i[data-end="start"] {
 main .sound > i[data-end="end"] {
   right: 0;
 }
+main .sound[data-to="shot"]::before {
+  position: absolute;
+  top: -6px;
+  left: 0;
+  height: 100%;
+  border-left: 2px solid;
+  content: "";
+}
+main .sound .pin {
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  font-size: 9px;
+}
+main .sound .pin select {
+  width: 18px;
+  height: 12px;
+  font-size: 9px;
+}
 main .lanes [data-quiet] {
   opacity: 0.5;
 }

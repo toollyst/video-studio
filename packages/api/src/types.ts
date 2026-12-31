@@ -417,9 +417,13 @@ export type Args = {
     track?: string | null | undefined;
     /** What it is called from now on. */
     name?: string | null | undefined;
-    /** What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard. */
-    to?: "shot" | "film" | null | undefined;
-    /** The moment of the film, or how long after the first picture of its shot. */
+    /** What it goes along with from now on: only the film, a shot, a moment of a scene or a marker. It begins when it did. With a scene it is heard whenever that moment is seen. */
+    to?: "film" | "shot" | "scene" | "marker" | null | undefined;
+    /** Which shot, scene or marker that is. Without it the shot, or the scene, that is seen when it begins. */
+    of?: string | null | undefined;
+    /** The moment of the film at which it begins from now on. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, or how long after the beginning of what it goes along with. */
     at?: number | null | undefined;
     /** How much louder it is than in the file, in dB. -6 is about half. */
     gain?: number | null | undefined;
@@ -427,8 +431,8 @@ export type Args = {
     fadeIn?: number | null | undefined;
     /** How long it takes to go away before its end. */
     fadeOut?: number | null | undefined;
-    /** What happens at the end of the shot that it goes along with: it goes on, or it ends there too. */
-    onShotEnd?: "goOn" | "cut" | null | undefined;
+    /** What happens at the end of the shot that it goes along with, or when the film goes on to another scene: it goes on, it ends there too, or it ends with the next shot. */
+    onShotEnd?: "goOn" | "cut" | "next" | null | undefined;
   };
   /** Changes a track. Only what is given changes. */
   "audio.setTrack": {
@@ -2755,6 +2759,8 @@ export type Args = {
   "shot.delete": {
     /** The shot. */
     shot: string;
+    /** What becomes of the sounds that go along with it: they stay and wait for another place, they go too, or they go along with the shot before it. */
+    sounds?: "stay" | "delete" | "before" | null | undefined;
   };
   /** Makes a second shot like this one, with a number of its own. */
   "shot.duplicate": {
@@ -4398,12 +4404,21 @@ export type FilmSounds = {
     start: number | null;
     /** `null` when that is where its file ends. */
     end: number | null;
+    /** Every time that it is heard: with a scene that is whenever its moment is seen. `late` is how much of it was over by then, and `shot` the one that is seen when it begins. */
+    times: {
+      start: number;
+      end: number | null;
+      late: number;
+      shot: string | null;
+    }[];
     /** Where in its file it begins. */
     from: number;
     /** `null` when it goes on to the end of its file. */
     len: number | null;
-    /** `shot` or `film`, or what it cannot go along with yet. */
+    /** `film`, `shot`, `scene` or `marker`, or what it cannot go along with yet. */
     to: string;
+    /** Which one that is. */
+    of: string | null;
     /** How long after the beginning of that. */
     at: number;
     /** In dB. `null` when it changes with time. */
@@ -4412,7 +4427,7 @@ export type FilmSounds = {
     fadeOut: number;
     /** How much of the first of them was over before it begins, and how much of the second one comes after its end. A sound that was cut there has the rest. */
     faded: number[];
-    /** `goOn` or `cut`. */
+    /** `goOn`, `cut` or `next`. */
     onShotEnd: string;
     heard: boolean;
     /** What is not as it should be, for people. */

@@ -54,7 +54,7 @@ fn pictured(project: &Project, n: u64) -> Option<i64> {
 }
 
 /// Something that somebody does to the shots. It may be refused.
-fn edit(world: &mut World, dice: &mut Dice, new: u64) {
+pub(super) fn edit(world: &mut World, dice: &mut Dice, new: u64) {
     let film = film(&world.project);
     let frames = FilmFrames::of(&world.project, film).unwrap();
     let mut row: Vec<_> = world.project.shots.values().map(|(_, shot)| shot).collect();

@@ -31,7 +31,7 @@ pub use film::film_time::{Beside, Shown, Shows, goes_until, seen_at, seen_by};
 pub use film::longer::{longer, moves_until};
 pub use film::open_for::WholeFrame;
 pub use film::parts::Parts;
-pub use film::sounds::{FilmSound, begins, heard_of, sample_at, sounds_of};
+pub use film::sounds::{FilmSound, Ring, begins, heard_of, sample_at, sounds_of};
 pub use film::time_map::{scene_time, spans, speed, speed_of};
 pub use film::{
     FilmFrames, FilmMoment, ShotFrames, evaluate_film, evaluate_shot, pictures_at, scene_of,

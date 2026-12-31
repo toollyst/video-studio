@@ -110,7 +110,7 @@ fn marker(work: &Work, id: MarkerId) -> Done<(FilmId, Place, Marker)> {
 }
 
 /// What is seen at a moment of a film.
-fn at_moment(work: &Work, frames: &FilmFrames, t: Time) -> Found {
+pub(super) fn at_moment(work: &Work, frames: &FilmFrames, t: Time) -> Found {
     let seen = seen_at(work.project, frames, t);
     let scene = seen.and_then(|(shot, _, t)| {
         let (_, shot) = work.project.shots.get(&shot)?;
@@ -131,7 +131,7 @@ fn not_seen(is: &Found) -> Refusal {
 }
 
 /// Attached to that, so that it is where it was found.
-fn attached(
+pub(super) fn attached(
     work: &Work,
     film: FilmId,
     frames: &FilmFrames,
@@ -209,7 +209,7 @@ fn attached(
 }
 
 /// So long after the beginning of that, wherever that is.
-fn after(work: &Work, [to, of]: [Option<&str>; 2], offset: Time) -> Done<Anchor> {
+pub(super) fn after(work: &Work, [to, of]: [Option<&str>; 2], offset: Time) -> Done<Anchor> {
     let to = to.unwrap_or("film");
     if to == "film" && of.is_some() {
         let why = "\"of\" says which shot, scene or marker, so \"to\" has to be one of these";
@@ -232,7 +232,7 @@ fn after(work: &Work, [to, of]: [Option<&str>; 2], offset: Time) -> Done<Anchor>
     })
 }
 
-fn no_two(t: Option<Time>, at: Option<Time>) -> Done {
+pub(super) fn no_two(t: Option<Time>, at: Option<Time>) -> Done {
     match (t, at) {
         (Some(_), Some(_)) => Err(Refusal::bad(
             "either \"t\" or \"at\" says when it is, not both",
@@ -329,7 +329,8 @@ fn set_marker(work: &mut Work, args: SetMarker) -> Done {
 }
 
 fn delete_marker(work: &mut Work, DeleteMarker { marker: id }: DeleteMarker) -> Done {
-    let (_, at, _) = marker(work, id)?;
+    let (_, at, is) = marker(work, id)?;
+    super::audio::without(work, id, &is.anchor)?;
     work.delete(at)
 }
 

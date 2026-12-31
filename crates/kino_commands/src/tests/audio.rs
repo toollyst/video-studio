@@ -70,8 +70,8 @@ fn all(project: &Project) -> Vec<FilmSound<'_>> {
 fn heard(project: &Project) -> Vec<(i64, Option<Time>, Option<Time>)> {
     let all = all(project);
     let all = all.iter().map(|one| {
-        let start = one.start.unwrap().flicks();
-        (one.sound.from.flicks() - start, one.start, one.end)
+        let start = one.start().unwrap().flicks();
+        (one.sound.from.flicks() - start, one.start(), one.end())
     });
     all.collect()
 }
@@ -109,7 +109,7 @@ fn a_sound_begins_where_it_was_put() {
             let start = shot.unwrap_or(0) + anchor.offset.flicks();
             let sample = (start as f64 / 14_700.0 + 0.5).floor() as i64;
             assert_eq!(
-                (one.start, heard.start),
+                (one.start(), heard.start),
                 (Some(Time::from_flicks(start)), sample)
             );
             let end =
@@ -155,8 +155,8 @@ fn faded(project: &Project) -> BTreeMap<(i64, i64), f64> {
     let mut all = BTreeMap::new();
     for one in self::all(project) {
         // Nobody knows here how long the file is.
-        let start = one.start.unwrap().flicks();
-        let end = one.end.map_or(i64::MAX / 2, Time::flicks);
+        let start = one.start().unwrap().flicks();
+        let end = one.end().map_or(i64::MAX / 2, Time::flicks);
         let from = one.sound.from.flicks() - start;
         let part = |far: i64, whole: Time| match far < whole.flicks() {
             true => far as f64 / whole.flicks() as f64,
@@ -227,14 +227,15 @@ fn a_sound_goes_along_with_the_part_of_the_shot_where_it_begins() {
         for one in &after {
             let which = one.shot.filter(|shot| [front, new].contains(shot));
             if let Some(which) = which {
-                assert_eq!(which == new, one.start.unwrap() >= cut, "{number}");
+                assert_eq!(which == new, one.start().unwrap() >= cut, "{number}");
                 locked += i32::from(is_locked && which == new);
             }
         }
         // The first part goes away, and what belongs to the second one is as much earlier.
         let its = |project: &Project| -> Vec<_> {
             let all = all(project).into_iter().filter(|one| one.shot == Some(new));
-            all.map(|one| (one.sound.id, one.start, one.end)).collect()
+            all.map(|one| (one.sound.id, one.start(), one.end()))
+                .collect()
         };
         let was = its(&world.project);
         run(
@@ -335,7 +336,7 @@ fn a_fade_goes_on_where_its_sound_was_cut() {
     });
     let fades = |world: &World| -> Vec<_> {
         let mut all = all(&world.project);
-        all.sort_by_key(|one| one.start);
+        all.sort_by_key(|one| one.start());
         let its = all.iter().map(|one| {
             let sound = one.sound;
             let [a, b] = sound.faded;
@@ -352,7 +353,7 @@ fn a_fade_goes_on_where_its_sound_was_cut() {
     // Whoever gives one of them another length means what is heard of that one.
     let middle = all(&world.project)
         .iter()
-        .find(|one| one.start.unwrap().flicks() == second(2.5))
+        .find(|one| one.start().unwrap().flicks() == second(2.5))
         .unwrap()
         .sound
         .id;

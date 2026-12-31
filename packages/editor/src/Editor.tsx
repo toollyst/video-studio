@@ -1545,8 +1545,10 @@ export function Editor() {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
     if (opening.current && !OF_NONE.test(name)) {
-      // What belongs to the one before is gone in a moment.
-      if (!OF_ONE.test(JSON.stringify(given))) setPressed((all) => [...all, { name, given }]);
+      // What belongs to the one before is gone in a moment, unless it is the same one that only
+      // goes to another place.
+      const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
+      if (isKept) setPressed((all) => [...all, { name, given }]);
       return;
     }
     const no = why(name, facts.value, given);
@@ -1603,7 +1605,10 @@ export function Editor() {
     if (early.length > 0) setEarly([]);
   });
   const doPressed = useEffectEvent(() => {
-    for (const { name, given } of pressed) act(name, given);
+    for (const { name, given } of pressed) {
+      const id = name === "view.choose" && "id" in given ? String(given.id) : "";
+      if (!id || chosenIn(outline, id).entity || byId(outline?.shots ?? [], id)) act(name, given);
+    }
     if (pressed.length > 0) setPressed([]);
   });
   useEffect(() => {
@@ -2121,6 +2126,7 @@ export function Editor() {
                   {...{ engine, run }}
                   film={settings}
                   chosen={sound}
+                  at={seen.film && startOf(n, seen.film.fps)}
                   added={adds.added}
                   jobs={list}
                 />

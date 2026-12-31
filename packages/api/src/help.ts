@@ -79,12 +79,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       clip: "The sound.",
       track: "The track that it is on from now on.",
       name: "What it is called from now on.",
-      to: "What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard.",
-      at: "The moment of the film, or how long after the first picture of its shot.",
+      to: "What it goes along with from now on: only the film, a shot, a moment of a scene or a marker. It begins when it did. With a scene it is heard whenever that moment is seen.",
+      of: "Which shot, scene or marker that is. Without it the shot, or the scene, that is seen when it begins.",
+      t: "The moment of the film at which it begins from now on.",
+      at: "Instead of `t` the moment of the film, or how long after the beginning of what it goes along with.",
       gain: "How much louder it is than in the file, in dB. -6 is about half.",
       fadeIn: "How long it takes until all of it is there.",
       fadeOut: "How long it takes to go away before its end.",
-      onShotEnd: "What happens at the end of the shot that it goes along with: it goes on, or it ends there too.",
+      onShotEnd: "What happens at the end of the shot that it goes along with, or when the film goes on to another scene: it goes on, it ends there too, or it ends with the next shot.",
     },
   },
   "audio.setTrack": {
@@ -2029,6 +2031,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Takes a shot out of its film. Nobody gets its number again.",
     args: {
       shot: "The shot.",
+      sounds: "What becomes of the sounds that go along with it: they stay and wait for another place, they go too, or they go along with the shot before it.",
     },
   },
   "shot.duplicate": {

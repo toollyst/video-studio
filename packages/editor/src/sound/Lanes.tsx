@@ -6,10 +6,12 @@ import type { Answers, Command, Refused } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { Wide } from "../timeline/Stretching.tsx";
 import { useWatch } from "../use.ts";
+import { Along } from "./Along.tsx";
 
 type Film = Exclude<Answers["film.sounds"], Refused>;
 export type Track = Film["tracks"][number];
 export type Sound = Film["sounds"][number];
+type Time = Sound["times"][number];
 type Run = (command: Command) => Promise<boolean>;
 
 /** At least so much of a sound is left, in flicks, as in the engine: a millisecond. */
@@ -34,11 +36,13 @@ export const nameOf = ({ name, sound }: Sound) => name || sound;
 const HIGH = 34;
 
 /** Puts what is heard at the same time below each other, so that nothing covers anything. */
-export function inRows(sounds: Sound[]): [all: [sound: Sound, row: number][], rows: number] {
+export function inRows<T extends { start: number | null; end: number | null }>(
+  sounds: T[],
+): [all: [sound: T, row: number][], rows: number] {
   const ends: number[] = [];
   const all = sounds
     .toSorted((a, b) => (a.start ?? 0) - (b.start ?? 0))
-    .map((sound): [Sound, number] => {
+    .map((sound): [T, number] => {
       const free = ends.findIndex((end) => end <= (sound.start ?? 0));
       const row = free < 0 ? ends.length : free;
       ends[row] = sound.end ?? Number.POSITIVE_INFINITY;
@@ -77,8 +81,14 @@ const Tracks = memo(function Tracks(props: Omit<Props, "at">) {
   const all = useSounds(engine, film);
   if (!all) return null;
   const { tracks, sounds } = all;
-  const isIn = ({ start, end }: Sound) =>
-    start !== null && start < whole && (end === null || end > 0);
+  const inFilm = ({ start, end }: Pick<Time, "start" | "end">) =>
+    start < whole && (end === null || end > 0);
+  const isIn = ({ times }: Sound) => times.some(inFilm);
+  /** One for every time that it is heard. */
+  const eachTime = (sound: Sound) =>
+    sound.times
+      .map((time, n) => ({ sound, time, n, start: time.start, end: time.end }))
+      .filter(inFilm);
   const there = new Set(tracks.map(({ track }) => track));
   const on = Map.groupBy(sounds, (one) => (isIn(one) && there.has(one.track) ? one.track : ""));
   const out = on.get("") ?? [];
@@ -87,15 +97,15 @@ const Tracks = memo(function Tracks(props: Omit<Props, "at">) {
       {tracks.length === 0 && <p>No track for sounds yet</p>}
       <ul aria-label="Tracks">
         {tracks.map((track) => {
-          const [its, rows] = inRows(on.get(track.track) ?? []);
+          const [its, rows] = inRows((on.get(track.track) ?? []).flatMap(eachTime));
           return (
             <li key={track.track} data-track={track.track} data-quiet={!track.heard || undefined}>
               <Head film={film} is={track} run={run} />
               <div className="lane" style={{ height: rows * HIGH }}>
-                {its.map(([sound, row]) => (
+                {its.map(([{ sound, time, n }, row]) => (
                   <Block
-                    key={sound.sound}
-                    {...{ sound, row, whole, run, ...more }}
+                    key={`${sound.sound} ${n}`}
+                    {...{ engine, film, sound, time, row, whole, run, ...more }}
                     held={track.locked}
                   />
                 ))}
@@ -171,8 +181,10 @@ function Head({ film, is, run }: HeadProps) {
   );
 }
 
-type BlockProps = Pick<Props, "whole" | "chosen" | "choose" | "run"> & {
+type BlockProps = Omit<Props, "at"> & {
   sound: Sound;
+  /** One of the times that it is heard. */
+  time: Time;
   /** In which row of its track it is. */
   row: number;
   /** Whether its track is locked. */
@@ -181,14 +193,15 @@ type BlockProps = Pick<Props, "whole" | "chosen" | "choose" | "run"> & {
 type Part = "move" | "start" | "end";
 
 /** One sound, as wide as it is long. It is dragged by its middle and made shorter by its ends. */
-const Block = memo(function Block({ sound, row, whole, chosen, choose, run, held }: BlockProps) {
-  const { sound: clip, at, from, say } = sound;
+const Block = memo(function Block({ sound, time, row, held, ...more }: BlockProps) {
+  const { whole, chosen, choose, run, engine, film } = more;
+  const { sound: clip, from, say } = sound;
   const box = useRef<HTMLDivElement>(null);
   /** What a hand does to it, and until when that is only seen here. */
   const [hand, setHand] = useState<{ part: Part; by: number; of: Sound }>();
   if (hand && hand.of !== sound) setHand(undefined);
-  const start = sound.start ?? 0;
-  const end = sound.end ?? Math.max(whole, start + LEAST);
+  const { start, late } = time;
+  const end = time.end ?? Math.max(whole, start + LEAST);
   /** How far that is, within what can be. */
   const within = (part: Part, by: number) => {
     if (part === "start") return Math.min(Math.max(by, -from), end - start - LEAST);
@@ -203,10 +216,10 @@ const Block = memo(function Block({ sound, row, whole, chosen, choose, run, held
         setHand({ part, by, of: sound });
       },
       commit: async () => {
-        const trims = part === "start" ? { start: by } : { len: end + by - start };
+        const trims = part === "start" ? { start: by } : { len: end + by - start + late };
         const done = await run(
           part === "move"
-            ? { name: "audio.setClip", args: { clip, at: at + by } }
+            ? { name: "audio.setClip", args: { clip, t: start - late + by } }
             : { name: "audio.trimClip", args: { clip, ...trims } },
         );
         // Otherwise it stays until the engine says the same.
@@ -231,6 +244,7 @@ const Block = memo(function Block({ sound, row, whole, chosen, choose, run, held
       ref={box}
       className="sound"
       data-sound={clip}
+      data-to={sound.to}
       data-quiet={!sound.heard || undefined}
       style={{ left: part(left), width: part(right - left), top: row * HIGH }}
     >
@@ -245,7 +259,12 @@ const Block = memo(function Block({ sound, row, whole, chosen, choose, run, held
         {nameOf(sound)}
       </Do>
       {!held && <i data-do="audio.trimClip" data-end="start" {...hands.start} />}
-      {!held && sound.end !== null && <i data-do="audio.trimClip" data-end="end" {...hands.end} />}
+      {!held && time.end !== null && <i data-do="audio.trimClip" data-end="end" {...hands.end} />}
+      {clip === chosen && (
+        <span className="pin" title="What it goes along with">
+          <Along {...{ engine, film, sound, run }} now={undefined} label="Pin" />
+        </span>
+      )}
     </div>
   );
 });

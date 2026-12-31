@@ -9,10 +9,12 @@
   "audio": {
     "buses": [
       {"id":"bu_01kdvdna5ze00800000000005z","kind":"master"},
-      {"id":"bu_01kdvdna5ye00800000000005y","kind":"music","to":"bu_01kdvdna5ze00800000000005z"}
+      {"id":"bu_01kdvdna5ye00800000000005y","kind":"music","to":"bu_01kdvdna5ze00800000000005z"},
+      {"id":"bu_01kdvdna62e008000000000062","kind":"effects","to":"bu_01kdvdna5ze00800000000005z"}
     ],
     "tracks": [
-      {"id":"tr_01kdvdna5xe00800000000005x","name":"Music","bus":"bu_01kdvdna5ye00800000000005y","order":"a0"}
+      {"id":"tr_01kdvdna5xe00800000000005x","name":"Music","bus":"bu_01kdvdna5ye00800000000005y","order":"a0"},
+      {"id":"tr_01kdvdna61e008000000000061","name":"Effects","bus":"bu_01kdvdna62e008000000000062","order":"a1"}
     ]
   },
   "has": ["audio","markers","shots"]

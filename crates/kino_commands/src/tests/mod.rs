@@ -1,6 +1,7 @@
 mod again;
 mod aim;
 mod arrange;
+mod attached;
 mod audio;
 mod axes;
 mod clock;

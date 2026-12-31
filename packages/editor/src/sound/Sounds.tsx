@@ -7,6 +7,7 @@ import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { useValue } from "../use.ts";
 import { Numbers } from "../values/Numbers.tsx";
+import { Along } from "./Along.tsx";
 import { BUSES, nameOf, type Sound, type Track, useSounds } from "./Lanes.tsx";
 import { cutSilence } from "./put.ts";
 
@@ -17,11 +18,13 @@ type Props = {
   /** How long nobody hears anything of the one that was added last, in flicks. */
   added: { sound: string; silence: number } | undefined;
   jobs: JobList;
+  /** The moment of the film that is on screen. */
+  at: number | undefined;
   run: (command: Command) => Promise<boolean>;
 };
 
 /** Brings sounds into the film, says everything about the chosen one, and lets all be heard. */
-export function Sounds({ engine, film, chosen, added, jobs, run }: Props) {
+export function Sounds({ engine, film, chosen, added, jobs, at, run }: Props) {
   return (
     <Panel is="sounds" label="Sounds">
       <Do name="sound.add">Add a sound file</Do>{" "}
@@ -31,7 +34,7 @@ export function Sounds({ engine, film, chosen, added, jobs, run }: Props) {
         </Do>
       ))}
       <Listen jobs={jobs} />
-      {film && <Chosen key={film.id} {...{ engine, run, chosen, added }} film={film.id} />}
+      {film && <Chosen key={film.id} {...{ engine, run, chosen, added, at }} film={film.id} />}
     </Panel>
   );
 }
@@ -62,39 +65,46 @@ function Listen({ jobs }: Pick<Props, "jobs">) {
 
 type ChosenProps = Omit<Props, "film" | "jobs"> & { film: string };
 
-function Chosen({ engine, film, chosen, added, run }: ChosenProps) {
+function Chosen({ engine, film, chosen, added, at, run }: ChosenProps) {
   const all = useSounds(engine, film);
   const sound = all?.sounds.find(({ sound }) => sound === chosen);
   if (!all?.sounds.length) return null;
   if (!sound) return <p>Choose a sound to change it</p>;
   const silence = added?.sound === chosen ? added.silence : 0;
-  return <One key={chosen} {...{ film, sound, silence, run }} tracks={all.tracks} />;
+  return (
+    <One key={chosen} {...{ engine, film, sound, silence, run }} now={at} tracks={all.tracks} />
+  );
 }
 
 const ENDS: [id: string, name: string][] = [
   ["goOn", "it goes on"],
   ["cut", "it ends too"],
+  ["next", "it ends with the next shot"],
 ];
+
+/** What the moment is counted from. */
+const AFTER: Record<string, string> = {
+  shot: " after its first picture",
+  scene: " in the time of its scene",
+  marker: " after the marker",
+};
 
 /** Shorter than this nobody notices, in flicks: a hundredth of a second. */
 const SHORT = 7_056_000;
 
-type OneProps = Pick<Props, "run"> & {
+type OneProps = Pick<Props, "engine" | "run"> & {
   film: string;
+  now: number | undefined;
   sound: Sound;
   tracks: Track[];
   silence: number;
 };
 
-function One({ sound, tracks, silence, run }: OneProps) {
+function One({ engine, film, sound, tracks, silence, now, run }: OneProps) {
   const { sound: clip, at, from, len, to, gain } = sound;
   // It was cut there.
   const [before = 0, after = 0] = sound.faded;
   const set = (args: object) => run({ name: "audio.setClip", args: { clip, ...args } });
-  const goes: [string, string][] = [
-    ["film", "the film"],
-    ["shot", "the shot there"],
-  ];
   const time = (label: string, what: "fadeIn" | "fadeOut") => (
     <Numbers
       as="span"
@@ -133,13 +143,7 @@ function One({ sound, tracks, silence, run }: OneProps) {
         choose={(track) => set({ track })}
       />
       <p>
-        <Choice
-          label="Goes along with"
-          does="audio.setClip"
-          value={to}
-          options={goes.some(([id]) => id === to) ? goes : [[to, to], ...goes]}
-          choose={(to) => set({ to })}
-        />{" "}
+        <Along {...{ engine, film, sound, now, run }} />{" "}
         <Numbers
           as="shift"
           labels={["Begins"]}
@@ -147,7 +151,8 @@ function One({ sound, tracks, silence, run }: OneProps) {
           does="audio.setClip"
           args={([at = 0]) => ({ clip, at })}
         />
-        {to === "shot" && " after its first picture"}
+        {AFTER[to]}
+        {sound.times.length > 1 && `. It is heard ${sound.times.length} times`}
       </p>
       <p>
         <Numbers
@@ -183,9 +188,9 @@ function One({ sound, tracks, silence, run }: OneProps) {
         {before > 0 && " A part of the fade in is in the sound before."}
         {after > 0 && " The fade out ends in the next sound."}
       </p>
-      {to === "shot" && (
+      {to !== "film" && (
         <Choice
-          label="At the end of the shot"
+          label={to === "scene" ? "When its scene is over" : "At the end of the shot"}
           does="audio.setClip"
           value={sound.onShotEnd || "goOn"}
           options={ENDS}

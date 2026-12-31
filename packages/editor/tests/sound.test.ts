@@ -10,10 +10,11 @@ const FILE = { ...KIND, asset: "9f", name: "a door.WAV", length: 70, silence: 0 
 const track = (track: string, bus: string, locked = false): Track => {
   return { track, name: "", bus, on: true, solo: false, locked, heard: true };
 };
-const put = (tracks: Track[], more: { track?: string; isShot?: boolean; name?: string } = {}) => {
-  const { track, isShot = true, name = FILE.name } = more;
+type More = { track?: string; isShot?: boolean; isScene?: boolean; name?: string };
+const put = (tracks: Track[], more: More = {}) => {
+  const { track, isShot = true, isScene = true, name = FILE.name } = more;
   const file = { ...FILE, name };
-  const said = putSound({ id: "au_1", film: "fi_1", file, t: 5, isShot, tracks, track });
+  const said = putSound({ id: "au_1", film: "fi_1", file, t: 5, isShot, isScene, tracks, track });
   if (said.name !== "batch") throw new Error();
   return said.args.commands as { name: string; args: Record<string, unknown> }[];
 };
@@ -32,6 +33,11 @@ test("a sound goes onto the track that is meant, and there is always one", () =>
     "audio.addClip",
     "audio.setClip",
   ]);
+  // What somebody says belongs to its scene, and what is all around ends with it.
+  const goesOf = (bus: string, more?: More) => put([track("tr_1", bus)], more)[1]?.args;
+  expect(goesOf("dialogue")).toEqual({ clip: "au_1", to: "scene" });
+  expect(goesOf("ambience")).toEqual({ clip: "au_1", to: "scene", onShotEnd: "cut" });
+  expect(goesOf("ambience", { isScene: false })).toMatchObject({ to: "shot" });
   // Without a picture there is no shot that it could go with.
   expect(put(both, { track: "tr_3", isShot: false })).toHaveLength(1);
   expect(put(both, { name: `${"😀".repeat(300)}.wav` })[0]?.args.name).toBe("😀".repeat(200));

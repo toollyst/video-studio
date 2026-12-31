@@ -536,6 +536,7 @@ test("a folder that cannot be opened again says why, and nothing goes there", as
   });
   await begin(page);
   await choose(page, "one");
+  // What is chosen on the way there is chosen afterwards.
   await rename(page, "Far away");
   await expect(saved(page)).toHaveText("Saved");
   await read(page);

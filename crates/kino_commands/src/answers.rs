@@ -1138,12 +1138,22 @@ pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
         start: OrNull(&Whole),
         /// `null` when that is where its file ends.
         end: OrNull(&Whole),
+        /// Every time that it is heard: with a scene that is whenever its moment is seen. `late`
+        /// is how much of it was over by then, and `shot` the one that is seen when it begins.
+        times: List(&Group(group![
+            start: Whole,
+            end: OrNull(&Whole),
+            late: Whole,
+            shot: OrNull(&Text),
+        ])),
         /// Where in its file it begins.
         from: Whole,
         /// `null` when it goes on to the end of its file.
         len: OrNull(&Whole),
-        /// `shot` or `film`, or what it cannot go along with yet.
+        /// `film`, `shot`, `scene` or `marker`, or what it cannot go along with yet.
         to: Text,
+        /// Which one that is.
+        of: OrNull(&Text),
         /// How long after the beginning of that.
         at: Whole,
         /// In dB. `null` when it changes with time.
@@ -1153,7 +1163,7 @@ pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
         /// How much of the first of them was over before it begins, and how much of the second
         /// one comes after its end. A sound that was cut there has the rest.
         faded: List(&Whole),
-        /// `goOn` or `cut`.
+        /// `goOn`, `cut` or `next`.
         onShotEnd: Text,
         heard: Yes,
         /// What is not as it should be, for people.

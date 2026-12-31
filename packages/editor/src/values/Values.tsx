@@ -125,7 +125,7 @@ export function Values(props: ValuesProps) {
       {shot && (
         <fieldset>
           <legend>Shot</legend>
-          <ShotValues key={shot.id} outline={outline} shot={shot} run={run} />
+          <ShotValues key={shot.id} engine={engine} outline={outline} shot={shot} run={run} />
           {filming && lens(filming)}
           {filming && overTime(filming)}
           {undo}
