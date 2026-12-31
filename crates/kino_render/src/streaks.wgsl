@@ -92,16 +92,17 @@ fn kino_place(@location(0) p: vec3f, is: kino_Thing) -> kino_Moving {
     return to;
 }
 
-// Only what is seen: nothing lies before it. The same surface is not calculated to the last digit
-// alike, and the samples of a point are not in its middle.
+// Only what is seen: nothing lies before it in half of the point. The same surface is not calculated
+// to the last digit alike, and the samples of a point are not in its middle. A side that is seen
+// from very flat can come out before the front that it belongs to, in one of them.
 @fragment
 fn kino_move(is: kino_Moving) -> @location(0) vec4f {
-    let slope = fwidth(is.at.z);
-    var front = 0.0;
+    let far = is.at.z * 1.001 + fwidth(is.at.z);
+    var before = 0;
     for (var n = 0; n < kino_samples; n++) {
-        front = max(front, textureLoad(kino_depth, vec2u(is.at.xy), n));
+        before += i32(far < textureLoad(kino_depth, vec2u(is.at.xy), n));
     }
-    if is.at.z * 1.001 + slope < front {
+    if 2 * before >= kino_samples {
         discard;
     }
     let here = kino_here(is.at.xy);
@@ -133,22 +134,33 @@ fn kino_point(@builtin(position) at: vec4f) -> kino_Point {
     }
     // At the edge of something that moves it can be in the point and not in its middle. What lies
     // behind it can be close, so it has to be much more like the nearest than like the farthest.
+    // When nobody around knows the nearest, that is a side of the farthest, seen from very flat.
     if back < front * 0.9999 {
         let last = vec2i(kino_input.size.xy) - 1;
         var nearest = 9;
+        var stays = false;
+        var behind = vec4f(kino_STAYS);
         for (var y = -1; y <= 1; y++) {
             for (var x = -1; x <= 1; x++) {
                 let there = clamp(here + vec2i(x, y), vec2i(), last);
                 let way = textureLoad(kino_moves, there, 0);
                 let far = textureLoad(kino_depth, there, 0);
                 let same = abs(far - front) < min(front * 0.02, 0.5 * abs(far - back));
-                if way.x < kino_STAYS && same && x * x + y * y < nearest {
+                let goes = way.x < kino_STAYS;
+                if goes && same && x * x + y * y < nearest {
                     nearest = x * x + y * y;
                     is.way = way;
                 }
+                stays = stays || (same && !goes && (x != 0 || y != 0));
+                if goes && abs(far - back) < min(back * 0.02, 0.5 * abs(far - front)) {
+                    behind = way;
+                }
             }
         }
-        if nearest < 9 {
+        if nearest == 9 && !stays {
+            is.way = behind;
+        }
+        if is.way.x < kino_STAYS {
             return is;
         }
     }

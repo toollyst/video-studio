@@ -233,6 +233,42 @@ fn a_streak_is_the_same_however_near_something_is_behind_it() {
     }
 }
 
+/// The side of something thin that is seen from very flat covers less than a point. A card can take
+/// it for nearer than the front there, and then nobody knew that this point moves.
+#[test]
+fn a_streak_has_no_line_wherever_in_a_point_its_edge_is() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.2.set_quality(Quality {
+        samples: 4,
+        streaks: 48,
+        longest: 0.5,
+        ..Quality::PLAIN
+    });
+    let wall: Goes = |_| placed([0.0, 0.0, -9.0], [40.0, 40.0, 0.02], 0.0);
+    let edge: Goes = |t| placed([6.0 + t * 0.5, 0.0, -4.0], [10.0, 9.0, 0.01], 0.0);
+    let goings = Goings {
+        things: vec![(edge, 0.9), (wall, 0.0)],
+        camera: stands,
+    };
+    let middle = (SIZE * SIZE / 2) as usize;
+    // More than a point in all.
+    for n in 0..32 {
+        let mut moment = goings.opened();
+        let by = f64::from(n) * 0.001;
+        moment.things[0].place.at[0] += by;
+        let opened = moment.opened.as_mut().unwrap();
+        for place in opened.places[0].iter_mut().flatten() {
+            place.at[0] += by;
+        }
+        let is = picture(&mut scene, &moment);
+        let row = &is[middle..middle + SIZE as usize];
+        let falls = row.windows(2).map(|two| two[0] - two[1]);
+        assert!(falls.fold(0.0, f64::max) <= 2.0, "{n}: {row:?}");
+    }
+}
+
 #[test]
 fn what_stands_still_stays_as_it_was_whatever_was_drawn_before() {
     let Some(mut scene) = Scene::new() else {
