@@ -24,6 +24,18 @@ impl Picture {
 /// A picture that the card still works at. It needs nothing of whoever asked for it.
 pub type Coming = Pin<Box<dyn Future<Output = Result<Picture, GpuError>>>>;
 
+/// Where a picture is drawn, and the buffer that it comes into. A browser gives the memory of
+/// what nobody has any more back when it likes to, and does not know how much that is. After some
+/// thousand pictures it was gigabytes.
+struct Room(wgpu::Texture, wgpu::Buffer);
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        self.0.destroy();
+        self.1.destroy();
+    }
+}
+
 impl Gpu {
     /// Lets `draw` draw a picture away from the screen and brings it back. The card has all of
     /// the work when this returns. Only what it gives waits, and until then anything else can be
@@ -55,12 +67,13 @@ impl Gpu {
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let other = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let (width, height) = (width.max(1), height.max(1));
-        let (texture, buffer, padded) = self.room(format, width, height);
-        draw(&texture.create_view(&Default::default()));
-        self.bring(&texture, &buffer, padded);
+        let (room, padded) = self.room(format, width, height);
+        draw(&room.0.create_view(&Default::default()));
+        self.bring(&room, padded);
         let ready = Later::new();
         let theirs = ready.clone();
-        buffer.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
+        let read = &room.1;
+        read.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
         // They close here and not when they are waited for: the next picture opens its own.
         let (other, memory) = (other.pop(), memory.pop());
         let (device, trouble) = (self.device.clone(), self.trouble.clone());
@@ -78,7 +91,7 @@ impl Gpu {
                 return Err(failed(why.to_string()));
             }
             is_there.map_err(|e| failed(e.to_string()))?;
-            let bytes = buffer.get_mapped_range(..);
+            let bytes = room.1.get_mapped_range(..);
             let bytes = bytes.map_err(|e| failed(e.to_string()))?;
             let row = width as usize * BYTES_PER_POINT as usize;
             let mut rgba = Vec::with_capacity(row * height as usize);
@@ -93,14 +106,8 @@ impl Gpu {
         })
     }
 
-    /// Where the picture is drawn, and the buffer that it comes into, in which every row has so
-    /// many bytes.
-    fn room(
-        &self,
-        format: wgpu::TextureFormat,
-        width: u32,
-        height: u32,
-    ) -> (wgpu::Texture, wgpu::Buffer, u32) {
+    /// The room for a picture, and how many bytes every row has in the buffer.
+    fn room(&self, format: wgpu::TextureFormat, width: u32, height: u32) -> (Room, u32) {
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
             size: wgpu::Extent3d {
@@ -124,11 +131,11 @@ impl Gpu {
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        (texture, buffer, padded)
+        (Room(texture, buffer), padded)
     }
 
     /// Gives the card the rest of the work.
-    fn bring(&self, texture: &wgpu::Texture, buffer: &wgpu::Buffer, padded: u32) {
+    fn bring(&self, Room(texture, buffer): &Room, padded: u32) {
         let mut work = self.device.create_command_encoder(&Default::default());
         work.copy_texture_to_buffer(
             texture.as_image_copy(),

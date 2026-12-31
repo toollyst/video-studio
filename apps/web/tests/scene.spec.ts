@@ -133,3 +133,67 @@ test("of very many only those are listed that the shot shows", async ({ page }, 
   await only(page).click();
   await expect(rest).toHaveText("Background and props 3,002");
 });
+
+test("what was drawn only to find that out is given back at once", async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, "tests/projects/two-shots");
+  await expect(page.locator("canvas[data-view=main]")).toHaveAttribute("data-size", /x/);
+  /** Counts the bytes of all pictures and of all that is read, from the first to the last. */
+  const watch = () => {
+    const card = { there: 0, made: 0 };
+    Object.assign(self, { card });
+    const { createBuffer, createTexture } = GPUDevice.prototype;
+    const { destroy } = GPUBuffer.prototype;
+    const gone = GPUTexture.prototype.destroy;
+    const sizes = new Map<object, number>();
+    const keep = <Is extends object>(is: Is, bytes: number) => {
+      sizes.set(is, bytes);
+      card.there += bytes;
+      card.made += 1;
+      return is;
+    };
+    const free = (is: object) => {
+      card.there -= sizes.get(is) ?? 0;
+      sizes.delete(is);
+    };
+    GPUDevice.prototype.createBuffer = function (of) {
+      return keep(createBuffer.call(this, of), of.size);
+    };
+    GPUDevice.prototype.createTexture = function (of) {
+      const is = createTexture.call(this, of);
+      return keep(is, is.width * is.height * is.depthOrArrayLayers * is.sampleCount * 4);
+    };
+    GPUBuffer.prototype.destroy = function () {
+      free(this);
+      return destroy.call(this);
+    };
+    GPUTexture.prototype.destroy = function () {
+      free(this);
+      return gone.call(this);
+    };
+  };
+  for (const worker of page.workers()) await worker.evaluate(watch);
+  type Card = { there: number; made: number };
+  const card = async () => {
+    const all = page.workers().map((worker) => worker.evaluate("self.card") as Promise<Card>);
+    return (await Promise.all(all)).reduce((one, more) => ({
+      there: one.there + more.there,
+      made: one.made + more.made,
+    }));
+  };
+  const looking = page.locator("[data-looking]");
+  await only(page).click();
+  const change = async (to: string) => {
+    const before = (await card()).made;
+    await row(page, "Ball").click();
+    const y = page.getByLabel("y", { exact: true }).first();
+    await y.fill(to);
+    await y.press("Enter");
+    // Each of the 60 frames is a picture and what it is read into.
+    await expect.poll(async () => (await card()).made - before).toBeGreaterThan(100);
+    await expect(looking).toHaveCount(0, { timeout: 60_000 });
+    return (await card()).there;
+  };
+  const first = await change("0.6");
+  for (const to of ["0.7", "0.8"]) expect(await change(to)).toBeLessThan(first + 1e6);
+});
