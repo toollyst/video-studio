@@ -368,9 +368,6 @@ fn what_is_not_what_it_was_is_not_heard() {
     ] {
         let (left, is_heard, said) = make(bytes);
         assert_eq!((left, is_heard), (0, false));
-        assert!(
-            said.len() == all as usize && said[0].contains(why),
-            "{said:?}"
-        );
+        assert!(said.len() == all && said[0].contains(why), "{said:?}");
     }
 }
