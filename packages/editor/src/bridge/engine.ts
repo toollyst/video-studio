@@ -138,14 +138,14 @@ type Taken = {
   marks: object;
   worlds: object;
   work: { quiet: number };
-  quality: { files: object };
+  quality: { film: string; films: Record<string, object> };
 };
 const usualOf = (taken: Taken): Usual => ({
   usual: JSON.stringify(taken.new),
   marks: JSON.stringify(taken.marks),
   worlds: JSON.stringify(taken.worlds),
   work: JSON.stringify(taken.work),
-  files: JSON.stringify(taken.quality.files),
+  files: JSON.stringify(taken.quality.films[taken.quality.film]),
 });
 
 export class Engine {
@@ -526,8 +526,8 @@ export class Engine {
   }
 
   /** Puts a film as it is now into the row of jobs, or says why not. */
-  async export(ask: Export): Promise<Refused | undefined> {
-    return this.jobs.add(ask, this.#name);
+  async export(ask: Export, id?: string): Promise<Refused | undefined> {
+    return this.jobs.add(ask, this.#name, id);
   }
 
   /** Does something with a job, or says why not. */

@@ -13,6 +13,30 @@ pub struct Args {
     given: BTreeMap<&'static str, OsString>,
 }
 
+/// How somebody wants pictures to be drawn: what that is called, and some numbers of their own.
+#[derive(Clone)]
+pub struct Look {
+    name: Option<String>,
+    own: [(&'static str, Option<u32>); 3],
+}
+
+impl Look {
+    /// As the engine wants to hear it.
+    pub fn with(&self, has_card: bool) -> Result<String, Stop> {
+        let mut all = defaults::draws(self.name.as_deref(), || has_card)?;
+        for (name, asked) in self.own {
+            if let Some(asked) = asked {
+                all.retain(|(is, _)| is != name);
+                all.push((name.into(), f64::from(asked)));
+            }
+        }
+        let all: Vec<_> = (all.iter())
+            .map(|(name, is)| format!("{name:?}:{is}"))
+            .collect();
+        Ok(format!(r#"{{"files":{{{}}}}}"#, all.join(",")))
+    }
+}
+
 impl Args {
     /// Something stands behind the options in `with` and nothing behind those in `without`.
     pub fn read(
@@ -135,9 +159,11 @@ impl Args {
         self.value(name, read, why, "960x540")
     }
 
-    /// How much is done for every picture, as the engine wants to hear it.
-    pub fn quality(&self) -> Result<String, Stop> {
-        let mut all = defaults::draws()?;
+    /// How much is done for every picture.
+    pub fn look(&self) -> Result<Look, Stop> {
+        let name = self.text("--look");
+        // Somebody wants to hear of a wrong name before anything else begins.
+        defaults::draws(name.as_deref(), || true)?;
         let why = "every graphics card looks at the edges in a point once or 4 times";
         let samples = self.one_of("--samples", &[(1, 1_u32), (4, 4)], why)?;
         let read = |text: &str| text.parse::<u32>().ok().filter(|n| *n <= 16);
@@ -146,17 +172,8 @@ impl Args {
         let read = |text: &str| text.parse::<u32>().ok().filter(|n| (1..=1024).contains(n));
         let why = "it goes from 1 to 1024";
         let stack = self.value("--stack", read, why, "16")?;
-        for (name, asked) in [("samples", samples), ("ways", ways), ("pictures", stack)] {
-            if let Some(asked) = asked {
-                all.retain(|(is, _)| is != name);
-                all.push((name.into(), f64::from(asked)));
-            }
-        }
-        let all: Vec<_> = all
-            .iter()
-            .map(|(name, is)| format!("{name:?}:{is}"))
-            .collect();
-        Ok(format!(r#"{{"files":{{{}}}}}"#, all.join(",")))
+        let own = [("samples", samples), ("ways", ways), ("pictures", stack)];
+        Ok(Look { name, own })
     }
 
     /// One of a few numbers, and what it stands for.

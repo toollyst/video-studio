@@ -142,6 +142,17 @@ impl Engine {
         self.engine.is_ready(&export.0, n as i64, [width, height])
     }
 
+    /// See `kino_engine::Engine::draw_more`.
+    #[wasm_bindgen(js_name = drawMore)]
+    #[must_use]
+    pub fn draw_more(&mut self, export: &Export, n: f64, size: &[u32], many: u32) -> bool {
+        let &[width, height] = size else {
+            return true;
+        };
+        self.engine
+            .draw_more(&export.0, n as i64, [width, height], many)
+    }
+
     /// A frame of it. The engine can be called while this is on its way. It fails when the card
     /// does, or when there is no such frame.
     #[wasm_bindgen(js_name = pictureOf, unchecked_return_type = "Promise<Drawn>")]

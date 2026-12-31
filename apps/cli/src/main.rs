@@ -67,7 +67,7 @@ kino <command>
         It ends with 1 when the file is broken, and says where. The file stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
-          [--samples 1|4] [--ways <number>] [--stack <number>] [--camera <which> | --what plan] [--report] -o <file.png>
+          [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--camera <which> | --what plan] [--report] -o <file.png>
         one frame of the first film as a PNG. The first frame is 0.
         <time> is 2.5s, a timecode of the film like 00:00:07:05 or 7:05, 173f, or a whole number
         of flicks, of which a second has 705600000.
@@ -75,16 +75,19 @@ kino <command>
         A plan is all of that scene from above, and every kind of thing has one color in it.
         Without --size, the picture is as large as the film.
 
+        --look is how good the picture gets: draft is one picture, as it is in the app while
+        somebody works. fast, good and best are the mean of 8, 32 and 128. Without it, it is good
+        when there is a graphics card, and otherwise draft.
         --samples is how often the edges in every point are looked at, 1 or 4, and --ways along
         how many lines every point looks for what makes a corner dark, from 0 to 16. With
         --stack every picture is the mean of so many, from 1 to 1024, and each of them shows
         another part of the time in which the shutter is open, through another place of the lens
         and lit from another place of every light. What moves, what is out of focus and the soft
         edges of shadows are as they are for a camera then, and it takes so many times as long.
-        Without them, all are as in the app. All pictures and films can be made with them.
+        Without them, all are as in that look. All pictures and films can be made with them.
 
   pictures <project folder> [--shots <which>] [--from <number>] [--to <number>]
-           [--size <width>x<height>] [--samples 1|4] [--ways <number>] [--stack <number>] [--again] [--progress] [--report] -o <folder>
+           [--size <width>x<height>] [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--again] [--progress] [--report] -o <folder>
         these frames and all in between, as film-000000.png and so on. A picture that is
         there already stays as it is, whatever is in it, unless --again is given.
         <which> are shots by their numbers or ids, with commas in between: 001-0010,001-0030.
@@ -95,7 +98,7 @@ kino <command>
 
   video <project folder> [--shots <which>] [--from <number>] [--to <number>]
         [--size <width>x<height>] [--quality <name>] [--sound aac|flac]
-        [--samples 1|4] [--ways <number>] [--stack <number>] [--progress] -o <file.mp4>
+        [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--progress] -o <file.mp4>
         the film, or these shots or frames of it one after another, as one MP4 with AV1 in it,
         and AAC when something is heard. It also says what the project is called, and which
         timecode its frames have, unless the first one is 00:00:00:00.

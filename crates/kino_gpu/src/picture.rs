@@ -27,6 +27,7 @@ pub type Coming = Pin<Box<dyn Future<Output = Result<Picture, GpuError>>>>;
 /// Where a picture is drawn, and the buffer that it comes into. A browser gives the memory of
 /// what nobody has any more back when it likes to, and does not know how much that is. After some
 /// thousand pictures it was gigabytes.
+#[derive(Debug)]
 struct Room(wgpu::Texture, wgpu::Buffer);
 
 impl Drop for Room {
@@ -34,6 +35,17 @@ impl Drop for Room {
         self.0.destroy();
         self.1.destroy();
     }
+}
+
+/// What went wrong while something was drawn, once the card says so.
+type Wrong = Pin<Box<dyn Future<Output = Option<wgpu::Error>>>>;
+
+/// A picture that is not whole yet. What it needs on the card goes away with it.
+pub struct Begun {
+    room: Room,
+    /// How many bytes every row has in the buffer.
+    padded: u32,
+    wrong: Vec<Wrong>,
 }
 
 impl Gpu {
@@ -63,19 +75,60 @@ impl Gpu {
         [width, height]: [u32; 2],
         draw: &mut dyn FnMut(&wgpu::TextureView),
     ) -> Coming {
-        // Without this, too little memory on the card ends the whole program.
+        let mut begun = self.begin(format, [width, height]);
+        self.go_on(&mut begun, draw);
+        self.bring(begun)
+    }
+
+    /// Begins a picture that is drawn bit by bit.
+    #[must_use]
+    pub fn begin(&self, format: wgpu::TextureFormat, [width, height]: [u32; 2]) -> Begun {
+        let mut wrong = Vec::new();
+        let (room, padded) = self.watched(&mut wrong, || {
+            self.room(format, width.max(1), height.max(1))
+        });
+        Begun {
+            room,
+            padded,
+            wrong,
+        }
+    }
+
+    /// Lets `draw`, which is called once, draw more of it.
+    pub fn go_on(&self, begun: &mut Begun, draw: &mut dyn FnMut(&wgpu::TextureView)) {
+        let Begun { room, wrong, .. } = begun;
+        self.watched(wrong, || draw(&room.0.create_view(&Default::default())));
+    }
+
+    /// Without this, too little memory on the card ends the whole program.
+    fn watched<T>(&self, wrong: &mut Vec<Wrong>, does: impl FnOnce() -> T) -> T {
         let memory = self.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let other = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let (width, height) = (width.max(1), height.max(1));
-        let (room, padded) = self.room(format, width, height);
-        draw(&room.0.create_view(&Default::default()));
-        self.bring(&room, padded);
-        let ready = Later::new();
-        let theirs = ready.clone();
-        let read = &room.1;
-        read.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
+        let is = does();
         // They close here and not when they are waited for: the next picture opens its own.
         let (other, memory) = (other.pop(), memory.pop());
+        wrong.push(Box::pin(async move {
+            let (memory, other) = (memory.await, other.await);
+            memory.or(other)
+        }));
+        is
+    }
+
+    /// Brings one that is whole back, as [`Gpu::picture`] does.
+    pub fn bring(&self, begun: Begun) -> Coming {
+        let Begun {
+            room,
+            padded,
+            mut wrong,
+        } = begun;
+        let (width, height) = (room.0.width(), room.0.height());
+        let ready = Later::new();
+        let theirs = ready.clone();
+        self.watched(&mut wrong, || {
+            self.copy(&room, padded);
+            let read = &room.1;
+            read.map_async(wgpu::MapMode::Read, .., move |result| theirs.tell(result));
+        });
         let (device, trouble) = (self.device.clone(), self.trouble.clone());
         Box::pin(async move {
             let failed = |why: String| GpuError::NotReadBack(why);
@@ -86,9 +139,10 @@ impl Gpu {
                 trouble.nothing_but_lost().map_err(failed)?;
             }
             let is_there = ready.told().await;
-            let (memory, other) = (memory.await, other.await);
-            if let Some(why) = memory.or(other) {
-                return Err(failed(why.to_string()));
+            for wrong in wrong {
+                if let Some(why) = wrong.await {
+                    return Err(failed(why.to_string()));
+                }
             }
             is_there.map_err(|e| failed(e.to_string()))?;
             let bytes = room.1.get_mapped_range(..);
@@ -135,7 +189,7 @@ impl Gpu {
     }
 
     /// Gives the card the rest of the work.
-    fn bring(&self, Room(texture, buffer): &Room, padded: u32) {
+    fn copy(&self, Room(texture, buffer): &Room, padded: u32) {
         let mut work = self.device.create_command_encoder(&Default::default());
         work.copy_texture_to_buffer(
             texture.as_image_copy(),

@@ -819,6 +819,7 @@ export const TABLE = [
       { name: "noise", is: "a number", needed: false },
       { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
       { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
+      { name: "look", is: "a text", needed: false },
       { name: "samples", is: "a whole number", needed: false },
       { name: "ways", is: "a whole number", needed: false },
       { name: "within", is: "a number", needed: false },
@@ -833,7 +834,32 @@ export const TABLE = [
       { name: "pictures", is: "a whole number", needed: false },
     ],
     when: [],
-    example: "{\"quality\":\"normal\",\"bits\":0.2,\"noise\":1,\"samples\":4,\"ways\":2,\"within\":0.5,\"shadows\":2,\"soft\":32,\"lamps\":2048,\"faint\":0.0005,\"blur\":32,\"widest\":0.04,\"streaks\":24,\"longest\":0.1,\"pictures\":16}",
+    example: "{\"quality\":\"normal\",\"bits\":0.2,\"noise\":1,\"look\":\"good\",\"samples\":4,\"ways\":2,\"within\":0.5,\"shadows\":2,\"soft\":32,\"lamps\":2048,\"faint\":0.0005,\"blur\":32,\"widest\":0.04,\"streaks\":24,\"longest\":0.1,\"pictures\":16}",
+  },
+  {
+    name: "export.look", kind: "app", permission: "see", cost: "long", cancel: true,
+    title: { ko: "이 화질로 장면 보기", en: "See a frame as the file has it" },
+    args: [
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "short", is: "a text", needed: false },
+      { name: "look", is: "a text", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"short\":\"film\",\"look\":\"good\"}",
+  },
+  {
+    name: "export.measure", kind: "app", permission: "see", cost: "long", cancel: true,
+    title: { ko: "걸릴 시간 재기", en: "Measure how long it takes" },
+    args: [
+      { name: "as", is: "\"video\" or \"pictures\"", needed: false },
+      { name: "short", is: "a text", needed: false },
+      { name: "look", is: "a text", needed: false },
+      { name: "shots", is: "a list, each sh_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"short\":\"film\",\"look\":\"good\"}",
   },
   {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -858,12 +884,13 @@ export const TABLE = [
     title: { ko: "그림으로 내보내기", en: "Export the pictures" },
     args: [
       { name: "short", is: "a text", needed: false },
+      { name: "look", is: "a text", needed: false },
       { name: "shots", is: "a list, each sh_…", needed: false },
       { name: "from", is: "a time in flicks", needed: false },
       { name: "to", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "film"],
-    example: "{\"short\":\"film\"}",
+    example: "{\"short\":\"film\",\"look\":\"good\"}",
   },
   {
     name: "export.size", kind: "app", permission: "see", cost: "quick", cancel: false,
@@ -898,6 +925,7 @@ export const TABLE = [
     title: { ko: "비디오로 내보내기", en: "Export a video" },
     args: [
       { name: "short", is: "a text", needed: false },
+      { name: "look", is: "a text", needed: false },
       { name: "quality", is: "a text", needed: false },
       { name: "codec", is: "\"any\" or \"H.264\" or \"VP9\" or \"AV1\"", needed: false },
       { name: "sound", is: "\"AAC\" or \"FLAC\"", needed: false },
@@ -906,7 +934,7 @@ export const TABLE = [
       { name: "to", is: "a time in flicks", needed: false },
     ],
     when: ["engine", "film"],
-    example: "{\"short\":\"film\",\"quality\":\"normal\"}",
+    example: "{\"short\":\"film\",\"look\":\"good\",\"quality\":\"normal\"}",
   },
   {
     name: "film.at", kind: "question", permission: "see", cost: "quick", cancel: false,

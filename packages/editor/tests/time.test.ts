@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import {
   countOf,
   flicks,
+  inWords,
   lengthText,
   movedBy,
   nearestFrame,
@@ -95,4 +96,9 @@ test("the frames of all shots are those of the film", () => {
   ] as Rate[])
     for (const seconds of [0.01, 0.3, 1, 2.5])
       expect(sum(frames(seconds, 500, rate))).toBe(nearestFrame(500 * flicks(seconds), rate));
+});
+
+test("how long something takes is said as somebody would", () => {
+  const said = [0.2, 12, 60, 200, 3599.6, 7500].map(inWords);
+  expect(said).toEqual(["1 s", "12 s", "1 min", "3 min 20 s", "1 h", "2 h 5 min"]);
 });

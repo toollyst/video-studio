@@ -25,6 +25,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         "--samples",
         "--ways",
         "--stack",
+        "--look",
         "--quality",
         "--sound",
         "-o",
@@ -86,7 +87,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
     let mp4 = Mp4Writer::new(BufWriter::new(file), track.clone(), frames);
     let mut mp4 = mp4.map_err(not_written)?;
 
-    let mut studio = Studio::new(&film, (Some(size), args.quality()?), None)?;
+    let mut studio = Studio::new(&film, (Some(size), args.look()?), None)?;
     let mut encoder = Av1::new(coarse);
     encoder
         .start(width, height, track.rate)

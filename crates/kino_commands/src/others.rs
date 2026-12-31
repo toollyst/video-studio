@@ -11,10 +11,10 @@ use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED,
     EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOCUSED, FOG_AT,
-    FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MESH, METER,
-    MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE,
-    PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING,
-    SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
+    FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MEASURED, MESH,
+    METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES,
+    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT,
+    SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -1499,6 +1499,9 @@ define! {
         codec: Option<String> where ["any", "H.264", "VP9", "AV1"],
         /// What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.
         sound: Option<String> where ["AAC", "FLAC"],
+        /// How good its pictures are, by a name that the defaults have for that. All that follows
+        /// is what such a name stands for, and with another number it is called `own`.
+        look: Option<String> => ["\"good\""],
         /// How often the edges in every point of its pictures are looked at, 1 or 4.
         samples: Option<i64> => ["4"],
         /// Along how many lines every point looks for what makes a corner dark, from 0 to 16.
@@ -1538,6 +1541,9 @@ define! {
     ExportVideo {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> => ["\"film\""],
+        /// How good its pictures are, by a name that the defaults have for that. Without it, as
+        /// chosen.
+        look: Option<String> => ["\"good\""],
         /// How large the file becomes. Without it, as chosen.
         quality: Option<String> => ["\"normal\""],
         /// Its codec, or `any`. Without it, as chosen.
@@ -1559,11 +1565,47 @@ define! {
     ExportPictures {
         /// As big as the film, or how many points the shorter side has. Without it, as chosen.
         short: Option<String> => ["\"film\""],
+        /// How good its pictures are, by a name that the defaults have for that. Without it, as
+        /// chosen.
+        look: Option<String> => ["\"good\""],
         /// Only these shots, one after another in the order of the film.
         shots: Option<Vec<ShotId>>,
         /// Nothing of the film before this moment.
         from: Option<Time>,
         /// The last moment. The frame that is seen then is in it too. Without these three, as chosen.
+        to: Option<Time>,
+    }
+
+    /// Makes one frame of the film as a file would have it, to look at it on the page.
+    App "export.look" -> NOTHING, See, Stoppable, ["이 화질로 장면 보기", "See a frame as the file has it"]
+        when ["engine", "film"],
+    LookAtFrame {
+        /// The moment of the film. Without it, the frame on screen.
+        film_t as "T": Option<Time>,
+        /// As big as the film, or how many points the shorter side has. Without it, as chosen.
+        short: Option<String> => ["\"film\""],
+        /// How good its pictures are, by a name that the defaults have for that. Without it, as
+        /// chosen.
+        look: Option<String> => ["\"good\""],
+    }
+
+    /// Makes some frames from all over the film, or of a part of it, and says how long all of them
+    /// would take. It leaves no file.
+    App "export.measure" -> MEASURED, See, Stoppable, ["걸릴 시간 재기", "Measure how long it takes"]
+        when ["engine", "film"],
+    MeasureExport {
+        /// A video, or a zip with a PNG for every frame. Without it, a video.
+        into as "as": Option<String> where ["video", "pictures"],
+        /// As big as the film, or how many points the shorter side has. Without it, as chosen.
+        short: Option<String> => ["\"film\""],
+        /// How good its pictures are, by a name that the defaults have for that. Without it, as
+        /// chosen.
+        look: Option<String> => ["\"good\""],
+        /// Only these shots.
+        shots: Option<Vec<ShotId>>,
+        /// Nothing of the film before this moment.
+        from: Option<Time>,
+        /// The last moment. Without these three, as chosen.
         to: Option<Time>,
     }
 

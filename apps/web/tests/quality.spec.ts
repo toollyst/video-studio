@@ -111,6 +111,9 @@ test("only numbers that something can be drawn with are taken", async ({ page })
   await page.getByRole("button", { name: "New: 3D", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const fields = page.locator('input[data-do="export.how"]');
+  // They are behind a name until somebody wants own ones.
+  await expect(fields).toHaveCount(0);
+  await page.getByLabel("Quality of the pictures").selectOption("own");
   const [edges, corners, many] = [
     fields.and(page.getByLabel("Edges")),
     fields.and(page.getByLabel("Corners")),

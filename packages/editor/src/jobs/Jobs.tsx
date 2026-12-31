@@ -3,6 +3,7 @@ import { words } from "../all/All.tsx";
 import type { App } from "../all/app.ts";
 import type { JobArgs, JobList } from "../bridge/job-list.ts";
 import type { Job } from "../bridge/messages.ts";
+import { inWords } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { useValue } from "../use.ts";
@@ -60,7 +61,7 @@ function One({ job, row, list, app }: { job: Job; row: Job[]; list: JobList; app
   const [at, file, asked] = [row.indexOf(job), list.file(id), list.asked(id)];
   const [up, down, after] = [row[at - 1], row[at + 1], row[at + 2]];
   const says = {
-    running: left === undefined ? "measuring" : `${Math.ceil(left)} s left`,
+    running: left === undefined ? "measuring" : `${inWords(left)} left`,
     waiting: why ? `waiting: ${why}` : "waiting",
     paused: "paused",
   }[state as "running"];

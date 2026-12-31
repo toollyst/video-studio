@@ -126,3 +126,12 @@ export function keyFrames(count: number, cuts: number[], [frames, seconds]: Rate
   });
   return new Set(keys);
 }
+
+/** So many seconds as somebody says it, no finer than it is known. */
+export function inWords(seconds: number): string {
+  const all = Math.max(1, Math.round(seconds));
+  const [h, min, s] = [Math.floor(all / 3600), Math.floor(all / 60) % 60, all % 60];
+  if (h > 0) return min > 0 ? `${h} h ${min} min` : `${h} h`;
+  if (min > 0) return s > 0 ? `${min} min ${s} s` : `${min} min`;
+  return `${s} s`;
+}

@@ -31,7 +31,7 @@ pub(crate) enum Who {
 }
 
 impl Who {
-    fn is(&self, other: &Self) -> bool {
+    pub(super) fn is(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Export(a), Self::Export(b)) => a.ptr_eq(b),
             (Self::Away, Self::Away) | (Self::Screen, Self::Screen) => true,

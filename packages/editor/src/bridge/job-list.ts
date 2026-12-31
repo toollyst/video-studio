@@ -13,12 +13,15 @@ type Tell = (ask: Extract<Ask, { do: "addJob" | "job" }>) => Promise<string>;
 /** What the name of the file ends with. */
 const ENDS = {
   ...{ video: ".mp4", pictures: "-pictures.zip" },
+  ...{ look: ".png", measure: "" },
   ...{ sound: ".wav", flac: ".flac", listen: "-listen.wav" },
 };
 /** So many that ended are still there. */
 const KEPT = 20;
 
 const isOver = ({ state }: Job) => state === "done" || state === "failed";
+/** Whether what is made is only for the page. */
+const staysHere = (of: Export | undefined) => of?.as === "listen" || of?.as === "look";
 const no = (say: string): Refused => ({ refused: { code: "badValue", say } });
 
 /**
@@ -53,13 +56,12 @@ export class JobList extends Value<Job[]> {
   }
 
   /** Puts a film as it is now to the end of the row. `project` is what it is called now. */
-  async add(of: Export, project: string): Promise<Refused | undefined> {
-    const id = newId("jb");
+  async add(of: Export, project: string, id = newId("jb")): Promise<Refused | undefined> {
     const name = `${[project, of.called].filter(Boolean).join(" ")}${ENDS[of.as]}`;
     const now = new Date();
     const time = [now.getHours(), now.getMinutes()].map((part) => `${part}`.padStart(2, "0"));
     this.#asked.set(id, { of, name });
-    const title = `${name}, as of ${time.join(":")}`;
+    const title = `${of.as === "measure" ? "How long it takes: " : ""}${name}, as of ${time.join(":")}`;
     const refused = await this.#ask({ do: "addJob", id, title, ...of });
     if (refused) this.#asked.delete(id);
     return refused;
@@ -91,6 +93,20 @@ export class JobList extends Value<Job[]> {
     return name === "job.cancel" ? undefined : refused;
   }
 
+  /** Waits until this one is over. Gives nothing when somebody cancelled it. */
+  ended(id: string): Promise<Job | undefined> {
+    return new Promise((then) => {
+      const look = () => {
+        const job = this.#find(id);
+        if (job && !isOver(job)) return;
+        stop();
+        then(job);
+      };
+      const stop = this.subscribe(look);
+      look();
+    });
+  }
+
   /** What was asked for, unless it is a job that comes by itself. */
   asked(id: string): Export | undefined {
     return this.#asked.get(id)?.of;
@@ -107,8 +123,8 @@ export class JobList extends Value<Job[]> {
     const ended = [...all.filter(isOver), ...this.value.filter(isOver)];
     for (const { id, lacks, made } of all.filter(isOver)) {
       const { name, of } = this.#asked.get(id) ?? {};
-      // Whoever only listens sees it at the sound.
-      if (lacks && of?.as !== "listen") this.onlack(`Not everything is in ${name}: ${made}`);
+      // Whoever only listens or looks sees it there.
+      if (lacks && !staysHere(of)) this.onlack(`Not everything is in ${name}: ${made}`);
     }
     this.#keep([...all.filter((job) => !isOver(job)), ...ended]);
   }
@@ -124,7 +140,7 @@ export class JobList extends Value<Job[]> {
     const { name, of } = this.#asked.get(id) ?? {};
     if (!name || this.#cancelled.has(id)) return;
     this.#files.set(id, { url: URL.createObjectURL(file), name });
-    if (of?.as !== "listen") this.#save(file, name);
+    if (!staysHere(of)) this.#save(file, name);
   }
 
   /** The engine is gone. Small pictures are asked for again anyway. */

@@ -68,7 +68,10 @@ export type Defaults = {
     sets: Record<string, Level>;
     screen: string;
     screenWithoutCard: string;
-    files: ForFiles;
+    /** The same for the frames of files. */
+    films: Record<string, ForFiles>;
+    film: string;
+    filmWithoutCard: string;
   };
   files: {
     sizes: Record<string, FileSize>;
@@ -115,6 +118,7 @@ export const APP = {
 /** Groups in which everybody can have more, each made like the others. */
 const OPEN = new Set([
   "quality/sets",
+  "quality/films",
   "files/sizes",
   "new/speeds",
   "marks/plan/colors",
@@ -223,17 +227,18 @@ export function wrongDefaults(all: Defaults): string | undefined {
   const wrong = wrongAt("", all as unknown as Json, APP as unknown as Json);
   if (wrong) return wrong;
   const { quality, files, library } = all;
-  for (const [name, level] of Object.entries({ ...quality.sets, files: quality.files })) {
+  for (const [name, level] of [quality.sets, quality.films].flatMap(Object.entries)) {
     const why = wrongIn(level);
     if (why) return `${name}: ${why}`;
   }
-  if (Object.hasOwn(quality.sets, OWN) || Object.hasOwn(files.sizes, OWN)) {
+  if ([quality.sets, quality.films, files.sizes].some((all) => Object.hasOwn(all, OWN))) {
     return `"${OWN}" is what numbers are called that are in no set, so none can have that name`;
   }
   const labels = (is: Record<string, { label?: string }>) =>
     Object.entries(is).map(([name, { label }]) => label ?? name);
   for (const names of [
     [...Object.keys(quality.sets), MY_OWN],
+    [...Object.keys(quality.films), MY_OWN],
     [...Object.keys(files.sizes), MY_OWN],
     labels(all.nights),
     labels(all.worlds),
@@ -280,6 +285,8 @@ export function wrongDefaults(all: Defaults): string | undefined {
   const names: [string | undefined, object, string][] = [
     [quality.screen, quality.sets, "quality/sets"],
     [quality.screenWithoutCard, quality.sets, "quality/sets"],
+    [quality.film, quality.films, "quality/films"],
+    [quality.filmWithoutCard, quality.films, "quality/films"],
     [files.size, files.sizes, "files/sizes"],
     [all.new.world, all.worlds, "worlds"],
     ...kinds.map((as): [string | undefined, object, string] => [
@@ -351,6 +358,15 @@ function fitting(all: Group, own: Group, above: string[] = []): Group {
   return is;
 }
 
+/** Files had one quality without a name once. Whoever had an own one still makes files with it. */
+function withNames(own: Group): Group {
+  const { quality } = own;
+  if (!isGroup(quality) || !isGroup(quality.files)) return own;
+  const { files, ...rest } = quality;
+  const films = { Mine: { ...APP.quality.films.draft, ...files } };
+  return { ...own, quality: { films, film: "Mine", filmWithoutCard: "Mine", ...rest } };
+}
+
 /** What was there when somebody looked last, as it is written. */
 let text: string | null = null;
 
@@ -360,7 +376,7 @@ function kept(): Defaults {
     text = localStorage.getItem(KEY);
     const own: Json = JSON.parse(text ?? "{}");
     if (isGroup(own) && Object.keys(own).length > 0) {
-      return fitting(APP as unknown as Group, own) as unknown as Defaults;
+      return fitting(APP as unknown as Group, withNames(own)) as unknown as Defaults;
     }
   } catch {
     // Then it is as the app comes.

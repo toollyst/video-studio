@@ -10,7 +10,7 @@ const TAKEN = {
   marks: {},
   worlds: {},
   work: { quiet: -60 },
-  quality: { files: {} },
+  quality: { film: "a", films: { a: {} } },
 };
 
 test("times that come too fast are left out, the newest is always shown", async () => {

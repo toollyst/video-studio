@@ -8,7 +8,14 @@ import { sumOfAll } from "./keep/browser.ts";
 import type { Write } from "./keep/disk.ts";
 import { ZIP } from "./keep/zip.ts";
 import { type Codec, tooLarge } from "./media/codec.ts";
-import { type Film, PicturesWork, type Source, VideoWork } from "./media/export.ts";
+import {
+  type Film,
+  MeasureWork,
+  PicturesWork,
+  type Source,
+  some,
+  VideoWork,
+} from "./media/export.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
 import { Mixing, type SoundsOf, SoundWork } from "./media/sounds.ts";
@@ -50,6 +57,8 @@ const SOON = 50;
 /** So long after a project was opened its files are looked at, and so long after somebody wanted
  * something. */
 const REST = { opened: 1000, wanted: 200 };
+/** About so long a card draws at a frame of a file before others have their turn. */
+const BIT = 16;
 /** So often within so many milliseconds is often for a graphics card to go away. */
 const OFTEN = { times: 3, within: 60_000 };
 /** When something failed because of the card, that is known at most so much later. */
@@ -811,7 +820,7 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   const { how = { bits: 0, noise: 1, codec: "any" } } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
   if (Math.max(width, height) > side) {
-    const what = as === "video" ? "a video" : "the pictures";
+    const what = (as === "measure" ? ask.of : as) === "video" ? "a video" : "the pictures";
     const say = `${what} cannot be ${width} × ${height}: ${tooLarge(side)}`;
     return no(say, "take a smaller size");
   }
@@ -832,12 +841,29 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     return cannot(no(say, "make a video"));
   }
   const rate = [...kept.rate] as Rate;
+  const { count, at } = as === "measure" ? some(frames) : { count: frames, at: (n: number) => n };
   const about: Film = {
-    ...{ frames, rate, cuts: [...kept.cuts], parts: [...kept.parts] },
+    ...{ frames: count, rate, cuts: [...kept.cuts], parts: [...kept.parts] },
     size: [width, height],
   };
+  // Of a frame that is the mean of many pictures only some are drawn at a time, so that nobody who
+  // works meanwhile waits for all of them.
+  let [begun, many] = [-1, 1];
+  const drawMore = async (n: number) => {
+    const since = performance.now();
+    const isWhole = engine.drawMore(kept, n, new Uint32Array([width, height]), many);
+    begun = isWhole ? -1 : n;
+    if (isWhole) return true;
+    await engine.finished();
+    const took = performance.now() - since;
+    if (took > BIT) many = Math.max(1, many >> 1);
+    else if (took < BIT / 3) many = Math.min(1024, many * 2);
+    return false;
+  };
   const source: Source = {
-    ready: async (n) => {
+    ready: async (nth) => {
+      const n = at(nth);
+      if (n === begun) return true;
       await orLost(engine.settled());
       if (engine.isReady(kept, n, width, height)) {
         // To go on without them would give a file that only looks finished.
@@ -850,25 +876,35 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
       await new Promise((later) => setTimeout(later, SOON));
       return false;
     },
-    draw: (n) => unlessLost(() => engine.pictureOf(kept, n, width, height)),
+    draw: async (nth) => {
+      const n = at(nth);
+      const isWhole = await unlessLost(() => drawMore(n));
+      if (isWhole === undefined) begun = -1;
+      return isWhole ? unlessLost(() => engine.pictureOf(kept, n, width, height)) : undefined;
+    },
     card: () => card.n,
     wasLost,
     notShown: () => kept.notShown(),
     free: () => kept.free(),
   };
   const add = (make: (says: Says) => Work) =>
-    jobs.add({ id, kind: "export", title, total: frames }, make);
-  if (as === "pictures") return void add((says) => new PicturesWork(about, source, says));
-  const all = soundsOf(engine, ask, 24);
-  const sounds = all.files.size > 0 ? all : undefined;
+    jobs.add({ id, kind: "export", title, total: count }, make);
+  if (as === "look") return void add((says) => new PicturesWork(about, source, says, true));
+  const measures = (make: (says: Says) => Work) => (says: Says) =>
+    as === "measure" ? new MeasureWork(frames, count, says, make) : make(says);
+  if (as === "pictures" || ask.of === "pictures") {
+    return void add(measures((says) => new PicturesWork(about, source, says)));
+  }
+  const all = as === "video" ? soundsOf(engine, ask, 24) : undefined;
+  const sounds = all?.files.size ? all : undefined;
   const into = how.sound === "FLAC" ? "flac" : (`${how.noise}` as const);
   const open = async ({ name, level }: Codec) => {
     await initMedia({ module_or_path: await needMedia() });
     const list = sounds?.list;
-    return new Video(name, level, width, height, rate, frames, list, into, tape, called);
+    return new Video(name, level, width, height, rate, count, list, into, tape, called);
   };
   const mix = sounds && (() => new Mixing(sounds, new Reader(needMedia()), into));
-  add((says) => new VideoWork(about, source, says, how, open, mix));
+  add(measures((says) => new VideoWork(about, source, says, how, open, mix)));
 }
 
 /** What is heard in a film or a part of it as it is now, and the files for that. */

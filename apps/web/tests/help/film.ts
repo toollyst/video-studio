@@ -93,7 +93,7 @@ export async function howMany(all: Locator): Promise<number> {
  */
 export const lightly = (page: Page, samples = 1) =>
   page.addInitScript((samples) => {
-    const quality = { files: { samples, ways: 0 } };
+    const quality = { films: { draft: { samples, ways: 0 } } };
     localStorage.setItem("kopfkino.defaults", JSON.stringify({ quality }));
   }, samples);
 

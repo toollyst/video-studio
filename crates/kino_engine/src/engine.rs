@@ -108,6 +108,8 @@ pub struct Engine {
     kept: RefCell<Kept>,
     /// Draws the pictures that never reach the screen.
     away: Option<Drawing>,
+    /// A frame of a file that is drawn bit by bit. Whatever else is drawn there ends it.
+    begun: Option<Begun>,
     /// What has a line around it on screen, in its order, and the layer whose paths are seen.
     marks: (Vec<PlacementId>, Option<LayerId>),
     /// Whether the ways of everything else are seen too, and not only in a plan.
@@ -192,6 +194,21 @@ fn ledger(
 /// A picture, and what was left out of it.
 type Drawn = Result<(Picture, Skipped), GpuError>;
 
+/// A frame of which not all pictures are drawn yet.
+struct Begun {
+    who: Who,
+    /// Which one of the file it is, and how large.
+    n: i64,
+    size: [u32; 2],
+    frame: WholeFrame,
+    stack: Stack,
+    seen: Levels,
+    places: Places,
+    picture: kino_gpu::Begun,
+    /// How many of them are.
+    done: u32,
+}
+
 /// What a small picture is of.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Small {
@@ -250,6 +267,7 @@ impl Engine {
             looked: Looked::default(),
             kept: RefCell::default(),
             away: None,
+            begun: None,
             marks: Default::default(),
             all_paths: false,
             onion: None,
@@ -532,6 +550,12 @@ impl Engine {
         self.gpu.card_name()
     }
 
+    /// Whether there is no real graphics card, and the processor does what one would do.
+    #[must_use]
+    pub fn is_software(&self) -> bool {
+        self.gpu.is_software()
+    }
+
     /// How many points a picture can have on its longer side.
     #[must_use]
     pub fn largest_side(&self) -> u32 {
@@ -548,7 +572,7 @@ impl Engine {
     /// what was done, or to films that are being exported. All views are gone: no browser shows
     /// anything more on a canvas whose card was lost. All else goes there again when it is needed.
     pub fn take_card(&mut self, gpu: Gpu) {
-        self.away = None;
+        (self.away, self.begun) = (None, None);
         self.views.leave();
         self.meshes = Meshes::default();
         self.album.get_mut().move_on();
@@ -723,40 +747,92 @@ impl Engine {
         size: [u32; 2],
         part: &PartOf<'_>,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        let coming = frame.map(|mut frame| {
-            let is_scene = frame.is.scene.is_some();
-            self.ready(&mut frame.is.at, is_scene);
-            let seen = self.levels_seen(who, &frame.is.at.moment, size);
-            let gpu = Rc::clone(&self.gpu);
-            let many = stack.pictures;
-            let places = Places::new(many);
-            let coming = gpu.picture(size[0], size[1], |view| {
-                for n in 0..many {
-                    let nth = (many > 1).then_some(Nth {
-                        n,
-                        shown: n + 1 == many,
-                    });
-                    let mut at = nth.and_then(|_| part(self, &frame, [n, many]));
-                    if let Some(at) = &mut at {
-                        self.ready_too(at, is_scene);
-                    }
-                    self.album.get_mut().on_card.see(seen.clone());
-                    let mut moment = at.map_or_else(|| frame.is.at.moment.clone(), |at| at.moment);
-                    places.light(&mut moment, n);
-                    if stack.how.blur > 0 {
-                        places.look_through(&mut moment, n);
-                    }
-                    let is = (&moment, Marked::default(), nth);
-                    self.draw_away(stack.how, view, is);
-                }
-            });
-            (coming, frame.is)
+        let begun = frame.map(|frame| {
+            let mut one = self.begin_frame(who, stack, (frame, 0), size);
+            self.draw_on(&mut one, part, u32::MAX);
+            one
         });
+        self.bring(begun)
+    }
+
+    /// Gives one that is whole. The card has all of the work when this returns.
+    fn bring(
+        &self,
+        begun: Option<Begun>,
+    ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
+        let coming = begun.map(|one| (self.gpu.bring(one.picture), one.frame.is));
         async move {
             let Some((coming, is)) = coming else {
                 return Ok(None);
             };
             Ok(Some((coming.await?, is)))
+        }
+    }
+
+    fn begin_frame(
+        &mut self,
+        who: &Who,
+        stack: Stack,
+        (mut frame, n): (WholeFrame, i64),
+        size: [u32; 2],
+    ) -> Begun {
+        let is_scene = frame.is.scene.is_some();
+        self.ready(&mut frame.is.at, is_scene);
+        Begun {
+            who: who.clone(),
+            seen: self.levels_for(who, &frame.is.at.moment, size),
+            places: Places::new(stack.pictures),
+            picture: self.gpu.begin(Picture::FORMAT, size),
+            done: 0,
+            frame,
+            stack,
+            n,
+            size,
+        }
+    }
+
+    /// Draws at most so `many` more pictures of a frame.
+    fn draw_on(&mut self, one: &mut Begun, part: &PartOf<'_>, many: u32) {
+        let gpu = Rc::clone(&self.gpu);
+        let Begun {
+            who,
+            frame,
+            stack,
+            seen,
+            places,
+            picture,
+            done,
+            ..
+        } = one;
+        let (all, is_scene) = (stack.pictures, frame.is.scene.is_some());
+        let first = *done;
+        *done = first.saturating_add(many).min(all);
+        // Others can have been drawn since.
+        for (key, shape) in frame.is.at.all_shapes() {
+            self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
+        }
+        gpu.go_on(picture, &mut |view| {
+            for n in first..*done {
+                let nth = (all > 1).then_some(Nth {
+                    n,
+                    shown: n + 1 == all,
+                });
+                let mut at = nth.and_then(|_| part(self, frame, [n, all]));
+                if let Some(at) = &mut at {
+                    self.ready_too(at, is_scene);
+                }
+                self.album.get_mut().on_card.see(seen.clone());
+                let mut moment = at.map_or_else(|| frame.is.at.moment.clone(), |at| at.moment);
+                places.light(&mut moment, n);
+                if stack.how.blur > 0 {
+                    places.look_through(&mut moment, n);
+                }
+                let is = (&moment, Marked::default(), nth);
+                self.draw_away(stack.how, view, is);
+            }
+        });
+        if *done == all {
+            self.has_drawn(who);
         }
     }
 
@@ -958,12 +1034,23 @@ impl Engine {
 
     /// From which levels on somebody draws the pictures of a moment, who then needs them no more.
     fn levels_seen(&self, who: &Who, moment: &Moment, size: [u32; 2]) -> Levels {
+        let levels = self.levels_for(who, moment, size);
+        self.has_drawn(who);
+        levels
+    }
+
+    /// The same, and they stay until [`Engine::has_drawn`].
+    fn levels_for(&self, who: &Who, moment: &Moment, size: [u32; 2]) -> Levels {
         let is_there = self.pictures_for(who, moment, size);
-        let mut album = self.album.borrow_mut();
+        let album = self.album.borrow();
         let levels = is_there.or_else(|| album.room.gets(who).cloned());
-        // It has them once the card has the work.
-        album.room.ask(who, Needs::default(), 0);
         levels.unwrap_or_default()
+    }
+
+    /// Nothing of what it needed has to stay. The card has the work.
+    fn has_drawn(&self, who: &Who) {
+        let mut album = self.album.borrow_mut();
+        album.room.ask(who, Needs::default(), 0);
     }
 
     /// Most of what the screen is drawn with is good for this too. To get it ready once more would
@@ -974,6 +1061,8 @@ impl Engine {
         view: &wgpu::TextureView,
         is: (&Moment, Marked, Option<Nth>),
     ) -> Skipped {
+        // It is not where the mean of that one is any more.
+        self.begun = None;
         let away = self.away.take().unwrap_or_else(|| self.drawing());
         let drawing = self.away.insert(away);
         drawing.scene.set_quality(quality);

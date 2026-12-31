@@ -2,6 +2,8 @@ import { NumberField, Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
+import type { JobList } from "../bridge/job-list.ts";
 import {
   askCodecs,
   askEncoder,
@@ -18,20 +20,22 @@ import type {
   Args,
   Seen as File,
   ForFiles,
+  Job,
   Lists,
   PartOfFilm,
   Refused,
 } from "../bridge/messages.ts";
-import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
+import { inWords, nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Defaults, defaults } from "../defaults/defaults.ts";
 import { layerNames, layersIn } from "../move/layer.ts";
 import { byId, titled } from "../names.ts";
-import { useDefaults, useWatch, useWatchEach } from "../use.ts";
+import { useDefaults, useValue, useWatch, useWatchEach } from "../use.ts";
 import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { Levels } from "../view/Levels.tsx";
-import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";
+import { MY_OWN, OWN } from "../view/levels.ts";
+import { changedLook, type Quality, usualLook } from "../view/quality.ts";
 
 /** What can be done here, also from the list of all commands. */
 export type Exporter = Pick<App, Extract<keyof App, `export.${string}`>>;
@@ -125,12 +129,16 @@ export function Export(props: Props) {
     setBefore(film?.id);
     setShort(both("film"));
   }
-  const side = useWatch(engine, "engine.card")?.side;
+  const card = useWatch(engine, "engine.card");
+  const side = card?.side;
   const [, heard] = useReducer((times: number) => times + 1, 0);
   const usual = useDefaults();
   const [said, setHow] = useState<Chosen>();
-  const [drawn, setDraws] = useState<ForFiles>();
-  const [how, draws] = [said ?? usualHow(usual.files), drawn ?? usual.quality.files];
+  const [chosenLook, setLook] = useState<Quality<ForFiles>>();
+  const how = said ?? usualHow(usual.files);
+  // A name stands for what it stands for now. Nobody has some of them any more.
+  const kept = chosenLook && changedLook(chosenLook, chosenLook.name);
+  const look = typeof kept === "object" ? kept : usualLook(!card?.software);
   const sides = sidesWith(usual.files, short.video, short.pictures);
   const { bits, noise, codec } = how;
   const [allSides, coded] = [JSON.stringify(sides), JSON.stringify({ bits, noise, codec })];
@@ -211,8 +219,9 @@ export function Export(props: Props) {
   // A card makes pictures that no encoder takes.
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
-  async function make(as: File["as"], asked: Args["export.video"]) {
-    const { short: wanted, quality, codec, sound, ...some } = asked;
+  type Makes = Args["export.video"] & { of?: "video" | "pictures" };
+  async function make(as: File["as"], asked: Makes, id?: string) {
+    const { short: wanted, look: called, quality, codec, sound, of, ...some } = asked;
     const its = howIs({ quality, codec, sound }, how);
     if ("refused" in its) return its;
     if (wanted != null && !isSize(wanted)) return noSize(wanted);
@@ -220,23 +229,27 @@ export function Export(props: Props) {
     const part = partOf(some);
     if ("refused" in part) return part;
     if (disabled || !engine || !film) return none;
-    const most = side ?? (await engine.ask("engine.card")).side;
+    const { side: most, software } = card ?? (await engine.ask("engine.card"));
+    const drawn = changedLook(chosenLook ? look : usualLook(!software), called);
+    if (typeof drawn === "string") return refused("badValue", drawn);
     const sidesNow = sidesWith(usual.files, short.video, short.pictures, wanted ?? "");
     // The page can still be drawn as it was before the last command.
     const now = engine.watch("project.outline").value?.films.find(({ id }) => id === film.id);
     if (!now) return none;
-    if (as === "video") await askEncoder(now.size, now.fps, most, sidesNow, its);
+    const isVideo = (of ?? as) === "video";
+    if (isVideo) await askEncoder(now.size, now.fps, most, sidesNow, its);
     const { size, fps } = now;
-    const all =
-      as === "video" ? videoSizes(size, fps, most, sidesNow, its) : sizesFor(size, most, sidesNow);
+    const all = isVideo
+      ? videoSizes(size, fps, most, sidesNow, its)
+      : sizesFor(size, most, sidesNow);
     const one = wanted
       ? all.find(({ short }) => short === wanted)
-      : pick(all, differ ? short[as] : short.video);
+      : pick(all, differ && !isVideo ? short.pictures : short.video);
     if (!one) return none;
-    if (one.why) return cannot(as, all, one);
+    if (one.why) return cannot(isVideo ? "video" : "pictures", all, one);
     const [width, height] = one.size;
-    const how_ = as === "video" ? { how: its } : {};
-    return engine.export({ ...part, width, height, as, draws, ...how_ });
+    const more = { ...(isVideo && { how: its }), ...(of && { of }) };
+    return engine.export({ ...part, width, height, as, draws: drawn.level, ...more }, id);
   }
   function choose(short: Short) {
     if (!isSize(short)) return noSize(short);
@@ -255,14 +268,13 @@ export function Export(props: Props) {
     "export.open": () => setOpen(!open),
     "export.size": ({ short }) => choose(short),
     "export.part": choosePart,
-    "export.how": ({ quality, bits, noise, codec, sound, ...drawn }) => {
+    "export.how": ({ quality, bits, noise, codec, sound, look: called, ...drawn }) => {
       const asked = { quality, bits, noise, codec, sound };
-      const wrong = wrongIn(drawn);
-      if (wrong) return refused("outOfRange", wrong);
+      const next = changedLook(look, called, drawn);
+      if (typeof next === "string") return refused("outOfRange", next);
       const its = howIs(asked, how);
       if ("refused" in its) return its;
-      const given = Object.entries(drawn).filter(([, is]) => is != null);
-      if (given.length > 0) setDraws({ ...draws, ...Object.fromEntries(given) });
+      if ([called, ...Object.values(drawn)].some((one) => one != null)) setLook(next);
       if (Object.values(asked).some((one) => one != null)) setHow(its);
     },
     "export.video": (asked) => make("video", asked),
@@ -271,6 +283,21 @@ export function Export(props: Props) {
       const part = partOf(asked);
       if ("refused" in part) return part;
       return engine?.export({ ...part, as: as === "flac" ? "flac" : "sound" });
+    },
+    "export.look": ({ T: t, ...asked }) => {
+      const n = t != null && film ? nearestFrame(t, film.fps) : now;
+      if (n === undefined) return refused("badValue", "the film is not on screen", 'give "T"');
+      if (n < 0 || n > last) {
+        return refused("outOfRange", `the film goes from ${name(0)} to ${name(start(last))}`);
+      }
+      return make("look", { ...asked, from: start(n), to: start(n) });
+    },
+    "export.measure": async ({ as, ...asked }) => {
+      const id = newId("jb");
+      const no = await make("measure", { ...asked, of: as ?? "video" }, id);
+      if (no) return no;
+      const job = await engine?.jobs.ended(id);
+      return job?.found ?? refused("badValue", job?.why ?? "it was stopped");
     },
     "export.stop": stop,
   };
@@ -394,7 +421,26 @@ export function Export(props: Props) {
             ]}
             choose={(to) => setHow({ ...how, sound: to as Heard })}
           />{" "}
-          <Levels does="export.how" level={draws} change={(to) => setDraws({ ...draws, ...to })} />
+          <Which
+            label="Quality of the pictures"
+            does="export.how"
+            value={look.name}
+            options={[
+              ...Object.keys(usual.quality.films).map((name): [string, string] => [
+                name,
+                titled(name),
+              ]),
+              [OWN, MY_OWN],
+            ]}
+            choose={(look) => does["export.how"]({ look })}
+          />{" "}
+          {look.name === OWN && (
+            <Levels does="export.how" level={look.level} change={does["export.how"]} />
+          )}
+          {!chosenLook && card?.software && (
+            <span>{titled(look.name)}, because there is no graphics card. </span>
+          )}
+          {engine && <Trials jobs={engine.jobs} isOff={now === undefined} />}
           <Do name="export.video">Make the video</Do>
           {differ && (
             <Sizes
@@ -416,6 +462,37 @@ export function Export(props: Props) {
         </fieldset>
       )}
     </span>
+  );
+}
+
+/** How long it would take, and what a frame would look like. Both are asked for by hand. */
+function Trials({ jobs, isOff }: { jobs: JobList; isOff: boolean }) {
+  const all = useValue(jobs) ?? [];
+  const last = (as: File["as"]) => all.filter(({ id }) => jobs.asked(id)?.as === as);
+  const [looks, measures] = [last("look"), last("measure")];
+  const [look, measure] = [looks[0], measures[0]];
+  const seen = looks.find(({ id }) => jobs.file(id));
+  const file = seen && jobs.file(seen.id);
+  const says = (job: Job | undefined) =>
+    job && (job.state === "failed" ? job.why : job.canCancel ? `${job.done} / ${job.total}…` : "");
+  return (
+    <div>
+      <Do name="export.measure">How long does it take?</Do>{" "}
+      <output aria-label="How long">
+        {measure?.found
+          ? `About ${inWords(measure.found.seconds)} for ${measure.found.frames} frames`
+          : says(measure)}
+      </output>{" "}
+      <Do name="export.look" off={isOff ? "the film is not on screen" : undefined}>
+        See this frame
+      </Do>{" "}
+      <output aria-label="The frame">{says(look) || seen?.made}</output>
+      {file && (
+        <a href={file.url} target="_blank" rel="noreferrer">
+          <img src={file.url} alt={seen.made ?? ""} />
+        </a>
+      )}
+    </div>
   );
 }
 

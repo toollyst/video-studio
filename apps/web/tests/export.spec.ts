@@ -1,12 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import {
   canLook,
   colors,
   drawn,
   FIVE_SECONDS,
+  hash,
   lightly,
   listen,
   made,
@@ -15,6 +16,7 @@ import {
   pictures,
   start,
 } from "./help/film.ts";
+import { call } from "./help/kept.ts";
 
 test.setTimeout(120_000);
 listen();
@@ -25,6 +27,10 @@ const DRAWN = readdirSync("tests/images/export")
   .map((name) => Number.parseInt(name, 10));
 
 const FRAME = 29_400_000;
+
+/** How often the picture was drawn. */
+const stamp = async (page: Page) =>
+  Number(await page.locator('canvas[data-view="main"]').getAttribute("data-stamp"));
 
 /** What `ffprobe` says about the video in a file. */
 function probe(film: string, what: string, more: string[] = []) {
@@ -172,3 +178,76 @@ for (const [refused, tried, codec, name] of [
     expect(pictures(film)).toHaveLength(24);
   });
 }
+
+test("a frame is seen as the file will have it, and how long that takes is said", async ({
+  page,
+}, info) => {
+  await lightly(page);
+  await start(page, info, FIVE_SECONDS);
+  const does = (name: string) => page.locator(`.export [data-do="export.${name}"]`).first();
+  const quality = page.getByLabel("Quality of the pictures");
+  // There is no graphics card here.
+  await expect(quality).toHaveValue("draft");
+  const picture = page.locator(".export img");
+  const seen = async () => {
+    await does("look").click();
+    const says = page.getByLabel("The frame");
+    await expect(says).toHaveText(/^Frame 48, /, { timeout: 60_000 });
+    const src = (await picture.getAttribute("src")) ?? "";
+    const bytes = await page.evaluate(
+      async (src) => [...new Uint8Array(await (await fetch(src)).arrayBuffer())],
+      src,
+    );
+    const size = await picture.evaluate(async (is: HTMLImageElement) => {
+      await is.decode();
+      return [is.naturalWidth, is.naturalHeight];
+    });
+    expect(size).toEqual([1280, 720]);
+    return hash(Buffer.from(bytes));
+  };
+  const at = { film: "fi_01kdvdna01e008000000000001", t: 48 * FRAME };
+  expect(JSON.parse(await call(page, "play.seek", at))).toMatchObject({ at: 48 });
+  const draft = await seen();
+  await quality.selectOption("fast");
+  await does("look").click();
+  await expect.poll(() => picture.getAttribute("src")).not.toBe(null);
+  await expect(page.locator("[data-job][data-state=done]")).toHaveCount(2, { timeout: 60_000 });
+  expect(await seen()).not.toBe(draft);
+
+  await quality.selectOption("draft");
+  await does("measure").click();
+  const says = page.getByLabel("How long", { exact: true });
+  await expect(says).toHaveText(/^About .+ for 120 frames$/, { timeout: 60_000 });
+  // Whoever asks by its name gets the numbers.
+  const { seconds, ...rest } = JSON.parse(await call(page, "export.measure"));
+  expect(rest).toEqual({ frames: 120, measured: 10 });
+  const since = Date.now();
+  await on(page).make.click();
+  await made(info, "Two shots.mp4", "film.mp4");
+  const took = (Date.now() - since) / 1000;
+  info.annotations.push({ type: "measured and took", description: `${seconds} s, ${took} s` });
+  // No file came of anything but the film.
+  expect(await page.locator("[data-job] a[download]").count()).toBeGreaterThan(0);
+});
+
+test("nobody waits for a frame of many pictures", async ({ page }, info) => {
+  await start(page, info, FIVE_SECONDS);
+  await page.getByLabel("Quality of the pictures").selectOption("best");
+  await page.locator('.export [data-do="export.look"]').click();
+  const says = page.getByLabel("The frame");
+  await expect(says).toHaveText("0 / 1…");
+  const film = "fi_01kdvdna01e008000000000001";
+  const waited: number[] = [];
+  for (const at of [5, 10, 15, 20]) {
+    const before = await stamp(page);
+    const since = Date.now();
+    await call(page, "play.seek", { film, t: at * FRAME });
+    await expect.poll(() => stamp(page), { intervals: [20] }).toBeGreaterThan(before);
+    waited.push(Date.now() - since);
+  }
+  // It is still at the same frame, and that comes out in the end.
+  await expect(says).toHaveText("0 / 1…");
+  info.annotations.push({ type: "waited", description: `${waited.join(", ")} ms` });
+  await page.locator('[data-do="job.cancel"]').first().click();
+  await expect(says).toBeEmpty();
+});

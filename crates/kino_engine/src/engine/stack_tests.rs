@@ -232,6 +232,59 @@ fn an_edge_out_of_focus_does_not_know_how_far_away_the_wall_is() {
     }
 }
 
+#[test]
+fn a_frame_can_be_drawn_bit_by_bit() {
+    let Some((mut engine, film)) = opened() else {
+        return;
+    };
+    stacked(&mut engine, 16);
+    let whole = frame(&mut engine, film, 7);
+    let export = engine.export(film, &Part::default()).unwrap();
+    let other = engine.export(film, &Part::default()).unwrap();
+    let rest = |engine: &mut Engine| {
+        let drawn = engine.picture_of_export(&export, 7, SIZE[0], SIZE[1]);
+        pollster::block_on(drawn).unwrap().unwrap().0.rgba
+    };
+    // Also when only some are there.
+    assert!(!engine.draw_more(&export, 7, SIZE, 5));
+    assert!(rest(&mut engine) == whole);
+    // Something else comes in between, and it begins again.
+    let small = Small::Shot(*engine.project.shots.keys().next().unwrap());
+    let between: [&dyn Fn(&mut Engine); 4] = [
+        &|engine| {
+            assert!(!engine.draw_more(&export, 8, SIZE, 5));
+        },
+        &|engine| {
+            assert!(!engine.draw_more(&other, 7, SIZE, 5));
+        },
+        &|engine| {
+            assert!(!engine.draw_more(&export, 7, [80, 45], 5));
+        },
+        &|engine| {
+            let drawn = pollster::block_on(engine.small_picture(small, None));
+            assert!(drawn.unwrap().is_some());
+        },
+    ];
+    for does in between {
+        assert!(!engine.draw_more(&export, 7, SIZE, 9));
+        does(&mut engine);
+        assert!(rest(&mut engine) == whole);
+    }
+    // However it is divided.
+    for many in [1, 3, 15] {
+        let mut times = 1;
+        while !engine.draw_more(&export, 7, SIZE, many) {
+            times += 1;
+            // Nobody has to stay for it.
+            engine.open(&Project::default().to_files()).unwrap();
+        }
+        assert_eq!(times, 16_u32.div_ceil(many));
+        assert!(rest(&mut engine) == whole, "{many}");
+    }
+    // What is not there is whole.
+    assert!(engine.draw_more(&export, 5000, SIZE, 1));
+}
+
 /// Posts on a floor that a large light shines past, from behind them or from aside.
 const POSTS: &str = r#"seed 1767225600001
 film = film.create {"name":"F"}

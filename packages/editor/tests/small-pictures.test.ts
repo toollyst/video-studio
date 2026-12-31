@@ -102,6 +102,7 @@ test("everything goes on while a small picture is drawn, and none begins while a
     };
     takeWanted = () => "[]";
     isReady = () => true;
+    drawMore = () => true;
     settled = () => {
       calls.push("waits");
       return new Promise<void>((done) => {

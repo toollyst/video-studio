@@ -11,9 +11,9 @@ use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts, SceneMoment, WholeFrame
 use kino_gpu::{GpuError, Picture};
 use kino_math::Time;
 
-use super::Engine;
 use super::room::Who;
 use super::views::Stack;
+use super::{Begun, Engine};
 use crate::film::{frames_of, tape_of};
 use crate::sounds::SoundFile;
 
@@ -182,7 +182,28 @@ impl Engine {
         is_ready
     }
 
-    /// The frame `n` of the file, as [`Engine::picture_of_film`] makes it.
+    /// Draws at most so `many` more of the pictures that the frame `n` is the mean of, and says
+    /// whether it has them all. In between everything else can go on. When something else was drawn
+    /// away from the screen meanwhile, it begins again.
+    pub fn draw_more(&mut self, export: &Export, n: i64, size: [u32; 2], many: u32) -> bool {
+        let who = export.who();
+        let is = |one: &Begun| one.n == n && one.size == size && one.who.is(&who);
+        let begun = self.begun.take().filter(is);
+        let begun = begun.or_else(|| {
+            let frame = export.at(n)?;
+            Some(self.begin_frame(&who, export.quality, (frame, n), size))
+        });
+        let Some(mut begun) = begun else {
+            return true;
+        };
+        self.draw_on(&mut begun, &|_, frame, part| export.part(frame, part), many);
+        let is_whole = begun.done == export.quality.pictures;
+        self.begun = Some(begun);
+        is_whole
+    }
+
+    /// The frame `n` of the file, as [`Engine::picture_of_film`] makes it. What was drawn of it by
+    /// [`Engine::draw_more`] is not drawn again.
     pub fn picture_of_export(
         &mut self,
         export: &Export,
@@ -190,9 +211,9 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        let who = (&export.who(), export.quality);
-        let part = |_: &mut Self, frame: &WholeFrame, part| export.part(frame, part);
-        self.picture_of_frame(who, export.at(n), [width, height], &part)
+        self.draw_more(export, n, [width, height], u32::MAX);
+        let begun = self.begun.take();
+        self.bring(begun)
     }
 }
 

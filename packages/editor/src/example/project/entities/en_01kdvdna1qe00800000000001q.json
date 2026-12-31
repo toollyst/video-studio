@@ -62,8 +62,8 @@
     },
     "shine": {
       "kind": "light",
-      "at": {"p":[0.44,2,0.44],"q":[0,1,0,0]},
-      "body": {"shape":"point","params":{"power":30000,"temperature":2100,"size":0.12}}
+      "at": {"p":[0.44,2.06,0.44],"q":[0,1,0,0]},
+      "body": {"shape":"point","params":{"power":30000,"temperature":2100,"size":0.08}}
     },
     "staff": {
       "kind": "shape",

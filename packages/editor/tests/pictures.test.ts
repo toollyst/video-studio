@@ -68,7 +68,7 @@ function read(
       return { ask, close: () => open-- } as unknown as ReturnType<Between["read"]>;
     },
   };
-  const work = new PictureWork(is, { done: () => {}, made: () => {} }, how);
+  const work = new PictureWork(is, { done: () => {}, made: () => {}, found: () => {} }, how);
   const all = async () => {
     while ((await work.step()) === "more");
   };

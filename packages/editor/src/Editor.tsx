@@ -1266,6 +1266,8 @@ export function Editor() {
     "export.video": (args) => typedFirst(() => exporter.current?.["export.video"](args)),
     "export.pictures": (args) => typedFirst(() => exporter.current?.["export.pictures"](args)),
     "export.sound": (args) => typedFirst(() => exporter.current?.["export.sound"](args)),
+    "export.look": (args) => typedFirst(() => exporter.current?.["export.look"](args)),
+    "export.measure": (args) => typedFirst(() => exporter.current?.["export.measure"](args)),
     "export.stop": (args) => exporter.current?.["export.stop"](args),
     "defaults.show": (args) => panelOfDefaults.current?.["defaults.show"](args),
     "defaults.list": (args) => panelOfDefaults.current?.["defaults.list"](args),

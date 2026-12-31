@@ -136,7 +136,7 @@ entity.attach {"entity":"$man","kind":"shape","part":"face","body":{"shape":"bal
 entity.attach {"entity":"$man","kind":"shape","part":"arm","body":{"shape":"capsule","params":{"radius":0.05,"length":0.42}},"p":[0.17,1.27,0.06],"e":[70,38,0],"material":"main"}
 entity.attach {"entity":"$man","kind":"shape","part":"staff","body":{"shape":"cylinder","params":{"radius":0.02,"height":2.05}},"p":[0.44,0,0.2],"e":[5,0,0],"material":"main"}
 entity.attach {"entity":"$man","kind":"shape","part":"lantern","body":{"shape":"ball","params":{"radius":0.12}},"p":[0.44,2.06,0.44],"material":"flame"}
-entity.attach {"entity":"$man","kind":"light","part":"shine","body":{"shape":"point","params":{"power":30000,"unit":"lumen","temperature":2100,"size":0.12}},"p":[0.44,2.0,0.44]}
+entity.attach {"entity":"$man","kind":"light","part":"shine","body":{"shape":"point","params":{"power":30000,"unit":"lumen","temperature":2100,"size":0.08}},"p":[0.44,2.06,0.44]}
 entity.setMaterial {"entity":"$man","values":{"base_color":{"space":"srgb","v":[0.24,0.13,0.1]},"specular_roughness":0.85}}
 entity.setMaterial {"entity":"$man","slot":"skin","values":{"base_color":{"space":"srgb","v":[0.62,0.42,0.33]},"specular_roughness":0.6}}
 entity.setMaterial {"entity":"$man","slot":"flame","values":{"base_color":{"space":"srgb","v":[0,0,0]},"emission_luminance":2600,"emission_color":{"space":"srgb","v":[1,0.6,0.25]}}}

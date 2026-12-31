@@ -1,9 +1,9 @@
-import type { Args, Level } from "../bridge/messages.ts";
+import type { Args, ForFiles, Level } from "../bridge/messages.ts";
 import { defaults } from "../defaults/defaults.ts";
 import { OWN, RANGES, wrongIn } from "./levels.ts";
 
 /** Some numbers, and what they are called. */
-export type Quality = { name: string; level: Level };
+export type Quality<Of = Level> = { name: string; level: Of };
 
 /**
  * The sets that somebody has. They are only names for numbers, and which numbers is nothing that
@@ -26,16 +26,41 @@ export const asNow = (is: Quality | undefined) => (is && is.name !== OWN ? named
 
 const KEY = "kopfkino.quality";
 
-/** What the command makes of what is there, or why it cannot. */
-export function changedQuality(is: Quality, asked: Args["view.quality"]): Quality | string {
-  const { quality: name, ...numbers } = asked;
+/** What comes of another name or other numbers, or why there is nothing like that. */
+function changed<Of extends Partial<Level>>(
+  all: Record<string, Of>,
+  is: Quality<Of>,
+  name: string | null | undefined,
+  numbers: Partial<Record<keyof Level, unknown>>,
+): Quality<Of> | string {
   const wrong = wrongIn(numbers);
   if (wrong) return wrong;
-  const from = name === OWN ? { ...is, name } : name ? named(name) : is;
-  if (!from) return `there is no quality "${name}", only ${[...namesOfSets(), OWN].join(", ")}`;
+  const level = name && Object.hasOwn(all, name) ? all[name] : undefined;
+  const from = name === OWN || !name ? { ...is, name: name || is.name } : level && { name, level };
+  if (!from) return `there is no quality "${name}", only ${[...Object.keys(all), OWN].join(", ")}`;
   const given = Object.entries(numbers).filter(([, n]) => n !== undefined && n !== null);
   if (given.length === 0) return from;
   return { name: OWN, level: { ...from.level, ...Object.fromEntries(given) } };
+}
+
+/** What the command makes of what is there, or why it cannot. */
+export const changedQuality = (is: Quality, asked: Args["view.quality"]) => {
+  const { quality: name, ...numbers } = asked;
+  return changed(sets(), is, name, numbers);
+};
+
+/** The same for the frames of files. */
+export const changedLook = (
+  is: Quality<ForFiles>,
+  name: string | null | undefined,
+  numbers: Partial<Record<keyof ForFiles, unknown>> = {},
+) => changed(defaults.value.quality.films, is, name, numbers);
+
+/** What files begin with. */
+export function usualLook(hasCard: boolean): Quality<ForFiles> {
+  const { films, film, filmWithoutCard } = defaults.value.quality;
+  const name = hasCard ? film : filmWithoutCard;
+  return { name, level: films[name] as ForFiles };
 }
 
 /** What was chosen on this device, if anything was. */

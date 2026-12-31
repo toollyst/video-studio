@@ -103,6 +103,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
   const says = {
     done: (...how: number[]) => told.push(how),
     made: (what: string, file: Blob) => made.push([what, file]),
+    found: () => {},
   };
   const work = new SoundWork({ list, files }, says, ".flac", read);
   while ((await work.step()) === "more");
@@ -131,7 +132,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
 test("nothing comes of sounds that nobody wants any more", async () => {
   const { read, open } = mixer();
   const made: string[] = [];
-  const says = { done: () => {}, made: (what: string) => made.push(what) };
+  const says = { done: () => {}, made: (what: string) => made.push(what), found: () => {} };
   const work = new SoundWork({ list: new Uint8Array(), files: new Map() }, says, ".flac", read);
   await work.step();
   const last = work.step();

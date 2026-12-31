@@ -1,5 +1,5 @@
 import type { Args } from "@kopfkino/api";
-import type { Job, Refused } from "./messages.ts";
+import type { Found, Job, Refused } from "./messages.ts";
 
 /** What does a job, one piece after another. */
 export type Work = {
@@ -16,9 +16,13 @@ export type Work = {
 /** What a work says about itself. */
 export type Says = {
   done: (count: number, total: number) => void;
-  /** The file that came out of it, and what is in there. */
-  /** `lacks` is whether something is not in there that should be. */
+  /**
+   * The file that came out of it, and what is in there. `lacks` is whether something is not in
+   * there that should be.
+   */
   made: (what: string, file: Blob, lacks: boolean) => void;
+  /** What was found out, when there is no file. */
+  found: (is: Found) => void;
 };
 
 /** How long the rest takes, going by the last pieces: the `Pace` of the engine. */
@@ -103,6 +107,9 @@ export class Jobs {
         job.made = what;
         if (lacks) job.lacks = true;
         this.#how.made(id, file);
+      },
+      found: (is) => {
+        job.found = is;
       },
     };
     const its = { pace: this.#how.pace(), took: 0, since: undefined, rested: false, held: false };

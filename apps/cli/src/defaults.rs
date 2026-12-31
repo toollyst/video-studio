@@ -71,16 +71,34 @@ pub fn usual() -> Result<Given, Stop> {
     })
 }
 
-/// How the pictures of files are drawn, by the names that the engine has for it.
-pub fn draws() -> Result<Vec<(String, f64)>, Stop> {
-    read("quality.json", QUALITY, |text| {
+/// How the pictures of files with this name are drawn, by the names that the engine has for it.
+/// Without a name it is as this file says.
+pub fn draws(name: Option<&str>, has_card: impl Fn() -> bool) -> Result<Vec<(String, f64)>, Stop> {
+    let found = read("quality.json", QUALITY, |text| {
         let json = Json::read(text, 1).map_err(|why| why.to_string())?;
-        let Some(Is::Object(all)) = json.get("files").map(|all| &all.is) else {
-            return Err("there is no group at \"files\"".into());
+        let usual = || {
+            let which = if has_card() {
+                "film"
+            } else {
+                "filmWithoutCard"
+            };
+            json.get(which)?.clone().to().ok()
         };
-        let names = all.iter().map(|(name, _)| name);
-        let all: Vec<_> = names
-            .map(|name| Ok((name.clone(), number(&json, &["files", name])?)))
+        let Some(name) = name.map(str::to_owned).or_else(usual) else {
+            return Err("there is no text at \"film\" or \"filmWithoutCard\"".into());
+        };
+        let Some(Is::Object(sets)) = json.get("films").map(|all| &all.is) else {
+            return Err("there is no group at \"films\"".into());
+        };
+        let Some((_, set)) = sets.iter().find(|(is, _)| *is == name) else {
+            let all: Vec<_> = sets.iter().map(|(name, _)| name.as_str()).collect();
+            return Ok(Err((name, all.join(", "))));
+        };
+        let Is::Object(all) = &set.is else {
+            return Err(format!("there is no group at \"films/{name}\""));
+        };
+        let all: Vec<_> = (all.iter())
+            .map(|(name, _)| Ok((name.clone(), number(set, &[name])?)))
             .collect::<Result<_, String>>()?;
         let is = |name: &str| all.iter().find(|(is, _)| is == name).map(|(_, is)| *is);
         match [is("samples"), is("ways"), is("pictures")] {
@@ -88,9 +106,14 @@ pub fn draws() -> Result<Vec<(String, f64)>, Stop> {
                 None | Some(1.0 | 4.0),
                 None | Some(0.0..=16.0),
                 None | Some(1.0..=1024.0),
-            ] => Ok(all),
+            ] => Ok(Ok(all)),
             _ => Err("\"samples\" is 1 or 4, \"ways\" goes from 0 to 16, and \"pictures\" from 1 to 1024".into()),
         }
+    })?;
+    found.map_err(|(name, all)| {
+        let why = format!("a picture can be {all}");
+        let fix = "write --look and one of these, or have others with --defaults";
+        cannot_be("--look", &name, &why, fix)
     })
 }
 

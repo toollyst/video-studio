@@ -221,6 +221,8 @@ export type AppName =
   | "defaults.show"
   | "engine.restart"
   | "export.how"
+  | "export.look"
+  | "export.measure"
   | "export.open"
   | "export.part"
   | "export.pictures"
@@ -1088,6 +1090,8 @@ export type Args = {
     codec?: "any" | "H.264" | "VP9" | "AV1" | null | undefined;
     /** What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost. */
     sound?: "AAC" | "FLAC" | null | undefined;
+    /** How good its pictures are, by a name that the defaults have for that. All that follows is what such a name stands for, and with another number it is called `own`. */
+    look?: string | null | undefined;
     /** How often the edges in every point of its pictures are looked at, 1 or 4. */
     samples?: number | null | undefined;
     /** Along how many lines every point looks for what makes a corner dark, from 0 to 16. */
@@ -1113,6 +1117,30 @@ export type Args = {
     /** Of so many pictures every frame is the mean, from 1 to 1024. Each shows another part of the time in which the shutter is open, so what moves is blurred as it is by a camera, whatever stands behind it. It takes so many times as long. */
     pictures?: number | null | undefined;
   };
+  /** Makes one frame of the film as a file would have it, to look at it on the page. */
+  "export.look": {
+    /** The moment of the film. Without it, the frame on screen. */
+    T?: number | null | undefined;
+    /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
+    short?: string | null | undefined;
+    /** How good its pictures are, by a name that the defaults have for that. Without it, as chosen. */
+    look?: string | null | undefined;
+  };
+  /** Makes some frames from all over the film, or of a part of it, and says how long all of them would take. It leaves no file. */
+  "export.measure": {
+    /** A video, or a zip with a PNG for every frame. Without it, a video. */
+    as?: "video" | "pictures" | null | undefined;
+    /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
+    short?: string | null | undefined;
+    /** How good its pictures are, by a name that the defaults have for that. Without it, as chosen. */
+    look?: string | null | undefined;
+    /** Only these shots. */
+    shots?: string[] | null | undefined;
+    /** Nothing of the film before this moment. */
+    from?: number | null | undefined;
+    /** The last moment. Without these three, as chosen. */
+    to?: number | null | undefined;
+  };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
   /** Chooses what of the film goes into a file. */
@@ -1128,6 +1156,8 @@ export type Args = {
   "export.pictures": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: string | null | undefined;
+    /** How good its pictures are, by a name that the defaults have for that. Without it, as chosen. */
+    look?: string | null | undefined;
     /** Only these shots, one after another in the order of the film. */
     shots?: string[] | null | undefined;
     /** Nothing of the film before this moment. */
@@ -1157,6 +1187,8 @@ export type Args = {
   "export.video": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: string | null | undefined;
+    /** How good its pictures are, by a name that the defaults have for that. Without it, as chosen. */
+    look?: string | null | undefined;
     /** How large the file becomes. Without it, as chosen. */
     quality?: string | null | undefined;
     /** Its codec, or `any`. Without it, as chosen. */
@@ -3390,6 +3422,8 @@ export type Answers = {
   "entity.setPart": Done | Refused;
   "entity.setSourceInfo": Done | Refused;
   "export.how": Record<string, never> | Refused;
+  "export.look": Record<string, never> | Refused;
+  "export.measure": Measured | Refused;
   "export.open": Record<string, never> | Refused;
   "export.part": Record<string, never> | Refused;
   "export.pictures": Record<string, never> | Refused;
@@ -4404,6 +4438,15 @@ export type LocationRow = {
   north: number;
   /** How many hours the clocks are ahead of those in Greenwich. `null` when nobody said it. */
   zone: number | null;
+};
+
+export type Measured = {
+  /** How many seconds all of it takes, about. */
+  seconds: number;
+  /** How many frames that are. */
+  frames: number;
+  /** Of how many of them this was measured. */
+  measured: number;
 };
 
 export type MeshCounts = {

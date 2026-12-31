@@ -48,18 +48,64 @@
   },
   "screen": "best",
   "screenWithoutCard": "fast",
-  "files": {
-    "samples": 4,
-    "ways": 2,
-    "within": 0.5,
-    "shadows": 1,
-    "soft": 32,
-    "lamps": 2048,
-    "faint": 0.0005,
-    "blur": 96,
-    "widest": 0.1,
-    "streaks": 48,
-    "longest": 0.3,
-    "pictures": 1
-  }
+  "films": {
+    "draft": {
+      "samples": 4,
+      "ways": 2,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "blur": 96,
+      "widest": 0.1,
+      "streaks": 48,
+      "longest": 0.3,
+      "pictures": 1
+    },
+    "fast": {
+      "samples": 4,
+      "ways": 1,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "blur": 32,
+      "widest": 0.1,
+      "streaks": 16,
+      "longest": 0.3,
+      "pictures": 8
+    },
+    "good": {
+      "samples": 4,
+      "ways": 1,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "blur": 16,
+      "widest": 0.1,
+      "streaks": 8,
+      "longest": 0.3,
+      "pictures": 32
+    },
+    "best": {
+      "samples": 4,
+      "ways": 1,
+      "within": 0.5,
+      "shadows": 1,
+      "soft": 32,
+      "lamps": 2048,
+      "faint": 0.0005,
+      "blur": 8,
+      "widest": 0.1,
+      "streaks": 4,
+      "longest": 0.3,
+      "pictures": 128
+    }
+  },
+  "film": "good",
+  "filmWithoutCard": "draft"
 }

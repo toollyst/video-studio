@@ -602,6 +602,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       noise: "So many times as much noise is in an AAC as nobody hears, more than 0.",
       codec: "The codec, or `any` for the first one that works here: H.264 opens in most places.",
       sound: "What its sound is: AAC, which every program knows, or FLAC, of which nothing is lost.",
+      look: "How good its pictures are, by a name that the defaults have for that. All that follows is what such a name stands for, and with another number it is called `own`.",
       samples: "How often the edges in every point of its pictures are looked at, 1 or 4.",
       ways: "Along how many lines every point looks for what makes a corner dark, from 0 to 16.",
       within: "How far they go at most, as a part of the height of the picture, from 0.01 to 1.",
@@ -614,6 +615,25 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       streaks: "At how many places every point looks for what moves over it while the shutter is open, from 0 to 256. With 0 nothing is spread.",
       longest: "How far something is spread at most, as a part of the height of the picture, from 0.001 to 0.5.",
       pictures: "Of so many pictures every frame is the mean, from 1 to 1024. Each shows another part of the time in which the shutter is open, so what moves is blurred as it is by a camera, whatever stands behind it. It takes so many times as long.",
+    },
+  },
+  "export.look": {
+    help: "Makes one frame of the film as a file would have it, to look at it on the page.",
+    args: {
+      T: "The moment of the film. Without it, the frame on screen.",
+      short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      look: "How good its pictures are, by a name that the defaults have for that. Without it, as chosen.",
+    },
+  },
+  "export.measure": {
+    help: "Makes some frames from all over the film, or of a part of it, and says how long all of them would take. It leaves no file.",
+    args: {
+      as: "A video, or a zip with a PNG for every frame. Without it, a video.",
+      short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      look: "How good its pictures are, by a name that the defaults have for that. Without it, as chosen.",
+      shots: "Only these shots.",
+      from: "Nothing of the film before this moment.",
+      to: "The last moment. Without these three, as chosen.",
     },
   },
   "export.open": {
@@ -632,6 +652,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      look: "How good its pictures are, by a name that the defaults have for that. Without it, as chosen.",
       shots: "Only these shots, one after another in the order of the film.",
       from: "Nothing of the film before this moment.",
       to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
@@ -660,6 +681,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Begins to make the film, or a part of it, into a video.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
+      look: "How good its pictures are, by a name that the defaults have for that. Without it, as chosen.",
       quality: "How large the file becomes. Without it, as chosen.",
       codec: "Its codec, or `any`. Without it, as chosen.",
       sound: "What its sound is. Without it, as chosen.",

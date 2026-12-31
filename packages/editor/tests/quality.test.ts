@@ -3,9 +3,11 @@ import { APP } from "../src/defaults/defaults.ts";
 import { wrongIn } from "../src/view/levels.ts";
 import {
   asNow,
+  changedLook,
   changedQuality,
   namesOfSets,
   type Quality,
+  usualLook,
   usualQuality,
 } from "../src/view/quality.ts";
 
@@ -24,9 +26,25 @@ test("a quality is a set of numbers, and each of them can be another one", () =>
   expect(changedQuality(best, { quality: "great" })).toContain("best, normal, fast, own");
 });
 
+test("the frames of files have names for their numbers too", () => {
+  const { films } = APP.quality;
+  const usual = usualLook(true);
+  expect(usual).toEqual({ name: "good", level: films.good });
+  expect(usualLook(false)).toEqual({ name: "draft", level: films.draft });
+  // Each of them is the mean of more pictures than the one before.
+  const many = ["draft", "fast", "good", "best"].map((name) => films[name]?.pictures ?? 0);
+  expect(many).toEqual([...many].sort((a, b) => a - b));
+  expect(changedLook(usual, "best")).toEqual({ name: "best", level: films.best });
+  expect(changedLook(usual, null)).toEqual(usual);
+  const own = { name: "own", level: { ...films.fast, pictures: 5 } };
+  expect(changedLook(usual, "fast", { pictures: 5, ways: null })).toEqual(own);
+  expect(changedLook(usual, "normal")).toContain("draft, fast, good, best, own");
+  expect(changedLook(usual, "fast", { pictures: 2000 })).toBe('"pictures" goes from 1 to 1024');
+});
+
 test("numbers that no card can do are refused", () => {
   for (const name of namesOfSets()) expect(wrongIn(qualityOf(name).level)).toBeUndefined();
-  expect(wrongIn(APP.quality.files)).toBeUndefined();
+  for (const film of Object.values(APP.quality.films)) expect(wrongIn(film)).toBeUndefined();
   const wrong = [{ points: 0 }, { samples: 2 }, { samples: 1.5 }, { ways: -1 }, { pictures: 0.5 }];
   for (const one of wrong) expect(wrongIn(one)).toBeTypeOf("string");
 });

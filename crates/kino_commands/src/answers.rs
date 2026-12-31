@@ -1133,6 +1133,18 @@ pub(crate) const PLAY_STATE: Shape = named!["PlayState":
 ];
 pub(crate) const PLAYS: Shape = Either(&[PLAY_STATE, REFUSED]);
 
+pub(crate) const MEASURED: Shape = Either(&[
+    named!["Measured":
+        /// How many seconds all of it takes, about.
+        seconds: Number,
+        /// How many frames that are.
+        frames: Whole,
+        /// Of how many of them this was measured.
+        measured: Whole,
+    ],
+    REFUSED,
+]);
+
 pub(crate) const TIME_READ: Shape = Either(&[
     named!["TimeRead":
         /// The moment at which `frame` begins, or exactly what was typed when it is not one of the

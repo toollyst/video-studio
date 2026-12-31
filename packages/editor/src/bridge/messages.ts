@@ -262,7 +262,13 @@ export type SmallPicture = {
 export type Seen = PartOfFilm & {
   width: number;
   height: number;
-  as: "video" | "pictures";
+  /**
+   * A video, a zip with every picture, or one picture to `look` at. To `measure` makes some frames
+   * and says how long all of them would take.
+   */
+  as: "video" | "pictures" | "look" | "measure";
+  /** What it measures. */
+  of?: "video" | "pictures";
   /** How much is done for every picture. */
   draws: ForFiles;
   /** Without it a video is normal, and has the first codec that works. */
@@ -283,6 +289,9 @@ export type PartOfFilm = {
 };
 export type Export = Seen | Sounded;
 
+/** How many seconds so many frames would take, and of how many that was measured. */
+export type Found = { seconds: number; frames: number; measured: number };
+
 /** Something that takes long. The first one that does not rest is done first. */
 export type Job = {
   id: string;
@@ -300,6 +309,8 @@ export type Job = {
   made?: string;
   /** Something is not in there that should be. */
   lacks?: boolean;
+  /** What was found out, when that is what it was for. */
+  found?: Found;
   canCancel: boolean;
 };
 

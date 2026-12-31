@@ -28,7 +28,10 @@ export type Drawn = {
 export type Source = {
   /** Whether nothing is missing in this one. Otherwise something else in the row goes first. */
   ready: (n: number) => Promise<boolean>;
-  /** Gives nothing when the graphics card went away meanwhile. Then it is drawn once more. */
+  /**
+   * Gives nothing when it is not whole yet, or when the graphics card went away meanwhile. Then it
+   * is asked for once more.
+   */
   draw: (n: number) => Promise<Drawn | undefined>;
   /** Which graphics card this is, counted from the first one, and whether it went away since. */
   card: () => number;
@@ -55,6 +58,9 @@ export type Mp4 = {
 
 /** So many pictures may wait for the encoder. With more, the next one is not drawn yet. */
 const WAITING = 4;
+/** So many frames are made to find out how long all take, or fewer when it took so many ms. */
+const TRIED = 10;
+const ENOUGH = 20_000;
 /** So many rows are turned before it looks at the clock again. */
 const ROWS = 8;
 /** For so many seconds an encoder may say nothing while it is tried, and while it works. */
@@ -406,10 +412,19 @@ class PngMaker {
   }
 }
 
-/** Makes a zip with every picture as a PNG, called as `kino pictures` calls them. */
+/**
+ * Makes a zip with every picture as a PNG, called as `kino pictures` calls them. Whoever only
+ * `looks` gets the first one alone.
+ */
 export class PicturesWork extends Frames implements Work {
   #png: PngMaker | undefined;
   #zip = new Zip();
+  #looks: boolean;
+
+  constructor(film: Film, source: Source, says: Says, looks = false) {
+    super(film, source, says);
+    this.#looks = looks;
+  }
 
   async step(): Promise<"more" | "done"> {
     const { frames, rate, size } = this.film;
@@ -425,7 +440,13 @@ export class PicturesWork extends Frames implements Work {
     }
     this.#png ??= new PngMaker();
     const { bytes, crc } = await this.#png.make(this.take(this.drawn), size);
+    if (this.freed) return "done";
     const is = `${numberIn(this.film.parts, this.n)}`;
+    if (this.#looks) {
+      this.next();
+      this.made(`Frame ${is}, ${size.join(" × ")}`, new Blob([bytes], { type: "image/png" }));
+      return "done";
+    }
     this.#zip.add({ path: `film-${is.padStart(6, "0")}.png`, bytes }, crc);
     this.next();
     return "more";
@@ -433,5 +454,53 @@ export class PicturesWork extends Frames implements Work {
 
   free(): void {
     if (this.letGo()) this.#png?.close();
+  }
+}
+
+/** Frames from all over a film: how many there are, and which one of the file each of them is. */
+export function some(frames: number): { count: number; at: (n: number) => number } {
+  const count = Math.min(frames, TRIED + 1);
+  // The first one also has to get everything ready, and does not count.
+  return { count, at: (n) => (n === 0 ? 0 : Math.floor(((n - 0.5) * frames) / (count - 1))) };
+}
+
+/**
+ * Lets a work make `count` frames of so many, and says how long all of them would take. What else
+ * went on meanwhile does not count.
+ */
+export class MeasureWork implements Work {
+  #frames: number;
+  #count: number;
+  #says: Says;
+  #work: Work;
+  #done = 0;
+  #took = 0;
+
+  constructor(frames: number, count: number, says: Says, make: (says: Says) => Work) {
+    [this.#frames, this.#count, this.#says] = [frames, count, says];
+    const done = (n: number) => {
+      // It begins once more after the graphics card went away.
+      if (n < this.#done) this.#took = 0;
+      this.#done = n;
+      says.done(n, count);
+    };
+    this.#work = make({ ...says, done, made: () => {} });
+  }
+
+  async step(until: number, rested: boolean): Promise<"more" | "done"> {
+    const first = this.#count > 1 ? 1 : 0;
+    const [since, before] = [performance.now(), this.#done];
+    const is = await this.#work.step(until, rested);
+    if (before >= first) this.#took += performance.now() - since;
+    const measured = this.#done - first;
+    const enough = this.#done > before && measured >= 2 && this.#took > ENOUGH;
+    if (is !== "done" && !enough) return "more";
+    const seconds = ((this.#took / measured) * this.#frames) / 1000;
+    this.#says.found({ seconds, frames: this.#frames, measured });
+    return "done";
+  }
+
+  free(): void {
+    this.#work.free();
   }
 }

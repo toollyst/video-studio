@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
+import type { Level } from "../src/bridge/messages.ts";
 
 const kept = new Map<string, string>();
 vi.stubGlobal("localStorage", {
@@ -82,10 +83,19 @@ test("one that cannot be used any more takes no other one with it", async () => 
   expect(quality.screen).toBe("draft");
   expect(Object.keys(quality.sets)).toEqual([...Object.keys(APP.quality.sets), "draft"]);
   // It is from before some of these numbers were there.
-  const { within, shadows, soft, lamps, faint } = APP.quality.files;
+  const { within, shadows, soft, lamps, faint } = APP.quality.sets.fast as Level;
   const { blur, widest, streaks, longest } = Object.values(APP.quality.sets)[0] ?? {};
   const anew = { within, shadows, soft, lamps, faint, blur, widest, streaks, longest };
   expect(quality.sets.draft).toEqual({ ...draft, ...anew });
+});
+
+test("files are made as before for whoever changed how they are, before that had a name", async () => {
+  kept.set("kopfkino.defaults", '{"quality":{"files":{"ways":7},"screen":"fast"}}');
+  const { APP, defaults } = await opened();
+  const { quality } = defaults.value;
+  const Mine = { ...APP.quality.films.draft, ways: 7 };
+  expect(quality.films).toEqual({ ...APP.quality.films, Mine });
+  expect([quality.film, quality.filmWithoutCard, quality.screen]).toEqual(["Mine", "Mine", "fast"]);
 });
 
 test("what another window changed is there before this one changes anything", async () => {

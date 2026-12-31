@@ -13,15 +13,17 @@ import {
 } from "../src/bridge/media/codec.ts";
 import {
   type Film,
+  MeasureWork,
   type Mp4,
   numberIn,
   PicturesWork,
   type Source,
+  some,
   VideoWork,
 } from "../src/bridge/media/export.ts";
 import type { Mixed } from "../src/bridge/media/pictures.ts";
 import { Mixing } from "../src/bridge/media/sounds.ts";
-import type { Job } from "../src/bridge/messages.ts";
+import type { Found, Job } from "../src/bridge/messages.ts";
 import { keyFrames, type Rate, timestampOf } from "../src/bridge/time.ts";
 import { APP, type FileSize } from "../src/defaults/defaults.ts";
 
@@ -745,4 +747,46 @@ test("a video has the codec that was asked for, or none", async () => {
   const { why } = (await film({ ...sized("small"), codec: "VP9" }, "failed")) ?? {};
   expect(why).toContain("cannot make a video: it has none of vp09");
   expect(why).not.toContain("avc1");
+});
+
+test("some frames from all over a film say how long all of them take", async () => {
+  expect(some(1)).toMatchObject({ count: 1 });
+  for (const frames of [1, 2, 5, 11, 12, 120, 5000]) {
+    const { count, at } = some(frames);
+    const all = Array.from({ length: count }, (_, n) => at(n));
+    expect(count).toBe(Math.min(frames, 11));
+    expect(all.every((n) => Number.isInteger(n) && n >= 0 && n < frames)).toBe(true);
+    expect(all).toEqual([...all].sort((a, b) => a - b));
+    // The last ones are as far from the end as the others are from each other.
+    if (frames > 50) expect(frames - (all.at(-1) ?? 0)).toBeLessThan(frames / 10);
+  }
+
+  let clock = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => clock);
+  const found: Found[] = [];
+  const [done, free] = [vi.fn(), vi.fn()];
+  /** The first one takes ten seconds, and every other one `ms` in two steps. */
+  const measure = async (frames: number, count: number, ms: number) => {
+    let [n, half] = [0, false];
+    const says = { done, made: () => {}, found: (is: Found) => found.push(is) };
+    const work = new MeasureWork(frames, count, says, (says) => ({
+      step: async () => {
+        clock += n === 0 ? 5000 : ms / 2;
+        half = !half;
+        if (!half) says.done(++n, count);
+        return n === count ? "done" : "more";
+      },
+      free,
+    }));
+    while ((await work.step(0, false)) === "more") clock += 777;
+    work.free();
+    return found.pop();
+  };
+  expect(await measure(100, 11, 300)).toEqual({ seconds: 30, frames: 100, measured: 10 });
+  expect(done).toHaveBeenLastCalledWith(11, 11);
+  // Nobody waits for minutes to hear that it takes hours.
+  expect(await measure(1000, 11, 9000)).toEqual({ seconds: 9000, frames: 1000, measured: 3 });
+  expect(await measure(1, 1, 0)).toEqual({ seconds: 10, frames: 1, measured: 1 });
+  expect(free).toHaveBeenCalledTimes(3);
+  vi.restoreAllMocks();
 });
