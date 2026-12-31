@@ -63,49 +63,53 @@ const MEMORY = `
     };
   }`;
 
-test("the picture is there again within 5 seconds, time after time, and nothing is left of the cards before", async ({
-  page,
-  browser,
-  context,
-}, info) => {
-  test.setTimeout(180_000);
-  await plainly(context);
-  // With a picture on the box, which has to be read once more for every card.
-  const project = info.outputPath("project");
-  cpSync("tests/projects/two-shots", project, { recursive: true });
-  wears(project, BOX, "bricks.png", readFileSync(BRICKS));
-  await open(page, MEMORY + LATER, project);
-  await expect(page.getByText("Preparing")).toHaveCount(0);
-  const before = await still(canvas(page));
-  const same = () =>
-    expect(async () => expect((await canvas(page).screenshot()).equals(before)).toBe(true)).toPass({
-      timeout: 5000,
-      intervals: [50],
-    });
-  await same();
-  const [worker, ...others] = engine(page);
-  expect(others).toEqual([]);
-  await expect(notice(page)).toHaveCount(0);
-  const memory = () =>
-    worker?.evaluate(
-      () => (self as never as { memory: WebAssembly.Memory }).memory.buffer.byteLength,
-    );
-  let [early, longest] = [0, 0];
-  for (let n = 1; n <= (LONG ? 60 : 20); n++) {
-    const from = performance.now();
-    await worker?.evaluate(() => Reflect.get(self, "later")());
-    await cardBack(page, () => crash(browser));
+test(
+  "the picture is there again within 5 seconds, time after time, and nothing is left of the cards before",
+  {
+    tag: "@alone",
+  },
+  async ({ page, browser, context }, info) => {
+    test.setTimeout(180_000);
+    await plainly(context);
+    // With a picture on the box, which has to be read once more for every card.
+    const project = info.outputPath("project");
+    cpSync("tests/projects/two-shots", project, { recursive: true });
+    wears(project, BOX, "bricks.png", readFileSync(BRICKS));
+    await open(page, MEMORY + LATER, project);
+    await expect(page.getByText("Preparing")).toHaveCount(0);
+    const before = await still(canvas(page));
+    const same = () =>
+      expect(async () =>
+        expect((await canvas(page).screenshot()).equals(before)).toBe(true),
+      ).toPass({
+        timeout: 5000,
+        intervals: [50],
+      });
     await same();
-    longest = Math.max(longest, performance.now() - from);
-    if (n === 5) early = (await memory()) ?? 0;
-  }
-  expect(longest).toBeLessThan(5000);
-  expect((await memory()) ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(early * 1.05);
-  expect(engine(page)).toEqual([worker]);
-  // What is drawn when nothing else is to be done comes as well.
-  await expect(page.locator("[data-shot] canvas")).toHaveCount(2, { timeout: 30_000 });
-  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
-});
+    const [worker, ...others] = engine(page);
+    expect(others).toEqual([]);
+    await expect(notice(page)).toHaveCount(0);
+    const memory = () =>
+      worker?.evaluate(
+        () => (self as never as { memory: WebAssembly.Memory }).memory.buffer.byteLength,
+      );
+    let [early, longest] = [0, 0];
+    for (let n = 1; n <= (LONG ? 60 : 20); n++) {
+      const from = performance.now();
+      await worker?.evaluate(() => Reflect.get(self, "later")());
+      await cardBack(page, () => crash(browser));
+      await same();
+      longest = Math.max(longest, performance.now() - from);
+      if (n === 5) early = (await memory()) ?? 0;
+    }
+    expect(longest).toBeLessThan(5000);
+    expect((await memory()) ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(early * 1.05);
+    expect(engine(page)).toEqual([worker]);
+    // What is drawn when nothing else is to be done comes as well.
+    await expect(page.locator("[data-shot] canvas")).toHaveCount(2, { timeout: 30_000 });
+    await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  },
+);
 
 test("all that is done without a graphics card is done, and can be taken back", async ({
   page,
