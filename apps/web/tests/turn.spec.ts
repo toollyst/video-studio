@@ -203,7 +203,7 @@ test("one press makes something its own mirror image, and another one takes that
   expect((await placement(page, BALL)).s).toEqual([-2, 2, 2]);
   await size.fill("1");
   await size.press("Enter");
-  await expect(size).toHaveValue("1");
+  // At once, before the page knows of the new size.
   await flip.click();
   await expect(flip).toHaveAttribute("aria-pressed", "false");
   expect((await placement(page, BALL)).s).toEqual([1, 1, 1]);

@@ -391,6 +391,8 @@ placement.move {"placement":"$moving","p":[1e999,0,0]} | badValue | "p" should b
 placement.move {"placement":"$moving","p":[1,2]} | badValue | "p" should be a list of 3, each a number below 1.8e308
 placement.rotate {"placement":"$moving","q":[0,0,0,0]} | outOfRange | "q" needs a length to be a direction
 placement.scale {"placement":"$moving","s":[1,0,1]} | outOfRange | "s" cannot be 0 in any direction
+placement.scale {"placement":"$moving"} | badValue | neither "s" nor "flip" is there, so nothing would change
+placement.scale {"placement":"$moving","flip":"w"} | badValue | "flip" cannot be "w"
 placement.delete {"placement":"pl_00000000000000000000000000"} | unknownId | there is no placement pl_00000000000000000000000000
 motion.setPointAt {"placement":"$wide","t":705600000,"p":[0,0,0],"point":null} | badValue | "point" is missing
 motion.setPointAt {"placement":"$moving","t":705600000,"p":[0,0,0],"point":"pt_01kdvdna0he00800000000000h"} | badValue | pt_01kdvdna0he00800000000000h is already used
@@ -621,6 +623,17 @@ fn what_a_hand_makes_keeps_everything_else() {
     assert!(world.project.motions == motions);
     let size = &world.project.placements[&id].1.at.s;
     assert_eq!(size.fixed(), Some(&[1.0, -2.0, 3.0]));
+    // Its own mirror image is as large as it, and with another size it comes after that.
+    for (flip, is) in [
+        (r#""flip":"y""#, [1.0, 2.0, 3.0]),
+        (r#""flip":"y""#, [1.0, -2.0, 3.0]),
+        (r#""flip":"x","s":[4,5,6]"#, [-4.0, 5.0, 6.0]),
+        (r#""s":[1,-2,3]"#, [1.0, -2.0, 3.0]),
+    ] {
+        let args = format!(r#"{{"placement":"{id}",{flip}}}"#);
+        world.run("placement.scale", &args).unwrap();
+        assert_eq!(world.project.placements[&id].1.at.s.fixed(), Some(&is));
+    }
 
     let red = r#"{"space":"srgb","v":[0.8,0.2,0.1]}"#;
     let args = format!(r#"{{"entity":"{entity}","values":{{"base_color":{red}}}}}"#);
@@ -646,8 +659,8 @@ fn what_a_hand_makes_keeps_everything_else() {
     world.run("scene.setSky", &args).unwrap();
     assert!(world.project.scenes[&scene].sky.color.is_some());
 
-    assert_eq!(world.steps(), (4, 0));
-    for _ in 0..4 {
+    assert_eq!(world.steps(), (8, 0));
+    for _ in 0..8 {
         world.run("history.undo", "{}").unwrap();
     }
     assert!(world.project.to_files() == before);

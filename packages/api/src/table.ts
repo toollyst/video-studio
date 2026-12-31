@@ -1901,10 +1901,11 @@ export const TABLE = [
     title: { ko: "크기 바꾸기", en: "Resize" },
     args: [
       { name: "placement", is: "pl_…", needed: true },
-      { name: "s", is: "a list of 3, each a number", needed: true },
+      { name: "s", is: "a list of 3, each a number", needed: false },
+      { name: "flip", is: "\"x\" or \"y\" or \"z\"", needed: false },
     ],
     when: ["engine", "placement"],
-    example: "{\"placement\":\"pl_…\",\"s\":[1,1,1]}",
+    example: "{\"placement\":\"pl_…\",\"s\":[2,2,2]}",
   },
   {
     name: "placement.setLabel", kind: "command", permission: "edit", cost: "quick", cancel: false,

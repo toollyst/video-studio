@@ -57,14 +57,13 @@ function Flip({ placement: { id, s } }: Pick<Props, "placement">) {
     <p>
       Flip{" "}
       {(["x", "y", "z"] as const).map((axis, at) => {
-        const other = s.map((x, i) => (i === at ? -x : x)) as typeof s;
         return (
           <Do
             key={axis}
             name="placement.scale"
             aria-label={`Flip ${axis}`}
             aria-pressed={(s[at] ?? 1) < 0}
-            given={{ placement: id, s: other }}
+            given={{ placement: id, flip: axis }}
           >
             {axis}
           </Do>

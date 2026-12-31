@@ -1393,7 +1393,8 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Makes something in a scene bigger or smaller. Its path stays as it is.",
     args: {
       placement: "What gets another size.",
-      s: "How many times bigger it is than the entity. Below 0 is mirrored.",
+      s: "How many times bigger it is than the entity. Below 0 is mirrored. Without it as before.",
+      flip: "Makes it its own mirror image along this axis after that. Twice is as before.",
     },
   },
   "placement.setLabel": {

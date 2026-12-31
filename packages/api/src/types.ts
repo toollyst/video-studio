@@ -2009,8 +2009,10 @@ export type Args = {
   "placement.scale": {
     /** What gets another size. */
     placement: string;
-    /** How many times bigger it is than the entity. Below 0 is mirrored. */
-    s: [number, number, number];
+    /** How many times bigger it is than the entity. Below 0 is mirrored. Without it as before. */
+    s?: [number, number, number] | null | undefined;
+    /** Makes it its own mirror image along this axis after that. Twice is as before. */
+    flip?: "x" | "y" | "z" | null | undefined;
   };
   /** Calls something in a scene differently from what it is made of, so that one of many has a name of its own. */
   "placement.setLabel": {

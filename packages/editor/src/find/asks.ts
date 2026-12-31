@@ -320,7 +320,8 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     const usual = meant(here).placement?.turn?.e.map(String) ?? [];
     return [{ arg: "e", label: "Turn x, y and z in degrees", type: "numbers", usual }];
   },
-  "placement.scale": (here) => {
+  "placement.scale": (here, given) => {
+    if ("flip" in given) return [];
     const as = (x: number) => [x, x, x];
     const s = meant(here).placement?.s;
     const usual = s?.every((x) => x === s[0]) ? s[0] : undefined;

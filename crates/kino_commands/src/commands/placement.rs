@@ -71,8 +71,10 @@ define! {
     Scale {
         /// What gets another size.
         placement: PlacementId,
-        /// How many times bigger it is than the entity. Below 0 is mirrored.
-        s: [f64; 3],
+        /// How many times bigger it is than the entity. Below 0 is mirrored. Without it as before.
+        s: Option<[f64; 3]> => ["[2,2,2]"],
+        /// Makes it its own mirror image along this axis after that. Twice is as before.
+        flip: Option<String> where ["x", "y", "z"],
     }
 
     /// Takes something out of its scene, with its motion. The entity stays. What looked at it goes
@@ -261,9 +263,26 @@ pub fn look_the_other_way(work: &mut Work, scene: SceneId, id: PlacementId) -> D
     Ok(())
 }
 
-fn scale(work: &mut Work, Scale { placement: id, s }: Scale) -> Done {
-    let s = size(s)?;
-    let scene = work.placement(id)?.0;
+fn scale(work: &mut Work, args: Scale) -> Done {
+    let Scale {
+        placement: id,
+        s,
+        flip,
+    } = args;
+    if s.is_none() && flip.is_none() {
+        return Err(Refusal::bad(
+            "neither \"s\" nor \"flip\" is there, so nothing would change",
+        ));
+    }
+    let &(scene, ref one) = work.placement(id)?;
+    let is = || {
+        let is = one.at.s.fixed().copied();
+        is.ok_or_else(|| Refusal::bad("its size changes with time, so \"s\" has to be there too"))
+    };
+    let mut s = s.map_or_else(is, size)?;
+    if let Some(at) = flip.and_then(|axis| ["x", "y", "z"].iter().position(|is| *is == axis)) {
+        s[at] = -s[at];
+    }
     work.set(Place::Placement(scene, id), &SIZE, &s)
 }
 
