@@ -145,7 +145,7 @@ impl Sum {
             let mut bytes = all.head();
             while all.left() > 0 {
                 for hash in all.needed() {
-                    all.give(&hash, Some(file.clone()));
+                    all.put(&hash, Ok(file.clone()));
                 }
                 all.next(&mut bytes);
             }
@@ -158,7 +158,7 @@ impl Sum {
                 };
                 while all.file.left() > 0 {
                     for hash in all.file.needed() {
-                        all.file.give(&hash, Some(file.clone()));
+                        all.file.put(&hash, Ok(file.clone()));
                     }
                     let packets = all.packets().unwrap_or_default();
                     packets.iter().for_each(|packet| self.add(packet));

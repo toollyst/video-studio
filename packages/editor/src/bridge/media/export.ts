@@ -96,11 +96,12 @@ class Frames {
   }
 
   /** What it became, and which pictures are not in it. Of many only the first three. */
-  protected made(says: string, file: Blob): void {
+  protected made(says: string, file: Blob, lacks = false): void {
     const all = this.source.notShown();
     const more = all.length > 3 ? [`and ${all.length - 3} more`] : [];
     const missing = [...all.slice(0, 3), ...more].join("; ");
-    this.says.made(missing ? `${says}. Not shown: ${missing}` : says, file);
+    const what = missing ? `${says}. Not shown: ${missing}` : says;
+    this.says.made(what, file, lacks || !!missing);
   }
 
   /** Whether there was still something to let go of. */
@@ -365,8 +366,10 @@ export class VideoWork extends Frames implements Work {
     }
     const [head, rest, count, seconds] = this.#mp4.finish();
     const file = new Blob([head, ...this.#parts, rest], { type: "video/mp4" });
-    const heard = this.#sound?.last ? ` and ${this.#heard}, ${this.#sound.last.said}` : "";
-    this.made(`${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}${heard}`, file);
+    const last = this.#sound?.last;
+    const heard = last ? ` and ${this.#heard}, ${last.said}` : "";
+    const says = `${count} frames, ${seconds.toFixed(3)} s, ${this.#codec?.name}${heard}`;
+    this.made(says, file, last?.whole === false);
     return true;
   }
 }

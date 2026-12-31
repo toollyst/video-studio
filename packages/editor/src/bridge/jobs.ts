@@ -17,7 +17,8 @@ export type Work = {
 export type Says = {
   done: (count: number, total: number) => void;
   /** The file that came out of it, and what is in there. */
-  made: (what: string, file: Blob) => void;
+  /** `lacks` is whether something is not in there that should be. */
+  made: (what: string, file: Blob, lacks: boolean) => void;
 };
 
 /** How long the rest takes, going by the last pieces: the `Pace` of the engine. */
@@ -97,9 +98,10 @@ export class Jobs {
     const job: Job = { id, kind, title, total, done: 0, state: "waiting", canCancel: true };
     const says: Says = {
       done: (done, total) => this.#done(row, done, total),
-      made: (what, file) => {
+      made: (what, file, lacks) => {
         if (!this.#rows.includes(row)) return;
         job.made = what;
+        if (lacks) job.lacks = true;
         this.#how.made(id, file);
       },
     };
@@ -108,6 +110,11 @@ export class Jobs {
     if (first) this.#rows.unshift(row);
     else this.#rows.push(row);
     this.#changed();
+  }
+
+  /** Whether none of them goes on, for whoever only does something when nobody else does. */
+  get rests(): boolean {
+    return !this.#can();
   }
 
   /** Whether it did not end yet. */

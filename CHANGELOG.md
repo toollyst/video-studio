@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **Files that broke are found when a project is opened.** Every sound, picture and data file of it is looked at while you do nothing else, and one that is gone or is not what it was stands under "Problems" with its name and what to do. A sound like that is not played as noise any more. A film that lacks something says so as soon as it is made, and so does "Download the project". *Try:* download the example, unpack it, overwrite a file in `assets` with another one, and open the folder.
+  **프로젝트를 열면 깨진 파일을 찾아냅니다.** 아무것도 안 하는 사이에 소리, 그림, 데이터 파일을 하나씩 살펴서, 없어졌거나 원래와 다른 것을 이름과 고치는 법과 함께 "Problems"에 적습니다. 그런 소리는 이제 잡음으로 나오지 않습니다. 무엇이 빠진 영상은 다 만들어지는 대로 알려 주고, "Download the project"도 그렇습니다. *해 보기:* 예제를 받아서 풀고, `assets`의 파일 하나를 다른 파일로 덮어쓴 다음 그 폴더를 엽니다.
 - **Bright things that are out of focus have a clean edge.** A lamp or a window in the background had a faint wide border when something dark was far behind it, and the edge of a near thing got too narrow in front of a wall that is only a little blurred. *Try:* something that shines 4 m away, sharp at 2 m, "Aperture" 1.4, with a dark wall far behind it.
   **초점 밖의 밝은 것이 깨끗하게 번집니다.** 뒤쪽 멀리 어두운 것이 있으면 배경의 전등이나 창 둘레에 옅고 넓은 띠가 생겼고, 조금만 흐린 벽 앞에서는 가까운 것의 가장자리가 너무 좁았습니다. *해 보기:* 빛나는 것을 4m에 두고 초점은 2m, "Aperture" 1.4, 그 뒤 멀리 어두운 벽을 둡니다.
 - **Many projects in the browser no longer slow it down.** "New: 3D", "Find" and "Projects" read every file of every project that is kept in the browser, each time. Now only what changed is read. *Try:* "New: 3D" many times, then "Projects".

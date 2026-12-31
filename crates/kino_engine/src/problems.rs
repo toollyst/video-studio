@@ -11,7 +11,8 @@ use kino_store::{Why, open_piece, sum};
 
 use crate::engine::pictures::on;
 use crate::outline::{object, text};
-use crate::sounds::{sound_paths, sound_place};
+use crate::sounds::sound_paths;
+use crate::whole::{lost_picture, lost_sound};
 
 /// Where everything stood that was broken when the project was opened.
 #[derive(Default)]
@@ -189,15 +190,7 @@ pub fn check(
         if paths_of(asset).iter().any(|path| there.contains(path)) || !told.insert(asset.clone()) {
             continue;
         }
-        let place = paths_of(asset)[0].replace(".png", ".*");
-        let say = format!(
-            "the picture \"{}\" is not there: {place} is missing",
-            on.called()
-        );
-        let whose = on.whose();
-        let fix = format!("put the file back, or take the picture out of the {whose}");
-        let is = Broken::new(Rule::There, Place::Project, Vec::new(), say, &fix);
-        broken.push(on.broken(is));
+        broken.push(lost_picture(&on));
     }
     for (home, row) in project.rows.values() {
         let Row::Sound(sound) = row else { continue };
@@ -209,24 +202,8 @@ pub fn check(
             continue;
         }
         told.insert(asset.clone());
-        let name = if sound.name.is_empty() {
-            "a sound"
-        } else {
-            &sound.name
-        };
-        let place = sound_place(asset);
-        let say = format!("the file of \"{name}\" is not there: {place} is missing");
-        let (at, fix) = (
-            Place::Row(*home, RowId::Sound(sound.id)),
-            "put it back, or delete the sound",
-        );
-        broken.push(Broken::new(
-            Rule::There,
-            at,
-            vec![Step::Field("asset")],
-            say,
-            fix,
-        ));
+        let at = Place::Row(*home, RowId::Sound(sound.id));
+        broken.push(lost_sound(at, sound));
     }
     let broken = broken.iter().zip(lines_of(&broken, files));
     all.extend(broken.map(|(is, line)| one(&is.at.file(), line, is.rule, &is.say, &is.fix)));

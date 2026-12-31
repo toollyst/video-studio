@@ -122,6 +122,12 @@ impl Sounds {
         Uint8Array::from(&to[..])
     }
 
+    /// Whether every sound is as it should be.
+    #[must_use]
+    pub fn whole(&self) -> bool {
+        self.file().remarks().next().is_none()
+    }
+
     /// What is in the file, and what is not as it should be.
     #[must_use]
     pub fn said(&self) -> String {
@@ -175,6 +181,31 @@ impl Levels {
 #[must_use]
 pub fn picture_sum(bytes: &[u8]) -> String {
     kino_engine::sum(bytes)
+}
+
+/// The same for a file that comes in pieces, so that it can be as large as it wants.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Sum(kino_engine::Sum);
+
+#[wasm_bindgen]
+impl Sum {
+    #[must_use]
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// This comes next.
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.0.add(bytes);
+    }
+
+    /// That was all of it.
+    #[must_use]
+    pub fn finish(self) -> String {
+        self.0.finish()
+    }
 }
 
 /// How many bytes of a film are given away at a time.

@@ -430,11 +430,23 @@ impl SoundFile {
         needed.cloned().collect()
     }
 
-    /// The file with this hash, or `None` when there is none.
+    /// The file with this hash, or `None` when there is none. One that has another one is not
+    /// heard.
     pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
+        let bytes = bytes.ok_or_else(|| format!("its file {} is missing", sound_place(hash)));
+        self.put(
+            hash,
+            bytes.and_then(|bytes| match sum(&bytes) == hash {
+                true => Ok(bytes),
+                false => Err("what is in its file is not what it was".into()),
+            }),
+        );
+    }
+
+    /// The same without a look at what the file is called.
+    pub(crate) fn put(&mut self, hash: &str, bytes: Result<Vec<u8>, String>) {
         let rate = self.heard.rate;
-        let opened = bytes.ok_or_else(|| format!("its file {} is missing", sound_place(hash)));
-        let opened = opened.and_then(|bytes| Ok((Sound::of(&bytes)?, bytes)));
+        let opened = bytes.and_then(|bytes| Ok((Sound::of(&bytes)?, bytes)));
         if let Ok((sound, _)) = &opened {
             let has = sound.rate;
             if has != rate && !self.rates.iter().any(|one| one.from == has) {

@@ -26,6 +26,8 @@ const no = (say: string): Refused => ({ refused: { code: "badValue", say } });
  * first. It outlives every engine, so what was asked of one that stopped can be asked of the next.
  */
 export class JobList extends Value<Job[]> {
+  /** Hears of a file that was given to somebody and lacks something. */
+  onlack: (say: string) => void = () => {};
   #save: (file: Blob, name: string) => void;
   #tell: Tell = () => Promise.reject(new Error("the engine has not started"));
   /** How they were asked for, and what the file is called. */
@@ -103,6 +105,11 @@ export class JobList extends Value<Job[]> {
   heard(jobs: Job[]): void {
     const all = jobs.filter(({ id }) => !this.#cancelled.has(id));
     const ended = [...all.filter(isOver), ...this.value.filter(isOver)];
+    for (const { id, lacks, made } of all.filter(isOver)) {
+      const { name, of } = this.#asked.get(id) ?? {};
+      // Whoever only listens sees it at the sound.
+      if (lacks && of?.as !== "listen") this.onlack(`Not everything is in ${name}: ${made}`);
+    }
     this.#keep([...all.filter((job) => !isOver(job)), ...ended]);
   }
 

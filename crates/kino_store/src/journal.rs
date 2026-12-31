@@ -104,6 +104,23 @@ pub fn sum(bytes: &[u8]) -> String {
     hex(&Sha256::digest(bytes))
 }
 
+/// The same of something that comes in pieces.
+#[derive(Default)]
+pub struct Sum(Sha256);
+
+impl Sum {
+    /// This comes next.
+    pub fn add(&mut self, bytes: &[u8]) {
+        self.0.update(bytes);
+    }
+
+    /// That was all of it.
+    #[must_use]
+    pub fn finish(self) -> String {
+        hex(&self.0.finalize())
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     let digit = |four: u8| char::from(b"0123456789abcdef"[usize::from(four)]);
     let digits = bytes.iter().flat_map(|byte| [byte >> 4, byte & 15]);

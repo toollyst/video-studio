@@ -30,6 +30,7 @@ mod sky;
 mod sounds;
 #[cfg(test)]
 mod tests;
+mod whole;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};
@@ -60,7 +61,7 @@ pub use kino_math::{FLICKS_PER_SECOND, FrameRate, Mat3, Quat, Time, Timecode};
 pub use kino_mesh::{Mesh, Model, Unreadable, ball, block, plane};
 pub use kino_render::Skipped;
 pub use kino_store::{
-    Disk, Folder, Found, Kind, Memory, Store, Trouble, Write, look, look_as, sum,
+    Disk, Folder, Found, Kind, Memory, Store, Sum, Trouble, Write, look, look_as, sum,
 };
 pub use mesh::mesh_info;
 pub use pace::Pace;

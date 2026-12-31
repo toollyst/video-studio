@@ -416,6 +416,25 @@ impl Engine {
         self.engine.picture_is_wrong(picture_key(key), path, sum)
     }
 
+    /// See `kino_engine::Engine::look_over`.
+    #[wasm_bindgen(js_name = lookOver)]
+    pub fn look_over(&mut self) -> String {
+        self.engine.look_over()
+    }
+
+    /// See `kino_engine::Engine::looked_at`. `why` is why nobody can read it.
+    #[wasm_bindgen(js_name = lookedAt)]
+    pub fn looked_at(
+        &mut self,
+        asset: &str,
+        path: Option<String>,
+        sum: Option<String>,
+        why: &str,
+    ) -> bool {
+        let sum = sum.as_deref().ok_or(why);
+        self.engine.looked_at(asset, path.as_deref(), sum)
+    }
+
     /// See `kino_engine::Engine::picture_came`.
     #[wasm_bindgen(js_name = pictureCame)]
     pub fn picture_came(&mut self, asset: &str) {

@@ -22,7 +22,7 @@ mod tests;
 
 pub use disk::{Disk, Listing};
 pub use folder::Folder;
-pub use journal::sum;
+pub use journal::{Sum, sum};
 pub use memory::{Memory, Write};
 pub use parts::{NoPart, Parts, Why, cut, open_piece};
 pub use recover::{Found, Kind, Trouble, look, look_as};

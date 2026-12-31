@@ -12,6 +12,7 @@ import { type Film, PicturesWork, type Source, VideoWork } from "./media/export.
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
 import { Mixing, type SoundsOf, SoundWork } from "./media/sounds.ts";
+import { lookOver } from "./media/whole.ts";
 import type {
   Alone,
   Answer,
@@ -46,6 +47,9 @@ import { type Rate, startOf } from "./time.ts";
 
 /** How long a film waits before it looks again whether its pictures are read. */
 const SOON = 50;
+/** So long after a project was opened its files are looked at, and so long after somebody wanted
+ * something. */
+const REST = { opened: 1000, wanted: 200 };
 /** So often within so many milliseconds is often for a graphics card to go away. */
 const OFTEN = { times: 3, within: 60_000 };
 /** When something failed because of the card, that is known at most so much later. */
@@ -121,6 +125,8 @@ let media: PromiseWithResolvers<WebAssembly.Module> | undefined;
 const unread = new Set<string>();
 /** Why it did not come. */
 let noMedia: string | undefined;
+/** How often somebody began to look whether the files are what they were. */
+let looks = 0;
 /** Whether a hand moves something right now. */
 let dragging = false;
 /** The placements that somebody wants to know the place of. They have a line around them. */
@@ -488,6 +494,37 @@ function write(writes: Write[], files: Write[], run: boolean): void {
 function goesTo(how: Omit<Extract<Tell, { do: "use" }>, "do">): void {
   uses++;
   tellSaver({ do: "use", ...how });
+  // It is the same project when it is only the turn of this page.
+  if (how.place !== "turn") looksOver();
+}
+
+/** From here on the files of the open project are looked at, one after another. */
+async function looksOver(): Promise<void> {
+  if (!engine) return;
+  const n = ++looks;
+  const running = engine;
+  // At once, because what was found in the project before says nothing about this one.
+  const all: string[][] = JSON.parse(running.lookOver());
+  const is = () => n === looks;
+  const wait = (ms: number) => new Promise((later) => setTimeout(later, ms));
+  const rest = async () => {
+    while (is() && (asked > 0 || playing?.playing || dragging || !jobs.rests)) {
+      await wait(REST.wanted);
+    }
+    return is();
+  };
+  await wait(REST.opened);
+  try {
+    await lookOver(all, {
+      ...{ file: fileOf, rest },
+      read: async () => new Reader(Promise.resolve(await needMedia())),
+      found: (...what) => {
+        if (running.lookedAt(...what)) tell({ again: "pictures" });
+      },
+    });
+  } catch (error) {
+    if (isBroken(error)) tell({ broken: whatOf(error) });
+  }
 }
 
 /** Who changes the project from here on. What is being dragged is where it was. */
@@ -663,6 +700,7 @@ async function openLast(engine: Engine): Promise<LastOne | null> {
     keep(engine);
   }
   askSaver({ do: "opened" });
+  looksOver();
   const fresh = kept.files.length === 0 && !kept.why;
   return { outline: JSON.parse(engine.ask(OUTLINE)), why, browser, fresh };
 }

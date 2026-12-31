@@ -155,5 +155,9 @@ export function useEngine(ended: () => void, shows: () => void) {
   );
 
   const kept = { engine, running, store, list, parts };
+  useEffect(() => {
+    list.onlack = refuse;
+  }, [list, refuse]);
+
   return { ...kept, state, turn, restart, trouble, setTrouble, refuse, understood };
 }

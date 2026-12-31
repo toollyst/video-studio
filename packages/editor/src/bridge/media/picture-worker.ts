@@ -1,16 +1,24 @@
 // Reads one picture, or mixes the sounds of a film, apart from the engine and from the page.
-import init, { Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../../wasm/media.js";
+import init, {
+  Levels,
+  pictureFile,
+  pictureSum,
+  Sounds,
+  Sum,
+  soundFile,
+} from "../../../wasm/media.js";
 import type { Mixed, ReaderSays, ToReader } from "./pictures.ts";
 
 let levels: Levels | undefined;
 let sounds: Sounds | undefined;
+let sum: Sum | undefined;
 
 const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
 
 function mixed(sounds: Sounds, piece: Uint8Array<ArrayBuffer>): Mixed {
   const all = { piece, needed: sounds.needed(), left: sounds.pieces() };
   if (all.left > 0) return { ...all, said: "" };
-  return { ...all, said: sounds.said(), head: sounds.head() };
+  return { ...all, said: sounds.said(), whole: sounds.whole(), head: sounds.head() };
 }
 
 async function answer(ask: ToReader): Promise<ReaderSays> {
@@ -29,14 +37,22 @@ async function answer(ask: ToReader): Promise<ReaderSays> {
     sounds = new Sounds(ask.list, ask.into);
     return mixed(sounds, new Uint8Array());
   }
+  if ("adds" in ask) {
+    sum ??= new Sum();
+    sum.add(await bytesOf(ask.adds));
+    if (!ask.last) return { sum: "" };
+    const all = sum.finish();
+    sum = undefined;
+    return { sum: all };
+  }
   const bytes = await bytesOf(ask.file);
   if ("name" in ask) {
     const [path, answer] =
       ask.of === "sound" ? soundFile(ask.name, bytes, ask.quiet) : pictureFile(ask.name, bytes);
     return { path, answer };
   }
-  const sum = ask.sum && pictureSum(bytes);
-  if (sum && sum !== ask.sum) return { sum };
+  const is = ask.sum && pictureSum(bytes);
+  if (is && is !== ask.sum) return { sum: is };
   levels = new Levels(bytes, ask.wanted);
   return { line: levels.line() };
 }

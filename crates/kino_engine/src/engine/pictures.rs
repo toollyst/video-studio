@@ -17,6 +17,7 @@ use kino_store::{Folder, sum};
 
 use super::Engine;
 use super::room::{self, Album as Known, Room, Who};
+use crate::answer::line;
 use crate::outline::{object, text};
 
 /// So much is given to the card at once.
@@ -632,6 +633,7 @@ impl Engine {
     /// A file came into the folder of the project. Where it was missing, it is asked for again,
     /// also when somebody who began to look for it before finds nothing.
     pub fn picture_came(&mut self, asset: &str) {
+        self.looked.came(asset);
         let wrong = |state: &State| matches!(state.end, Some(Err(_)));
         let all = &mut self.album.get_mut().all;
         all.retain(|_, (file, state)| {
@@ -640,6 +642,18 @@ impl Engine {
             !is || !wrong(state)
         });
         self.still = None;
+    }
+
+    /// All files of the open project, for whoever looks whether they are what they were: a list
+    /// of what each is called and every place where it can be. What was found before is forgotten.
+    pub fn look_over(&mut self) -> String {
+        line(&self.looked.begin(&self.project))
+    }
+
+    /// What is in the file of an asset: the path where it is, and its SHA-256 or why nobody can
+    /// read it. Without a path there is none. Gives whether something else is known now.
+    pub fn looked_at(&mut self, asset: &str, path: Option<&str>, sum: Result<&str, &str>) -> bool {
+        self.looked.found(asset, path, sum)
     }
 
     /// The pictures of the project that cannot be drawn as they should be: what the file was

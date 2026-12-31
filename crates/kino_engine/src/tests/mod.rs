@@ -14,3 +14,4 @@ mod rows;
 mod shake;
 mod sound;
 mod time;
+mod whole;

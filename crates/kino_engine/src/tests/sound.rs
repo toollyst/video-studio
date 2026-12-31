@@ -53,7 +53,10 @@ fn all_of(mut sound: SoundFile, file: Option<&[u8]>) -> (Vec<u8>, Vec<String>) {
     let mut bytes = Vec::new();
     loop {
         for hash in sound.needed() {
-            sound.give(&hash, file.map(<[u8]>::to_vec));
+            match file {
+                Some(file) => sound.put(&hash, Ok(file.to_vec())),
+                None => sound.give(&hash, None),
+            }
         }
         if !sound.next(&mut bytes) {
             return (bytes, sound.remarks().collect());
@@ -328,4 +331,46 @@ fn many_sounds() {
         bytes.len() / 288_000,
         start.elapsed()
     );
+}
+
+/// A sound that somebody put another one in the place of would be heard without a word.
+#[test]
+fn what_is_not_what_it_was_is_not_heard() {
+    let (mut project, film) = world(&mut Dice(2), 0);
+    let (file, other) = (noise(1, RATE), noise(2, RATE));
+    for (_, row) in project.rows.values_mut() {
+        if let Row::Sound(sound) = row {
+            sound.asset = Some(kino_store::sum(&file));
+        }
+    }
+    let make = |bytes: Option<&[u8]>| {
+        let mut sound = SoundFile::new(&project, film, None, RATE, Depth::TwentyFour).unwrap();
+        let mut to = Vec::new();
+        loop {
+            for hash in sound.needed() {
+                sound.give(&hash, bytes.map(<[u8]>::to_vec));
+            }
+            if !sound.next(&mut to) {
+                let is_heard = to.iter().any(|byte| *byte != 0);
+                return (sound.sounds, is_heard, sound.remarks().collect::<Vec<_>>());
+            }
+        }
+    };
+    let (all, is_heard, said) = make(Some(&file));
+    assert!(all > 0 && is_heard && said.is_empty(), "{said:?}");
+    for (bytes, why) in [
+        (None, "is missing"),
+        (Some(&other[..]), "what is in its file is not what it was"),
+        (
+            Some(&file[..file.len() - 1]),
+            "what is in its file is not what it was",
+        ),
+    ] {
+        let (left, is_heard, said) = make(bytes);
+        assert_eq!((left, is_heard), (0, false));
+        assert!(
+            said.len() == all as usize && said[0].contains(why),
+            "{said:?}"
+        );
+    }
 }

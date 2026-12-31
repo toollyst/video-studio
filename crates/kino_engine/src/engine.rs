@@ -24,6 +24,7 @@ use crate::ask::{Around, LeftOut, ask};
 use crate::film::{seen, shown};
 use crate::problems::Lines;
 use crate::sample::{SkyIs, daylight};
+use crate::whole::Looked;
 
 #[cfg(test)]
 pub(crate) mod answer_tests;
@@ -96,6 +97,8 @@ pub struct Engine {
     still: Option<Moment>,
     meshes: Meshes,
     album: RefCell<Album>,
+    /// What somebody found who looked whether the files are what they were.
+    looked: Looked,
     /// What does not have to be calculated again for every picture and every answer.
     kept: RefCell<Kept>,
     /// Draws the pictures that never reach the screen.
@@ -236,6 +239,7 @@ impl Engine {
             still: None,
             meshes: Meshes::default(),
             album: RefCell::default(),
+            looked: Looked::default(),
             kept: RefCell::default(),
             away: None,
             marks: Default::default(),
@@ -473,7 +477,11 @@ impl Engine {
             history: &self.history,
             remarks: &self.remarks,
             lines: &self.lines,
-            wrong: &|project| self.album.borrow().wrong(project),
+            wrong: &|project| {
+                let mut all = self.album.borrow().wrong(project);
+                all.extend(self.looked.wrong(project, &all));
+                all
+            },
             card: &|| {
                 let gpu = &self.gpu;
                 (gpu.card_name(), gpu.largest_side(), gpu.is_software())

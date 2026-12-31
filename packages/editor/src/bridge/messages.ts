@@ -292,6 +292,8 @@ export type Job = {
   why?: string;
   /** What came out of it. */
   made?: string;
+  /** Something is not in there that should be. */
+  lacks?: boolean;
   canCancel: boolean;
 };
 

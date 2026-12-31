@@ -69,7 +69,7 @@ export class SoundWork implements Work {
   async step(): Promise<"more" | "done"> {
     const isFirst = !this.#mixing;
     this.#mixing ??= this.#open();
-    const { piece, left, said, head } = await this.#mixing.next();
+    const { piece, left, said, head, whole } = await this.#mixing.next();
     if (this.#freed) return "done";
     // The browser can put this on the disk.
     this.#parts.push(new Blob([piece]));
@@ -77,7 +77,7 @@ export class SoundWork implements Work {
     this.#says.done(this.#total - left, this.#total);
     if (left > 0) return "more";
     const parts = head ? [head, ...this.#parts] : this.#parts;
-    this.#says.made(said, new Blob(parts, { type: this.#type }));
+    this.#says.made(said, new Blob(parts, { type: this.#type }), whole === false);
     return "done";
   }
 

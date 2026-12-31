@@ -10,11 +10,13 @@ const PIECE = 8 << 20;
 /**
  * What the reader is given first. With a `name` it only says what the file is, and with a `sum`,
  * which is a SHA-256, it only reads a file that has it. A `list` is that of the sounds of a film,
- * and what they become: a file that ends with that, or the packets for a video.
+ * and what they become: a file that ends with that, or the packets for a video. What it `adds` is
+ * the next piece of a file of which only the SHA-256 is wanted, after the last one.
  */
 type First =
   | { file: Blob; name: string; of: "picture" | "sound"; quiet: number }
   | { file: Blob; wanted: string; sum?: string | undefined }
+  | { adds: Blob; last: boolean }
   | { list: Uint8Array<ArrayBuffer>; into: Into };
 /** What the sounds of a film become. */
 /** The last one is packets, which are FLAC or AAC with so much noise. */
@@ -27,7 +29,7 @@ export type ToReader = (First & { part: WebAssembly.Module }) | Give | "next";
 /** It answers every ask once. After the last level comes one that is nothing. */
 export type ReaderSays =
   | { path: string; answer: string }
-  /** The one that the file has instead. */
+  /** The one that the file has. It is empty while there is more to come. */
   | { sum: string }
   | { line: string }
   | { level: Uint8Array<ArrayBuffer> | undefined }
@@ -36,13 +38,14 @@ export type ReaderSays =
 /**
  * The next piece of a file with sounds, or packets for a video. The first one is empty. For the one
  * after that these files are `needed`. So many are `left`, and after the last one it says what is in
- * the file and what stands at its beginning.
+ * the file, whether every sound in it is as it should be, and what stands at its beginning.
  */
 export type Mixed = {
   piece: Uint8Array<ArrayBuffer>;
   needed: string[];
   left: number;
   said: string;
+  whole?: boolean;
   head?: Uint8Array<ArrayBuffer>;
 };
 

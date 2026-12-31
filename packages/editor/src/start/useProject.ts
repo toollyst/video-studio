@@ -124,9 +124,12 @@ export function useProject(needs: Needs) {
     return opened ? undefined : no;
   }
 
-  function saveZip(parts: BlobPart[], name: string, left: string[]) {
+  /** With what is not in it, and what is another file than it was. */
+  function saveZip(parts: BlobPart[], name: string, left: string[], other: string[] = []) {
     saveAs(new Blob(parts, { type: "application/zip" }), `${name}.zip`);
-    if (left.length > 0) refuse(`Not everything is in the zip. ${left.join(". ")}`);
+    const lacks = left.length > 0 ? [`Not everything is in the zip. ${left.join(". ")}`] : [];
+    if (other.length > 0) lacks.push(`Something in it is not what it was. ${other.join(". ")}`);
+    if (lacks.length > 0) refuse(lacks.join(". "));
   }
 
   async function download() {
@@ -134,9 +137,13 @@ export function useProject(needs: Needs) {
       const engine = running.current;
       const files = await engine?.files();
       if (!engine || !files) return;
-      const { parts, left } = await pack(files, await store.assets());
-      saveZip(parts, name || "project", left);
-      if (left.length === 0) await engine.exported();
+      const { parts, left, has } = await pack(files, await store.assets());
+      const { problems } = await engine.ask("project.problems", {});
+      // Only what was looked at by now is known.
+      const wrong = problems.filter(({ rule, file }) => rule === "V-09" && has(file));
+      const other = wrong.map(({ say }) => say);
+      saveZip(parts, name || "project", left, other);
+      if (left.length + other.length === 0) await engine.exported();
     } catch (error) {
       refuse(error);
     }

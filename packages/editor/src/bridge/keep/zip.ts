@@ -187,12 +187,12 @@ function named(records: string[]): Map<string, Named> {
 /**
  * A whole project as one file. `left` is what should be in there and is not, by name and with the
  * reason, and pieces of the same data together. Files that no record names are left over from what
- * was taken back.
+ * was taken back. `has` says whether what a file of the project is called is in there.
  */
 export async function pack(
   files: ProjectFile[],
   { all, lost }: Assets,
-): Promise<{ parts: Parts; left: string[] }> {
+): Promise<{ parts: Parts; left: string[]; has: (path: string) => boolean }> {
   const text = new TextDecoder();
   const records = files.map(({ bytes }) => text.decode(bytes));
   const hashes = new Set(records.flatMap((text) => text.match(/[0-9a-f]{64}/g) ?? []));
@@ -213,5 +213,5 @@ export async function pack(
     const say = [...gone].map(([why, count]) => why + (HASH.test(key) ? "" : pieces(count)));
     if (say.length > 0) left.push(`${name || key}: ${say.join(", ")}`);
   }
-  return { parts: packed.parts, left };
+  return { parts: packed.parts, left, has: (path) => there.has(hashOf(path)) };
 }
