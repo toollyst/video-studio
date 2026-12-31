@@ -124,6 +124,12 @@ duration | 0 | 48장/2 | 1.0
 duration | 0 | 0.25min | 15.0
 duration | 0 | 2S | 2.0
 duration | 0 | 1 초 | 1.0
+percent | 0 | 50 | 50.0
+percent | 0 | 50% | 50.0
+percent | 0 | 12.5 % | 12.5
+percent | 100 | +10% | 110.0
+percent | 0 | 100%/3 | 33.333333333333336
+percent | 0 | (20+5)% | 25.0
 number | 0 | 1/3 | 0.3333333333333333
 number | 0 | 100 | 100.0
 number | 0 | 50+25 | 75.0
@@ -179,4 +185,7 @@ duration | 0 | 1:05 | no
 duration | 0 | 2h | no
 duration | 0 | 1분 30초 | no
 number | 0 | 50% | no
+percent | 0 | 3m | no
+percent | 0 | 50%% | no
+percent | 0 | 10%*10% | no
 number | 0 | 3m | no

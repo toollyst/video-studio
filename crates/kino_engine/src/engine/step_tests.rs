@@ -108,3 +108,42 @@ fn it_stands_on_what_is_pressed_and_then_on_what_is_behind_that() {
     // The box is 1.6 meters wide, and the table four times that.
     assert!((p[0] - (6.0 - 0.8 - 3.2)).abs() < 1e-4, "{p:?}");
 }
+
+/// Whoever is told to go to a house walks there, and does not go up its wall.
+#[test]
+fn what_stands_goes_to_the_foot_of_a_wall_and_what_flies_to_the_point() {
+    let Some(mut engine) = engine() else { return };
+    let lines = drop("floor", [0.0; 3], "")
+        + &drop("box", [0.0, 0.0, -3.0], ",\"s\":[2,3,0.5]")
+        + &drop("box", [2.0, 0.0, 3.0], "")
+        + &drop("box", [-2.0, 1.0, 3.0], "")
+        + &drop("box", [1.2, 0.0, -2.0], ",\"s\":[0.5,0.5,1]");
+    let scene = open(&mut engine, &lines);
+    let (wall, walks, flies) = (nth(&engine, 1), nth(&engine, 2), nth(&engine, 3));
+    let mut step = |id: PlacementId, to: [f64; 3], more: &str| {
+        let view = look([to[0], to[1], 9.0], to);
+        let args = format!(
+            r#""placement":"{id}","scene":"{scene}","t":0,"view":{view},"point":[0.5,0.5],"aspect":{ASPECT}{more}"#
+        );
+        let is = ask(&mut engine, "view.step", &args);
+        assert_eq!(
+            is.get("on").unwrap().is.text(),
+            Some(&*wall.to_string()),
+            "{is:?}"
+        );
+        three(&is, "at")
+    };
+    let to = [-1.0, 2.2, -2.7];
+    let (ground, high) = (step(walks, to, ""), step(flies, to, ""));
+    assert!(ground[1].abs() < 1e-4, "{ground:?}");
+    assert!((high[1] - 2.2).abs() < 1e-4, "{high:?}");
+    near([ground[0], 0.0, ground[2]], [high[0], 0.0, high[2]]);
+    // It counts where it comes from, and not where it is now.
+    let up = step(walks, to, r#","from":[0,1.5,3]"#);
+    near(up, high);
+    let down = step(flies, to, r#","from":[0,0,3]"#);
+    near(down, ground);
+    // There is something before the wall on which it stands then.
+    let on = step(walks, [1.2, 2.2, -2.7], "");
+    assert!((on[1] - 0.6).abs() < 1e-4, "{on:?}");
+}

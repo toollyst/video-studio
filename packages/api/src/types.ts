@@ -338,7 +338,7 @@ export type Args = {
     /** What was typed. */
     text: string;
     /** What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins, metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h. */
-    as: "length" | "angle" | "lens" | "temperature" | "speed" | "duration" | "number";
+    as: "length" | "angle" | "lens" | "temperature" | "speed" | "duration" | "percent" | "number";
     /** How much it is now, in the unit of the answer. `+` goes on from there. */
     now?: number | null | undefined;
     /** The film whose frames are counted in `12f`. */
@@ -3232,7 +3232,7 @@ export type Args = {
       cut?: number | undefined;
     } | null | undefined;
   };
-  /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before. */
+  /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall: on the ground there when it stood before, and else as high as the point. Where nothing is, it stays as high as before. */
   "view.step": {
     /** What goes there. */
     placement: string;

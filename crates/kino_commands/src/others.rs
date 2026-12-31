@@ -370,8 +370,9 @@ define! {
     }
 
     /// Where something that is there comes to be when it goes to a point of the picture, and how
-    /// long that takes. It stands on what is seen there, turned as it is now, and beside a wall.
-    /// Where nothing is, it stays as high as before.
+    /// long that takes. It stands on what is seen there, turned as it is now, and beside a wall:
+    /// on the ground there when it stood before, and else as high as the point. Where nothing is,
+    /// it stays as high as before.
     Question "view.step" -> Either(&[STEP, REFUSED]), See, Quick,
         ["갈 자리", "Where something would go"],
     StepOf {
@@ -558,7 +559,7 @@ define! {
         text: String => ["\"50cm\"", "\"+12\"", "\"3.2+0.5\""],
         /// What it is of. The answer is in metres, degrees, millimetres of a lens, kelvins,
         /// metres in a second, or seconds. Without a unit it is in the same, but a speed in km/h.
-        kind as "as": String where ["length", "angle", "lens", "temperature", "speed", "duration", "number"],
+        kind as "as": String where ["length", "angle", "lens", "temperature", "speed", "duration", "percent", "number"],
         /// How much it is now, in the unit of the answer. `+` goes on from there.
         now: Option<f64>,
         /// The film whose frames are counted in `12f`.

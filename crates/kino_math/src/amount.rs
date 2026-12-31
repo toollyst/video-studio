@@ -18,6 +18,8 @@ pub enum Amount {
     Speed,
     /// In seconds.
     Duration,
+    /// In hundredths.
+    Percent,
     /// Without any unit.
     Number,
 }
@@ -31,13 +33,14 @@ fn too_large<T>() -> Read<T> {
 
 impl Amount {
     /// Their names, for whoever asks.
-    pub const NAMES: [(&str, Self); 7] = [
+    pub const NAMES: [(&str, Self); 8] = [
         ("length", Self::Length),
         ("angle", Self::Angle),
         ("lens", Self::Lens),
         ("temperature", Self::Temperature),
         ("speed", Self::Speed),
         ("duration", Self::Duration),
+        ("percent", Self::Percent),
         ("number", Self::Number),
     ];
 
@@ -56,6 +59,7 @@ impl Amount {
                 ("min", 60.0, 1.0),
                 ("분", 60.0, 1.0),
             ],
+            Self::Percent => &[("%", 1.0, 1.0)],
             Self::Number => &[],
         }
     }
@@ -68,6 +72,7 @@ impl Amount {
             Self::Temperature => "write it like 5600, 3200K or +200",
             Self::Speed => "write it like 50, 50km/h, 14m/s or +12",
             Self::Duration => "write it like 1.5, 200ms, 12f or +2",
+            Self::Percent => "write it like 50, 50% or +10",
             Self::Number => "write it like 3.2, 1/3 or +12",
         }
     }
@@ -229,7 +234,9 @@ impl Reader<'_> {
 
     /// Takes a unit from the front: what it is multiplied with, and divided by.
     fn unit(&mut self) -> Read<Option<(f64, f64)>> {
-        let mut words = self.rest.split(|c: char| !c.is_alphabetic() && c != '°');
+        let mut words = self
+            .rest
+            .split(|c: char| !c.is_alphabetic() && !matches!(c, '°' | '%'));
         let word = words.next().unwrap_or_default();
         if word.is_empty() {
             return Ok(None);

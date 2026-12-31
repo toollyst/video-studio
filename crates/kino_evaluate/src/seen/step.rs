@@ -54,7 +54,8 @@ fn at_height(camera: &Camera, (from, way): Ray, last: [f64; 3], most: f64) -> [f
 
 impl Kept {
     /// Where something that is there comes to be when it goes to a point of the picture, turned as
-    /// it is now. It stands on what looks up there. Beside a wall it stands as high as the point.
+    /// it is now. It stands on what looks up there. Beside a wall what stood before stands on
+    /// what is below the point, and what was in the air is as high as the point.
     /// Where nothing is it stays as high as it comes from. A camera stays as high above
     /// what is under it. What is seen level and flat, as in a drawing, stays as far away.
     ///
@@ -122,6 +123,14 @@ impl Kept {
             let aside = [0, 2].map(|i| hit.normal[i].abs() * foot.half[i / 2]);
             let way = unit([hit.normal[0], 0.0, hit.normal[2]]).unwrap_or_default();
             at = add(at, way.map(|x| x * (aside[0] + aside[1])));
+            let before = subtract(from, off);
+            let below = ground.under(&Foot { at: before, ..foot });
+            let stood = below.is_some_and(|y| (before[1] - y).abs() <= hand.stands * foot.top);
+            if (stood || has_eyes(&id))
+                && let Some(y) = ground.under(&Foot { at, ..foot })
+            {
+                at[1] = y;
+            }
         }
         Ok(round(add(at, off), Some(hit.placement)))
     }

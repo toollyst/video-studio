@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { NumberField } from "@kopfkino/ui";
 import type { Level } from "../bridge/messages.ts";
 import { RANGES, wrongIn } from "./levels.ts";
 
@@ -41,33 +41,20 @@ const STEPS: Partial<Record<keyof Level, number>> = {
 /** The numbers themselves. Files have not all of them. */
 export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
   const { level, change, does = "view.quality" } = props;
-  const [wrong, setWrong] = useState<string>();
-  const fields = LEVELS.map(([name, label]) => {
+  return LEVELS.map(([name, label]) => {
     const value = level[name];
     if (value === undefined) return null;
     const [min, max] = RANGES[name];
-    const step = STEPS[name] ?? 1;
     return (
-      <label key={name}>
-        {label}{" "}
-        <input
-          type="number"
-          data-do={does}
-          {...{ min, max, step, value }}
-          onChange={({ target }) => {
-            const is = target.valueAsNumber;
-            const why = wrongIn({ [name]: is });
-            setWrong(why?.replace(`"${name}"`, `"${label}"`));
-            if (!why) change({ [name]: is } as Partial<Of>);
-          }}
-        />{" "}
-      </label>
+      <NumberField
+        key={name}
+        {...{ label, does, min, max, step: STEPS[name] ?? 1, value }}
+        set={(is) => {
+          const why = wrongIn({ [name]: is });
+          if (!why) change({ [name]: is } as Partial<Of>);
+          return why?.replace(`"${name}"`, `"${label}"`);
+        }}
+      />
     );
   });
-  return (
-    <>
-      {fields}
-      {wrong && <span role="status">{wrong}</span>}
-    </>
-  );
 }

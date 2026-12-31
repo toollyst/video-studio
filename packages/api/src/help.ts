@@ -2412,7 +2412,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "view.step": {
-    help: "Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall. Where nothing is, it stays as high as before.",
+    help: "Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall: on the ground there when it stood before, and else as high as the point. Where nothing is, it stays as high as before.",
     args: {
       placement: "What goes there.",
       film: "The film.",

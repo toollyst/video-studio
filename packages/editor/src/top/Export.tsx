@@ -1,4 +1,4 @@
-import { Choice as Which } from "@kopfkino/ui";
+import { NumberField, Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -347,18 +347,16 @@ export function Export(props: Props) {
               ] as const)
             : []
           ).map(([name, label]) => (
-            <label key={name}>
-              {label}{" "}
-              <input
-                type="number"
-                data-do="export.how"
-                {...{ min: 0.01, max: 1000, step: 0.01, value: how[name] }}
-                onChange={({ target }) => {
-                  if (target.valueAsNumber > 0)
-                    does["export.how"]({ [name]: target.valueAsNumber });
-                }}
-              />{" "}
-            </label>
+            <NumberField
+              key={name}
+              label={label}
+              does="export.how"
+              {...{ min: 0.01, max: 1000, step: 0.01, value: how[name] }}
+              set={(is) => {
+                if (!(is > 0)) return `"${label}" is more than 0`;
+                does["export.how"]({ [name]: is });
+              }}
+            />
           ))}
           <label>
             Codec{" "}

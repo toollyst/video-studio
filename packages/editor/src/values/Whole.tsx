@@ -119,10 +119,10 @@ export function Whole({ outline, placement: one, moves, copied, copy, now, run }
           </p>
           <p>
             <Numbers
-              as="number"
+              as="percent"
               labels={["Length %"]}
               values={[100]}
-              step={1}
+              unit=""
               does="motion.stretch"
               args={([percent = 100]) => ({ placement, rate: percent / 100 })}
             />

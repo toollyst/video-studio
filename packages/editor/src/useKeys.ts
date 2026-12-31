@@ -41,12 +41,12 @@ export function useKeys(other: Window | undefined, needs: Needs) {
   /** The window in which something was pressed last. What is typed next goes there. */
   const front = useRef(document);
 
-  /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
+  /** What a key does here. Only those that play or change a film need one to be shown. */
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
     const deletes = pressed?.does === "shot.delete" && isPoint;
     const always =
-      deletes || /^(history|motion|placement|plan|find|help|view\.swap)/.test(pressed?.does ?? "");
+      deletes || /^(history|motion|placement|plan|find|help|view)/.test(pressed?.does ?? "");
     return always || whole ? pressed : undefined;
   }
 

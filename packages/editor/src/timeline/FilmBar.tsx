@@ -118,6 +118,7 @@ export function FilmBar(props: FilmBarProps) {
         }}
         // There is no place for the caret in a number that runs.
         onClick={({ currentTarget }) => playing && kept === undefined && currentTarget.select()}
+        onKeyDown={({ key }) => key === "Enter" && setTyped(undefined)}
         onBlur={() => setTyped(undefined)}
       />
       {now && "shot" in look && (

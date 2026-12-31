@@ -81,8 +81,10 @@ record! {
     Lamps { color: [f64; 3], cover: f64, wide: f64, star: f64, cone: f64, }
     /// How far from a hand what it takes can be, and half of how large a point is shown, in
     /// heights of the picture. What looks at least so many degrees to the side is a wall, and
-    /// farther away than so many meters nobody means the ground.
-    Hand { reach: f64, point: f64, wall: f64, far: f64, }
+    /// farther away than so many meters nobody means the ground. What is no farther above the
+    /// ground than such a part of how high it is stands there.
+    Hand { reach: f64, point: f64, wall: f64, far: f64,
+        stands: f64, }
     /// Which color things have in a plan, by their category, and how small one has to be for a
     /// dot, as a part of the width of the plan.
     Plan { colors: BTreeMap<String, [f64; 3]>, dot: f64, }
@@ -322,6 +324,7 @@ impl Showing {
             hand.reach,
             hand.point,
             hand.far,
+            hand.stands,
         ];
         if !sizes.iter().all(|x| (0.0..=1e6).contains(x)) {
             return Err("how wide, long or far something is, is not below 0".into());

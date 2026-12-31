@@ -136,6 +136,39 @@ test("a hand on the picture moves the camera, one step each time", async ({ page
   await expect(layer(page)).toHaveCount(0);
 });
 
+test("the keys of the view work for a scene alone as they do for the film", async ({ page }) => {
+  await open(page);
+  const pressed = (name: string) => page.getByRole("button", { name, exact: true });
+  const show = page.getByRole("combobox", { name: "Show" });
+  const full = pressed("Full length");
+  for (const what of ["001 Scene 1", "Film"]) {
+    await show.selectOption(what);
+    for (const [key, name] of [
+      ["n", "Snap"],
+      ["b", "Cut tool"],
+      ["c", "Aim"],
+    ] as const) {
+      const button = pressed(name);
+      const was = await button.getAttribute("aria-pressed");
+      await page.keyboard.press(key);
+      await expect(button).not.toHaveAttribute("aria-pressed", was ?? "");
+      if (key === "c") {
+        await expect(says(page)).toContainText("35 mm");
+        await page.keyboard.press("]");
+        await expect(says(page)).toContainText("50 mm");
+        await page.keyboard.press("[");
+        await expect(says(page)).toContainText("35 mm");
+      }
+      await page.keyboard.press(key);
+      await expect(button).toHaveAttribute("aria-pressed", was ?? "");
+    }
+    await press(page, "Wider");
+    await expect(full).toBeEnabled();
+    await page.keyboard.press("Shift+Z");
+    await expect(full).toBeDisabled();
+  }
+});
+
 test("a dolly zoom changes the lens and the place together, in one step", async ({
   page,
 }, info) => {

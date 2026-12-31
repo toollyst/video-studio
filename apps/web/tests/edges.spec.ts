@@ -102,7 +102,7 @@ test("a shot is slowed down, turned around and seen again, and several go at onc
   await page.keyboard.press("Enter");
   await expect(blocks(page).first()).toContainText("2.5 s · 60 f");
   await page.getByRole("combobox", { name: "and keep" }).selectOption("length");
-  await speed.fill("50");
+  await speed.fill("50 %");
   await page.keyboard.press("Enter");
   await expect(speed).toHaveValue("50");
   await expect(blocks(page).first()).toContainText("2.5 s · 60 f");

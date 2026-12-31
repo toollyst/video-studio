@@ -184,6 +184,9 @@ test("what no command would take is refused when it is set", async ({ page }) =>
     ["nights/night/hour", -1, "time"],
     ["nights/night/haze", 1000, "haze"],
     ["new/fog/density", 1000, "density"],
+    ["new/shake/waves", [], "waves"],
+    ["new/shake/waves", [[0.4, -1]], "waves"],
+    ["new/shake/waves", [[0.4]], "waves"],
     ["library/kinds/Box/body/shape", "cheese", "shape"],
     ["library/kinds/Box/body", { shape: "cheese" }, "shape"],
     ["projects/3d", "no such command", "line 1"],
@@ -195,6 +198,9 @@ test("what no command would take is refused when it is set", async ({ page }) =>
   expect([all.nights.night.power, all.new.fog.density]).toEqual([1, 0.01]);
   // What can be done is taken, and the engine goes on with what it had.
   await set("nights/night/power", 2);
+  for (const waves of [[[0.5, 1]], [1, 2, 3, 4, 5].map((is) => [is, 1 / is])]) {
+    expect(await set("new/shake/waves", waves)).toBe("Done");
+  }
   const now = JSON.parse(await call(page, "defaults.list"));
   expect(now.all.nights.night.power).toBe(2);
 

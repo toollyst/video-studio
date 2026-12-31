@@ -180,6 +180,27 @@ test.describe("with a hand on what the engine says", () => {
   });
 });
 
+test("the box for the frame says which one is seen, whatever was typed", async ({ page }) => {
+  const { frame, slider } = on(page);
+  for (const [typed, is] of [
+    ["99999", "95"],
+    ["-5", "0"],
+    ["2.4", "2"],
+    ["96", "95"],
+    ["", "95"],
+    ["12", "12"],
+  ] as const) {
+    await frame.fill(typed);
+    await expect(frame).toHaveValue(typed);
+    await frame.press("Enter");
+    await expect(frame).toHaveValue(is);
+    await expect(slider).toHaveValue(is);
+  }
+  // And what is typed next takes its place.
+  await page.keyboard.type("30");
+  await expect(frame).toHaveValue("30");
+});
+
 /** A sound device that counts, says that it does, or is not there, as `window.sound` wants it. */
 const makeDevice = () => {
   let [counted, since] = [0, performance.now()];

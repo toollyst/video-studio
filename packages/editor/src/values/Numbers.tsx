@@ -46,6 +46,7 @@ export const KINDS: Record<As, Kind> = {
   temperature: { unit: "K", step: 10, show: String },
   speed: { unit: "km/h", step: 0.1 / KMH, show: (x) => (x * KMH).toFixed(1) },
   duration: { unit: "s", step: 0.01, show: (x) => x.toFixed(3) },
+  percent: { unit: "%", step: 1, show: (x) => brief(x, 2) },
   number: { unit: "", step: 0.01, show: String },
 };
 

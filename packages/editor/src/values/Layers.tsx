@@ -224,11 +224,11 @@ export function Layers(props: Props) {
               />
               <Numbers
                 about={now.about}
-                as="number"
+                as="percent"
                 labels={[`${called} %`]}
                 values={[(weight ?? 0) * 100]}
                 show={(x) => brief(x, 1)}
-                step={1}
+                unit=""
                 min={0}
                 max={100}
                 does="layer.set"

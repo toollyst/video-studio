@@ -121,6 +121,7 @@ test("only numbers that something can be drawn with are taken", async ({ page })
   ] as const) {
     for (const is of wrong) {
       await field.fill(is);
+      await field.press("Enter");
       await expect(field, is).toHaveValue(usual);
     }
   }

@@ -130,6 +130,7 @@ const LISTS = new Set([
   "files/shorter",
   "files/nearest",
   "marks/paths/every",
+  "new/shake/waves",
   "editor/lenses",
   "editor/ratios",
   "editor/guides/ratios",

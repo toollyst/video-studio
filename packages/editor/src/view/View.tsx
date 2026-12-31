@@ -1,4 +1,4 @@
-import { Choice } from "@kopfkino/ui";
+import { Choice, NumberField } from "@kopfkino/ui";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Args, Look, Onion, Outline } from "../bridge/messages.ts";
@@ -193,18 +193,15 @@ type OnionsProps = Onion & { change: (to: Partial<Onion>) => void };
 /** How many are seen before and after, and how many frames are from one to the next. */
 function Onions({ count, every, change }: OnionsProps) {
   const field = (label: string, name: keyof Onion, value: number, max: number) => (
-    <label>
-      {label}{" "}
-      <input
-        type="number"
-        data-do="view.setOnion"
-        {...{ min: 1, max, value }}
-        onChange={({ target }) => {
-          const is = Math.round(target.valueAsNumber);
-          if (is >= 1 && is <= max) change({ [name]: is });
-        }}
-      />{" "}
-    </label>
+    <NumberField
+      {...{ label, min: 1, max, value }}
+      does="view.setOnion"
+      set={(is) => {
+        if (!(Number.isInteger(is) && is >= 1 && is <= max))
+          return `"${label}" is a whole number from 1 to ${max}`;
+        change({ [name]: is });
+      }}
+    />
   );
   return (
     <>

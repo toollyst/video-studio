@@ -208,6 +208,36 @@ test("what moves is seen some frames before and after", async ({ page }) => {
   await expect(history(page)).toHaveCount(steps);
 });
 
+test("a number beside a button can be typed anew, and says why it cannot be one", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: "Before and after" }).click();
+  const view = page.locator("[data-panel=view]");
+  const says = view.getByRole("status");
+  for (const [name, was, typed, is] of [
+    ["Times", "3", "5", "5"],
+    ["Every so many frames", "6", "12", "12"],
+  ] as const) {
+    const field = page.getByLabel(name, { exact: true });
+    await field.click();
+    await expect(field).toHaveValue(was);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Backspace");
+    await expect(field).toHaveValue("");
+    await page.keyboard.type(typed);
+    await page.keyboard.press("Enter");
+    await expect(field).toHaveValue(is);
+    await expect(says).toHaveCount(0);
+    await field.fill("999");
+    await expect(says).toContainText(`"${name}" is a whole number from 1 to`);
+    await field.blur();
+    await expect(field).toHaveValue(is);
+    await field.fill(typed);
+    await expect(says).toHaveCount(0);
+  }
+});
+
 test("a hand draws the plan, makes it wider, turns it and cuts it", async ({ page }) => {
   await open(page);
   const all = await whole(page);

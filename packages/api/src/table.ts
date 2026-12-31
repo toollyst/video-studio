@@ -56,7 +56,7 @@ export const TABLE = [
     title: { ko: "친 값 읽기", en: "Read an amount" },
     args: [
       { name: "text", is: "a text", needed: true },
-      { name: "as", is: "\"length\" or \"angle\" or \"lens\" or \"temperature\" or \"speed\" or \"duration\" or \"number\"", needed: true },
+      { name: "as", is: "\"length\" or \"angle\" or \"lens\" or \"temperature\" or \"speed\" or \"duration\" or \"percent\" or \"number\"", needed: true },
       { name: "now", is: "a number", needed: false },
       { name: "film", is: "fi_…", needed: false },
     ],

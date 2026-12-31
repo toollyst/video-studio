@@ -4,6 +4,15 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **"Only what this shot shows" no longer fills the memory.** Every change drew the frames of the shot anew to see what is in them, and the browser kept all of them, hundreds of megabytes each time, until the page or the graphics card gave up. They are given back at once now. *Try:* "Only what this shot shows" beside the list of a scene, then move something a few times.
+  **"Only what this shot shows"가 메모리를 채우지 않습니다.** 무언가를 바꿀 때마다 그 샷의 프레임을 다시 그려서 무엇이 보이는지 살피는데, 브라우저가 그 그림을 모두 쥐고 있어서 한 번에 수백 MB씩 쌓이다가 페이지나 그래픽카드가 멈췄습니다. 이제 바로 돌려줍니다. *해 보기:* 장면 목록 옆의 "Only what this shot shows"를 켜고 무언가를 몇 번 움직입니다.
+
+- **Whoever goes to a house walks there.** With "Go there" a press on a wall sent something up through the air to the height of the press. What stands on the ground goes to the foot of the wall now, also up a step or onto what stands there. What flies still goes to the point itself, and pulling up after the press lifts either of them. *Try:* choose something, press P, and press on a wall.
+  **집으로 가라고 하면 걸어서 갑니다.** "Go there"에서 벽을 누르면 누른 높이까지 공중으로 떠올랐습니다. 이제 땅에 서 있던 것은 벽 앞 바닥으로 갑니다. 거기 턱이나 물건이 있으면 그 위에 섭니다. 날던 것은 지금처럼 누른 점으로 가고, 누른 채 위로 끌면 어느 쪽이든 올라갑니다. *해 보기:* 무언가를 고르고 P를 누른 뒤 벽을 누릅니다.
+
+- **Keys and number fields that did not do what they said.** N, C, [ ], B and Shift+Z also work while a scene is shown alone. 50% can be typed where a number is in percent. "Times", "Every so many frames" and the numbers of a quality can be cleared and typed anew, and say what they take. "Frame" shows the frame that is seen after Enter. The usual shake in "Defaults" can have any number of waves.
+  **말과 다르게 굴던 단축키와 숫자 칸.** N, C, [ ], B, Shift+Z가 장면 하나만 볼 때도 됩니다. 퍼센트인 칸에는 50%라고 써도 됩니다. "Times", "Every so many frames"와 화질의 숫자는 지우고 새로 쓸 수 있고, 안 되는 수면 까닭을 말합니다. "Frame"은 Enter를 누르면 지금 보이는 프레임을 보여 줍니다. "Defaults"의 흔들림은 물결을 몇 개든 가질 수 있습니다.
+
 - **A colour behind everything stays when something is out of focus.** Since this morning the background of a scene whose sky is one colour became black as soon as the lens was not sharp everywhere, on screen and in files. It is back, and soft edges lie over it as they should. *Try:* "One color" for the sky, "Aperture" 1.4, and press something near under "Press what is sharp".
   **초점이 흐려져도 단색 배경이 그대로입니다.** 오늘 아침부터 하늘을 한 가지 색으로 둔 장면은 렌즈 초점이 조금이라도 흐려지면 배경이 검게 나왔습니다. 화면에서도 파일에서도 그랬습니다. 이제 제 색으로 나오고, 흐린 가장자리도 그 위에 맞게 놓입니다. *해 보기:* 하늘을 "One color"로, "Aperture"를 1.4로 하고, "Press what is sharp"로 가까운 것을 누릅니다.
 - **Files that broke are found when a project is opened.** Every sound, picture and data file of it is looked at while you do nothing else, and one that is gone or is not what it was stands under "Problems" with its name and what to do. A sound like that is not played as noise any more. A film that lacks something says so as soon as it is made, and so does "Download the project". *Try:* download the example, unpack it, overwrite a file in `assets` with another one, and open the folder.
