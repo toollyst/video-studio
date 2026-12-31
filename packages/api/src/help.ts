@@ -2101,7 +2101,11 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       film: "The film.",
       scene: "A scene of which all is wanted, in its own time.",
-      chosen: "Those that have a row in any case. Of all others only the first ones do.",
+      chosen: "Those that have a row in any case, also when they do not move or are its cameras. Of all others only the first ones do.",
+      from: "Only what is seen from this moment on, of the film or of the scene alone.",
+      to: "Only what is seen until then.",
+      first: "So many rows are left out at the beginning, also of those that are chosen.",
+      rows: "How many rows are wanted. Without it as many as the defaults say.",
     },
   },
   "under": {
@@ -2366,6 +2370,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Puts stripes where so much light comes that all is white and nothing can be seen any more. They are in no film.",
     args: {
       on: "Without it the other way round.",
+    },
+  },
+  "view.setTimeline": {
+    help: "Shows a part of the time in the timeline as wide as there is room. Without anything it is all of the film, or of the scene that is seen alone.",
+    args: {
+      from: "From this moment on. Without it, but with an end, from the beginning on.",
+      to: "Until then. Without it, but with a beginning, until the end.",
+      times: "So many times as wide as now, around the moment on screen.",
     },
   },
   "view.setTogether": {

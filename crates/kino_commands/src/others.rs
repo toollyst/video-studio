@@ -498,8 +498,17 @@ define! {
         film: FilmId,
         /// A scene of which all is wanted, in its own time.
         scene: Option<SceneId>,
-        /// Those that have a row in any case. Of all others only the first ones do.
+        /// Those that have a row in any case, also when they do not move or are its cameras. Of
+        /// all others only the first ones do.
         chosen: Option<Vec<PlacementId>>,
+        /// Only what is seen from this moment on, of the film or of the scene alone.
+        from: Option<Time>,
+        /// Only what is seen until then.
+        to: Option<Time>,
+        /// So many rows are left out at the beginning, also of those that are chosen.
+        first: Option<i64> => ["0"],
+        /// How many rows are wanted. Without it as many as the defaults say.
+        rows: Option<i64> => ["40"],
     }
 
     /// The frames of the shot at a frame of a film that come nearest to these moments of its
@@ -1236,6 +1245,19 @@ define! {
     OnlyInShot {
         /// Without it the other way round.
         on: Option<bool>,
+    }
+
+    /// Shows a part of the time in the timeline as wide as there is room. Without anything it is
+    /// all of the film, or of the scene that is seen alone.
+    App "view.setTimeline" -> NOTHING, See, Quick,
+        ["타임라인 늘려 보기", "Show a part of the timeline"] when ["film"],
+    SetTimeline {
+        /// From this moment on. Without it, but with an end, from the beginning on.
+        from: Option<Time>,
+        /// Until then. Without it, but with a beginning, until the end.
+        to: Option<Time>,
+        /// So many times as wide as now, around the moment on screen.
+        times: Option<f64> => ["2"],
     }
 
     /// Opens a second window that shows one of these, or closes it.

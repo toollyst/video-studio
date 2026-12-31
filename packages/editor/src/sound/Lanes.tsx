@@ -4,6 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Answers, Command, Refused } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
+import { Wide } from "../timeline/Stretching.tsx";
 import { useWatch } from "../use.ts";
 
 type Film = Exclude<Answers["film.sounds"], Refused>;
@@ -61,10 +62,12 @@ type Props = {
 /** The sounds of a film right below its shots, one line for every track. */
 export function Lanes({ at, choose, ...more }: Props) {
   return (
-    <div className="lanes">
-      <Tracks {...more} choose={useSteady(choose)} />
-      {at !== undefined && <i data-head style={{ left: `${at * 100}%` }} />}
-    </div>
+    <Wide>
+      <div className="lanes">
+        <Tracks {...more} choose={useSteady(choose)} />
+        {at !== undefined && <i data-head style={{ left: `${at * 100}%` }} />}
+      </div>
+    </Wide>
   );
 }
 

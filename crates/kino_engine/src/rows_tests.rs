@@ -243,10 +243,157 @@ fn there_are_as_many_rows_and_marks_as_is_said() {
     };
     let (usual, left) = said(40, 200);
     assert_eq!(left, 0);
-    // The third mark is behind the end of the shot, and counts all the same.
+    // The third mark is behind the end of the shot, and nobody has to draw it.
     assert_eq!(usual, [2]);
-    assert_eq!(said(40, 2), (vec![0], 0));
+    assert_eq!(said(40, 2), (vec![2], 0));
+    assert_eq!(said(40, 1), (vec![0], 0));
     assert_eq!(said(0, 200), (vec![], 1));
+}
+
+/// The rows of a film, with what else is asked for.
+fn rows_of(world: &mut World, more: &str) -> Json {
+    let args = format!(r#"{{"film":"{}"{more}}}"#, film(world));
+    world.ask("timeline.rows", &args)
+}
+
+fn at_of(row: &Json) -> Vec<i64> {
+    let marks = list(get(row, "marks")).iter();
+    marks.map(|mark| whole(get(mark, "at"))).collect()
+}
+
+/// Puts so many more there that move like the box, and says which they are.
+fn more_boxes(world: &mut World, many: u64) -> Vec<String> {
+    let id = world.id(BOX);
+    let is = world.project.placements[&id].clone();
+    let motion = world.project.motions[&(is.0, id)].clone();
+    let all = (0..many).map(|at| {
+        let id = kino_document::PlacementId::new(at + 1, [9; 10]);
+        let mut is = is.clone();
+        is.1.id = id;
+        world.project.placements.insert(id, is.clone());
+        let mut motion = motion.clone();
+        motion.placement = id;
+        world.project.motions.insert((is.0, id), motion);
+        id.to_string()
+    });
+    all.collect()
+}
+
+#[test]
+fn only_the_rows_and_marks_that_are_asked_for_come() {
+    let mut world = with_path();
+    shots(&mut world, &[(0, 6 * SECOND)]);
+    more_boxes(&mut world, 500);
+    let all = rows_of(&mut world, r#","rows":10000"#);
+    let names = |said: &Json| -> Vec<String> {
+        let rows = list(get(said, "rows")).iter();
+        let id = |row| get(row, "placement").is.text().unwrap().to_string();
+        rows.map(id).collect()
+    };
+    let every = names(&all);
+    assert_eq!(every.len(), 501);
+    for first in [0, 7, 490, 501, 900] {
+        let said = rows_of(&mut world, &format!(r#","first":{first},"rows":16"#));
+        let there = every.iter().skip(first).take(16).cloned();
+        assert_eq!(names(&said), there.collect::<Vec<_>>());
+        assert_eq!(whole(get(&said, "all")), 501);
+    }
+    let part = format!(r#","from":{},"to":{}"#, SECOND, 4 * SECOND);
+    let said = rows_of(&mut world, &part);
+    let row = &list(get(&said, "rows"))[0];
+    assert_eq!(at_of(row), [2 * SECOND]);
+    assert_eq!(whole(get(row, "of")), 3);
+    // What begins before it and goes on after it is there too.
+    assert_eq!(list(get(row, "bars")).len(), 1);
+    let after = format!(r#","from":{}"#, 5 * SECOND + 1);
+    let said = rows_of(&mut world, &after);
+    let row = &list(get(&said, "rows"))[0];
+    assert!(at_of(row).is_empty() && list(get(row, "bars")).is_empty());
+}
+
+#[test]
+fn many_marks_are_there_as_soon_as_only_a_part_is_seen() {
+    let mut world = World::new();
+    let points = (0..1000).map(|at| (Some(at * FRAME), [at as f64, 0.0, 0.0]));
+    world.path(BOX, &points.collect::<Vec<_>>());
+    shots(&mut world, &[(0, 60 * SECOND)]);
+    let all = rows_of(&mut world, "");
+    assert!(at_of(&list(get(&all, "rows"))[0]).is_empty());
+    let part = format!(r#","from":{},"to":{}"#, 10 * SECOND, 12 * SECOND);
+    let said = rows_of(&mut world, &part);
+    let row = &list(get(&said, "rows"))[0];
+    let there: Vec<_> = (240..=288).map(|at| at * FRAME).collect();
+    assert_eq!(at_of(row), there);
+    let n = whole(get(&list(get(row, "marks"))[0], "n"));
+    assert_eq!(n, 241);
+}
+
+#[test]
+fn the_cameras_have_one_row_of_what_they_do_in_their_shots() {
+    let mut world = World::new();
+    let points = [(0, 0.0), (2, 4.0), (5, 9.0)];
+    let points = points.map(|(t, x)| (Some(t * SECOND), [x, 0.0, 0.0]));
+    let ids = shots(&mut world, &[(0, 3 * SECOND), (0, 3 * SECOND)]);
+    world.path(BOX, &points);
+    let id = world.id(BOX);
+    let first = world.project.shots[&ids[0]].1.camera.unwrap();
+    let mut other = world.project.placements[&first].clone();
+    let second = kino_document::PlacementId::new(7, [9; 10]);
+    other.1.id = second;
+    let scene = other.0;
+    world.project.placements.insert(second, other);
+    world.project.shots.get_mut(&ids[1]).unwrap().1.camera = Some(second);
+    // Only the second one moves, and the first shot does not look through it.
+    let mut motion = world.project.motions.remove(&(scene, id)).unwrap();
+    motion.placement = second;
+    world.project.motions.insert((scene, second), motion);
+    let its = |said: &Json| {
+        let cameras = get(said, "cameras").clone();
+        let bars = list(get(&cameras, "bars")).iter();
+        let bars: Vec<Vec<i64>> = bars
+            .map(|bar| list(bar).iter().map(whole).collect())
+            .collect();
+        (bars, at_of(&cameras))
+    };
+    let said = rows_of(&mut world, "");
+    assert!(list(get(&said, "rows")).is_empty(), "{}", line(&said));
+    let (bars, marks) = its(&said);
+    assert_eq!(bars, [[3 * SECOND, 6 * SECOND - 1]]);
+    assert_eq!(marks, [3 * SECOND, 5 * SECOND]);
+    // One that is chosen has a row of its own, and there all that it does is seen.
+    let said = rows_of(&mut world, &format!(r#","chosen":["{second}"]"#));
+    let row = &list(get(&said, "rows"))[0];
+    assert_eq!(at_of(row), [0, 3 * SECOND, 2 * SECOND, 5 * SECOND]);
+    let order = format!(r#"{{"shot":"{}","after":null}}"#, ids[1]);
+    world.run("shot.reorder", &order);
+    let said = rows_of(&mut world, "");
+    assert_eq!(its(&said).1, [0, 2 * SECOND]);
+    let alone = rows_of(&mut world, &format!(r#","scene":"{scene}""#));
+    assert!(matches!(get(&alone, "cameras").is, Is::Nothing));
+    assert_eq!(list(get(&alone, "rows")).len(), 1);
+}
+
+#[test]
+fn a_point_without_a_moment_is_where_the_way_passes_it() {
+    let mut world = World::new();
+    let points = [(Some(0), 0.0), (None, 5.0), (Some(4 * SECOND), 10.0)];
+    let points = points.map(|(t, x)| (t, [x, 0.0, 0.0]));
+    world.path(BOX, &points);
+    shots(&mut world, &[(0, 6 * SECOND)]);
+    let said = rows_of(&mut world, "");
+    let marks = list(get(&list(get(&said, "rows"))[0], "marks"));
+    let is: Vec<_> = marks
+        .iter()
+        .map(|mark| {
+            (
+                whole(get(mark, "n")),
+                matches!(get(mark, "passes").is, Is::Bool(true)),
+            )
+        })
+        .collect();
+    assert_eq!(is, [(1, false), (2, true), (3, false)]);
+    let at = whole(get(&marks[1], "at"));
+    assert!(SECOND < at && at < 3 * SECOND, "{at}");
 }
 
 /// The longest film that we know of, with as many rows as there can be. Only for looking.

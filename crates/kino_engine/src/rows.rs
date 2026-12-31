@@ -1,11 +1,13 @@
 //! Everything in the time of a film: which moment of a scene is seen when, and when what moves.
 
+use std::collections::BTreeSet;
+
 use kino_commands::others::{FilmAt, FilmWhere, SceneEnd, TimelineRows};
 use kino_commands::{Envelope, Refusal};
-use kino_document::{Field, Is, Json, Project, SceneId, ShotId};
+use kino_document::{Field, Is, Json, PlacementId, PointId, Project, SceneId, ShotId};
 use kino_evaluate::{
-    Beside, FilmFrames, Shown, Shows, goes_until, marks_of, says_a_moment, scene_of, seen_at,
-    seen_by,
+    Beside, FilmFrames, Shown, Shows, goes_until, legs_of, marks_of, says_a_moment, scene_of,
+    seen_at, seen_by, way_of,
 };
 use kino_math::Time;
 
@@ -86,36 +88,195 @@ pub fn answer_end(project: &Project, args: &SceneEnd) -> Result<Json, Refusal> {
     Ok(object([("t", last.write())]))
 }
 
+/// Somewhere in the time of a row: a point of a path, or another moment that was set.
+#[derive(Clone, Copy)]
+struct Mark {
+    /// The moment of the scene.
+    t: Time,
+    point: Option<PointId>,
+    /// The how manieth point of its path that is, from 1 on.
+    n: Option<i64>,
+    /// Whether it only comes by there, and nobody said when.
+    passes: bool,
+}
+
+/// All of one that moves, one after another, and from when to when.
+fn marks_in(project: &Project, scene: SceneId, id: PlacementId) -> (Vec<Mark>, Option<[Time; 2]>) {
+    let Some(motion) = project.motions.get(&(scene, id)) else {
+        return (Vec::new(), None);
+    };
+    let clock = &project.placements[&id].1.clock;
+    let points = way_of(project, id, None).points;
+    let nth = |id| {
+        let at = points.iter().position(|point| point.id == id)?;
+        i64::try_from(at + 1).ok()
+    };
+    let said = marks_of(motion).into_iter().map(|(own, point)| Mark {
+        t: own,
+        point,
+        n: point.and_then(nth),
+        passes: false,
+    });
+    let mut all: Vec<Mark> = said.collect();
+    let [first, last] = [all.first(), all.last()].map(|is| is.map(|mark| mark.t));
+    if points.iter().any(|point| point.t.is_none()) {
+        let passed = legs_of(&project.settings.calc, &points).points;
+        let passed = points.iter().zip(&passed).filter_map(|(point, is)| {
+            let t = is.at.filter(|_| point.t.is_none())?;
+            Some(Mark {
+                t,
+                point: Some(point.id),
+                n: nth(point.id),
+                passes: true,
+            })
+        });
+        all.extend(passed);
+        kino_math::sort_by(&mut all, |a, b| a.t.cmp(&b.t));
+    }
+    let seen = |t| clock.seen_at(t);
+    all.retain_mut(|mark| match seen(mark.t) {
+        Some(t) => {
+            mark.t = t;
+            true
+        }
+        None => false,
+    });
+    let ends = first.and_then(seen).zip(last.and_then(seen));
+    // A clock that runs backwards has them the other way round.
+    let ends = ends.map(|(one, two)| [one.min(two), one.max(two)]);
+    (all, ends)
+}
+
+/// What somebody wants to see of the rows.
+struct Wanted {
+    /// From when to when.
+    within: [Time; 2],
+    /// More marks than that in one row are none.
+    most: usize,
+}
+
+impl Wanted {
+    fn has(&self, t: Time) -> bool {
+        (self.within[0]..=self.within[1]).contains(&t)
+    }
+
+    /// Those that go on over a cut are one.
+    fn bars(&self, all: impl Iterator<Item = [Time; 2]>) -> Json {
+        let mut bars: Vec<[Time; 2]> = Vec::new();
+        for one in all.filter(|one| one[0] <= self.within[1] && one[1] >= self.within[0]) {
+            match bars.last_mut() {
+                Some(last) if one[0].flicks() - last[1].flicks() <= 1 => last[1] = one[1],
+                _ => bars.push(one),
+            }
+        }
+        bars.write()
+    }
+
+    /// Nothing when there are too many of them.
+    fn marks(&self, all: impl Iterator<Item = (Time, Option<ShotId>, PlacementId, Mark)>) -> Json {
+        let all = all.filter(|(at, ..)| self.has(*at));
+        let mut all: Vec<_> = all.take(self.most.saturating_add(1)).collect();
+        if all.len() > self.most {
+            all.clear();
+        }
+        let all = all.into_iter().map(|(at, shot, id, mark)| {
+            object([
+                ("at", at.write()),
+                ("shot", or_nothing(shot)),
+                ("placement", text(id)),
+                ("t", mark.t.write()),
+                ("point", or_nothing(mark.point)),
+                ("n", mark.n.write()),
+                ("passes", mark.passes.write()),
+            ])
+        });
+        Is::List(all.collect()).into()
+    }
+}
+
+/// The scenes of a film as it comes to them, or the one that is seen alone.
+fn scenes_in<'a>(
+    project: &'a Project,
+    frames: &'a FilmFrames,
+    alone: Option<SceneId>,
+) -> Vec<(SceneId, Shows<'a>)> {
+    let all = frames
+        .shots
+        .iter()
+        .filter_map(|is| scene_of(project, &project.shots[&is.shot].1));
+    let mut scenes: Vec<SceneId> = Vec::new();
+    for scene in alone.into_iter().chain(all.filter(|_| alone.is_none())) {
+        if !scenes.contains(&scene) {
+            scenes.push(scene);
+        }
+    }
+    let shows = |scene| (scene, Shows::of(project, frames, scene));
+    scenes.into_iter().map(shows).collect()
+}
+
+/// What the camera of every shot does while the film looks through it.
+fn cameras_in(
+    project: &Project,
+    shows: &[(SceneId, Shows)],
+    cameras: &BTreeSet<PlacementId>,
+    wanted: &Wanted,
+) -> Json {
+    let through = |shot: ShotId, camera| project.shots[&shot].1.camera == Some(camera);
+    let (mut bars, mut marks, mut of) = (Vec::new(), Vec::new(), 0);
+    for id in cameras {
+        let Some((scene, _)) = project.placements.get(id) else {
+            continue;
+        };
+        let Some((_, shows)) = shows.iter().find(|(one, _)| one == scene) else {
+            continue;
+        };
+        let (its, ends) = marks_in(project, *scene, *id);
+        of += its.len() as i64;
+        let during = ends.into_iter().flat_map(|ends| shows.during(ends));
+        let during = during.filter(|one| through(one.shot, *id));
+        bars.extend(during.map(|one| [one.from, one.to]));
+        for mark in its {
+            let seen = shows.at(mark.t).into_iter();
+            let seen = seen.filter(|one| through(one.shot, *id));
+            marks.extend(seen.map(|one| (one.from, Some(one.shot), *id, mark)));
+        }
+    }
+    kino_math::sort_by(&mut bars, |a, b| a.cmp(b));
+    kino_math::sort_by(&mut marks, |a, b| a.0.cmp(&b.0));
+    object([
+        ("bars", wanted.bars(bars.into_iter())),
+        ("marks", wanted.marks(marks.into_iter())),
+        ("of", of.write()),
+    ])
+}
+
 /// The answer to `timeline.rows`.
 pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusal> {
     let (_, frames) = frames_of(project, args.film)?;
     let alone = args.scene.map(|scene| there(project, scene)).transpose()?;
-    // The scenes as the film comes to them.
-    let mut shows: Vec<(SceneId, Shows)> = Vec::new();
-    let mut known = |scene: SceneId| {
-        if shows.iter().all(|(one, _)| *one != scene) {
-            shows.push((scene, Shows::of(project, &frames, scene)));
-        }
-    };
-    match alone {
-        Some(scene) => known(scene),
-        None => {
-            for is in &frames.shots {
-                scene_of(project, &project.shots[&is.shot].1)
-                    .into_iter()
-                    .for_each(&mut known);
-            }
-        }
-    }
+    let shows = scenes_in(project, &frames, alone);
+    let cameras = frames
+        .shots
+        .iter()
+        .filter_map(|is| project.shots[&is.shot].1.camera);
+    let cameras: BTreeSet<_> = cameras.filter(|_| alone.is_none()).collect();
     let chosen = args.chosen.unwrap_or_default();
     let most = &project.usual.work().timeline;
-    let [most_rows, most_marks] =
-        [most.rows, most.marks].map(|most| usize::try_from(most).unwrap_or(usize::MAX));
+    let many = |many| usize::try_from(many).unwrap_or(usize::MAX);
+    let wanted = Wanted {
+        within: [
+            args.from.unwrap_or(Time::from_flicks(i64::MIN)),
+            args.to.unwrap_or(Time::from_flicks(i64::MAX)),
+        ],
+        most: many(most.marks),
+    };
     // What moves, and what is chosen, by its place among all.
     let mut rows = Vec::new();
     for (scene, at) in shows.iter().map(|(scene, _)| *scene).zip(0..) {
         let motions = project.motions.iter();
-        let moves = motions.filter(|((there, _), motion)| *there == scene && says_a_moment(motion));
+        let moves = motions.filter(|((there, id), motion)| {
+            *there == scene && !cameras.contains(id) && says_a_moment(motion)
+        });
         for id in moves.map(|((_, id), _)| *id).chain(chosen.iter().copied()) {
             if let Some((there, is)) = project.placements.get(&id)
                 && *there == scene
@@ -126,76 +287,46 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
     }
     kino_math::sort_by(&mut rows, |a: &(usize, _, _), b| a.cmp(b));
     rows.dedup();
-    let mut at = 0;
     let count = rows.len();
+    let first = many(args.first.unwrap_or(0).max(0));
+    let end = first.saturating_add(many(args.rows.unwrap_or(most.rows).max(0)));
+    let mut at = 0;
     rows.retain(|(_, _, id)| {
         at += 1;
-        at <= most_rows || chosen.contains(id)
+        // Whoever goes through them has seen those that are chosen, or comes to them.
+        (first < at && at <= end) || (args.first.is_none() && chosen.contains(id))
     });
     let left = (count - rows.len()) as i64;
 
     let rows = rows.into_iter().map(|(at, _, id)| {
         let (scene, shows) = &shows[at];
-        let marks = project.motions.get(&(*scene, id)).map(marks_of);
-        let clock = &project.placements[&id].1.clock;
-        let marks = marks.into_iter().flatten();
-        let marks = marks.filter_map(|(own, point)| Some((clock.seen_at(own)?, point)));
-        let marks: Vec<_> = marks.collect();
-        let ends = marks.iter().map(|(t, _)| *t);
-        let ends = ends.clone().min().zip(ends.max());
-        let few = if marks.len() > most_marks {
-            &[]
-        } else {
-            &marks[..]
-        };
-        let mark = |at: Time, shot: Option<ShotId>, t: Time, point| {
-            object([
-                ("at", at.write()),
-                ("shot", or_nothing(shot)),
-                ("t", t.write()),
-                ("point", or_nothing(point)),
-            ])
-        };
-        let bars = match (ends, alone) {
-            (None, _) => Vec::new(),
-            (Some(ends), Some(_)) => vec![<[Time; 2]>::from(ends)],
-            (Some(ends), None) => {
-                let all = shows.during(ends.into()).into_iter();
-                let mut bars: Vec<[Time; 2]> = Vec::new();
-                for one in all {
-                    match bars.last_mut() {
-                        // It goes on over a cut.
-                        Some(last) if one.from.flicks() - last[1].flicks() <= 1 => last[1] = one.to,
-                        _ => bars.push([one.from, one.to]),
-                    }
-                }
-                bars
-            }
-        };
-        let mut each: Vec<Json> = match alone {
-            Some(_) => {
-                let all = few.iter().map(|(t, point)| mark(*t, None, *t, *point));
-                all.collect()
-            }
+        let (marks, ends) = marks_in(project, *scene, id);
+        let of = marks.len() as i64;
+        let bars = match alone {
+            Some(_) => wanted.bars(ends.into_iter()),
             None => {
-                let all = few.iter().flat_map(|(t, point)| {
-                    let seen = shows.at(*t).into_iter();
-                    seen.map(|one| mark(one.from, Some(one.shot), *t, *point))
-                });
-                all.take(most_marks.saturating_add(1)).collect()
+                let all = ends.into_iter().flat_map(|ends| shows.during(ends));
+                wanted.bars(all.map(|one| [one.from, one.to]))
             }
         };
-        if each.len() > most_marks {
-            each.clear();
-        }
+        let marks = match alone {
+            Some(_) => wanted.marks(marks.into_iter().map(|mark| (mark.t, None, id, mark))),
+            None => wanted.marks(marks.into_iter().flat_map(|mark| {
+                let seen = shows.at(mark.t).into_iter();
+                seen.map(move |one| (one.from, Some(one.shot), id, mark))
+            })),
+        };
         object([
             ("placement", text(id)),
             ("scene", text(scene)),
-            ("bars", bars.write()),
-            ("marks", Is::List(each).into()),
-            ("of", (marks.len() as i64).write()),
+            ("bars", bars),
+            ("marks", marks),
+            ("of", of.write()),
         ])
     });
+    let rows = Is::List(rows.collect()).into();
+    let through = alone.is_none() && !cameras.is_empty();
+    let through = through.then(|| cameras_in(project, &shows, &cameras, &wanted));
     let used = alone.iter().flat_map(|_| shows[0].1.used());
     let used = used.map(|(shot, [from, to])| {
         object([
@@ -205,7 +336,10 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
         ])
     });
     Ok(object([
-        ("rows", Is::List(rows.collect()).into()),
+        ("rows", rows),
+        ("cameras", through.unwrap_or_else(|| Is::Nothing.into())),
+        ("first", (first.min(count) as i64).write()),
+        ("all", (count as i64).write()),
         ("more", left.write()),
         ("used", Is::List(used.collect()).into()),
     ]))

@@ -2892,9 +2892,13 @@ export const TABLE = [
       { name: "film", is: "fi_…", needed: true },
       { name: "scene", is: "sc_…", needed: false },
       { name: "chosen", is: "a list, each pl_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "first", is: "a whole number", needed: false },
+      { name: "rows", is: "a whole number", needed: false },
     ],
     when: ["engine", "film"],
-    example: "{\"film\":\"fi_…\"}",
+    example: "{\"film\":\"fi_…\",\"first\":0,\"rows\":40}",
   },
   {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -3249,6 +3253,17 @@ export const TABLE = [
     ],
     when: [],
     example: "{}",
+  },
+  {
+    name: "view.setTimeline", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "타임라인 늘려 보기", en: "Show a part of the timeline" },
+    args: [
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "times", is: "a number", needed: false },
+    ],
+    when: ["film"],
+    example: "{\"times\":2}",
   },
   {
     name: "view.setTogether", kind: "app", permission: "see", cost: "quick", cancel: false,

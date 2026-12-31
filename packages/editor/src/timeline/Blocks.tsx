@@ -43,6 +43,8 @@ type Props = {
   chosen: string[];
   joint: Joint | undefined;
   tool: boolean;
+  /** Whether only a part of all is seen. */
+  isStretched: boolean;
   /** With `more` the others stay chosen. */
   press: (shot: string, more: boolean) => void;
   pressJoint: (joint: Joint) => void;
@@ -53,7 +55,14 @@ type Props = {
   /** Takes hold of an edge. It is told how far the hand is then: 1 is as long as the film. */
   trim: (edge: Edge) => Slide | undefined;
 };
-type Held = { id: string; from: number; edge?: Edge | undefined; slide?: Slide | undefined };
+type Held = {
+  id: string;
+  from: number;
+  /** How wide all of them were then. */
+  wide: number;
+  edge?: Edge | undefined;
+  slide?: Slide | undefined;
+};
 
 const isMore = (event: MouseEvent) => event.ctrlKey || event.metaKey;
 
@@ -86,7 +95,8 @@ export const Blocks = memo(function Blocks(props: Props) {
     whole += length;
     return [{ shot, number, length, end: whole }];
   });
-  const part = (length: number) => length / (was?.whole || whole || 1);
+  // As long as all is seen its place stays as wide as it is, and otherwise every second does.
+  const part = (length: number) => length / ((!props.isStretched && was?.whole) || whole || 1);
   const known = useMemo(() => new Map(frames?.shots.map((is) => [is.shot, is])), [frames]);
   const isOn = new Set(chosen);
 
@@ -132,7 +142,8 @@ export const Blocks = memo(function Blocks(props: Props) {
     if (event.button !== 0 || tool || held.current) return;
     moved.current = false;
     const edge = between ? undefined : edgeAt(event);
-    held.current = { id, from: event.clientX, edge: between ?? (edge && { shot: id, edge }) };
+    const its = between ?? (edge && { shot: id, edge });
+    held.current = { id, from: event.clientX, wide: width || 1, edge: its };
     // Then the hand may leave the block.
     event.currentTarget.setPointerCapture(event.pointerId);
   });
@@ -153,7 +164,7 @@ export const Blocks = memo(function Blocks(props: Props) {
       const is = on.find(({ shot }) => shot.id === mine.id);
       if (mine.slide && is) setWas({ id: mine.id, length: lengthText(is.length, film.fps), whole });
     }
-    mine.slide?.update((clientX - mine.from) / (width || 1));
+    mine.slide?.update((clientX - mine.from) / mine.wide);
   });
   const letGo = useSteady(({ clientX }: PointerEvent) => {
     const { id: shot, edge } = held.current ?? {};
@@ -220,9 +231,11 @@ export const Blocks = memo(function Blocks(props: Props) {
         )}
       </div>
       {isHeld && (
-        <output data-trims>
-          {isHeld.shot.number}: {was.length} → {lengthText(isHeld.length, film.fps)}
-        </output>
+        <div className="trims">
+          <output data-trims>
+            {isHeld.shot.number}: {was.length} → {lengthText(isHeld.length, film.fps)}
+          </output>
+        </div>
       )}
       {off.length > 0 && (
         <div className="off">

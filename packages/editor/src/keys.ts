@@ -34,6 +34,7 @@ export const KEYS = {
   "view.full": "Ctrl+Shift+F",
   "view.nextLens": "[ ]",
   "view.setSnap": "N",
+  "view.setTimeline": "Shift+Z",
   "view.swap": "V",
   "view.tool": "B",
 } as const satisfies Partial<Record<Name, string>>;
@@ -136,6 +137,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("g") && shiftKey && !(ctrlKey || metaKey || altKey)) {
     return { does: "placement.pinOthers" };
   }
+  if (is("z") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "view.setTimeline" };
   if (is("n") && alone) return { does: "view.setSnap" };
   if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && alone) return { does: "motion.drawPath" };

@@ -302,6 +302,7 @@ export type AppName =
   | "view.setOnion"
   | "view.setSnap"
   | "view.setStripes"
+  | "view.setTimeline"
   | "view.setTogether"
   | "view.small"
   | "view.swap"
@@ -2785,8 +2786,16 @@ export type Args = {
     film: string;
     /** A scene of which all is wanted, in its own time. */
     scene?: string | null | undefined;
-    /** Those that have a row in any case. Of all others only the first ones do. */
+    /** Those that have a row in any case, also when they do not move or are its cameras. Of all others only the first ones do. */
     chosen?: string[] | null | undefined;
+    /** Only what is seen from this moment on, of the film or of the scene alone. */
+    from?: number | null | undefined;
+    /** Only what is seen until then. */
+    to?: number | null | undefined;
+    /** So many rows are left out at the beginning, also of those that are chosen. */
+    first?: number | null | undefined;
+    /** How many rows are wanted. Without it as many as the defaults say. */
+    rows?: number | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
@@ -3159,6 +3168,15 @@ export type Args = {
   "view.setStripes": {
     /** Without it the other way round. */
     on?: boolean | null | undefined;
+  };
+  /** Shows a part of the time in the timeline as wide as there is room. Without anything it is all of the film, or of the scene that is seen alone. */
+  "view.setTimeline": {
+    /** From this moment on. Without it, but with an end, from the beginning on. */
+    from?: number | null | undefined;
+    /** Until then. Without it, but with a beginning, until the end. */
+    to?: number | null | undefined;
+    /** So many times as wide as now, around the moment on screen. */
+    times?: number | null | undefined;
   };
   /** Whether several things are turned and sized together around their middle, or each around its own. */
   "view.setTogether": {
@@ -3612,6 +3630,7 @@ export type Answers = {
   "view.setOnion": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
   "view.setStripes": Record<string, never> | Refused;
+  "view.setTimeline": Record<string, never> | Refused;
   "view.setTogether": Record<string, never> | Refused;
   "view.small": Record<string, never> | Refused;
   "view.snap": SnapAnswer | Refused;
@@ -4780,7 +4799,7 @@ export type RigSpan = {
 };
 
 export type Rows = {
-  /** Those that move, in the order of the scenes in the film and then of the list of things. */
+  /** Those that move, in the order of the scenes in the film and then of the list of things. The cameras through which the film looks are not among them. */
   rows: {
     placement: string;
     scene: string;
@@ -4792,15 +4811,44 @@ export type Rows = {
       at: number;
       /** `null` when the scene is seen alone. */
       shot: string | null;
+      placement: string;
       /** The moment of the scene. */
       t: number;
       /** The point of its path to which it comes there. */
       point: string | null;
+      /** The how manieth of its path that is, from 1 on. */
+      n: number | null;
+      /** Whether nobody said when it comes to that point, and it only passes it then. */
+      passes: boolean;
     }[];
     /** How many of them there are, each counted once. */
     of: number;
   }[];
-  /** So many others move too. */
+  /** What the camera of each shot does during that shot. `null` when no shot has one, and when a scene is seen alone, where cameras have rows like everything else. */
+  cameras: {
+    bars: [number, number][];
+    marks: {
+      /** The moment of the film, or of the scene when that is seen alone. */
+      at: number;
+      /** `null` when the scene is seen alone. */
+      shot: string | null;
+      placement: string;
+      /** The moment of the scene. */
+      t: number;
+      /** The point of its path to which it comes there. */
+      point: string | null;
+      /** The how manieth of its path that is, from 1 on. */
+      n: number | null;
+      /** Whether nobody said when it comes to that point, and it only passes it then. */
+      passes: boolean;
+    }[];
+    of: number;
+  } | null;
+  /** The first of these rows is the how manieth of all, from 0 on. */
+  first: number;
+  /** How many rows there are, with those that are left out. */
+  all: number;
+  /** So many of them are not among these. */
   more: number;
   /** Which parts of the scene the film shows, when that is seen alone. */
   used: {

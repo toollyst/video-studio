@@ -98,6 +98,7 @@ export default defineConfig({
         "shuttle",
         "edges",
         "rows",
+        "stretch",
         "which",
         "aim",
         "preview",

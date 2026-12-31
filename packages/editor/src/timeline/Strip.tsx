@@ -9,6 +9,7 @@ import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
 import { CellsContext } from "../values/cells.ts";
 import { Blocks, type Edge, type Joint } from "./Blocks.tsx";
+import { useStretch, Wide } from "./Stretching.tsx";
 import type { Time } from "./Timeline.tsx";
 
 export type StripProps = {
@@ -47,6 +48,7 @@ export function Strip(props: StripProps) {
   const row = outline.shots.filter((shot) => shot.film === film.id);
   const whole = lengthOf(row);
   const isSeen = seen.film?.id === film.id;
+  const isStretched = (useStretch()?.times ?? 1) > 1;
 
   const press = useSteady((id: string, more: boolean) => {
     choose(id, more);
@@ -109,29 +111,32 @@ export function Strip(props: StripProps) {
   const goesOn = frames?.goesOn ?? null;
   return (
     <fieldset disabled={props.disabled} aria-label="Shots">
-      <div className="strip">
-        <Blocks
-          engine={props.engine}
-          outline={outline}
-          film={film}
-          frames={frames}
-          now={now}
-          chosen={chosen}
-          joint={props.joint}
-          tool={tool}
-          press={press}
-          pressJoint={pressJoint}
-          cut={cut}
-          reorder={reorder}
-          trim={trim}
-        />
-        {isSeen && whole > 0 && (
-          <i
-            data-head
-            style={{ transform: `translateX(${(startOf(seen.n, film.fps) / whole) * 100}%)` }}
+      <Wide>
+        <div className="strip">
+          <Blocks
+            engine={props.engine}
+            outline={outline}
+            film={film}
+            frames={frames}
+            now={now}
+            chosen={chosen}
+            joint={props.joint}
+            tool={tool}
+            isStretched={isStretched}
+            press={press}
+            pressJoint={pressJoint}
+            cut={cut}
+            reorder={reorder}
+            trim={trim}
           />
-        )}
-      </div>
+          {isSeen && whole > 0 && (
+            <i
+              data-head
+              style={{ transform: `translateX(${(startOf(seen.n, film.fps) / whole) * 100}%)` }}
+            />
+          )}
+        </div>
+      </Wide>
       <Do name="shot.add">+ Shot</Do> <Do name="shot.split">Cut here</Do>{" "}
       <Do name="view.tool" aria-pressed={tool}>
         Cut tool

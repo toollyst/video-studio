@@ -279,6 +279,8 @@ export function Editor() {
   const [guides, setGuides] = useState(GUIDES);
   /** Whether there are arrows for all three axes at what is chosen. */
   const [precise, setPrecise] = useState(false);
+  /** Which part of the timeline was asked for last. */
+  const [stretch, setStretch] = useState<Args["view.setTimeline"]>();
   /** Whether there are stripes in the picture where all is white. */
   const [stripes, setStripes] = useState(false);
   /** What was made once more last, and of what. */
@@ -2267,6 +2269,11 @@ export function Editor() {
       });
       return said;
     },
+    "view.setTimeline": ({ from, to, times }) => {
+      if ((times ?? 1) <= 0 || (from ?? 0) >= (to ?? Number.POSITIVE_INFINITY))
+        return refused("outOfRange", "it ends after it begins, and `times` is above 0");
+      setStretch({ from, to, times });
+    },
     "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
@@ -2693,6 +2700,8 @@ export function Editor() {
       look={look}
       seconds={time.seconds}
       until={until}
+      whole={whole}
+      shown={stretch}
       go={go}
       read={read}
       playing={playing}
@@ -2758,6 +2767,8 @@ export function Editor() {
             chosen={every}
             on={on}
             at={seen.film ? startOf(n, settings.fps) : flicks(time.seconds)}
+            shown={stretch}
+            run={run}
             choose={(placement, point) => {
               choose(placement);
               setPoints(point ? { placement, points: [point] } : undefined);

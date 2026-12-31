@@ -9,6 +9,7 @@ import type { Seen } from "../seen.ts";
 import { CellsContext } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { FilmBar } from "./FilmBar.tsx";
+import { type Shown, Stretching } from "./Stretching.tsx";
 
 /**
  * The time on screen: the moment of the film in flicks, and for a scene alone its own seconds.
@@ -24,6 +25,10 @@ type Props = {
   seen: Seen;
   look: Look | FilmLook;
   seconds: number;
+  /** How long the film is, in flicks. */
+  whole: number;
+  /** Which part of it somebody asked to see. */
+  shown: Shown | undefined;
   /** When all has happened in the scene that is seen alone, in its own flicks. */
   until: number;
   go: (to: Partial<Time>) => void;
@@ -42,8 +47,8 @@ export function Timeline(props: Props) {
   const { film, frames, n, waiting } = seen;
   const names = outline.films.map(({ name }) => name);
   const name = names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
-  return (
-    <Panel is="timeline" label="Timeline">
+  const inside = (
+    <>
       <Choice
         label="Film"
         does="film.choose"
@@ -70,6 +75,7 @@ export function Timeline(props: Props) {
           part={props.part}
           again={props.again}
           disabled={disabled}
+          whole={props.whole}
         >
           {props.strip}
         </FilmBar>
@@ -77,6 +83,21 @@ export function Timeline(props: Props) {
       {!frames && !waiting && <InScene {...{ seconds, until, go, disabled }} read={props.read} />}
       {!frames && props.strip}
       {props.children}
+    </>
+  );
+  const rate = frames?.fps ?? [24, 1];
+  // A scene alone has another time than the shots, and what is in it is stretched by itself.
+  return (
+    <Panel is="timeline" label="Timeline">
+      <Stretching
+        of={props.film}
+        whole={film && frames && film.id === props.film ? props.whole : 0}
+        rate={rate}
+        at={startOf(n, rate)}
+        shown={props.shown}
+      >
+        {inside}
+      </Stretching>
     </Panel>
   );
 }

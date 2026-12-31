@@ -5,6 +5,8 @@ import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { ALL, faster, type Part, partWith } from "./play.ts";
+import { Ruler, Widths } from "./Ruler.tsx";
+import { Wide } from "./Stretching.tsx";
 
 type FilmBarProps = {
   outline: Outline;
@@ -26,6 +28,8 @@ type FilmBarProps = {
   /** Whether it plays without a sound device. */
   silent: boolean;
   disabled: boolean;
+  /** How long it is, in flicks. */
+  whole: number;
   /** What belongs right below the slider and is as wide. */
   children: ReactNode;
 };
@@ -86,7 +90,17 @@ export function FilmBar(props: FilmBarProps) {
         value={n}
         onChange={({ target }) => go(target.valueAsNumber)}
       />
-      {(part.from !== null || part.to !== null) && <Band {...{ part, frames }} />}
+      <Widths />
+      <Wide>
+        <Ruler
+          film={film}
+          whole={props.whole}
+          count={{ rate: frames.fps, zero: film.startTimecode }}
+          does="play.seek"
+          go={(n) => go(within(n))}
+        />
+        {(part.from !== null || part.to !== null) && <Band {...{ part, frames }} />}
+      </Wide>
       {children}
       Frame{" "}
       <input

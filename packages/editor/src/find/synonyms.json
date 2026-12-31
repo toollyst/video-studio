@@ -81,5 +81,6 @@
   "iso aperture shutter 조리개 셔터 감도": ["camera.setExposure"],
   "motion blur streak smear 모션 블러 잔상 움직임 흐림": ["camera.setExposure"],
   "light lamp lumen kelvin 빛 조명 루멘 색온도 전구": ["entity.create", "entity.setBody"],
+  "zoom 확대 늘리기 ruler": ["view.setTimeline"],
   "zebra 얼룩말 clipping": ["view.setStripes"]
 }

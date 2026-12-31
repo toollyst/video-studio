@@ -984,28 +984,44 @@ pub(crate) const FILM_WHERE: Shape = named!["FilmWhere":
     ])),
 ];
 
+/// What was set in a row of the timeline.
+const MARKS: Shape = List(&Group(group![
+    /// The moment of the film, or of the scene when that is seen alone.
+    at: Whole,
+    /// `null` when the scene is seen alone.
+    shot: OrNull(&Text),
+    placement: Text,
+    /// The moment of the scene.
+    t: Whole,
+    /// The point of its path to which it comes there.
+    point: OrNull(&Text),
+    /// The how manieth of its path that is, from 1 on.
+    n: OrNull(&Whole),
+    /// Whether nobody said when it comes to that point, and it only passes it then.
+    passes: Yes,
+]));
+
 pub(crate) const ROWS: Shape = named!["Rows":
     /// Those that move, in the order of the scenes in the film and then of the list of things.
+    /// The cameras through which the film looks are not among them.
     rows: List(&Group(group![
         placement: Text,
         scene: Text,
         /// From when to when it moves. In a film these are several when it is seen again.
         bars: List(&PAIR),
         /// Where somebody said something about it. Empty when there are too many of them.
-        marks: List(&Group(group![
-            /// The moment of the film, or of the scene when that is seen alone.
-            at: Whole,
-            /// `null` when the scene is seen alone.
-            shot: OrNull(&Text),
-            /// The moment of the scene.
-            t: Whole,
-            /// The point of its path to which it comes there.
-            point: OrNull(&Text),
-        ])),
+        marks: MARKS,
         /// How many of them there are, each counted once.
         of: Whole,
     ])),
-    /// So many others move too.
+    /// What the camera of each shot does during that shot. `null` when no shot has one, and when
+    /// a scene is seen alone, where cameras have rows like everything else.
+    cameras: OrNull(&Group(group![bars: List(&PAIR), marks: MARKS, of: Whole])),
+    /// The first of these rows is the how manieth of all, from 0 on.
+    first: Whole,
+    /// How many rows there are, with those that are left out.
+    all: Whole,
+    /// So many of them are not among these.
     more: Whole,
     /// Which parts of the scene the film shows, when that is seen alone.
     used: List(&Group(group![shot: Text, from: Whole, to: Whole])),
