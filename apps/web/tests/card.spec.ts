@@ -170,9 +170,10 @@ test("a card that goes away again and again is asked about once, and then less i
   await expect(notice(page)).toBeVisible();
   await notice(page).getByRole("button", { name: "Leave it as it is" }).click();
   await expect(notice(page)).toHaveCount(0);
-  // It is only asked about once more after three others.
+  // It is only asked about once more after three others. The last of them is the sixth in a
+  // minute, and the page waits for eight seconds before it asks for another card.
   for (const n of [1, 2, 3]) {
-    await cardBack(page, () => crash(browser));
+    await cardBack(page, () => crash(browser), 40_000);
     await expect(notice(page)).toHaveCount(n === 3 ? 1 : 0);
   }
   await notice(page).getByRole("button", { name: "Draw less" }).click();
