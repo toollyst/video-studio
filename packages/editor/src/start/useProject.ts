@@ -38,6 +38,8 @@ type Needs = {
   stop: () => void;
   /** Another one is asked for, so what was said of this one is over. */
   leaves: () => void;
+  /** From here on nothing is done to the one that is open, until `it` is over. */
+  opens: (it: Promise<unknown>) => void;
   /** Another one is open now. */
   came: () => void;
   /** The example is open now. */
@@ -48,7 +50,7 @@ type Needs = {
 
 /** Everything about whole projects: which one is open, and where they are kept. */
 export function useProject(needs: Needs) {
-  const { running, store, name, refuse, stop, leaves, came, shows, typedFirst } = needs;
+  const { running, store, name, refuse, stop, leaves, opens, came, shows, typedFirst } = needs;
   /** Whether the projects of this browser are shown. */
   const [kept, setKept] = useState(false);
   /** What the projects are called that were open since the page was. */
@@ -65,16 +67,20 @@ export function useProject(needs: Needs) {
       await typedFirst(() => {});
       // It can stop meanwhile, and then this was not done.
       if (!running.current) return void refuse(MISSING);
-      let opened = await how(running.current, false);
-      if (typeof opened === "string") {
-        if (!window.confirm(QUESTIONS[opened])) return;
-        opened = await how(running.current, true);
-      }
-      if (typeof opened === "string") return;
-      // The one before can have been called something else since it was opened.
-      names.current.push(name ?? "", opened.name);
-      came();
-      return opened;
+      const coming = (async (engine) => {
+        let opened = await how(engine, false);
+        if (typeof opened === "string") {
+          if (!window.confirm(QUESTIONS[opened])) return;
+          opened = await how(engine, true);
+        }
+        if (typeof opened === "string") return;
+        // The one before can have been called something else since it was opened.
+        names.current.push(name ?? "", opened.name);
+        came();
+        return opened;
+      })(running.current);
+      opens(coming);
+      return await coming;
     } catch (error) {
       refuse(running.current === engine ? error : MISSING);
     }

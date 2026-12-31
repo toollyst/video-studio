@@ -40,7 +40,7 @@ export function FilmBar(props: FilmBarProps) {
   const { outline, film, frames, n, look, go, read, playing, missed, disabled, children } = props;
   const { rate, part } = props;
   /** What was typed in the box for the frame since somebody is in there. */
-  const [typed, setTyped] = useState<{ text: string; n: number }>();
+  const [typed, setTyped] = useState<{ text: string; n: number; from: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
   const kept = typed && (playing || typed.n === n) ? typed.text : undefined;
   const cells = use(CellsContext);
@@ -123,7 +123,7 @@ export function FilmBar(props: FilmBarProps) {
         onInput={({ currentTarget: { value } }) => {
           const wanted = value.trim() ? Math.round(Number(value)) : Number.NaN;
           const to = Number.isFinite(wanted) ? within(wanted) : n;
-          setTyped({ text: value, n: to });
+          setTyped({ text: value, n: to, from: kept === undefined ? n : (typed?.from ?? n) });
           if (Number.isFinite(wanted)) go(to);
         }}
         // There is no place for the caret in a number that runs.
@@ -137,6 +137,12 @@ export function FilmBar(props: FilmBarProps) {
           }
           if (by || key === "Enter") setTyped(undefined);
           if (key === "Enter") calculated(currentTarget.value);
+          if (key === "Escape" && typed && kept !== undefined) {
+            event.preventDefault();
+            setTyped(undefined);
+            // One that plays has left that place anyway.
+            if (!playing) go(within(typed.from));
+          }
         }}
         onBlur={() => setTyped(undefined)}
       />

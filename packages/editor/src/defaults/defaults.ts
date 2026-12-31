@@ -381,7 +381,8 @@ export function withNames(own: Group): Group {
   const { quality } = own;
   if (!isGroup(quality) || !isGroup(quality.files)) return own;
   const { files, ...rest } = quality;
-  const films = { Mine: { ...APP.quality.films.draft, ...files } };
+  const { films: named } = APP.quality;
+  const films = { ...named, Mine: { ...named.draft, ...files } } as unknown as Group;
   return { ...own, quality: { films, film: "Mine", filmWithoutCard: "Mine", ...rest } };
 }
 

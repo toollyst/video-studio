@@ -127,13 +127,14 @@ fn a_card_that_cannot_keep_up_gets_no_more_to_do() {
     let Some(mut engine) = engine() else { return };
     play(&mut engine, "play.toggle", "");
     assert!(engine.next_moment(thousandths(0), 1).is_some());
+    assert!(engine.next_moment(thousandths(42), 1).is_some());
     for n in 1..=6 {
         assert!(engine.next_moment(thousandths(n * 100), 2).is_none());
-        assert_eq!(state(&mut engine), is(0, true, 0));
+        assert_eq!(state(&mut engine), is(1, true, 0));
     }
     let Played(moment) = engine.next_moment(thousandths(700), 0).unwrap();
     assert_eq!(moment.unwrap().k, 16);
-    assert_eq!(state(&mut engine), is(16, true, 15));
+    assert_eq!(state(&mut engine), is(16, true, 14));
 }
 
 #[test]
@@ -167,10 +168,11 @@ fn what_is_done_and_what_is_said_are_the_same() {
     );
     assert!(said.starts_with(&begin), "{said}");
     assert_eq!(engine.play_on(thousandths(1)), None);
+    engine.play_on(thousandths(42)).unwrap();
     engine.play_on(thousandths(3000)).unwrap();
-    assert_eq!(state(&mut engine), is(72, true, 71));
+    assert_eq!(state(&mut engine), is(72, true, 70));
     let second = format!(r#","t":{FLICKS_PER_SECOND}"#);
-    assert_eq!(play(&mut engine, "play.seek", &second), is(24, true, 71));
+    assert_eq!(play(&mut engine, "play.seek", &second), is(24, true, 70));
     engine.play_on(thousandths(3100)).unwrap();
 
     // What is refused changes nothing.
@@ -205,9 +207,9 @@ fn what_is_done_and_what_is_said_are_the_same() {
         let said = engine.play(&command);
         let begin = r#"{"refused":{"code":""#.to_string() + expected;
         assert!(said.starts_with(&begin), "{said}");
-        assert_eq!(state(&mut engine), is(24, true, 71));
+        assert_eq!(state(&mut engine), is(24, true, 70));
     }
-    assert_eq!(play(&mut engine, "play.toggle", ""), is(24, false, 71));
+    assert_eq!(play(&mut engine, "play.toggle", ""), is(24, false, 70));
 
     // A film without a shot has nothing to play.
     let text = TWO_SHOTS

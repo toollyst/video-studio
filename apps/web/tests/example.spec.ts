@@ -72,6 +72,27 @@ for (const wait of [0, 100, 300]) {
   });
 }
 
+test("what is made while another project is on its way is in that one", async ({ page }) => {
+  await page.goto("/");
+  await plays(page);
+  // At once, while the example still stands there.
+  await page.evaluate(() => {
+    const press = (name: string) => {
+      const all = [...document.querySelectorAll("button")];
+      all.find(({ textContent }) => textContent?.trim() === name)?.click();
+    };
+    press("+ Make");
+    press("New: 3D");
+  });
+  await button(page, "Box").click();
+  await page.getByLabel("Name of the new one").fill("Mine");
+  await page.getByLabel("Name of the new one").press("Enter");
+  await expect(page.getByRole("status").first()).toHaveText(/^Untitled/);
+  await expect(button(page, "Mine (prop)")).toBeVisible();
+  await expect(car(page)).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("whoever comes back finds what was open last, and it stands", async ({ page }) => {
   await page.goto("/");
   await plays(page);

@@ -1,4 +1,4 @@
-import { allSent, useSame, useSteady } from "@kopfkino/ui";
+import { allSent, Unchanged, useSame, useSteady } from "@kopfkino/ui";
 import { same } from "@kopfkino/ui/same";
 import {
   useCallback,
@@ -145,6 +145,10 @@ type Free = {
 };
 
 const NONE_SEEN: ReadonlySet<string> = new Set();
+/** What says which one of a project it is for, by its id. */
+const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
+/** What has nothing to do with the project that is open. */
+const OF_NONE = /^(project|engine|find|help|all|defaults)\./;
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
  * that is on the page is an answer of the engine, or belongs to one panel alone.
@@ -492,8 +496,23 @@ export function Editor() {
     }
     return does();
   };
+  /** Another project on its way. Until it is here nothing is done to the one before it. */
+  const opening = useRef<Promise<unknown>>(undefined);
+  const [isOpening, setOpening] = useState(false);
+  /** What was pressed since. It is meant for the new one. */
+  const [pressed, setPressed] = useState<{ name: Name; given: Given }[]>([]);
   const project = useProject({
     ...{ running, store, name: outline?.name, refuse, typedFirst },
+    opens: (it) => {
+      const over = () => {
+        if (opening.current !== mine) return;
+        opening.current = undefined;
+        setOpening(false);
+      };
+      const mine = it.then(over, over);
+      opening.current = mine;
+      setOpening(true);
+    },
     stop,
     leaves: () => setTrouble(undefined),
     came: () => {
@@ -657,6 +676,7 @@ export function Editor() {
       try {
         // What was typed or done by hand comes before what is pressed right after it.
         if (!inTurn && !command.name.startsWith("drag.")) await idle();
+        if (opening.current) return;
         const sent = inTurn ? command : atThisMoment(command);
         if (sent.name === "drag.begin") {
           inHand.current = { name: sent.args.name, seenShot: sent.seenShot } as Command;
@@ -773,6 +793,7 @@ export function Editor() {
     return its.findIndex((shot) => shot.id === id) + 1;
   });
   const cells: Cells = useSame({ run, understood, ...ways, count, numberOf });
+  const rightAgain = useCallback(() => void understood({}), [understood]);
 
   /** What is seen and chosen now counts until its end, whatever is pressed meanwhile. */
   function newTurn(): ReturnType<Cells["turn"]> {
@@ -1502,6 +1523,11 @@ export function Editor() {
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
+    if (opening.current && !OF_NONE.test(name)) {
+      // What belongs to the one before is gone in a moment.
+      if (!OF_ONE.test(JSON.stringify(given))) setPressed((all) => [...all, { name, given }]);
+      return;
+    }
     const no = why(name, facts.value, given);
     // What is on its way can be taken back too, and only the engine knows about that.
     if (no && !/^history\.(un|re)do$/.test(name)) return refused("badValue", no);
@@ -1555,6 +1581,13 @@ export function Editor() {
     if (coming === "here") for (const { name, given } of early) act(name, given);
     if (early.length > 0) setEarly([]);
   });
+  const doPressed = useEffectEvent(() => {
+    for (const { name, given } of pressed) act(name, given);
+    if (pressed.length > 0) setPressed([]);
+  });
+  useEffect(() => {
+    if (!isOpening) doPressed();
+  }, [isOpening]);
   // By now the panels are on the page.
   useEffect(() => {
     if (coming === "here" || coming === "failed") doEarly();
@@ -1571,7 +1604,7 @@ export function Editor() {
     (ROOMS[room].panels as readonly Is[]).includes(panel) && second?.shows !== panel;
   const words = {
     starting: "Starting the engine…",
-    ready: outline?.name,
+    ready: isOpening ? "Opening…" : outline?.name,
     failed: trouble?.why,
     reopening: "Opening again…",
   };
@@ -2178,9 +2211,15 @@ export function Editor() {
               open={listed}
               setOpen={setListed}
               engine={engine}
-              tell={tell}
+              tell={async (command) => {
+                await opening.current;
+                return tell(command);
+              }}
               onScreen={onScreen}
-              settled={idle}
+              settled={async () => {
+                await idle();
+                await opening.current;
+              }}
               off={(name, given) => why(name, facts.value, given)}
               app={app}
               here={{
@@ -2211,7 +2250,9 @@ export function Editor() {
   );
   return (
     <DoingContext value={doing}>
-      <CellsContext value={cells}>{page}</CellsContext>
+      <Unchanged value={rightAgain}>
+        <CellsContext value={cells}>{page}</CellsContext>
+      </Unchanged>
     </DoingContext>
   );
 }

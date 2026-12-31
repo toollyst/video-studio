@@ -321,6 +321,8 @@ pub struct Lamp {
     /// Which part of that is blurred at the edges of shadows. It is less than 1 when a picture is one
     /// of several, each lit from another place of what shines.
     pub blurs: f32,
+    /// How far that place is from the middle of what shines.
+    pub aside: [f32; 3],
     /// Beyond this it lights nothing. Without one that is where nobody sees it any more.
     pub reach: Option<f32>,
     /// Where it shines when that is not all around.

@@ -155,6 +155,8 @@ export function Picture(props: Props) {
   const hand = useRef<Hand>(undefined);
   /** When and where something was pressed last. */
   const last = useRef({ at: [0, 0] as Spot, when: Number.NEGATIVE_INFINITY, button: 0 });
+  /** How far the wheel went that nothing came of yet, until it is known what is below the mouse. */
+  const wheeled = useRef({ by: 0, through: false, waits: false });
   const [said, setSaid] = useState<{ spot: Spot; text: string }>();
   const [box, setBox] = useState<[Spot, Spot]>();
 
@@ -350,12 +352,23 @@ export function Picture(props: Props) {
     if (!sight || !box?.height) return;
     const at: Spot = [(clientX - box.x) / box.width, (clientY - box.y) / box.height];
     if (isPlan) return plan.wheel(deltaY, at);
-    const under = below.hit.value?.at;
-    lookAround((from, limits) => {
-      // What is there now and not what was there when the page was drawn.
-      const to = under ?? placeAt({ ...sight, p: from.eye.p }, at, from.far);
-      return nearer(from, deltaY, to, limits);
-    }, altKey);
+    wheeled.current.by += deltaY;
+    wheeled.current.through = altKey;
+    if (wheeled.current.waits) return;
+    const goTo = (under?: Point) => {
+      const { by, through } = wheeled.current;
+      wheeled.current = { by: 0, through, waits: false };
+      lookAround((from, limits) => {
+        // What is there now and not what was there when the page was drawn.
+        const to = under ?? placeAt({ ...sight, p: from.eye.p }, at, from.far);
+        return nearer(from, by, to, limits);
+      }, through);
+    };
+    const under = below.toward({ spot: at, aspect: box.width / box.height, isPlan });
+    if (under instanceof Promise) {
+      wheeled.current.waits = true;
+      under.then((hit) => goTo(hit?.at));
+    } else goTo(under?.at);
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: lists do the same for the keyboard

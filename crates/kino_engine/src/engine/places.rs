@@ -59,10 +59,12 @@ impl Places {
                     at,
                     size,
                     blurs: left,
+                    aside,
                     ..
                 }) => {
                     let by = self.lamps[n as usize].map(|x| x * f64::from(*size));
                     *at = [0, 1, 2].map(|i| at[i] + by[i]);
+                    *aside = by.map(|x| x as f32);
                     *left *= blurs;
                 }
                 Light::Around { .. } | Light::Photo(_) => {}

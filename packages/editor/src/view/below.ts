@@ -28,6 +28,10 @@ export function useBelow(ask: (at: Place) => Promise<Answers["view.pick"]> | und
     let isHeld = false;
     /** The place that `hit` is about, as long as the picture is the same. */
     let known: Place | undefined;
+    /** The same in a picture from somewhere else too: what was there stays where it is. */
+    let about: Place | undefined;
+    const isSame = (one: Place | undefined, { spot, isPlan }: Place) =>
+      one !== undefined && one.isPlan === isPlan && one.spot.every((x, i) => x === spot[i]);
     const hitIn = (said: Answers["view.pick"] | undefined, isPlan?: boolean): Below | undefined => {
       const now = said && "hits" in said ? said.hits[0] : undefined;
       return now && { ...now, far: isPlan ? undefined : now.distance };
@@ -44,6 +48,7 @@ export function useBelow(ask: (at: Place) => Promise<Answers["view.pick"]> | und
         const now = hitIn(said, last?.isPlan);
         if (now || hit.value) hit.value = now;
         known = last === at ? last : undefined;
+        about = now && last;
       } while (last !== at);
       isAsking = false;
     };
@@ -57,21 +62,23 @@ export function useBelow(ask: (at: Place) => Promise<Answers["view.pick"]> | und
      * it is what it holds a little later.
      */
     const there = (place: Place): (Below | undefined) | Promise<Below | undefined> => {
-      const { spot, isPlan } = place;
-      if (known && known.isPlan === isPlan && known.spot.every((x, i) => x === spot[i])) {
-        return hit.value;
-      }
+      if (isSame(known, place)) return hit.value;
       return (asks(place) ?? Promise.resolve(undefined)).then(
-        (said) => hitIn(said, isPlan),
+        (said) => hitIn(said, place.isPlan),
         () => undefined,
       );
     };
+    /**
+     * What somebody goes to at this place. As long as they do it is the same one, and asked for
+     * when nobody knows it: a thing can have come below a mouse that stays where it is.
+     */
+    const toward = (place: Place) => (isSame(about, place) ? hit.value : there(place));
     /** Nobody wants to know it as long as a hand is there. */
     const hold = (is: boolean) => {
       isHeld = is;
       if (!is) again();
     };
-    return { hit, near, over, again, there, hold };
+    return { hit, near, over, again, there, toward, hold };
   });
   return below;
 }

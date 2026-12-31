@@ -1,6 +1,8 @@
 import {
   type ChangeEvent,
+  createContext,
   type KeyboardEvent,
+  use,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -42,6 +44,12 @@ export const allSent = async (): Promise<void> => void (await Promise.allSettled
 const isThere = ({ text, over }: Typed, is: string) => is === text || !over.includes(is);
 
 /**
+ * Hears of what was typed when that is what is there already. Nothing has to be done then, and what
+ * was said of the text before it is over.
+ */
+export const Unchanged = createContext<(() => void) | undefined>(undefined);
+
+/**
  * What is typed in a field until it is sent, to what it was typed for. That happens once: with
  * Enter, when something else is pressed, or when the field is left or goes away. Escape drops
  * it. When it is refused the field shows what is there, and with `keeps` what was refused stays.
@@ -51,6 +59,7 @@ const isThere = ({ text, over }: Typed, is: string) => is === text || !over.incl
  */
 export function useTyped(is: string, send: Typed["send"], keeps = false) {
   const [typed, setTyped] = useState<Typed>();
+  const unchanged = use(Unchanged);
   /** The same, as long as it is not sent. React does not tell a field that goes away of its end. */
   const held = useRef<Typed>(undefined);
   /** What is on its way, and until it is seen here also what was done. */
@@ -77,7 +86,8 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
     async (alone = false) => {
       const mine = held.current;
       held.current = undefined;
-      if (!mine || mine.text === (mine.over[0] ?? mine.over[1])) return;
+      if (!mine) return;
+      if (mine.text === (mine.over[0] ?? mine.over[1])) return unchanged?.();
       const { text } = mine;
       going.current = text;
       done.current = undefined;
@@ -93,7 +103,7 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
       setTyped((typed) => (typed === mine ? waits : typed));
       setTimeout(() => done.current === waits && drop(waits), ANSWERED);
     },
-    [keeps, drop],
+    [keeps, drop, unchanged],
   );
   useEffect(() => () => void go(), [go]);
   useEffect(() => {
@@ -126,6 +136,8 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
       if (!entered(nativeEvent) || currentTarget.tagName === "TEXTAREA") return;
       // What was refused can be tried again.
       if (going.current === undefined) held.current ??= now;
+      // The letters that are there are no change either.
+      if (!held.current && going.current === undefined) unchanged?.();
       go(nativeEvent.altKey);
     },
     onBlur: () => void go(),

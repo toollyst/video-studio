@@ -67,6 +67,10 @@ test("what is typed in a number is calculated, and what makes no sense is told",
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(field(page, "x")).toHaveValue("6");
   }
+  // The right one is no change, and then nothing is wrong any more.
+  await enter(page, "x", "6");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(history(page)).toHaveCount(count + 4);
   // Leaving it sends it as well, and Escape does not.
   await field(page, "y").fill("1+1");
   await page.getByRole("heading", { name: "Entities" }).click();

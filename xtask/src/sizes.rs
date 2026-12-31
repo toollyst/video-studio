@@ -291,7 +291,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That a hand takes bars, ends and stays through the time, and says to when, took 5.
 // That whoever looks around stays above the ground, sees it as bright as before and finds back took 5.
 // The lines of the timeline took 26.
-const EVERYTHING_KB: usize = 2572;
+// That what is pressed while another project opens waits for that took 1.
+const EVERYTHING_KB: usize = 2573;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

@@ -362,6 +362,7 @@ fn lamp(at: [f64; 3], candela: f64, size: f64) -> Lamp {
         color: [1.0; 3],
         size: size as f32,
         blurs: 1.0,
+        aside: [0.0; 3],
         reach: None,
         cone: None,
         shadows: true,
@@ -468,6 +469,47 @@ fn no_light_gets_out_of_a_box() {
                 .iter()
                 .any(|is| is[1] > 200)
         );
+    }
+}
+
+/// A closed thing around a lamp keeps all of its light, wherever in the lamp a picture is lit from.
+/// One that is inside of what shines keeps none.
+#[test]
+fn what_is_around_a_lamp_is_in_front_of_it() {
+    let Some((mut scene, mut moment)) = post() else {
+        return;
+    };
+    let around = MeshKey(30);
+    put(&mut scene, around, &block([0.24; 3]));
+    moment.things.truncate(1);
+    moment.things.push(white(1, around, [0.0, 1.0, 0.0]));
+    moment.camera.place.at = [0.0, 4.0, 0.0];
+    moment.camera.ev = -6.0;
+    let one = |aside: [f64; 3], size: f64, blurs: f32| {
+        let mut one = lamp([aside[0], 1.0 + aside[1], aside[2]], 100.0, size);
+        one.aside = aside.map(|x| x as f32);
+        one.blurs = blurs;
+        vec![Light::Lamp(one)]
+    };
+    // What is lit of the ground, beside the thing itself.
+    let mut lit = |moment: &Moment| {
+        let (picture, _) = scene.draw_at(WIDE, moment);
+        let beside = picture.chunks(WIDE as usize).flat_map(|row| &row[..20]);
+        beside.map(|is| f64::from(is[1])).sum::<f64>()
+    };
+    for (aside, size, blurs) in [
+        ([0.0; 3], 0.0, 1.0),
+        ([0.0; 3], 0.1, 1.0),
+        ([0.06, -0.07, 0.02], 0.1, 0.35),
+        ([-0.05, 0.03, 0.08], 0.1, 0.18),
+    ] {
+        moment.lights = one(aside, size, blurs);
+        assert_eq!(lit(&moment), 0.0, "{aside:?} {size}");
+        assert!(lit(&without(&moment)) > 1000.0);
+    }
+    for (aside, blurs) in [([0.0; 3], 1.0), ([0.06, -0.09, 0.06], 0.35)] {
+        moment.lights = one(aside, 0.13, blurs);
+        assert_eq!(lit(&moment), lit(&without(&moment)), "{aside:?}");
     }
 }
 

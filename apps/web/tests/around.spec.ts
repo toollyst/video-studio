@@ -119,3 +119,41 @@ test("a hand stays above the ground, moves along, and finds the way back", async
   expect(far).toBeGreaterThan(all * 2);
   expect(far).toBeLessThan(all * 20);
 });
+
+test("whoever comes nearer stays in front of what is there, also when the mouse did not move", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await press(page, "New: 3D");
+  await expect(page.locator("[data-panel=view] canvas")).toBeVisible();
+  await film(page);
+  await press(page, "Shoot");
+  const { scenes } = JSON.parse(await call(page, "project.outline"));
+  const [box, there] = ["en_01kdvdna0be00800000000000b", "pl_01kdvdna0be00800000000000b"];
+  const body = { shape: "box", params: { size: [1, 1, 1] } };
+  await call(page, "entity.create", { id: box, name: "Box", kind: "shape", body });
+  await call(page, "placement.drop", {
+    id: there,
+    scene: scenes[0].id,
+    entity: box,
+    p: [0, 1.6, 3],
+  });
+  await page.locator('[data-do="all.show"]').click();
+  await film(page);
+  const canvas = page.locator("[data-panel=view] canvas");
+  const { at: now } = await place(page);
+  // As after something was dropped there: the mouse is in the picture, and it did not say so.
+  await page.mouse.move(0, 0);
+  const [clientX, clientY] = now(0.5, 0.5);
+  const step = { deltaY: -120, clientX, clientY };
+  for (let n = 0; n < 40; n++) {
+    await canvas.dispatchEvent("wheel", step);
+    if (n < 10) await page.waitForTimeout(100);
+  }
+  // So long nothing in the picture changes any more.
+  await film(page);
+  await page.waitForTimeout(500);
+  const [, , z = 0] = await eye(page);
+  expect(z).toBeGreaterThan(3.6);
+  expect(z).toBeLessThan(3.7);
+});

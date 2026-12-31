@@ -105,6 +105,7 @@ fn a_shifted_picture_is_a_part_of_a_larger_one() {
                     color: [1.0, 0.7, 0.4],
                     size: 0.05,
                     blurs: 1.0,
+                    aside: [0.0; 3],
                     reach: Some(1.6),
                     cone: None,
                     shadows: n % 9 == 0,

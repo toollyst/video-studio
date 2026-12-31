@@ -110,6 +110,24 @@ fn whoever_is_slow_leaves_frames_out_and_stays_on_time() {
     assert_eq!(film.shown.last(), Some(&239));
 }
 
+/// Nobody saw the seconds in which the first pictures were made.
+#[test]
+fn a_film_begins_when_it_can() {
+    for early in [0, 100] {
+        let mut film = Shown::new(FILM_24, 240);
+        film.play.seek(id(1), early);
+        film.tick(FILM_24, seconds(5.0));
+        for n in 0..50 {
+            film.tick(FILM_24, seconds(7.8 + f64::from(n) / 60.0));
+        }
+        let all: Vec<_> = (early..early + 21).collect();
+        assert_eq!((&film.shown, film.play.missed()), (&all, 0));
+        // Later on it stays on time.
+        film.tick(FILM_24, seconds(9.8));
+        assert_eq!(film.play.frame() - early, 49);
+    }
+}
+
 #[test]
 fn it_stops_and_goes_on_where_it_is() {
     let is = |play: &Play| (play.film(), play.frame(), play.missed(), play.playing());
@@ -126,25 +144,26 @@ fn it_stops_and_goes_on_where_it_is() {
     let show = |frame| Some(Tick { show: Some(frame) });
     assert_eq!(at(&mut play, 100.0), show(30));
     assert_eq!(at(&mut play, 100.0), None);
+    assert_eq!(at(&mut play, 100.0 + 1.0 / 24.0), show(31));
     assert_eq!(at(&mut play, 100.5), show(42));
-    assert_eq!(is(&play), (Some(id(1)), 42, 11, true));
+    assert_eq!(is(&play), (Some(id(1)), 42, 10, true));
 
     // From there somebody goes back, which leaves nothing out.
     play.seek(id(1), 24);
-    assert_eq!(is(&play), (Some(id(1)), 24, 11, true));
+    assert_eq!(is(&play), (Some(id(1)), 24, 10, true));
     assert_eq!(at(&mut play, 103.0), show(24));
     assert_eq!(at(&mut play, 103.0 + 1.0 / 24.0), show(25));
 
     // At another rate it goes on at the same moment, where nothing was missed.
     let tick = play.tick(rate((48, 1)), 192, seconds(103.1));
-    assert_eq!((tick, play.missed()), (show(50), 11));
+    assert_eq!((tick, play.missed()), (show(50), 10));
     let tick = play.tick(rate((48, 1)), 192, seconds(103.1 + 1.0 / 48.0));
-    assert_eq!((tick, play.missed()), (show(51), 11));
+    assert_eq!((tick, play.missed()), (show(51), 10));
 
     // What was missed is there until it begins again.
     play.toggle(id(1), rate(FILM_24), 96);
     play.stop();
-    assert_eq!(is(&play), (Some(id(1)), 51, 11, false));
+    assert_eq!(is(&play), (Some(id(1)), 51, 10, false));
     play.toggle(id(1), rate(FILM_24), 96);
     assert_eq!(is(&play), (Some(id(1)), 51, 0, true));
 
@@ -166,14 +185,14 @@ fn it_stops_and_goes_on_where_it_is() {
 #[test]
 fn a_film_that_got_shorter_ends_with_the_last_frame_it_has() {
     let mut film = Shown::new(FILM_24, 96);
-    for now in [0.0, 1.0, 3.0] {
+    for now in [0.0, 0.05, 1.0, 3.0] {
         film.tick(FILM_24, seconds(now));
     }
-    assert_eq!((film.play.frame(), film.play.missed()), (72, 70));
+    assert_eq!((film.play.frame(), film.play.missed()), (72, 69));
     film.frames = 60;
     let tick = film.tick(FILM_24, seconds(3.1));
     assert_eq!(tick, Some(Tick { show: Some(59) }));
-    assert_eq!((film.play.missed(), film.play.playing()), (70, false));
+    assert_eq!((film.play.missed(), film.play.playing()), (69, false));
 
     // When the last frame was there already, it only stops.
     let mut film = Shown::new(FILM_24, 1);
@@ -243,7 +262,9 @@ fn it_goes_backwards_and_faster_and_slower() {
         let now = |more: f64| seconds(n as f64 * 10.0 + more);
         let first = play.tick(rate(FILM_24), 240, now(0.0));
         assert_eq!(first, Some(Tick { show: Some(before) }));
-        play.tick(rate(FILM_24), 240, now(0.5));
+        for more in [0.2, 0.5] {
+            play.tick(rate(FILM_24), 240, now(more));
+        }
         assert_eq!(play.frame() - before, (12.0 * speed) as i64);
     }
 }

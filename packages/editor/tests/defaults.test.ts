@@ -78,7 +78,8 @@ test("a file from a time when the app had less is taken with what is new", async
     quality: Json;
   });
   const quality = asToday("quality", was.quality as Json);
-  expect(quality).toMatchObject({ film: "Mine", films: { Mine: { ways: 7, pictures } } });
+  // Those that have a name since are there too.
+  expect(quality).toMatchObject({ film: "Mine", films: { ...films, Mine: { ways: 7, pictures } } });
   const { hand, ...marks } = APP.marks;
   const { stands, ...less } = hand;
   const now = asToday("marks", { ...marks, hand: { ...less, reach: 0.5 } } as unknown as Json);

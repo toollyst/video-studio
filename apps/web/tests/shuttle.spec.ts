@@ -188,6 +188,11 @@ test("a frame can be a sum, and shows as a plain number", async ({ page }) => {
   }
   await frame(page).press("ArrowUp");
   await expect(frame(page)).toHaveValue("15");
+  // The film goes along with what is typed, and Escape brings it back.
+  await frame(page).fill("7");
+  await frame(page).fill("77");
+  await frame(page).press("Escape");
+  await expect(frame(page)).toHaveValue("15");
 });
 
 test("letters and arrows stay with whoever uses them", async ({ page }) => {

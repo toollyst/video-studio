@@ -41,7 +41,7 @@ const STEP: f64 = 0.125;
 const MOST: usize = 256;
 /// Nobody looks at a point that is nearer than this part of what it belongs to.
 const INSIDE: f64 = 1.0 / 500.0;
-/// What is nearer to a lamp than this, or inside of what shines, throws no shadow in its light.
+/// What is nearer to a lamp than this throws no shadow in its light.
 const NEAR: f64 = 0.05;
 /// What lamps see has at most so many bytes, unless one picture has more.
 const LAMPS: u64 = 128 << 20;
@@ -199,6 +199,15 @@ fn within(corners: &Corners, planes: &[[f64; 4]]) -> Option<[f64; 2]> {
     ends(&mut left.into_iter())
 }
 
+/// Whether a place is in that box.
+fn has(corners: &Corners, place: [f64; 3]) -> bool {
+    [1, 2, 4].iter().all(|corner: &usize| {
+        let side = subtract(corners[*corner], corners[0]);
+        let far = dot(subtract(place, corners[0]), side);
+        (0.0..=dot(side, side)).contains(&far)
+    })
+}
+
 /// What a thing is for a light that looks at it.
 pub(crate) struct Cast {
     /// The box around it, in the world.
@@ -236,6 +245,17 @@ impl Cast {
             shadow: one.shadow,
             print,
         }
+    }
+
+    /// Whether it is as good as inside of a ball: the middle of each side of its box is.
+    fn is_within(&self, middle: [f64; 3], radius: f64) -> bool {
+        self.corners.is_some_and(|corners| {
+            SIDES.iter().all(|side| {
+                let [a, _, c, _] = side.map(|corner| corners[corner]);
+                let there = [0, 1, 2].map(|i| (a[i] + c[i]) / 2.0);
+                length(subtract(there, middle)) <= radius
+            })
+        })
     }
 
     /// Its corners as something sees them that is at `from`.
@@ -516,7 +536,12 @@ fn add_lamps(
         if lit.is_empty() {
             continue;
         }
-        let casters = list.casts().filter(|(_, one)| one.shadow && close(one));
+        // What is inside of what shines is not in front of it.
+        let middle = [0, 1, 2].map(|i| lamp.at[i] - f64::from(lamp.aside[i]));
+        let casters = list.casts();
+        let casters = casters.filter(|(_, one)| {
+            one.shadow && close(one) && !one.is_within(middle, f64::from(lamp.size))
+        });
         let casters: Vec<_> = casters.collect();
 
         // One picture as wide as the cone, or six when that is too wide for one.
@@ -567,8 +592,14 @@ fn add_lamps(
                 if one.radius * 4.0 < -z {
                     return Some(-z - one.radius);
                 }
-                let [_, nearest] = within(&one.seen(lamp.at, &axes)?, &sides)?;
-                Some(-nearest)
+                let corners = one.seen(lamp.at, &axes)?;
+                let [_, nearest] = within(&corners, &sides)?;
+                // It can be all around the lamp.
+                Some(if has(&corners, [0.0; 3]) {
+                    0.0
+                } else {
+                    -nearest
+                })
             };
             let is_used = lit.iter().any(|one| begins(one).is_some());
             let mut nearest = f64::MAX;
@@ -582,6 +613,9 @@ fn add_lamps(
             // In steps, so that it stays when something moves a little.
             let nearest = pow(2.0, (log2(nearest.max(1e-9)) * 2.0).floor() / 2.0);
             let size = f64::from(lamp.size).clamp(1e-3, 1e6);
+            // One of several pictures is lit from the edge of what shines too, right behind what is
+            // around that.
+            let least = size.min(NEAR) * f64::from(lamp.blurs).powi(2);
             looks.push(Look {
                 axes,
                 turn,
@@ -589,7 +623,7 @@ fn add_lamps(
                 half: wide,
                 // The nearer what it sees begins, the further beside a place something can be that
                 // is in front of a part of the lamp there.
-                near: nearest.clamp(size.min(NEAR), reach.max(NEAR)),
+                near: nearest.clamp(least, reach.max(NEAR)),
                 radius: size * f64::from(lamp.blurs),
                 wanted,
                 size: 0,

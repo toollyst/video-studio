@@ -1,5 +1,5 @@
 use kino_document::FilmId;
-use kino_math::{FrameRate, Time};
+use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
 
 /// Where in a film somebody is, and whether it plays from there. Knows neither the film nor a
 /// clock: how many frames there are and what time it is comes with every call.
@@ -44,6 +44,9 @@ const EARLY: std::ops::RangeInclusive<i64> = 10..=50;
 /// So close to a change of the screen, in hundredths of a frame, a clock that trembles would show
 /// one frame once and the next three times.
 const CLOSE: i64 = 8;
+/// When the second picture comes so much later than it should, what draws it was not ready. Then
+/// the film begins with that, and nothing of it is left out.
+const WAITS: i64 = FLICKS_PER_SECOND / 4;
 
 impl Going {
     fn new(rate: FrameRate, speed: f64) -> Self {
@@ -185,7 +188,7 @@ impl Play {
     /// as long as what is on screen stays.
     ///
     /// The time of the film is always the real one: when there was no time to show a frame, it
-    /// is left out and counted as missed.
+    /// is left out and counted as missed. Only where nothing is ready yet it waits with the first.
     pub fn tick(&mut self, rate: FrameRate, frames: i64, now: Time) -> Option<Tick> {
         let last = frames - 1;
         let again = self.repeats(rate, last);
@@ -198,6 +201,15 @@ impl Play {
         let (speed, one) = (going.speed.abs(), rate.start_of(1).flicks());
         let start = |steps| rate.start_of(steps).flicks();
         let (since, from) = *going.since.get_or_insert((now, self.frame));
+        let first = Time::from_flicks(now.flicks().saturating_sub(one));
+        let waits = first.flicks().saturating_sub(since.flicks()) > WAITS;
+        // It only began to play when something moves.
+        let since = if going.shown == Some(0) && waits {
+            going.since = Some((first, from));
+            first
+        } else {
+            since
+        };
         let passed = now.flicks().saturating_sub(since.flicks()).max(0);
         let mut passed = if speed == 1.0 {
             passed

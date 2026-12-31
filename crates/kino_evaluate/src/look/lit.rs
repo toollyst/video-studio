@@ -121,6 +121,7 @@ impl Lit {
             color,
             size: bulb.size as f32,
             blurs: 1.0,
+            aside: [0.0; 3],
             reach: bulb.reach.map(|x| x as f32),
             cone,
             shadows: self.shadows,

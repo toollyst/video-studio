@@ -338,7 +338,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
     [130, 20, 0, 6936],
     [-90, 50, 0, 9758],
     [200, -30, 0, 8624],
-    [0, 0, 1000, 1097],
+    [0, 0, 1000, 1233],
     [0, 0, -1000, 8624],
     [-170, 60, 0, 11275],
   ] as const) {
