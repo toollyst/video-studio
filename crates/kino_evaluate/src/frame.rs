@@ -2,7 +2,7 @@
 
 use kino_math::{add, cross, dot, length, pow, subtract};
 
-use crate::facing::{Axes, apply};
+use crate::way::facing::{Axes, apply};
 
 /// What everything stands in that goes along with something.
 #[derive(Clone, Copy, Debug, PartialEq)]

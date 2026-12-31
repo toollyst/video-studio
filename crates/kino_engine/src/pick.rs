@@ -373,7 +373,7 @@ mod tests {
     use kino_math::{Quat, cross};
 
     use super::*;
-    use crate::here_tests::{Dice, between, points_of};
+    use crate::tests::here::{Dice, between, points_of};
 
     #[test]
     fn what_is_too_clear_to_be_seen_is_not_picked() {

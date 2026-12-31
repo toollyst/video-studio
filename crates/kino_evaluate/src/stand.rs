@@ -7,24 +7,24 @@ use kino_document::{
 use kino_frame::{Camera, Place};
 use kino_math::{FLICKS_PER_SECOND, Quat, Time, add, dot, length, subtract, unit};
 
-use crate::bodies::{Shown, Stood, all_of};
-use crate::drawn::from_0;
-use crate::facing::{self, Axes, Looks, Still, apply};
 use crate::few::Few;
-use crate::fit::angles_at;
-use crate::follow::follows;
 use crate::frame::{Frame, shaped, swapped, times};
 use crate::kept::Kept;
-use crate::layers::{motion_of, own_at};
-use crate::order::{AROUND, Grain, Order, STEPS, Step};
-use crate::path::SAME;
-use crate::rig::{self, LevelNow, Stand};
-use crate::scene::{What, Whereabouts, all_across, fixed, measured, now};
-use crate::stack::{
+use crate::layers::drawn::from_0;
+use crate::layers::fit::angles_at;
+use crate::layers::stack::{
     Angles, Laid, Now, On, adds, back, covered, laid_at, looks, on_top, places, stack, tells,
     that_weigh,
 };
+use crate::layers::{motion_of, own_at};
+use crate::look::bodies::{Shown, Stood, all_of};
+use crate::order::{AROUND, Grain, Order, STEPS, Step};
+use crate::scene::{What, Whereabouts, all_across, fixed, measured, now};
 use crate::still::{Part, Slot, Stills};
+use crate::way::facing::{self, Axes, Looks, Still, apply};
+use crate::way::follow::follows;
+use crate::way::path::SAME;
+use crate::way::rig::{self, LevelNow, Stand};
 
 /// What is found of a scene, one grain after another in their order.
 pub(crate) struct Standing<'a> {

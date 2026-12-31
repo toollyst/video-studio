@@ -6,11 +6,11 @@ use kino_document::{
 };
 use kino_math::{FLICKS_PER_SECOND, Time, atan2, length, subtract};
 
-use crate::follow::follows;
 use crate::kept::Kept;
+use crate::layers::stack::that_count;
 use crate::order::Order;
-use crate::stack::that_count;
 use crate::still::Part;
+use crate::way::follow::follows;
 use crate::way::points_of;
 
 /// The layers of everything in a scene.

@@ -9,7 +9,7 @@ use kino_document::{Files, Is, Json};
 
 use super::*;
 
-use crate::here_tests::random::{Dice, some_args};
+use crate::tests::here::random::{Dice, some_args};
 
 const MOVE: &str = r#"{"args":{"placement":"PL","p":[1,2,3]}}"#;
 

@@ -3,14 +3,21 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
+pub(crate) mod film_time;
+pub(crate) mod in_shot;
+pub(crate) mod longer;
+pub(crate) mod parts;
+pub(crate) mod sounds;
+pub(crate) mod time_map;
+
 use kino_document::{FilmId, Place, PlacementId, Project, SceneId, Shot, ShotId};
 use kino_frame::{Behind, Moment};
 use kino_math::{FrameRate, Time};
 
-use crate::color::{finish_of, grey, shown};
+use crate::film::time_map::scene_time;
 use crate::kept::Kept;
+use crate::look::color::{finish_of, grey, shown};
 use crate::scene::SceneMoment;
-use crate::time_map::scene_time;
 
 /// How the frames of a film are spread over its shots.
 #[derive(Clone, Debug, PartialEq)]
@@ -334,8 +341,8 @@ mod tests {
 
     use super::*;
     use crate::evaluate_scene;
+    use crate::film::time_map::tests::any_shot;
     use crate::tests::{Dice, TWO_SHOTS};
-    use crate::time_map::tests::any_shot;
 
     const RATES: [[u32; 2]; 3] = [[24, 1], [30000, 1001], [60, 1]];
 

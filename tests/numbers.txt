@@ -66,28 +66,28 @@ crates/kino_engine/src/engine/shown.rs | * | budget | how much is drawn in one g
 crates/kino_engine/src/pace.rs | * | precision | of how many pieces the time that is left is guessed
 crates/kino_engine/src/sample.rs | * | fact | the scene for trying out the engine
 crates/kino_engine/src/sounds.rs | PIECE | budget | how much sound is mixed at once
-crates/kino_evaluate/src/bake.rs | * | precision | how finely a movement is looked at that is written as keys
-crates/kino_evaluate/src/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
-crates/kino_evaluate/src/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up
+crates/kino_evaluate/src/layers/bake.rs | * | precision | how finely a movement is looked at that is written as keys
+crates/kino_evaluate/src/look/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
+crates/kino_evaluate/src/look/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up
 crates/kino_evaluate/src/differs.rs | MOST | budget | how often a scene is looked at
-crates/kino_evaluate/src/facing.rs | LEVEL AROUND | fact | not turned, and turned around
-crates/kino_evaluate/src/facing.rs | STEEP A_LITTLE STRAIGHT STEPS | precision | how the way ahead of something is found where its path turns
-crates/kino_evaluate/src/fit.rs | * | precision | how near keys come to what was before
-crates/kino_evaluate/src/follow.rs | MOST | budget | how much is kept from one question to the next
-crates/kino_evaluate/src/follow.rs | UP | fact | up
+crates/kino_evaluate/src/way/facing.rs | LEVEL AROUND | fact | not turned, and turned around
+crates/kino_evaluate/src/way/facing.rs | STEEP A_LITTLE STRAIGHT STEPS | precision | how the way ahead of something is found where its path turns
+crates/kino_evaluate/src/layers/fit.rs | * | precision | how near keys come to what was before
+crates/kino_evaluate/src/way/follow.rs | MOST | budget | how much is kept from one question to the next
+crates/kino_evaluate/src/way/follow.rs | UP | fact | up
 crates/kino_evaluate/src/frame.rs | FLAT | precision | what counts as flat
-crates/kino_evaluate/src/hit.rs | NOWHERE | fact | a box around nothing
-crates/kino_evaluate/src/hit.rs | SOLIDS | budget | how many shapes are kept
-crates/kino_evaluate/src/keys.rs | NITS | agreement | what the files of a project mean by a color that says nothing about that
-crates/kino_evaluate/src/landing.rs | * | fact | up, the axes, and no turn
+crates/kino_evaluate/src/seen/hit.rs | NOWHERE | fact | a box around nothing
+crates/kino_evaluate/src/seen/hit.rs | SOLIDS | budget | how many shapes are kept
+crates/kino_evaluate/src/layers/keys.rs | NITS | agreement | what the files of a project mean by a color that says nothing about that
+crates/kino_evaluate/src/seen/landing.rs | * | fact | up, the axes, and no turn
 crates/kino_evaluate/src/layers.rs | * | fact | numbers of what is looked at
-crates/kino_evaluate/src/longer.rs | MOST | budget | no shot gets longer than a day by itself
-crates/kino_evaluate/src/path.rs | * | precision | how finely the length of a path is measured
-crates/kino_evaluate/src/plan.rs | DOWN | fact | straight down
-crates/kino_evaluate/src/plan.rs | MANY NAMES PARTS | budget | how much is looked at and named in a plan
-crates/kino_evaluate/src/rig.rs | TURNS ARM SHAKES | agreement | what the files of a project mean by a value that is not there
-crates/kino_evaluate/src/same.rs | FAR TURN | precision | what nobody sees
-crates/kino_evaluate/src/same.rs | MOST FEW | budget | how many moments are looked at
+crates/kino_evaluate/src/film/longer.rs | MOST | budget | no shot gets longer than a day by itself
+crates/kino_evaluate/src/way/path.rs | * | precision | how finely the length of a path is measured
+crates/kino_evaluate/src/seen/plan.rs | DOWN | fact | straight down
+crates/kino_evaluate/src/seen/plan.rs | MANY NAMES PARTS | budget | how much is looked at and named in a plan
+crates/kino_evaluate/src/way/rig.rs | TURNS ARM SHAKES | agreement | what the files of a project mean by a value that is not there
+crates/kino_evaluate/src/layers/same.rs | FAR TURN | precision | what nobody sees
+crates/kino_evaluate/src/layers/same.rs | MOST FEW | budget | how many moments are looked at
 crates/kino_evaluate/src/scene.rs | ORANGE | agreement | what is drawn where the files of a project say no color
 crates/kino_evaluate/src/sky/air.rs | REACH MORE STEPS WAYS | precision | how finely the light in the air is added up
 crates/kino_evaluate/src/sky/bright.rs | AT_0 GRAY | agreement | what an exposure value and a gray card are
@@ -96,15 +96,15 @@ crates/kino_evaluate/src/sky/hour.rs | LOOKS | precision | how a sun that comes 
 crates/kino_evaluate/src/sky/mod.rs | KEPT | budget | how many skies are kept
 crates/kino_evaluate/src/sky/way.rs | DAY | fact | a date has 86,400 seconds, and a world turns as often in them as somebody says
 crates/kino_evaluate/src/sky/way.rs | DEGREE | fact | a degree
-crates/kino_evaluate/src/snap.rs | FRAMES OTHERS POINTS | budget | how much is looked at while a hand moves
-crates/kino_evaluate/src/snap.rs | WORLD | fact | the axes
-crates/kino_evaluate/src/sounds.rs | * | precision | what is silent for sure, and how often a loudness is calculated anew
-crates/kino_evaluate/src/time_map.rs | SPEEDS | fact | shots for tests
-crates/kino_evaluate/src/trace.rs | * | precision | how often a way is looked at
-crates/kino_evaluate/src/trail.rs | MOST TOGETHER | budget | how many places the ways of a scene have
-crates/kino_evaluate/src/trail.rs | STILL | precision | what goes nowhere
+crates/kino_evaluate/src/seen/snap.rs | FRAMES OTHERS POINTS | budget | how much is looked at while a hand moves
+crates/kino_evaluate/src/seen/snap.rs | WORLD | fact | the axes
+crates/kino_evaluate/src/film/sounds.rs | * | precision | what is silent for sure, and how often a loudness is calculated anew
+crates/kino_evaluate/src/film/time_map.rs | SPEEDS | fact | shots for tests
+crates/kino_evaluate/src/way/trace.rs | * | precision | how often a way is looked at
+crates/kino_evaluate/src/way/trail.rs | MOST TOGETHER | budget | how many places the ways of a scene have
+crates/kino_evaluate/src/way/trail.rs | STILL | precision | what goes nowhere
 crates/kino_evaluate/src/way.rs | PIECES | precision | of how many pieces a curve is drawn
-crates/kino_evaluate/src/opened.rs | UNLIKE | precision | when one looks again whether something jumped
+crates/kino_evaluate/src/way/opened.rs | UNLIKE | precision | when one looks again whether something jumped
 crates/kino_finish/src/aces2.rs | * | agreement | ACES 2
 crates/kino_finish/src/agx.rs | * | agreement | AgX
 crates/kino_finish/src/grade.rs | FREE FAR BEND | agreement | how ACES pulls in colors that no screen has

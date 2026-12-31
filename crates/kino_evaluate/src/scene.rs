@@ -15,21 +15,21 @@ use kino_frame::{
 use kino_math::color::Space;
 use kino_math::{Quat, Time, sqrt, subtract, unit};
 
-use crate::bodies::shapes_of;
-use crate::color::{chosen_finish, grey, shown as shown_color};
-use crate::corners::corners_at;
-use crate::exposed::{Daylight, ev_under, exposed};
 use crate::few::Few;
-use crate::fog::fog_at;
 use crate::frame::Frame;
 use crate::kept::Kept;
-use crate::keys::value_at;
-use crate::lit::{Lit, lit};
-use crate::shape::Shape;
+use crate::layers::keys::value_at;
+use crate::look::bodies::shapes_of;
+use crate::look::color::{chosen_finish, grey, shown as shown_color};
+use crate::look::corners::corners_at;
+use crate::look::exposed::{Daylight, ev_under, exposed};
+use crate::look::fog::fog_at;
+use crate::look::lit::{Lit, lit};
+use crate::look::shape::Shape;
+use crate::look::surface::{Picture, Pictured, surface_of};
 use crate::sky::{Hour, Own, PhotoSky, SunAt, hour_of};
 use crate::stand::{Seen, Standing, Stands};
 use crate::still::Stills;
-use crate::surface::{Picture, Pictured, surface_of};
 
 /// A scene at one moment. Two are the same, and are written the same, when they show the same,
 /// whatever of it stands still.

@@ -11,7 +11,7 @@ use kino_math::{Time, sin};
 use super::air::AirIs;
 use super::way::{Spot, When, stands, stars};
 use super::{Hour, SunAt, bright};
-use crate::keys::{amount_at, value_at};
+use crate::layers::keys::{amount_at, value_at};
 
 /// What the sky of a scene says at a moment of that scene.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -11,8 +11,8 @@ use kino_frame::Light;
 
 use super::play::tests::engine;
 use super::*;
-use crate::here_tests::Dice;
 use crate::outline::{object, text};
+use crate::tests::here::Dice;
 use crate::{Folder, look};
 
 const SECOND: i64 = FLICKS_PER_SECOND;

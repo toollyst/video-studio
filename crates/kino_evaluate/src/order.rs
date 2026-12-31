@@ -8,10 +8,10 @@ use std::collections::{BTreeSet, BinaryHeap};
 
 use kino_document::{Placement, PlacementId, Project, SceneId};
 
-use crate::facing::Looks;
-use crate::follow::all_of;
 use crate::layers::motion_of;
-use crate::stack::{asks, on_top, tells, that_count};
+use crate::layers::stack::{asks, on_top, tells, that_count};
+use crate::way::facing::Looks;
+use crate::way::follow::all_of;
 
 /// What is done to get from a time to a picture. All up to the last two is done for one grain
 /// after another, and those for everything once that is known.

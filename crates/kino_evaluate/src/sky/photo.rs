@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use kino_document::{FoundSun, Sky};
 
-use crate::surface::Picture;
+use crate::look::surface::Picture;
 
 /// What a scene says about the photo that its sky is.
 #[derive(Clone, Debug, PartialEq)]

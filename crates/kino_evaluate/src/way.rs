@@ -1,14 +1,24 @@
 //! The points of a motion, and which way they lead at which moment.
 
+pub(crate) mod facing;
+pub(crate) mod follow;
+pub(crate) mod legs;
+pub(crate) mod opened;
+pub(crate) mod path;
+pub(crate) mod progress;
+pub(crate) mod rig;
+pub(crate) mod trace;
+pub(crate) mod trail;
+
 use std::cell::OnceCell;
 use std::ops::Range;
 
 use kino_document::{Calc, During, Early, Layer, LayerId, Motion, PlacementId, Point, Project};
 use kino_math::{Bezier, Time, add, length, on_curve, subtract};
 
-use crate::follow::follows;
-use crate::path::{Corners, Path, SAME};
-use crate::progress::{Stop, progress, reaches};
+use crate::way::follow::follows;
+use crate::way::path::{Corners, Path, SAME};
+use crate::way::progress::{Stop, progress, reaches};
 
 /// The layer that was made by hand and counts, and the points of its path.
 #[must_use]

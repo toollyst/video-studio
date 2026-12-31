@@ -8,13 +8,13 @@ use kino_frame::MeshKey;
 use kino_math::{FrameRate, Time};
 use kino_mesh::Solid;
 
-use crate::follow::Moment;
-use crate::in_shot::InShot;
+use crate::film::in_shot::InShot;
 use crate::order::{Needs, Order};
 use crate::still::{StillOne, Stills};
-use crate::trace::Trace;
-use crate::trail::{Frames, Trails};
 use crate::way::Track;
+use crate::way::follow::Moment;
+use crate::way::trace::Trace;
+use crate::way::trail::{Frames, Trails};
 
 /// The number of a layer, and its path.
 type Tracks = Vec<(usize, Rc<Track>)>;

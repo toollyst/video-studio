@@ -6,56 +6,30 @@
 mod answer;
 mod ask;
 mod clock;
-#[cfg(test)]
-mod clock_tests;
-#[cfg(test)]
-mod covered_tests;
 mod engine;
 mod film;
 mod follow;
-#[cfg(test)]
-mod follow_tests;
-#[cfg(test)]
-mod here_tests;
 mod info;
-#[cfg(test)]
-mod kept_tests;
 mod keys;
 mod landing;
 mod legs;
-#[cfg(test)]
-mod legs_tests;
 mod lens;
-#[cfg(test)]
-mod lens_tests;
-#[cfg(test)]
-mod limit_tests;
 mod material;
 mod mesh;
-#[cfg(test)]
-mod old_tests;
 mod outline;
 mod pace;
 mod pick;
 mod picture_file;
 mod problems;
 mod rig;
-#[cfg(test)]
-mod rig_tests;
 mod rows;
-#[cfg(test)]
-mod rows_tests;
 mod same_everywhere;
 mod sample;
 mod set;
-#[cfg(test)]
-mod shake_tests;
 mod sky;
-#[cfg(test)]
-mod sound_tests;
 mod sounds;
 #[cfg(test)]
-mod time_tests;
+mod tests;
 
 pub use answer::files_as_text;
 pub use ask::{LeftOut, where_is};

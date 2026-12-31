@@ -1,23 +1,31 @@
 //! Who says what a value is, and which of them counts.
 
+pub(crate) mod bake;
+pub(crate) mod drawn;
+pub(crate) mod fit;
+pub(crate) mod keys;
+pub(crate) mod place;
+pub(crate) mod same;
+pub(crate) mod stack;
+
 use kino_document::{
     ANGLES, Channel, Entity, Field, Json, Key, Keyed, Layer, LayerId, Motion, Own, PLACES, Place,
     Placement, PlacementId, Project, Rule, SceneId, Turn,
 };
 use kino_math::{AxisOrder, Quat, Time};
 
-use crate::bake::path_in;
-use crate::drawn::as_drawn;
-use crate::facing::read_on_path;
-use crate::fit::angles_at;
-use crate::follow::follows;
 use crate::kept::Kept;
-use crate::keys::{keys_at, numbers_of};
-use crate::place::places_at;
-use crate::stack::{
+use crate::layers::bake::path_in;
+use crate::layers::drawn::as_drawn;
+use crate::layers::fit::angles_at;
+use crate::layers::keys::{keys_at, numbers_of};
+use crate::layers::place::places_at;
+use crate::layers::stack::{
     Laid, Now, adds, angle_hidden, covered, is_alone, order_of, places, plain, row, stack,
     that_count, that_lean, value,
 };
+use crate::way::facing::read_on_path;
+use crate::way::follow::follows;
 use crate::way::{goes_somewhere, layer_of};
 
 /// All that can say what a value is, the one that counts first: only this moment, only this shot,

@@ -9,7 +9,7 @@ use crate::Drag;
 
 // The tests here need only a part of it.
 #[allow(dead_code)]
-#[path = "../../kino_commands/src/random.rs"]
+#[path = "../../kino_commands/src/tests/random.rs"]
 pub mod random;
 use random::{Dice, envelope, some_args};
 

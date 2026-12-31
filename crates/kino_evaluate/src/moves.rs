@@ -10,10 +10,10 @@ use kino_document::{
     Part, Path, Placement, Point, Position, Show, Take, Target, Tile, TurnAxes, Variants,
 };
 
+use crate::layers::stack::that_count;
+use crate::look::surface::changes;
 use crate::scene::is_measured;
-use crate::stack::that_count;
 use crate::stand::Found;
-use crate::surface::changes;
 
 /// Whether it moves by itself. Whether what it needs does is for the order to say.
 pub(crate) fn moves_itself(found: &Found) -> bool {

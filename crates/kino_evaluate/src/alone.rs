@@ -4,11 +4,11 @@ use kino_document::{EntityId, PlacementId, Project, Small};
 use kino_frame::{Camera, PaintKey, Place, Thing};
 use kino_math::{Mat3, Time, add, cos, cross, length, sin, sqrt, subtract, unit};
 
-use crate::bodies::{Stood, all_of};
-use crate::color::{chosen_finish, grey};
-use crate::facing::apply;
+use crate::look::bodies::{Stood, all_of};
+use crate::look::color::{chosen_finish, grey};
+use crate::look::shape::Form;
 use crate::scene::{SceneMoment, What};
-use crate::shape::Form;
+use crate::way::facing::apply;
 
 /// One entity at the origin in front of grey, big enough to fill a picture of this shape. What
 /// has no shape leaves only the grey, and `left_out` says why.

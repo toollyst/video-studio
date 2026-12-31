@@ -21,7 +21,7 @@ mod painter;
 #[path = "parts_tests.rs"]
 mod parts_tests;
 #[allow(dead_code)]
-#[path = "../../kino_commands/src/random.rs"]
+#[path = "../../kino_commands/src/tests/random.rs"]
 mod random;
 
 /// Somebody who works on a project, and all that was written down about it.
