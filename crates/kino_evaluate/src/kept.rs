@@ -41,6 +41,8 @@ pub struct Kept {
     pub(crate) inside: bool,
     /// Whether somebody only looks at where things are, and not at how fast.
     pub(crate) no_speeds: bool,
+    /// Whether somebody only looks at where things are, and not at how much light there is.
+    pub(crate) no_light: bool,
     /// The triangles of the shapes that rays came near. A key stands for the same shape always.
     pub(crate) solids: Vec<(MeshKey, Rc<Solid>)>,
     /// The paths that somebody saw, each in one of its layers, in the order of those.
@@ -72,6 +74,15 @@ pub struct Kept {
 }
 
 impl Kept {
+    /// For whoever looks at where things are, and not at how much light there is: to measure a sky
+    /// takes long. All that is evaluated in there is as bright as a sunny day.
+    pub fn unlit<T>(&mut self, look: impl FnOnce(&mut Self) -> T) -> T {
+        let was = std::mem::replace(&mut self.no_light, true);
+        let is = look(self);
+        self.no_light = was;
+        is
+    }
+
     /// Forgets what is not so in this project any more.
     pub(crate) fn catch_up(&mut self, project: &Project) {
         let number = project.number();

@@ -171,7 +171,9 @@ pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Res
             these.iter().try_for_each(|id| there(project, *id))?;
             shows(project, args.shot, |shown| shown == scene)?;
             let t = args.t.unwrap_or_default();
-            let is = kept.evaluate_in_shot(project, args.shot, (scene, t), Through::Camera(None));
+            let through = Through::Camera(None);
+            let is =
+                kept.unlit(|kept| kept.evaluate_in_shot(project, args.shot, (scene, t), through));
             let (kept, project) = kept.in_shot(project, args.shot);
             above_these(kept, project, (scene, t, &is), &these, q, aspect)
         }

@@ -343,7 +343,7 @@ impl Kept {
     ) -> SceneMoment {
         let stills = self.stills(project, scene);
         let standing = Standing::with(self, project, scene, &stills, time);
-        seen_through(&standing, &stills, through.into())
+        seen_through(&standing, &stills, through.into(), !self.no_light)
     }
 
     /// See [`whereabouts`].
@@ -464,8 +464,14 @@ fn shows(stands: &Stands, one: Seen, say: &mut Vec<String>) -> Option<Shows> {
     }
 }
 
-/// Everything that moves, put together with what stands still.
-fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> SceneMoment {
+/// Everything that moves, put together with what stands still. Without `light` it is as bright as
+/// on a sunny day, because to measure a sky takes long.
+fn seen_through(
+    standing: &Standing,
+    stills: &Stills,
+    through: Through,
+    light: bool,
+) -> SceneMoment {
     let (project, scene) = (standing.project, standing.scene);
     let (camera, view) = match through {
         Through::Camera(camera) => (camera, None),
@@ -575,7 +581,7 @@ fn seen_through(standing: &Standing, stills: &Stills, through: Through) -> Scene
     }
     let lights = lights.into_iter().map(|(_, light)| light);
     all.moment.lights.extend(lights);
-    all.moment.ev = of.map_or(Camera::SUNNY, |scene| {
+    all.moment.ev = of.filter(|_| light).map_or(Camera::SUNNY, |scene| {
         ev_under(project, scene, all.hour.as_ref(), own)
     });
     all.moment.camera.ev = all.moment.ev;

@@ -67,8 +67,10 @@ impl Kept {
         let rate = rate_of(project, shot);
         let mut look = |by: i64| {
             let time = at(Time::from_flicks(by));
-            let is = self.evaluate_as_seen(project, shot, (scene, time), through.clone());
-            is.moment
+            self.unlit(|kept| {
+                kept.evaluate_as_seen(project, shot, (scene, time), through.clone())
+                    .moment
+            })
         };
         // What comes at the very moment in which it closes is not seen any more.
         let to = rate.share(to).flicks();
@@ -84,7 +86,13 @@ fn opened(
     last: &Moment,
     before: impl FnOnce() -> Moment,
 ) -> Option<Opened> {
-    let mut cameras = [first.camera, last.camera];
+    // It takes one picture, with one exposure.
+    let its = now.camera;
+    let mut cameras = [first.camera, last.camera].map(|end| Camera {
+        ev: its.ev,
+        exposure: its.exposure,
+        ..end
+    });
     let ends = [first, last].map(|end| there(&now.things, &end.things));
     let mut places: Vec<_> = (now.things.iter().enumerate())
         .map(|(n, thing)| {

@@ -38,7 +38,8 @@ fn to_ground(work: &mut Work, args: ToGround) -> Done {
     let Here { scene, t, shot } = here;
     let project = &*work.project;
     let (mut all, mut rays) = (Kept::default(), Kept::default());
-    let is = all.evaluate_in_shot(project, shot, (scene, t), Through::Camera(None));
+    let is =
+        all.unlit(|all| all.evaluate_in_shot(project, shot, (scene, t), Through::Camera(None)));
     let (kept, seen) = all.in_shot(project, shot);
     let (mut ground, feet) = Ground::new(&mut rays, project, (scene, &is), &these);
     let mut goes = Vec::new();

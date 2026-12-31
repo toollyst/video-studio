@@ -68,7 +68,7 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
             }
         }
     }
-    all_the_time(kept, project, scene, &mut places);
+    kept.unlit(|kept| all_the_time(kept, project, scene, &mut places));
     all_of_these(&places, q, aspect, 10.0)
 }
 

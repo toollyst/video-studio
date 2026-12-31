@@ -196,6 +196,7 @@ impl Kept {
         let Some(own) = &mut self.shot else {
             unreachable!("it was made just now");
         };
+        own.kept.no_light = self.no_light;
         let mut all = own.kept.evaluate_scene(&own.is, scene, through, time);
         // Its copy has no film.
         all.moment.finish = chosen_finish(project, None);

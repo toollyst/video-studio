@@ -134,7 +134,9 @@ pub struct Around<'a> {
 ///
 /// {"name":"timeline.rows", "args":{"film":"fi_…"}}
 /// {"rows":[{"placement":"pl_…", "scene":"sc_…", "bars":[[0,1763999999]],
-///           "marks":[{"at":0, "shot":"sh_…", "t":0, "point":"pt_…"}], "of":3}], "more":0, "used":[]}
+///           "marks":[{"at":0, "shot":"sh_…", "placement":"pl_…", "t":0, "point":"pt_…", "n":1,
+///                     "passes":false}], "of":3}],
+///  "cameras":null, "first":0, "all":1, "more":0, "used":[]}
 ///
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
@@ -262,7 +264,8 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             there(project, id)?;
             let scene = project.placements[&id].0;
             let mut kept = around.kept.borrow_mut();
-            let is = kept.evaluate_scene(project, scene, Through::Camera(None), t);
+            let through = Through::Camera(None);
+            let is = kept.unlit(|kept| kept.evaluate_scene(project, scene, through, t));
             let at = under(&mut kept, project, (scene, &is), id);
             Ok(object([("at", at.write())]))
         }

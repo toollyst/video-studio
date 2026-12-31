@@ -90,7 +90,8 @@ impl Here {
     pub fn boxes(&self, project: &Project, these: &[PlacementId]) -> Vec<(PlacementId, Reach)> {
         let mut kept = Kept::default();
         let at = (self.scene, self.t);
-        let is = kept.evaluate_in_shot(project, self.shot, at, Through::Camera(None));
+        let is =
+            kept.unlit(|kept| kept.evaluate_in_shot(project, self.shot, at, Through::Camera(None)));
         let all = boxes(&mut Kept::default(), project, (self.scene, &is), these);
         let (kept, seen) = kept.in_shot(project, self.shot);
         let known = all.into_iter().map(|(id, is)| {

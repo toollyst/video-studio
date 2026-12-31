@@ -87,7 +87,8 @@ impl Engine {
                 .map(|(color, frames)| {
                     let far = rate.start_of(frames.abs()).flicks() * frames.signum();
                     let time = Time::from_flicks(time.flicks().saturating_add(far));
-                    let mut then = kept.evaluate_scene(project, scene, None, time);
+                    let mut then =
+                        kept.unlit(|kept| kept.evaluate_scene(project, scene, None, time));
                     let is_new = |thing: &Thing| {
                         let is = (thing.mesh, thing.place);
                         let at = seen.binary_search_by_key(&thing.number, |(number, _)| *number);

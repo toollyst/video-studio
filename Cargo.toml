@@ -141,9 +141,9 @@ opt-level = 3
 [profile.dev.package.generic-array]
 debug = false
 opt-level = 3
-# Tens of thousands of films are cut and looked at frame by frame.
+# Tens of thousands of films are cut and looked at frame by frame, many of them under a sky.
 [profile.dev.package.kino_evaluate]
-opt-level = 1
+opt-level = 2
 # Hundreds of thousands of colors are worked out twice, here and on the card.
 [profile.dev.package.kino_finish]
 opt-level = 2
