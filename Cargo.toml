@@ -68,8 +68,11 @@ disallowed_methods = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# What others wrote is built once and kept. Every program that draws reads its shaders with it, and
+# every number and every letter of a project goes through it.
 [profile.dev.package."*"]
 debug = false
+opt-level = 2
 
 # Without this, a second of film takes minutes. Much of the encoder is generic and only becomes
 # machine code in the crate that uses it, which is kino_media.
@@ -89,23 +92,14 @@ opt-level = 3
 # And through those of a shape.
 [profile.dev.package.kino_mesh]
 opt-level = 2
-[profile.dev.package.exr]
-debug = false
-opt-level = 3
-[profile.dev.package.zune-jpeg]
-debug = false
-opt-level = 3
-[profile.dev.package.image-webp]
-debug = false
-opt-level = 3
-[profile.dev.package.png]
-debug = false
-opt-level = 3
+# Minutes of sound are mixed and read again.
+[profile.dev.package.kino_audio]
+opt-level = 2
+# Its tests compare every point of whole films.
+[profile.dev.package.kino_cli]
+opt-level = 2
 
 # The tests read the same journals thousands of times.
-[profile.dev.package.sha2]
-debug = false
-opt-level = 3
 [profile.dev.package.kino_document]
 opt-level = 2
 [profile.dev.package.kino_store]
@@ -116,38 +110,11 @@ opt-level = 1
 opt-level = 1
 [profile.dev.package.kino_math]
 opt-level = 3
-# Small, and called for every number and every letter of a project.
-[profile.dev.package.serde_json]
-debug = false
-opt-level = 3
-[profile.dev.package.serde_core]
-debug = false
-opt-level = 3
-[profile.dev.package.itoa]
-debug = false
-opt-level = 3
-[profile.dev.package.zmij]
-debug = false
-opt-level = 3
-[profile.dev.package.memchr]
-debug = false
-opt-level = 3
-[profile.dev.package.digest]
-debug = false
-opt-level = 3
-[profile.dev.package.block-buffer]
-debug = false
-opt-level = 3
-[profile.dev.package.generic-array]
-debug = false
-opt-level = 3
 # Tens of thousands of films are cut and looked at frame by frame, many of them under a sky.
 [profile.dev.package.kino_evaluate]
 opt-level = 2
 # Hundreds of thousands of colors are worked out twice, here and on the card.
 [profile.dev.package.kino_finish]
-opt-level = 2
-[profile.dev.package.libm]
 opt-level = 2
 # What surfaces do with light is added up again.
 [profile.dev.package.kino_shade]

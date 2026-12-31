@@ -1,6 +1,8 @@
 //! Commands that anybody might give, in any order. They come from what every command says it
 //! needs, so a new one is in the tests by itself. `kino_session` uses this file too.
 
+use std::sync::LazyLock;
+
 use kino_document::{
     ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId,
     Project, RowId, TrackId, Value,
@@ -44,9 +46,15 @@ pub fn some_command(project: &Project, dice: &mut Dice) -> Option<(&'static str,
 
 /// `depth` is in how many batches it is.
 fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str, String)> {
-    let all = about().filter(|one| names().any(|name| name == one.name));
-    let all: Vec<_> = all.filter(|one| depth < 2 || one.name != "batch").collect();
-    let one = dice.pick(&all)?;
+    // It is asked for hundreds of thousands of times.
+    static ALL: LazyLock<[Vec<&About>; 2]> = LazyLock::new(|| {
+        let all = || about().filter(|one| names().any(|name| name == one.name));
+        [
+            all().collect(),
+            all().filter(|one| one.name != "batch").collect(),
+        ]
+    });
+    let one = dice.pick(&ALL[usize::from(depth >= 2)])?;
     // Soon there would be nothing left to do anything with.
     let ends = ["entity.delete", "placement.pin", "placement.pinOthers"];
     if ends.contains(&one.name) && dice.below(8) > 0 {

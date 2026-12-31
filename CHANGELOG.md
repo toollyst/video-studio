@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **A sky is ready sooner, and so is every change.** The light of a sky takes nearly a third less time to work out, and nearly half where the air itself changes over time. What is changed in a project is written down nearly twice as quickly. Nothing looks different. *Try:* an hour of the day that passes in a shot, and play.
+  **하늘도, 고친 것도 더 빨리 됩니다.** 하늘의 빛을 계산하는 시간이 거의 3분의 1 줄었고, 공기까지 시간에 따라 바뀔 때는 거의 절반이 됐습니다. 프로젝트에서 고친 것을 적는 일은 거의 두 배 빨라졌습니다. 보이는 것은 그대로입니다. *해 보기:* 샷 안에서 시각이 흐르게 하고 재생합니다.
 - **What is blurred is as soft as its own distance says.** The edge of a near thing got too sharp in front of a wall that was a little blurred too, and had a step where the floor behind it became sharp. The same is right now for things that are all behind the sharp place. *Try:* a ball close to the camera with the floor behind it, "Aperture" 1.4, sharp on something far away.
   **흐림은 그것이 놓인 거리만 따릅니다.** 가까운 것의 가장자리가 조금 흐린 벽 앞에서는 너무 또렷했고, 뒤의 바닥이 또렷해지는 자리에서는 계단이 졌습니다. 초점보다 뒤에 있는 것끼리도 같이 고쳤습니다. *해 보기:* 카메라 가까이에 공을 두고 "Aperture"를 1.4로, 초점은 먼 것에 맞춥니다.
 - **Focus goes over to something far away as softly as to something near.** All of the change was seen in the first frame when the next thing was very far away, as the sky is. Now each frame takes as much of it. *Try:* "Press what is sharp" on something near, a second later on the sky, and play.

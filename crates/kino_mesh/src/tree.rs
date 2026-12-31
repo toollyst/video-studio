@@ -194,10 +194,21 @@ impl Tree {
 fn divide(boxes: &[Bounds], its: &mut [u32]) -> Option<usize> {
     let middles = its.iter().map(|one| middle(boxes[*one as usize]));
     let [least, most] = middles.fold(NOTHING, |all, p| around(all, [p; 2]));
-    let slice = |axis: usize, one: u32| {
-        let part = (middle(boxes[one as usize])[axis] - least[axis]) / (most[axis] - least[axis]);
+    let slice = |axis: usize, middle: [f32; 3]| {
+        let part = (middle[axis] - least[axis]) / (most[axis] - least[axis]);
         ((part * SLICES as f32) as usize).min(SLICES - 1)
     };
+    // Every box is only fetched once for all three.
+    let mut slices = [[(NOTHING, 0); SLICES]; 3];
+    for one in &*its {
+        let its = boxes[*one as usize];
+        let middle = middle(its);
+        for (axis, slices) in slices.iter_mut().enumerate() {
+            let (bounds, count) = &mut slices[slice(axis, middle)];
+            *bounds = around(*bounds, its);
+            *count += 1;
+        }
+    }
     let mut best: Option<(f32, usize, usize)> = None;
     for axis in 0..3 {
         // Where one of them is no number they are not wide either.
@@ -205,12 +216,7 @@ fn divide(boxes: &[Bounds], its: &mut [u32]) -> Option<usize> {
         if !is_wide {
             continue;
         }
-        let mut slices = [(NOTHING, 0); SLICES];
-        for one in &*its {
-            let (bounds, count) = &mut slices[slice(axis, *one)];
-            *bounds = around(*bounds, boxes[*one as usize]);
-            *count += 1;
-        }
+        let slices = &slices[axis];
         // What it costs to look at all from each slice on, and then at all before it.
         let (mut after, mut all) = ([0.0; SLICES], (NOTHING, 0));
         for at in (1..SLICES).rev() {
@@ -230,7 +236,7 @@ fn divide(boxes: &[Bounds], its: &mut [u32]) -> Option<usize> {
     let (_, axis, at) = best?;
     let mut left = 0;
     for i in 0..its.len() {
-        if slice(axis, its[i]) < at {
+        if slice(axis, middle(boxes[its[i] as usize])) < at {
             its.swap(i, left);
             left += 1;
         }

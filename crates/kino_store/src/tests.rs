@@ -32,6 +32,8 @@ struct Life<D: Disk> {
     now: u64,
     /// The project after every command that changed it. The first one is from before.
     states: Vec<Files>,
+    /// Whether it writes these down. In a large project that takes longer than all the rest.
+    remembers: bool,
 }
 
 impl<D: Disk> Life<D> {
@@ -43,6 +45,7 @@ impl<D: Disk> Life<D> {
             history: found.history,
             now: 0,
             states: vec![found.files],
+            remembers: true,
         }
     }
 
@@ -51,7 +54,9 @@ impl<D: Disk> Life<D> {
         let files = self.project.to_files();
         let (project, history) = (&mut self.project, &mut self.history);
         let after = |_, project: &Project, history: &mut History| {
-            self.states.push(project.to_files());
+            if self.remembers {
+                self.states.push(project.to_files());
+            }
             self.store.keep(history)?;
             self.store.sync()
         };
@@ -64,11 +69,8 @@ impl<D: Disk> Life<D> {
             when: Some(7),
             ..said
         };
-        if self
-            .history
-            .run(&mut self.project, said)
-            .is_ok_and(|touched| !touched.is_empty())
-        {
+        let done = self.history.run(&mut self.project, said);
+        if done.is_ok_and(|touched| !touched.is_empty()) && self.remembers {
             self.states.push(self.project.to_files());
         }
         self.store.keep(&mut self.history)?;
@@ -592,8 +594,11 @@ fn how_long_it_rests_and_how_many_steps_come_back_is_said() {
 #[test]
 fn files_are_written_after_a_rest_or_many_commands() {
     let mut life = Life::new(Memory::new(two_shots()));
+    life.remembers = false;
     let go = |life: &mut Life<Memory>, i: usize| {
-        life.text(&format!(r#"project.rename {{"name":"{i}"}}"#));
+        life.run("project.rename", &format!(r#"{{"name":"{i}"}}"#))
+            .unwrap();
+        assert_eq!(life.project.settings.name, i.to_string());
         life.tick(0).unwrap();
     };
     // How many times each file was written since the last time.
@@ -628,6 +633,7 @@ fn files_are_written_after_a_rest_or_many_commands() {
     // Nothing is written without a reason, also not when it is opened again.
     life.tick(5000).unwrap();
     assert!(life.store.disk().take_writes().is_empty());
+    life.states = vec![life.project.to_files()];
     life.again();
     life.again();
     assert!(life.store.disk().take_writes().is_empty());

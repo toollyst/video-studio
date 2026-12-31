@@ -74,6 +74,8 @@ impl AirIs {
 /// How many ways, and how many heights.
 const REACH: [usize; 2] = [128, 32];
 const MORE: [usize; 2] = [32, 16];
+/// Up and down, and around: so many ways light comes from when it was scattered more than once.
+const WAYS: [usize; 2] = [8, 4];
 
 /// The air, and all about it that does not depend on where a sun is.
 #[derive(Debug)]
@@ -84,9 +86,9 @@ pub(super) struct Air {
     /// How many times as much floats in it as on a clear day.
     haze: f64,
     /// How much light comes in from without, by how high something is and where it comes from.
-    reach: Arc<Vec<Rgb>>,
+    reach: Arc<Vec<[Rgb; REACH[0]]>>,
     /// How much of the light of the sun is there after it was scattered more than once.
-    more: Vec<Rgb>,
+    more: Vec<[Rgb; MORE[0]]>,
 }
 
 /// What a kilometer does at a height.
@@ -104,8 +106,21 @@ struct Height {
     /// How far it is at least to where the air ends, and at most.
     least: f64,
     most: f64,
-    /// Where that is in the table.
-    up: f64,
+    /// Where that is in either table.
+    up: Between,
+    more: Between,
+}
+
+/// Behind which row of a table something is, and how far on the way to the next.
+#[derive(Clone, Copy)]
+struct Between(usize, f64);
+
+impl Between {
+    fn of(x: f64, all: usize) -> Self {
+        let x = x.clamp(0.0, 1.0) * (all - 1) as f64;
+        let first = (x as usize).min(all - 2);
+        Self(first, x - first as f64)
+    }
 }
 
 impl Height {
@@ -118,7 +133,8 @@ impl Height {
             horizon: -sqrt((1.0 - (ground / r) * (ground / r)).max(0.0)),
             least: top - r,
             most: rho + whole,
-            up: rho / whole,
+            up: Between::of(rho / whole, REACH[1]),
+            more: Between::of((r - ground) / (top - ground), MORE[1]),
         }
     }
 }
@@ -154,23 +170,26 @@ impl Air {
         is.reach = match before {
             Some(before) => Arc::clone(&before.reach),
             None => {
-                let [wide, high] = REACH;
-                let all = (0..wide * high).map(|at| {
-                    let (r, mu) = is.at_reach(at % wide, at / wide);
+                let at = |x, y| {
+                    let (r, mu) = is.at_reach(x, y);
                     is.reached(r, mu)
-                });
-                Arc::new(all.collect())
+                };
+                let rows = (0..REACH[1]).map(|y| std::array::from_fn(|x| at(x, y)));
+                Arc::new(rows.collect())
             }
         };
         let AirIs { ground, top, .. } = of;
         let [wide, high] = MORE;
-        for at in 0..wide * high {
-            // Most changes while the sun goes down.
-            let mu = part(at % wide, wide) * 2.0 - 1.0;
-            let mu = mu * mu.abs();
-            let r = ground + 0.001 + part(at / wide, high) * (top - ground - 0.002);
-            is.more.push(is.scattered(r, mu));
-        }
+        let rows = (0..high).map(|y| {
+            let r = ground + 0.001 + part(y, high) * (top - ground - 0.002);
+            let ways = is.all_around(r);
+            std::array::from_fn(|x| {
+                // Most changes while the sun goes down.
+                let mu = part(x, wide) * 2.0 - 1.0;
+                is.scattered(&ways, mu * mu.abs())
+            })
+        });
+        is.more = rows.collect();
         is
     }
 
@@ -219,33 +238,42 @@ impl Air {
     /// How much of the light of a sun arrives at a height that is seen in this way. The ground
     /// covers it little by little.
     fn of_sun(&self, at: &Height, mu: f64) -> Rgb {
-        let seen = smooth((mu - at.horizon) / self.sun * 0.5 + 0.5);
-        if seen == 0.0 {
+        let over = mu - at.horizon;
+        if over <= -self.sun {
             return [0.0; 3];
         }
+        // Mostly all of it is there.
+        let seen = match over < self.sun {
+            true => smooth(over / self.sun * 0.5 + 0.5),
+            false => 1.0,
+        };
         let x = (self.to_top(at.r, mu.max(at.horizon)) - at.least) / (at.most - at.least);
-        look_up(&self.reach, REACH, [x, at.up]).map(|x| x * seen)
+        look_up(&self.reach, at.up, x).map(|x| x * seen)
     }
 
-    fn scattered_more(&self, r: f64, mu: f64) -> Rgb {
-        let y = (r - self.is.ground) / (self.is.top - self.is.ground);
+    fn scattered_more(&self, at: &Height, mu: f64) -> Rgb {
         let x = sqrt(mu.abs()) * mu.signum();
-        look_up(&self.more, MORE, [x * 0.5 + 0.5, y])
+        look_up(&self.more, at.more, x * 0.5 + 0.5)
     }
 
-    /// What of the light of a sun of 1 lux is at such a place after any number of times, on the
-    /// assumption that it comes from everywhere the same.
-    fn scattered(&self, r: f64, sun: f64) -> Rgb {
-        const WAYS: [usize; 2] = [8, 4];
-        let (mut light, mut again) = ([0.0; 3], [0.0; 3]);
-        for n in 0..WAYS[0] {
+    /// The ways from such a place, each with the sine of how high it goes.
+    fn all_around(&self, r: f64) -> [(f64, Way); WAYS[0]] {
+        std::array::from_fn(|n| {
             let mu = (n as f64 + 0.5) / WAYS[0] as f64 * 2.0 - 1.0;
-            let way = self.way(r, mu, 16);
+            (mu, self.way(r, mu, 16))
+        })
+    }
+
+    /// What of the light of a sun of 1 lux is there after any number of times, on the assumption
+    /// that it comes from everywhere the same.
+    fn scattered(&self, ways: &[(f64, Way)], sun: f64) -> Rgb {
+        let (mut light, mut again) = ([0.0; 3], [0.0; 3]);
+        for (mu, way) in ways {
             for k in 0..WAYS[1] {
                 let turn = (k as f64 + 0.5) / WAYS[1] as f64 * PI;
                 let flat = sqrt((1.0 - mu * mu) * (1.0 - sun * sun));
                 let angle = mu * sun + flat * kino_math::cos(turn);
-                let (is, back) = self.along(&way, sun, angle, true);
+                let (is, back) = self.along(way, sun, angle, true);
                 light = [0, 1, 2].map(|i| light[i] + is[i]);
                 again = [0, 1, 2].map(|i| again[i] + back[i]);
             }
@@ -305,7 +333,7 @@ impl Air {
             let arrives = self.of_sun(at, high);
             let more = match even {
                 true => [0.0; 3],
-                false => self.scattered_more(at.r, high),
+                false => self.scattered_more(at, high),
             };
             for i in 0..3 {
                 let all = here.air[i] + here.dust[i];
@@ -370,17 +398,15 @@ pub(super) fn smooth(x: f64) -> f64 {
     x * x * (3.0 - 2.0 * x)
 }
 
-fn look_up(table: &[Rgb], [wide, high]: [usize; 2], at: [f64; 2]) -> Rgb {
-    let place = |x: f64, all: usize| {
-        let x = x.clamp(0.0, 1.0) * (all - 1) as f64;
-        let first = (x as usize).min(all - 2);
-        (first, x - first as f64)
-    };
-    let ((x, f), (y, g)) = (place(at[0], wide), place(at[1], high));
-    let row = |y: usize| {
-        let (a, b) = (table[y * wide + x], table[y * wide + x + 1]);
+/// What is in a table, `x` of the way along it and between two of its rows.
+#[inline]
+fn look_up<const WIDE: usize>(table: &[[Rgb; WIDE]], Between(y, g): Between, x: f64) -> Rgb {
+    let Between(x, f) = Between::of(x, WIDE);
+    let two = &table[y..y + 2];
+    let row = |row: &[Rgb; WIDE]| {
+        let (a, b) = (row[x], row[x + 1]);
         [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * f)
     };
-    let (a, b) = (row(y), row(y + 1));
+    let (a, b) = (row(&two[0]), row(&two[1]));
     [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * g)
 }

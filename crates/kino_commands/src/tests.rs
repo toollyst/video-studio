@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use kino_document::{
     At, Body, Field, Files, Json, LayerId, Parent, Place, Placement, PlacementId, Project, SceneId,
@@ -21,6 +22,15 @@ pub struct World {
 impl World {
     /// The two shots, and in them what a newer version may have written.
     pub fn new() -> Self {
+        // Thousands of them begin in this way.
+        static PROJECT: LazyLock<Project> = LazyLock::new(World::first);
+        Self {
+            project: PROJECT.clone(),
+            history: History::default(),
+        }
+    }
+
+    fn first() -> Project {
         let mut files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
         for bytes in files.values_mut() {
             let text = String::from_utf8(bytes.clone()).unwrap();
@@ -37,14 +47,10 @@ impl World {
             *bytes = text.into_bytes();
         }
         let project = Project::open(&files).unwrap().0;
-        let world = Self {
-            project,
-            history: History::default(),
-        };
-        let written = world.project.to_files();
+        let written = project.to_files();
         let count = |bytes: &Vec<u8>| str::from_utf8(bytes).unwrap().matches("newer").count();
         assert_eq!(written.values().map(count).sum::<usize>(), 3);
-        world
+        project
     }
 
     pub fn run(&mut self, name: &str, args: &str) -> Result<Vec<Place>, Refusal> {

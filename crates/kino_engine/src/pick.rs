@@ -583,6 +583,8 @@ mod tests {
         points[3].out = Some([0.008, 0.0, 0.0]);
         let points = points.clone();
         let line = kino_evaluate::way_of(&project, id, None).curves;
+        // As in the app, where it is the same for as long as nothing changes.
+        let kept = RefCell::default();
         let far = |view: &View, aspect: f64, open: Option<PointId>, point: [f64; 2]| {
             let args = Pick {
                 inside: None,
@@ -601,7 +603,6 @@ mod tests {
                 pinned: None,
                 into: None,
             };
-            let kept = RefCell::default();
             let path = answer_pick(&project, &kept, args)
                 .unwrap()
                 .get("path")

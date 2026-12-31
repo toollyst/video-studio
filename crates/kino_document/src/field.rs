@@ -1,7 +1,9 @@
 //! How a value becomes JSON and back, and the one list of fields that makes a record.
 
 use std::any::Any;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use kino_math::Time;
@@ -179,6 +181,43 @@ pub trait Record {
     fn values_mut<'a>(&'a mut self, to: &mut Vec<&'a mut dyn Field>) -> &'a mut Unknown;
     /// Another one with nothing in it.
     fn usual(&self) -> Box<dyn Record>;
+    /// Which of them it is: where the function is that makes the usual one. Where two are the same,
+    /// so is what they make.
+    fn kind(&self) -> usize;
+}
+
+thread_local! {
+    /// What is usual in each kind of record, as it would stand in a file. It never changes, and
+    /// every record that is written is held against it. By kind; a map would be larger.
+    static USUAL: RefCell<Vec<(usize, Rc<[Json]>)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn usual(record: &dyn Record) -> Rc<[Json]> {
+    let kind = record.kind();
+    let known = |known: &Vec<(usize, Rc<[Json]>)>| {
+        let at = known.partition_point(|(one, _)| *one < kind);
+        (
+            at,
+            known
+                .get(at)
+                .filter(|one| one.0 == kind)
+                .map(|one| one.1.clone()),
+        )
+    };
+    if let (_, Some(known)) = USUAL.with_borrow(known) {
+        return known;
+    }
+    // There can be other records in it, which come into the list meanwhile.
+    let all: Rc<[Json]> = record
+        .usual()
+        .all()
+        .0
+        .iter()
+        .map(|one| one.write())
+        .collect();
+    let new = (kind, all.clone());
+    USUAL.with_borrow_mut(|all| all.insert(known(all).0, new));
+    all
 }
 
 impl dyn Record + '_ {
@@ -260,12 +299,12 @@ pub fn renew_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Read 
 
 /// See [`Field::write`]. What is usual is left out.
 pub fn write_record(record: &dyn Record) -> Json {
-    let usual = record.usual();
-    let ((fields, unknown), (usual, _)) = (record.all(), usual.all());
+    let usual = usual(record);
+    let (fields, unknown) = record.all();
     let mut to = Vec::new();
-    for ((column, field), usual) in record.columns().iter().zip(fields).zip(usual) {
+    for ((column, field), usual) in record.columns().iter().zip(fields).zip(&*usual) {
         let json = field.write();
-        if column.needed || json != usual.write() {
+        if column.needed || json != *usual {
             to.push((column.name.into(), json));
         }
     }
@@ -344,6 +383,10 @@ macro_rules! record {
             }
             fn usual(&self) -> Box<dyn $crate::field::Record> {
                 Box::new(Self::default())
+            }
+            fn kind(&self) -> usize {
+                let usual: fn(&Self) -> Box<dyn $crate::field::Record> = Self::usual;
+                usual as usize
             }
         }
         impl $(<$t: $crate::field::Field + Default + 'static>)? $crate::field::Field for $record $(<$t>)? {

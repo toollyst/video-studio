@@ -309,18 +309,33 @@ fn what_is_round_looks_the_same_way_on_both_sides_of_a_line() {
     let edge = 2.0 * sin(PI / 8.0) - 1e-3;
     for Known { called, model, .. } in all() {
         let mesh = model.draw(0).mesh;
-        let bits = |at: u32| mesh.points[at as usize].map(|x| (x + 0.0).to_bits());
-        let mut seen: BTreeMap<_, [[f64; 3]; 3]> = BTreeMap::new();
+        // Points at the same place are one.
+        let bits = |at: &u32| mesh.points[*at as usize].map(|x| (x + 0.0).to_bits());
+        let mut all: Vec<u32> = (0..u32::try_from(mesh.points.len()).unwrap()).collect();
+        all.sort_unstable_by_key(bits);
+        let mut place = vec![0_u32; all.len()];
+        for (n, same) in (0..).zip(all.chunk_by(|a, b| bits(a) == bits(b))) {
+            same.iter().for_each(|at| place[*at as usize] = n);
+        }
+        // The same line twice stands next to each other once they are in order.
+        let mut lines = Vec::with_capacity(mesh.triangles.len() * 3);
         for triangle in &mesh.triangles {
             for (from, to) in [(0, 1), (1, 2), (2, 0)] {
                 let mut ends = [triangle[from], triangle[to]];
-                ends.sort_unstable_by_key(|at| bits(*at));
+                ends.sort_unstable_by_key(|at| place[*at as usize]);
                 // As the graphics card has it, some way from one to the other.
                 let [a, b] = ends.map(|at| mesh.normals[at as usize].map(f64::from));
                 let on = |part: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * part);
                 let is = [0.05, 0.5, 0.95].map(|part| unit(on(part)).unwrap());
-                let other = seen.entry(ends.map(bits)).or_insert(is);
-                for (is, other) in is.iter().zip(other) {
+                lines.push((ends.map(|at| place[at as usize]), is));
+            }
+        }
+        let mut order: Vec<_> = (0..).zip(&lines).map(|(n, one)| (one.0, n)).collect();
+        order.sort_unstable();
+        for same in order.chunk_by(|a, b| a.0 == b.0) {
+            let looks = |n: usize| lines[same[n].1].1;
+            for n in 1..same.len() {
+                for (is, other) in looks(n).iter().zip(&looks(0)) {
                     let apart = length(subtract(*is, *other));
                     assert!(apart < 1e-4 || apart > edge, "{called}: {apart}");
                 }
