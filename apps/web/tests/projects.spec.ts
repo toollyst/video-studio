@@ -169,6 +169,9 @@ test("projects open again as they were left, and that changes nothing in them", 
   for (let undone = 0; undone < 3; undone++) await press(page, "Undo");
   await expect(button(page, "Undo")).toBeDisabled();
   await expect(entity(page)).toHaveText("Floor (background)");
+  // A page that never showed the list knows the names in it too.
+  await press(page, "New: 3D");
+  await expect(title(page)).toHaveText("Untitled 4");
   expect(asked).toEqual([]);
 });
 

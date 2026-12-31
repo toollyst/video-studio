@@ -539,3 +539,16 @@ test("reloading, going away and back, and another project keep it whole", async 
   expect(await add(first, "Yes")).toMatch(isDone);
   await same(second, await files(first));
 });
+
+test("a new project gets no name that one from another tab has", async ({ page }) => {
+  await open(page);
+  const other = await another(page);
+  // Each of them has read the names before the other one makes the next.
+  for (let n = 1; n <= 6; n++) {
+    const here = n % 2 ? page : other;
+    await press(here, "New: 3D");
+    await expect(title(here)).toHaveText(`Untitled ${n}`);
+    expect(await add(here, "It is used")).toMatch(isDone);
+    await expect(saved(here)).toHaveText("Saved");
+  }
+});

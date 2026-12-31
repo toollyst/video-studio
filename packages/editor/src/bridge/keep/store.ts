@@ -9,6 +9,7 @@ import type {
   Used,
 } from "../messages.ts";
 import { Value, type Watched } from "../watch.ts";
+import { LAST } from "./disk.ts";
 
 type Numbered = Extract<SaverSays, { n: number }>;
 const STOPPED = "the part that saves stopped";
@@ -33,7 +34,10 @@ export class Store {
   #sent = 0;
   #waiting: ((used: Used) => void)[] = [];
   #forAssets: ((all: Assets) => void)[] = [];
-  #projects = new Value<Project[]>([]);
+  #projects = new Value<Project[] | undefined>(undefined);
+  /** The projects that were open here, and those in which any page did something. */
+  #own = new Set<string>();
+  #heard = new Set<string>();
   /** The list that is read right now, and the one after that. */
   #reading: Promise<unknown> = Promise.resolve();
   #next: Promise<Project[]> | undefined;
@@ -52,11 +56,18 @@ export class Store {
       const before = this.#said;
       this.#said = data.saving;
       const { editing, project } = data.saving;
+      this.#own.add(project);
       const isSame = before?.project === project;
       if (isSame && before.editing === "tab" && editing === "here") this.#came.value = true;
       else if (!isSame || editing !== "here") this.#came.value = false;
       this.#show();
     };
+    try {
+      const all = new BroadcastChannel(LAST);
+      all.onmessage = ({ data }: MessageEvent<string | null>) => data && this.#heard.add(data);
+    } catch {
+      // Then no other page is heard.
+    }
     this.#worker.onerror = () => {
       const none = {
         folder: "",
@@ -143,9 +154,16 @@ export class Store {
     return new Promise((all) => this.#forAssets.push(all));
   }
 
-  /** The projects in the browser as they were read last. */
-  get projects(): Watched<Project[]> {
+  /** The projects in the browser as they were read last, once they were. */
+  get projects(): Watched<Project[] | undefined> {
     return this.#projects;
+  }
+
+  /** The same, and only read again when another page has one that is not among them. */
+  known(): Project[] | Promise<Project[]> {
+    const all = this.#projects.value;
+    const isKnown = (is: string) => this.#own.has(is) || all?.some(({ id }) => id === is);
+    return all && [...this.#heard].every(isKnown) ? all : this.list();
   }
 
   /**
@@ -158,8 +176,9 @@ export class Store {
       const read = this.#askFor((n) => ({ do: "list", n }));
       this.#reading = read.catch(() => {});
       return read.then((says) => {
-        this.#projects.value = "list" in says ? says.list : [];
-        return this.#projects.value;
+        const all = "list" in says ? says.list : [];
+        this.#projects.value = all;
+        return all;
       });
     });
     return this.#next;

@@ -5,6 +5,7 @@ import {
   isAsset,
   isSame,
   JOURNAL,
+  LAST,
   missing,
   name,
   PIECE,
@@ -452,11 +453,54 @@ async function removeCopies(root: Folder, isOne: (id: string) => boolean): Promi
 /** A project as it is there, and maybe its files. */
 export type Seen = Omit<Project, "open"> & { files: Packed[] };
 
-/** All projects that are there. */
+/** One that was whole when it was looked at, and what says whether it still is as it was. */
+type Known = { seen: Seen; folder: Folder; sides: Sides; parts: Folder; found: Found[] };
+const known = new WeakMap<Folder, Map<string, Known>>();
+
+/** All projects that are there. Those that nobody changed since the last time are not read again. */
 export async function list(root: Folder): Promise<Seen[]> {
   const projects = await root.getDirectoryHandle("projects").catch(missing);
-  const all = await forEach(await idsIn(projects), (id) => peek(root, id));
+  const ids = await idsIn(projects);
+  const last = known.get(root) ?? new Map<string, Known>();
+  known.set(root, last);
+  for (const id of last.keys()) if (!ids.includes(id)) last.delete(id);
+  const all = await forEach(ids, async (id) => {
+    const same = await asBefore(last.get(id));
+    return same ?? peek(root, id, false, last);
+  });
   return all.filter((one) => one !== undefined);
+}
+
+/**
+ * A project of which both tables say what they said. Every part of it that is still there is the
+ * same then but for the journal, which grows where it is. Only the first file, which has the
+ * name, is looked at all the same: it is the one that can be damaged without being gone.
+ */
+async function asBefore(it: Known | undefined): Promise<Seen | undefined> {
+  if (!it) return undefined;
+  const text = async (side: "a" | "b") => {
+    const file = await it.folder.getFileHandle(`table.${side}`).catch(missing);
+    return (await (await file?.getFile())?.text()) || undefined;
+  };
+  try {
+    const [a, b] = await Promise.all(SIDES.map(text));
+    if (a !== it.sides.a || b !== it.sides.b) return undefined;
+    const there = new Set<string>();
+    for await (const name of it.parts.keys()) there.add(name);
+    if (!it.found.every(({ handle }) => there.has(handle.name))) return undefined;
+    let { at, size } = it.seen;
+    for (const { path, handle, file } of it.found) {
+      if (path !== JOURNAL && path !== "project.json") continue;
+      const now = await handle.getFile();
+      const isSame = now.size === file.size && now.lastModified === file.lastModified;
+      if (path !== JOURNAL && !isSame) return undefined;
+      if (path === JOURNAL) [at, size] = [now.lastModified, size - file.size + now.size];
+    }
+    return { ...it.seen, at, size };
+  } catch {
+    // Somebody takes it away right now, or writes to it.
+    return undefined;
+  }
 }
 
 /** The copies of this example that nobody changed. Nothing but the tables is read for that. */
@@ -503,14 +547,19 @@ const isId = (name: string) => /^br_\w+$/.test(name);
  * Looks at a project and changes nothing, since another page can have it open. With `whole` it
  * brings its files. Gives nothing when it is not there, or was never saved to the end.
  */
-export async function peek(root: Folder, id: string, whole = false): Promise<Seen | undefined> {
+export async function peek(
+  root: Folder,
+  id: string,
+  whole = false,
+  last?: Map<string, Known>,
+): Promise<Seen | undefined> {
   if (!isId(id)) return undefined;
   const projects = await root.getDirectoryHandle("projects").catch(missing);
   const folder = await projects?.getDirectoryHandle(id).catch(missing);
   let seen: Seen | undefined;
   // That other page can change it right now. When it is never right, that is not why.
   for (let times = 0; folder && times < 3; times++) {
-    seen = await peekInto(folder, id, whole).catch(({ message }: Error) => {
+    seen = await peekInto(folder, id, whole, last).catch(({ message }: Error) => {
       const why = `it cannot be read here: ${message}`;
       return { id, name: "", at: 0, size: 0, why, files: [] };
     });
@@ -519,8 +568,16 @@ export async function peek(root: Folder, id: string, whole = false): Promise<See
   return seen;
 }
 
-async function peekInto(folder: Folder, id: string, whole: boolean): Promise<Seen | undefined> {
-  const { all: tables, why: broken } = await readTurned<Table>(folder, "table");
+/** A file of a project, where it is and as it was. */
+type Found = { path: string; handle: FileSystemFileHandle; file: File };
+
+async function peekInto(
+  folder: Folder,
+  id: string,
+  whole: boolean,
+  last?: Map<string, Known>,
+): Promise<Seen | undefined> {
+  const { all: tables, why: broken, sides } = await readTurned<Table>(folder, "table");
   const all = tables.filter(isBegun);
   if (all.length === 0 && !broken) return undefined;
   const parts = await folder.getDirectoryHandle("parts").catch(missing);
@@ -529,10 +586,10 @@ async function peekInto(folder: Folder, id: string, whole: boolean): Promise<See
     const none = (error: Error) => (isAsset(path) ? undefined : missing(error));
     const handle = await inside?.getFileHandle(name).catch(none);
     const file = await handle?.getFile().catch(none);
-    return file ? [{ path, file }] : [];
+    return handle && file ? [{ path, handle, file }] : [];
   };
   let [table, why]: [Table | undefined, string] = [undefined, broken];
-  let found: { path: string; file: File }[] = [];
+  let found: Found[] = [];
   for (const one of all) {
     const named = Object.entries(one.files);
     const there = await forEach(named, ([path, part]) => get(path, parts, String(part)));
@@ -554,7 +611,7 @@ async function peekInto(folder: Folder, id: string, whole: boolean): Promise<See
   const files = whole ? found : [];
   // Another page can go on with these. All others stay as they are, and can be large.
   const canChange = (path: string) => table && !isAsset(path);
-  return {
+  const seen = {
     id,
     name: about.name,
     at: fileOf(JOURNAL)?.lastModified ?? 0,
@@ -565,6 +622,10 @@ async function peekInto(folder: Folder, id: string, whole: boolean): Promise<See
       return { path, bytes: canChange(path) ? new Uint8Array(await file.arrayBuffer()) : file };
     }),
   };
+  // One of which only the table before it is whole is looked at again each time.
+  if (seen.why || !parts || table !== all[0]) last?.delete(id);
+  else last?.set(id, { seen: { ...seen, files: [] }, folder, sides, parts, found });
+  return seen;
 }
 
 /** What a project is called, or why its first file says nothing. */
@@ -579,9 +640,6 @@ function nameIn(text: string | undefined): { name: string; why: string } {
     return no("cannot be read");
   }
 }
-
-/** Every page hears it here when another project becomes the last, and only one writes it. */
-export const LAST = "kino-last";
 
 /** The project that was saved last, or why nobody knows, and in which folder more was done. */
 export async function readLast(
@@ -629,7 +687,7 @@ async function writesLast(
     if (last && last.project === now.project && last.folder === now.folder) return last;
     // Whoever hears this can only read it when it is written, or when this page is gone.
     const all = new BroadcastChannel(LAST);
-    all.postMessage("");
+    all.postMessage(now.project);
     all.close();
     await writeTurned(root, "last", { format: FORMAT, n: (last?.n ?? 0) + 1, ...now });
     return last;

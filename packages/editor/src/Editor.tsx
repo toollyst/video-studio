@@ -1346,7 +1346,7 @@ export function Editor() {
       return list.value;
     },
     get projects() {
-      return store.projects.value;
+      return store.projects.value ?? [];
     },
     sound,
     get sounds() {

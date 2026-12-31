@@ -15,6 +15,8 @@ import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/keep/
 /** The files inside a browser that is gone after so many more things were done to them. */
 class Inside {
   left = Number.POSITIVE_INFINITY;
+  /** Which files were read. */
+  read: string[] = [];
   /** So many files cannot be read, because somebody else is just writing to them. */
   written = 0;
   /** Whether there is no room for what is written now. Then half of it gets there. */
@@ -66,9 +68,14 @@ class Inside {
       },
     };
     return {
+      name: path.split("/").at(-1),
       getFile: async () => {
         if (this.written > 0 && this.written--) throw new DOMException("no", "NotReadableError");
-        return new File([(all.get(path) ?? new Uint8Array()) as BlobPart], "it");
+        if (!all.has(path)) throw new DOMException("gone", "NotFoundError");
+        this.read.push(path);
+        return new File([(all.get(path) ?? new Uint8Array()) as BlobPart], "it", {
+          lastModified: 1,
+        });
       },
       createSyncAccessHandle: async () => {
         this.open.push(path);
@@ -431,6 +438,60 @@ const COPY = ".cache/pictures/9f-srgb-2";
 const cacheOf = (id: string, name = "9f-srgb-2") => `projects/${id}/cache/${name}`;
 const copiesIn = ({ all }: Inside) => [...all.keys()].filter((path) => path.includes("/cache/"));
 const partsIn = ({ all }: Inside) => [...all.keys()].filter((path) => path.includes("/parts/"));
+
+test("a list that is read again says the same as one that is read for the first time", async () => {
+  const inside = new Inside();
+  // The same place, as the worker has it.
+  const root = inside.folder();
+  const disks = ["br_1", "br_2", "br_3"].map((id) => new BrowserDisk(root, id));
+  const isRight = async (reads: number) => {
+    const all = await list(root);
+    inside.read = [];
+    // Nothing is known about a place that is new.
+    const [again, first] = [await list(root), await list(inside.folder())];
+    expect(again).toEqual(first);
+    expect(all).toEqual(first);
+    inside.read = [];
+    await list(root);
+    expect(inside.read.length).toBe(reads);
+  };
+  // Only one that can be read is not read again.
+  const all = ALL.map(([what, path, is]): Write => {
+    const text = is instanceof Uint8Array ? new TextDecoder().decode(is) : "";
+    if (text.startsWith("project.json")) return ["write", NEW, bytes(`{"name":"${text}"}`)];
+    return [what, path, is] as Write;
+  });
+  for (const write of all) for (const disk of disks) await disk.do(write);
+  // Both tables of each, its journal and its first file.
+  await isRight(12);
+  for (const write of all) {
+    await disks[1]?.do(write);
+    await isRight(12);
+  }
+  await disks[0]?.do(["append", JOURNAL, bytes("much more\n")]);
+  await isRight(12);
+  // A part can be gone, or empty, and nothing else says so.
+  const parts = [...inside.all].filter(([path]) => path.startsWith("projects/br_1/parts/"));
+  for (const [path, is] of parts) {
+    for (const now of [undefined, new Uint8Array()]) {
+      // The list says nothing of others that are empty. Only opening the project does.
+      const text = new TextDecoder().decode(is);
+      if (now && !text.startsWith('{"name"')) continue;
+      now ? inside.all.set(path, now) : inside.all.delete(path);
+      expect((await list(root))[0]).toEqual((await list(inside.folder()))[0]);
+      inside.all.set(path, is);
+      expect((await list(root))[0]?.why).toBe("");
+    }
+  }
+  // One that is damaged is always read again.
+  inside.all.set("projects/br_3/table.a", bytes("nothing"));
+  inside.all.set("projects/br_3/table.b", bytes("nothing"));
+  await list(root);
+  expect((await list(root)).map(({ why }) => !!why)).toEqual([false, false, true]);
+  // Another page takes one away.
+  for (const path of inside.all.keys()) if (path.includes("br_2/")) inside.all.delete(path);
+  expect((await list(root)).map(({ id }) => id)).toEqual(["br_1", "br_3"]);
+});
 
 test("wherever there is no more room, copies go and it is saved, or it is as before", async () => {
   const states = await saves();

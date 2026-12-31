@@ -71,7 +71,8 @@ export function useProject(needs: Needs) {
         opened = await how(running.current, true);
       }
       if (typeof opened === "string") return;
-      names.current.push(opened.name);
+      // The one before can have been called something else since it was opened.
+      names.current.push(name ?? "", opened.name);
       came();
       return opened;
     } catch (error) {
@@ -82,7 +83,7 @@ export function useProject(needs: Needs) {
   async function startNew(commands: string, given: unknown) {
     const make = async (engine: Engine) => {
       // Those in the browser count too. When nobody can read them, or it takes long, they do not.
-      const read = engine.keeps ? store.list().catch(() => []) : [];
+      const read = engine.keeps ? Promise.resolve(store.known()).catch(() => []) : [];
       const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
       const kept = (await Promise.race([read, soon])).map(({ name }) => name);
       return engine.create(commands, untitled([...names.current, ...kept]), given);

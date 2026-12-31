@@ -26,7 +26,6 @@ import {
   copiesOf,
   isHeld,
   isLeftover,
-  LAST,
   leftovers,
   list,
   noRoom,
@@ -37,7 +36,16 @@ import {
   writeLast,
   writeLastFolder,
 } from "./browser.ts";
-import { assetsIn, FolderDisk, isAsset, NO_FILE, type Place, type Write, whatOf } from "./disk.ts";
+import {
+  assetsIn,
+  FolderDisk,
+  isAsset,
+  LAST,
+  NO_FILE,
+  type Place,
+  type Write,
+  whatOf,
+} from "./disk.ts";
 import { keepFolder, keptFolder } from "./folders.ts";
 
 /** With so many bytes left there is nearly no room. */

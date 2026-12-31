@@ -10,6 +10,8 @@ export type Write = [what: string, path: string, rest?: Uint8Array | string];
 /** What was there before is only replaced when all of it is written. */
 export const NEW = ".history/new";
 export const JOURNAL = ".history/journal";
+/** Every page hears here which project becomes the last, and only one at a time writes it. */
+export const LAST = "kino-last";
 /** What is made of other files, and can be made again. */
 export const CACHE = ".cache/";
 /** What `why` is when there is no such file. Another one can be there and still not be read. */
