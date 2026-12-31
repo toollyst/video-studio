@@ -266,7 +266,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       iso: "How little light the sensor needs. Twice of it is twice as bright.",
       filter: "How many times the filter halves the light. Whoever says it decides how bright the picture is, so nothing is kept any more.",
       brighter: "So many stops brighter than all of that says. Below 0 it is darker.",
-      motionBlur: "Over how much of its way what moves is spread while the shutter is open: 1 is all of it, as on a real camera, and 0 nothing.",
+      motionBlur: "Over how much of its way what moves is spread while the shutter is open: 1 is all of it, as on a real camera, and 0 nothing. On screen that is the thing itself, along a straight way. Its shadow, what is behind it, a shape that becomes another one and a quick turn are right in a file of which every frame is made of many pictures (`export.how`).",
       opens: "When the shutter opens, in parts of the time that it is open: with -0.5 half of it is before the moment of the picture, with 0 all of it after that and with -1 before.",
       keep: "Whether it is always as bright as its scene says. Without that it keeps the filter that it has at this moment.",
       t: "The moment of the scene. Needed when a value has keys.",
@@ -613,6 +613,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       widest: "Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that.",
       streaks: "At how many places every point looks for what moves over it while the shutter is open, from 0 to 256. With 0 nothing is spread.",
       longest: "How far something is spread at most, as a part of the height of the picture, from 0.001 to 0.5.",
+      pictures: "Of so many pictures every frame is the mean, from 1 to 1024. Each shows another part of the time in which the shutter is open, so what moves is blurred as it is by a camera, whatever stands behind it. It takes so many times as long.",
     },
   },
   "export.open": {

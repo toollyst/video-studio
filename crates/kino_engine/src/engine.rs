@@ -1,4 +1,5 @@
 use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
@@ -7,10 +8,10 @@ use kino_document::{
     ShotId, View,
 };
 use kino_evaluate::{
-    DOWN, FilmFrames, FilmMoment, Hour, Kept, SceneMoment, Through, above, chosen_finish,
-    evaluate_entity, shapes_in,
+    DOWN, FilmFrames, FilmMoment, Hour, Kept, SceneMoment, Through, WholeFrame, above,
+    chosen_finish, evaluate_entity, shapes_in,
 };
-use kino_finish::{Finishing, LIGHT};
+use kino_finish::{Finishing, LIGHT, Nth};
 use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
 use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
@@ -52,6 +53,8 @@ mod shown_tests;
 #[cfg(test)]
 mod snap_tests;
 #[cfg(test)]
+mod stack_tests;
+#[cfg(test)]
 mod step_tests;
 pub use onion::Onion;
 mod paths;
@@ -67,7 +70,7 @@ pub mod views;
 use pictures::Album;
 pub use room::Ledger;
 use room::Who;
-use views::{Off, OnScreen, Views};
+use views::{Off, OnScreen, Stack, Views};
 
 /// How long the line on the test card takes from left to right.
 const SWEEP: Time = Time::from_flicks(10 * FLICKS_PER_SECOND);
@@ -89,7 +92,7 @@ pub struct Engine {
     changed: bool,
     /// Why nothing may be done to it, when somebody else is at it.
     read_only: Option<Refusal>,
-    gpu: Gpu,
+    gpu: Rc<Gpu>,
     views: Views<OnScreen>,
     /// Whose colors a scene has on screen.
     film: Option<FilmId>,
@@ -146,18 +149,18 @@ impl Drawing {
     }
 
     /// What is marked gets its lines over all that a picture is. With an `n` it is the mean of so
-    /// many pictures of the same moment and this one.
+    /// many pictures and this one.
     fn draw(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
-        (moment, marked, n): (&Moment, Marked, Option<u32>),
+        (moment, marked, nth): (&Moment, Marked, Option<Nth>),
         meshes: &Meshes,
         pictures: &Pictures,
     ) -> Skipped {
         self.scene.mark(marked);
-        self.scene.set_nth(n.unwrap_or(0));
-        let skipped = self.finishing.draw(gpu, view, moment, n, |light, left| {
+        self.scene.set_nth(nth.map_or(0, |nth| nth.n));
+        let skipped = self.finishing.draw(gpu, view, moment, nth, |light, left| {
             let skipped = self.scene.draw(gpu, light, moment, meshes, pictures);
             if let Some(left) = left {
                 self.scene.draw_left(gpu, left);
@@ -216,6 +219,9 @@ impl Small {
     }
 }
 
+/// Gives which part of a frame a picture shows, the first of these numbers of so many.
+type PartOf<'a> = dyn Fn(&mut Engine, &WholeFrame, [u32; 2]) -> Option<SceneMoment> + 'a;
+
 impl Engine {
     /// An engine. It shows its pictures where [`Engine::add_view`] says, which can be nowhere.
     ///
@@ -233,7 +239,7 @@ impl Engine {
             store: None,
             changed: false,
             read_only: None,
-            gpu: Gpu::open().await?,
+            gpu: Rc::new(Gpu::open().await?),
             views: Views::default(),
             film: None,
             still: None,
@@ -545,7 +551,7 @@ impl Engine {
         self.meshes = Meshes::default();
         self.album.get_mut().move_on();
         self.still = None;
-        self.gpu = gpu;
+        self.gpu = Rc::new(gpu);
     }
 
     /// Why the graphics card is gone, if it is.
@@ -660,9 +666,15 @@ impl Engine {
             .drag
             .look(Arc::make_mut(&mut self.project), |project, _| {
                 let mut kept = self.kept.borrow_mut();
-                kept.evaluate_film_by(project, frames, n, 0.0, camera)
+                kept.evaluate_frame(project, frames, n, camera)
             });
-        self.picture_of_moment((&Who::Away, self.off.files), is, width, height)
+        let part = |engine: &mut Self, frame: &WholeFrame, part| {
+            let project = Arc::make_mut(&mut engine.project);
+            engine.drag.look(project, |project, _| {
+                engine.kept.borrow_mut().evaluate_part(project, frame, part)
+            })
+        };
+        self.picture_of_frame((&Who::Away, self.off.files), is, [width, height], &part)
     }
 
     /// The scene of that frame as a plan: all of it from above, or from `view`. Every kind of
@@ -701,25 +713,43 @@ impl Engine {
         }
     }
 
-    fn picture_of_moment(
+    /// The mean of so many pictures as that says, of which each shows another part of the frame.
+    fn picture_of_frame(
         &mut self,
-        (who, quality): (&Who, Quality),
-        is: Option<FilmMoment>,
-        width: u32,
-        height: u32,
+        (who, stack): (&Who, Stack),
+        frame: Option<WholeFrame>,
+        size: [u32; 2],
+        part: &PartOf<'_>,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
-        let coming = is.map(|mut is| {
-            self.ready(&mut is.at, is.scene.is_some());
-            let marked = Marked::default();
-            let who = (who, quality);
-            let coming = self.picture_with(who, &is.at.moment, marked, [width, height]);
-            (coming, is)
+        let coming = frame.map(|mut frame| {
+            let is_scene = frame.is.scene.is_some();
+            self.ready(&mut frame.is.at, is_scene);
+            let seen = self.levels_seen(who, &frame.is.at.moment, size);
+            let gpu = Rc::clone(&self.gpu);
+            let many = stack.pictures;
+            let coming = gpu.picture(size[0], size[1], |view| {
+                for n in 0..many {
+                    let nth = (many > 1).then_some(Nth {
+                        n,
+                        shown: n + 1 == many,
+                    });
+                    let mut at = nth.and_then(|_| part(self, &frame, [n, many]));
+                    if let Some(at) = &mut at {
+                        self.ready_too(at, is_scene);
+                    }
+                    self.album.get_mut().on_card.see(seen.clone());
+                    let moment = &at.as_ref().unwrap_or(&frame.is.at).moment;
+                    let is = (moment, Marked::default(), nth);
+                    self.draw_away(stack.how, view, is);
+                }
+            });
+            (coming, frame.is)
         });
         async move {
             let Some((coming, is)) = coming else {
                 return Ok(None);
             };
-            Ok(Some((coming.await?.0, is)))
+            Ok(Some((coming.await?, is)))
         }
     }
 
@@ -897,7 +927,7 @@ impl Engine {
         width: u32,
         height: u32,
     ) -> impl Future<Output = Drawn> + use<> {
-        let who = (&Who::Away, self.off.files);
+        let who = (&Who::Away, self.off.files.how);
         self.picture_with(who, moment, Marked::default(), [width, height])
     }
 
@@ -909,25 +939,39 @@ impl Engine {
         marked: Marked,
         [width, height]: [u32; 2],
     ) -> impl Future<Output = Drawn> + use<> {
-        let is_there = self.pictures_for(who, moment, [width, height]);
+        let levels = self.levels_seen(who, moment, [width, height]);
+        self.album.get_mut().on_card.see(levels);
+        let gpu = Rc::clone(&self.gpu);
+        let mut skipped = Skipped::default();
+        let picture = gpu.picture(width, height, |view| {
+            skipped = self.draw_away(quality, view, (moment, marked, None));
+        });
+        async move { Ok((picture.await?, skipped)) }
+    }
+
+    /// From which levels on somebody draws the pictures of a moment, who then needs them no more.
+    fn levels_seen(&self, who: &Who, moment: &Moment, size: [u32; 2]) -> Levels {
+        let is_there = self.pictures_for(who, moment, size);
         let mut album = self.album.borrow_mut();
         let levels = is_there.or_else(|| album.room.gets(who).cloned());
-        album.on_card.see(levels.unwrap_or_default());
         // It has them once the card has the work.
         album.room.ask(who, Needs::default(), 0);
-        drop(album);
-        // Most of what the screen is drawn with is good for this too. To get it ready once more
-        // would hold up a film that begins to play.
+        levels.unwrap_or_default()
+    }
+
+    /// Most of what the screen is drawn with is good for this too. To get it ready once more would
+    /// hold up a film that begins to play.
+    fn draw_away(
+        &mut self,
+        quality: Quality,
+        view: &wgpu::TextureView,
+        is: (&Moment, Marked, Option<Nth>),
+    ) -> Skipped {
         let away = self.away.take().unwrap_or_else(|| self.drawing());
         let drawing = self.away.insert(away);
         drawing.scene.set_quality(quality);
-        let mut skipped = Skipped::default();
-        let picture = self.gpu.picture(width, height, |view| {
-            let pictures = &self.album.borrow().on_card;
-            let is = (moment, marked, None);
-            skipped = drawing.draw(&self.gpu, view, is, &self.meshes, pictures);
-        });
-        async move { Ok((picture.await?, skipped)) }
+        let pictures = &self.album.borrow().on_card;
+        drawing.draw(&self.gpu, view, is, &self.meshes, pictures)
     }
 }
 

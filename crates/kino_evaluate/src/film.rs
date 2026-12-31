@@ -6,6 +6,7 @@
 pub(crate) mod film_time;
 pub(crate) mod in_shot;
 pub(crate) mod longer;
+pub(crate) mod open_for;
 pub(crate) mod parts;
 pub(crate) mod sounds;
 pub(crate) mod time_map;

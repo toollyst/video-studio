@@ -111,13 +111,15 @@ test("only numbers that something can be drawn with are taken", async ({ page })
   await page.getByRole("button", { name: "New: 3D", exact: true }).click();
   await page.getByRole("button", { name: "Export", exact: true }).click();
   const fields = page.locator('input[data-do="export.how"]');
-  const [edges, corners] = [
+  const [edges, corners, many] = [
     fields.and(page.getByLabel("Edges")),
     fields.and(page.getByLabel("Corners")),
+    fields.and(page.getByLabel("Pictures in a frame")),
   ];
   for (const [field, usual, wrong] of [
     [edges, "4", ["2", "1.5", "0"]],
     [corners, "2", ["2.5", "17", "-1"]],
+    [many, "1", ["0", "1.5", "1025"]],
   ] as const) {
     for (const is of wrong) {
       await field.fill(is);
@@ -127,4 +129,6 @@ test("only numbers that something can be drawn with are taken", async ({ page })
   }
   await edges.fill("1");
   await expect(edges).toHaveValue("1");
+  await many.fill("3");
+  await expect(many).toHaveValue("3");
 });

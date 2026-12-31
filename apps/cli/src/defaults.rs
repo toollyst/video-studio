@@ -83,9 +83,13 @@ pub fn draws() -> Result<Vec<(String, f64)>, Stop> {
             .map(|name| Ok((name.clone(), number(&json, &["files", name])?)))
             .collect::<Result<_, String>>()?;
         let is = |name: &str| all.iter().find(|(is, _)| is == name).map(|(_, is)| *is);
-        match [is("samples"), is("ways")] {
-            [None | Some(1.0 | 4.0), None | Some(0.0..=16.0)] => Ok(all),
-            _ => Err("\"samples\" is 1 or 4, and \"ways\" goes from 0 to 16".into()),
+        match [is("samples"), is("ways"), is("pictures")] {
+            [
+                None | Some(1.0 | 4.0),
+                None | Some(0.0..=16.0),
+                None | Some(1.0..=1024.0),
+            ] => Ok(all),
+            _ => Err("\"samples\" is 1 or 4, \"ways\" goes from 0 to 16, and \"pictures\" from 1 to 1024".into()),
         }
     })
 }

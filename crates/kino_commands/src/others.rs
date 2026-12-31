@@ -1527,6 +1527,10 @@ define! {
         /// How far something is spread at most, as a part of the height of the picture, from
         /// 0.001 to 0.5.
         longest: Option<f64> => ["0.1"],
+        /// Of so many pictures every frame is the mean, from 1 to 1024. Each shows another part of
+        /// the time in which the shutter is open, so what moves is blurred as it is by a camera,
+        /// whatever stands behind it. It takes so many times as long.
+        pictures: Option<i64> => ["16"],
     }
 
     /// Begins to make the film, or a part of it, into a video.

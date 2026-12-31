@@ -207,6 +207,11 @@ export type View = {
  * While nothing moves it becomes the mean of so many `pictures`.
  */
 export type Level = Draws & { points: number; pictures: number };
+/**
+ * The same for the frames of a file. Each is the mean of so many `pictures`, of which every one
+ * shows another part of the time in which the shutter is open.
+ */
+export type ForFiles = Draws & { pictures?: number };
 /** The same for a picture that is not on screen. */
 export type Draws = {
   samples: number;
@@ -258,7 +263,7 @@ export type Seen = PartOfFilm & {
   height: number;
   as: "video" | "pictures";
   /** How much is done for every picture. */
-  draws: Draws;
+  draws: ForFiles;
   /** Without it a video is normal, and has the first codec that works. */
   how?: How;
 };

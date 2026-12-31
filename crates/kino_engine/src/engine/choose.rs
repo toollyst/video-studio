@@ -138,7 +138,7 @@ impl Engine {
             ghosts: self.ghosts(&all, (scene, time), None),
             look: self.marks_look(),
         };
-        let who = (&Who::Away, self.off.files);
+        let who = (&Who::Away, self.off.files.how);
         self.picture_with(who, &all.moment, marked, [width, height])
     }
 

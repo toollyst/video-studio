@@ -45,14 +45,16 @@ export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
     const value = level[name];
     if (value === undefined) return null;
     const [min, max] = RANGES[name];
+    const called = name === "pictures" && does === "export.how" ? "Pictures in a frame" : label;
     return (
       <NumberField
         key={name}
-        {...{ label, does, min, max, step: STEPS[name] ?? 1, value }}
+        label={called}
+        {...{ does, min, max, step: STEPS[name] ?? 1, value }}
         set={(is) => {
           const why = wrongIn({ [name]: is });
           if (!why) change({ [name]: is } as Partial<Of>);
-          return why?.replace(`"${name}"`, `"${label}"`);
+          return why?.replace(`"${name}"`, `"${called}"`);
         }}
       />
     );

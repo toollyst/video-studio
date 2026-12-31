@@ -35,7 +35,9 @@ define! {
         /// So many stops brighter than all of that says. Below 0 it is darker.
         brighter: Option<f64> => ["0.5"],
         /// Over how much of its way what moves is spread while the shutter is open: 1 is all of it,
-        /// as on a real camera, and 0 nothing.
+        /// as on a real camera, and 0 nothing. On screen that is the thing itself, along a straight
+        /// way. Its shadow, what is behind it, a shape that becomes another one and a quick turn are
+        /// right in a file of which every frame is made of many pictures (`export.how`).
         motion_blur as "motionBlur": Option<f64> => ["1"],
         /// When the shutter opens, in parts of the time that it is open: with -0.5 half of it is
         /// before the moment of the picture, with 0 all of it after that and with -1 before.

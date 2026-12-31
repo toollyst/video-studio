@@ -673,7 +673,7 @@ export type Args = {
     filter?: number | null | undefined;
     /** So many stops brighter than all of that says. Below 0 it is darker. */
     brighter?: number | null | undefined;
-    /** Over how much of its way what moves is spread while the shutter is open: 1 is all of it, as on a real camera, and 0 nothing. */
+    /** Over how much of its way what moves is spread while the shutter is open: 1 is all of it, as on a real camera, and 0 nothing. On screen that is the thing itself, along a straight way. Its shadow, what is behind it, a shape that becomes another one and a quick turn are right in a file of which every frame is made of many pictures (`export.how`). */
     motionBlur?: number | null | undefined;
     /** When the shutter opens, in parts of the time that it is open: with -0.5 half of it is before the moment of the picture, with 0 all of it after that and with -1 before. */
     opens?: number | null | undefined;
@@ -1110,6 +1110,8 @@ export type Args = {
     streaks?: number | null | undefined;
     /** How far something is spread at most, as a part of the height of the picture, from 0.001 to 0.5. */
     longest?: number | null | undefined;
+    /** Of so many pictures every frame is the mean, from 1 to 1024. Each shows another part of the time in which the shutter is open, so what moves is blurred as it is by a camera, whatever stands behind it. It takes so many times as long. */
+    pictures?: number | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;

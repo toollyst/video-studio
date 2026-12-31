@@ -353,7 +353,8 @@ test("thousands of things in a scene do not slow down a hand", async ({ page, br
     const choosing = await after((n) => rows[n]?.click());
     const room = (name: string) => document.querySelector<HTMLElement>(`[data-room=${name}]`);
     const [rooms, begin] = [[] as number[], () => performance.now()];
-    for (let n = 0; n < 6; n++) {
+    // As with the others the fastest counts, and there are enough of them to have a quiet one.
+    for (let n = 0; n < 20; n++) {
       const began = begin();
       room(n % 2 ? "place" : "move")?.click();
       // Until it is painted, because the browser has to put all of it somewhere too.

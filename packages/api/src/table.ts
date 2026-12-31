@@ -830,9 +830,10 @@ export const TABLE = [
       { name: "widest", is: "a number", needed: false },
       { name: "streaks", is: "a whole number", needed: false },
       { name: "longest", is: "a number", needed: false },
+      { name: "pictures", is: "a whole number", needed: false },
     ],
     when: [],
-    example: "{\"quality\":\"normal\",\"bits\":0.2,\"noise\":1,\"samples\":4,\"ways\":2,\"within\":0.5,\"shadows\":2,\"soft\":32,\"lamps\":2048,\"faint\":0.0005,\"blur\":32,\"widest\":0.04,\"streaks\":24,\"longest\":0.1}",
+    example: "{\"quality\":\"normal\",\"bits\":0.2,\"noise\":1,\"samples\":4,\"ways\":2,\"within\":0.5,\"shadows\":2,\"soft\":32,\"lamps\":2048,\"faint\":0.0005,\"blur\":32,\"widest\":0.04,\"streaks\":24,\"longest\":0.1,\"pictures\":16}",
   },
   {
     name: "export.open", kind: "app", permission: "see", cost: "quick", cancel: false,

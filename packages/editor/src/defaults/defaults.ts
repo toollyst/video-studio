@@ -8,7 +8,7 @@ import quality from "../../../../defaults/quality.json";
 import work from "../../../../defaults/work.json";
 import worlds from "../../../../defaults/worlds.json";
 import { NAMES } from "../bridge/media/codec.ts";
-import type { Draws, Level } from "../bridge/messages.ts";
+import type { ForFiles, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
 import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";
 import { ratioOf } from "../view/ratio.ts";
@@ -68,7 +68,7 @@ export type Defaults = {
     sets: Record<string, Level>;
     screen: string;
     screenWithoutCard: string;
-    files: Draws;
+    files: ForFiles;
   };
   files: {
     sizes: Record<string, FileSize>;

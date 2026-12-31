@@ -126,7 +126,7 @@ crates/kino_mesh/src/tree.rs | * | precision | how the points of a shape are sor
 crates/kino_render/src/around.rs | FACES | fact | the sides of a cube
 crates/kino_render/src/around.rs | KEPT | budget | how many skies are kept
 crates/kino_render/src/around.rs | OPEN EVEN ROUGH WAYS ALL APART TABLE MOST | precision | how finely the light from all around is added up
-crates/kino_render/src/blur.rs | INPUT | fact | how many bytes the input of a shader has
+crates/kino_render/src/blur.rs | INPUT APART | fact | how many bytes the input of a shader has, and into how many pictures near and far go
 crates/kino_render/src/blur.rs | LEVELS | precision | how often the picture is halved for the widest circles
 crates/kino_render/src/fog.rs | INPUT | fact | how many bytes the input of a shader has
 crates/kino_render/src/hidden.rs | MANY PART COVERS BESIDE | budget | when and how hard to look for what is hidden, which no picture shows

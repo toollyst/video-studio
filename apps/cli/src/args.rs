@@ -143,7 +143,10 @@ impl Args {
         let read = |text: &str| text.parse::<u32>().ok().filter(|n| *n <= 16);
         let why = "it goes from 0, for no dark corners, to 16";
         let ways = self.value("--ways", read, why, "2")?;
-        for (name, asked) in [("samples", samples), ("ways", ways)] {
+        let read = |text: &str| text.parse::<u32>().ok().filter(|n| (1..=1024).contains(n));
+        let why = "it goes from 1 to 1024";
+        let stack = self.value("--stack", read, why, "16")?;
+        for (name, asked) in [("samples", samples), ("ways", ways), ("pictures", stack)] {
             if let Some(asked) = asked {
                 all.retain(|(is, _)| is != name);
                 all.push((name.into(), f64::from(asked)));

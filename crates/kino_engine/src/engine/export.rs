@@ -7,13 +7,13 @@ use std::sync::Arc;
 
 use kino_audio::Depth;
 use kino_document::{FilmId, Motion, Project, ShotId};
-use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts};
+use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts, SceneMoment, WholeFrame};
 use kino_gpu::{GpuError, Picture};
 use kino_math::Time;
-use kino_render::Quality;
 
 use super::Engine;
 use super::room::Who;
+use super::views::Stack;
 use crate::film::{frames_of, tape_of};
 use crate::sounds::SoundFile;
 
@@ -46,7 +46,7 @@ pub struct Export {
     /// What they are called, see [`tape_of`].
     pub tape: Vec<i32>,
     /// Whatever anybody chooses later, a file is one from its beginning to its end.
-    quality: Quality,
+    quality: Stack,
     not_shown: RefCell<BTreeSet<(String, String)>>,
     /// Its own, because the project of the engine goes another way.
     kept: RefCell<Kept>,
@@ -87,10 +87,15 @@ impl Export {
     }
 
     /// What the frame `n` of the file shows.
-    fn at(&self, n: i64) -> Option<FilmMoment> {
+    fn at(&self, n: i64) -> Option<WholeFrame> {
         let frame = self.parts.at(n)?;
         let mut kept = self.kept.borrow_mut();
-        kept.evaluate_film(&self.project, &self.frames, frame, 0.0)
+        kept.evaluate_frame(&self.project, &self.frames, frame, None)
+    }
+
+    fn part(&self, frame: &WholeFrame, part: [u32; 2]) -> Option<SceneMoment> {
+        let mut kept = self.kept.borrow_mut();
+        kept.evaluate_part(&self.project, frame, part)
     }
 }
 
@@ -147,13 +152,22 @@ impl Engine {
     /// They are as fine as a picture of this size needs them, and stay so until it is made. When
     /// the card has not enough room for that, this is among them too.
     pub fn is_ready(&mut self, export: &Export, n: i64, size: [u32; 2]) -> bool {
-        let Some(mut is) = export.at(n) else {
+        let Some(frame) = export.at(n) else {
             return true;
         };
+        let many = export.quality.pictures;
+        // What is seen only for a part of the time comes at an end of it, nearly always.
+        let ends = [0, many - 1].map(|part| export.part(&frame, [part, many]));
+        let mut is = frame.is;
         self.ready(&mut is.at, is.scene.is_some());
         let who = export.who();
         let is_there = self.pictures_for(&who, &is.at.moment, size).is_some();
-        let is_ready = is_there && self.has_pictures(is.at.all_pictures());
+        // Both are asked for, also when the first one is not there yet.
+        let mut ends_are = true;
+        for at in ends.iter().flatten() {
+            ends_are &= self.has_pictures(at.all_pictures());
+        }
+        let is_ready = is_there && self.has_pictures(is.at.all_pictures()) && ends_are;
         if is_ready {
             let album = self.album.borrow();
             let mut not_shown = export.not_shown.borrow_mut();
@@ -177,7 +191,8 @@ impl Engine {
         height: u32,
     ) -> impl Future<Output = Result<Option<(Picture, FilmMoment)>, GpuError>> + use<> {
         let who = (&export.who(), export.quality);
-        self.picture_of_moment(who, export.at(n), width, height)
+        let part = |_: &mut Self, frame: &WholeFrame, part| export.part(frame, part);
+        self.picture_of_frame(who, export.at(n), [width, height], &part)
     }
 }
 

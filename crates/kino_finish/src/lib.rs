@@ -54,12 +54,41 @@ pub const METER: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 /// it: 1 where all of it is seen, and 0 where something stands there.
 const LEFT: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
+/// Which one of several pictures that become one comes next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Nth {
+    /// The first is number 0.
+    pub n: u32,
+    /// Whether the mean of all so far is to be seen. Until then nothing happens to the view.
+    pub shown: bool,
+}
+
 /// Puts one more picture into a mean of several, by as much as it counts.
 const MIXED: wgpu::BlendComponent = wgpu::BlendComponent {
     src_factor: wgpu::BlendFactor::Constant,
     dst_factor: wgpu::BlendFactor::OneMinusConstant,
     operation: wgpu::BlendOperation::Add,
 };
+
+/// What the mean of many pictures of the light and of [`LEFT`] is kept in. Of half as many bits,
+/// what one of hundreds of them adds is less than the smallest step.
+fn means(gpu: &Gpu) -> [wgpu::TextureFormat; 2] {
+    let features = gpu.device.features();
+    match features.contains(wgpu::Features::FLOAT32_BLENDABLE) {
+        true => [
+            wgpu::TextureFormat::Rgba32Float,
+            wgpu::TextureFormat::R32Float,
+        ],
+        // Not every card can add to those.
+        false => [LIGHT, LEFT],
+    }
+}
+
+/// Whether pictures of this format are only ever added to a mean.
+fn is_mean(format: wgpu::TextureFormat) -> bool {
+    use wgpu::TextureFormat::{R32Float, Rgba32Float};
+    [LIGHT, LEFT, Rgba32Float, R32Float].contains(&format)
+}
 
 /// The format of the picture, the transform, whether strong colours are pulled in, whether the
 /// contrast changes, whether there are stripes, and whether something is seen through a fog with a
@@ -190,8 +219,10 @@ impl Finishing {
         let aces2 = || shader(gpu, &[CODE, kino_shade::wgsl!("aces2.wgsl")].concat());
         let (shader, point) = match transform {
             _ if format == METER => (&self.shader, "meter"),
-            _ if format == LIGHT => (&self.shader, "same"),
-            _ if format == LEFT => (&self.shader, "same_left"),
+            _ if is_mean(format) => match format.components() {
+                1 => (&self.shader, "same_left"),
+                _ => (&self.shader, "same"),
+            },
             Transform::Plain => (&self.shader, "plain"),
             Transform::Aces2 => (&aces2(), "aces2"),
             Transform::Agx => (&self.shader, "agx"),
@@ -223,7 +254,7 @@ impl Finishing {
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {
-                        blend: (format == LIGHT || format == LEFT).then_some(wgpu::BlendState {
+                        blend: is_mean(format).then_some(wgpu::BlendState {
                             color: MIXED,
                             alpha: MIXED,
                         }),
@@ -239,13 +270,13 @@ impl Finishing {
     /// `before` leaves an opacity of 0, the picture has the colour that is behind everything, or
     /// that of a fog which has one. When both have a colour, `before` gets a second picture, for
     /// how much is left there of the one behind everything.
-    /// When this is the `n`th picture of the same moment, it is the mean of all since number 0.
+    /// When this is the `n`th of several pictures, it is the mean of all since number 0.
     pub fn draw<T>(
         &mut self,
         gpu: &Gpu,
         view: &wgpu::TextureView,
         moment: &Moment,
-        n: Option<u32>,
+        nth: Option<Nth>,
         before: impl FnOnce(&wgpu::TextureView, Option<&wgpu::TextureView>) -> T,
     ) -> T {
         let how = &moment.finish;
@@ -259,7 +290,7 @@ impl Finishing {
         gpu.queue.write_buffer(&self.input, 0, &input);
         let size = view.texture().size();
         let fits = self.light.take().filter(|light| light.fits(size, through));
-        let light = fits.unwrap_or_else(|| self.light_of(gpu, size, through));
+        let light = fits.unwrap_or_else(|| self.light_of(gpu, size, through, [LIGHT, LEFT]));
         // Clones are the same thing on the card.
         let Lit(light, left, bindings) = &self.light.insert(light).clone();
         let view_of = |of: &wgpu::Texture| of.create_view(&Default::default());
@@ -290,7 +321,7 @@ impl Finishing {
             pass.draw(0..3, 0..1);
         };
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
-        let Some(n) = n else {
+        let Some(Nth { n, shown }) = nth else {
             if let Some(mean) = self.mean.take() {
                 mean.forget();
             }
@@ -299,19 +330,24 @@ impl Finishing {
             return result;
         };
         let mean = self.mean.take().filter(|mean| mean.fits(size, through));
-        let mean = mean.unwrap_or_else(|| self.light_of(gpu, size, through));
-        let load = if n == 0 { clear } else { wgpu::LoadOp::Load };
+        // One of another kind begins again.
+        let begins = n == 0 || mean.is_none();
+        let formats = means(gpu);
+        let mean = mean.unwrap_or_else(|| self.light_of(gpu, size, through, formats));
+        let load = if begins { clear } else { wgpu::LoadOp::Load };
         let mixes = |format| self.ready(gpu, (format, Transform::Plain, [false; 4]));
         let (light, left) = (
-            mixes(LIGHT),
-            mean.1.as_ref().map(|left| (left, mixes(LEFT))),
+            mixes(formats[0]),
+            mean.1.as_ref().map(|left| (left, mixes(formats[1]))),
         );
-        let part = 1.0 / f64::from(n + 1);
+        let part = if begins { 1.0 } else { 1.0 / f64::from(n + 1) };
         whole(&view_of(&mean.0), &light, bindings, load, part);
         if let Some((to, mixes)) = &left {
             whole(&view_of(to), mixes, bindings, load, part);
         }
-        whole(view, &pipeline, &mean.2, clear, 1.0);
+        if shown {
+            whole(view, &pipeline, &mean.2, clear, 1.0);
+        }
         self.mean = Some(mean);
         gpu.queue.submit([work.finish()]);
         result
@@ -320,15 +356,22 @@ impl Finishing {
     /// How many bytes the picture for the light has on the card.
     #[must_use]
     pub fn bytes(&self) -> u64 {
-        let of = |light: &wgpu::Texture, bytes| {
-            u64::from(light.width()) * u64::from(light.height()) * bytes
+        let of = |is: &wgpu::Texture| {
+            let bytes = is.format().block_copy_size(None).unwrap_or(0);
+            u64::from(is.width()) * u64::from(is.height()) * u64::from(bytes)
         };
         let all = [&self.light, &self.mean].into_iter().flatten();
-        all.map(|Lit(light, left, _)| of(light, 8) + left.as_ref().map_or(0, |is| of(is, 2)))
+        all.map(|Lit(light, left, _)| of(light) + left.as_ref().map_or(0, of))
             .sum()
     }
 
-    fn light_of(&self, gpu: &Gpu, size: wgpu::Extent3d, through: bool) -> Lit {
+    fn light_of(
+        &self,
+        gpu: &Gpu,
+        size: wgpu::Extent3d,
+        through: bool,
+        formats: [wgpu::TextureFormat; 2],
+    ) -> Lit {
         let texture = |format| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("light"),
@@ -345,7 +388,7 @@ impl Finishing {
                 texture_binding_view_dimension: None,
             })
         };
-        let (light, left) = (texture(LIGHT), through.then(|| texture(LEFT)));
+        let (light, left) = (texture(formats[0]), through.then(|| texture(formats[1])));
         let view = light.create_view(&Default::default());
         // Where nobody looks at it anything can stand.
         let seen = left.as_ref().unwrap_or(&light);

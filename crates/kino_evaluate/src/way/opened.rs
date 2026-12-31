@@ -13,7 +13,7 @@ use crate::scene::{SceneMoment, Through};
 const UNLIKE: f64 = 4.0;
 
 /// How far something goes from one place to the other, with everything that is a metre from it.
-fn far(a: &Place, b: &Place) -> f64 {
+pub(crate) fn far(a: &Place, b: &Place) -> f64 {
     let of = |is: &Place| is.turn.columns();
     let axes = of(a).into_iter().zip(of(b));
     let axes = axes.map(|(a, b)| length(subtract(a, b)));
@@ -21,7 +21,7 @@ fn far(a: &Place, b: &Place) -> f64 {
 }
 
 /// How far a camera does, or how much its lens becomes another one.
-fn far_seen(a: &Camera, b: &Camera) -> f64 {
+pub(crate) fn far_seen(a: &Camera, b: &Camera) -> f64 {
     far(&a.place, &b.place).max(a.zoomed(b))
 }
 
@@ -80,7 +80,7 @@ impl Kept {
 }
 
 /// The same from what is seen at both ends. `before` is just before the moment itself.
-fn opened(
+pub(crate) fn opened(
     now: &Moment,
     first: &Moment,
     last: &Moment,

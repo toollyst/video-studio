@@ -248,6 +248,9 @@ fn one_frame_is_the_same_file_every_time_and_alone_or_in_a_row() {
     let first = draw("--frame 60");
     assert_eq!((size(&first.0), &*first.1), ([320, 180], "60"));
     assert!(draw("--frame 60") == first && draw("--at 2.5s") == first);
+    let many = draw("--frame 60 --stack 3");
+    assert!(many != first && draw("--at 2.5s --stack 3") == many);
+    assert!(draw("--frame 60 --stack 1") == first);
 
     let row = "pictures {} --from 36 --to 59 --size 320x180 -o row";
     assert_eq!(answer(&folder, row), "drawn: 24, already there: 0\n");

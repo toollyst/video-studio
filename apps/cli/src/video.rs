@@ -24,6 +24,7 @@ pub fn video(args: &[OsString]) -> Result<(), Stop> {
         "--size",
         "--samples",
         "--ways",
+        "--stack",
         "--quality",
         "--sound",
         "-o",

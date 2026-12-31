@@ -28,7 +28,7 @@ fn draw_so(engine: &mut Engine, (moment, n): (&Moment, Option<u32>), measured: b
     drawing.scene.set_quality(GOOD);
     let picture = engine.gpu.picture(240, 135, |view| {
         let pictures = &engine.album.borrow().on_card;
-        let is = (moment, Marked::default(), n);
+        let is = (moment, Marked::default(), n.map(|n| Nth { n, shown: true }));
         let mut draw = || drawing.draw(&engine.gpu, view, is.clone(), &engine.meshes, pictures);
         if measured {
             engine.gpu.measured(draw);

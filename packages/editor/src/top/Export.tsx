@@ -14,7 +14,14 @@ import {
   type Wanted,
   whyNot,
 } from "../bridge/media/codec.ts";
-import type { Args, Draws, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
+import type {
+  Args,
+  Seen as File,
+  ForFiles,
+  Lists,
+  PartOfFilm,
+  Refused,
+} from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { type Defaults, defaults } from "../defaults/defaults.ts";
@@ -122,7 +129,7 @@ export function Export(props: Props) {
   const [, heard] = useReducer((times: number) => times + 1, 0);
   const usual = useDefaults();
   const [said, setHow] = useState<Chosen>();
-  const [drawn, setDraws] = useState<Draws>();
+  const [drawn, setDraws] = useState<ForFiles>();
   const [how, draws] = [said ?? usualHow(usual.files), drawn ?? usual.quality.files];
   const sides = sidesWith(usual.files, short.video, short.pictures);
   const { bits, noise, codec } = how;

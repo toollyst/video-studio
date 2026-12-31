@@ -4,9 +4,9 @@ use kino_document::{Body, Json, Layer, ShotId, Span, Speed};
 use kino_frame::{Opened, Place};
 use kino_math::{FrameRate, Time, length, subtract};
 
-use crate::Kept;
 use crate::tests::stack::layers;
 use crate::tests::{BALL, BOX, CAMERA, World};
+use crate::{FilmFrames, Kept};
 
 const FRAME: i64 = 29_400_000;
 
@@ -193,5 +193,125 @@ fn it_is_the_same_in_whatever_order_it_is_asked_for() {
         let new = Kept::default().evaluate_shot(&world.0, id, rate, k, 0.0);
         assert_eq!(format!("{is:?}"), format!("{:?}", new.unwrap()), "{k}");
         assert!(is.at.moment.opened.is_some() || k < 3, "{k}");
+    }
+}
+
+/// Where this is along x in each of so many parts of the picture `k`, and from where to where it
+/// goes there.
+fn parts_of(world: &World, k: i64, of: u32) -> Vec<(f64, [f64; 2])> {
+    let film = *world.0.films.keys().next().unwrap();
+    let frames = FilmFrames::of(&world.0, film).unwrap();
+    let mut kept = Kept::default();
+    let frame = kept.evaluate_frame(&world.0, &frames, k, None).unwrap();
+    let part = |n| {
+        let is = kept.evaluate_part(&world.0, &frame, [n, of]);
+        let is = is.unwrap_or_else(|| frame.is.at.clone());
+        let moment = is.moment;
+        let number = is.numbers.iter().position(|id| *id == world.id(BOX));
+        let number = u32::try_from(number.unwrap()).unwrap();
+        let at = moment.things.iter().position(|is| is.number == number);
+        let x = moment.things[at.unwrap()].place.at[0];
+        let way = moment.opened.and_then(|is| is.places[at.unwrap()]);
+        (x, way.map_or([x; 2], |way| way.map(|is| is.at[0])))
+    };
+    (0..of).map(part).collect()
+}
+
+#[test]
+fn the_parts_of_a_frame_follow_one_another_without_a_gap() {
+    for (blur, opens, [from, to]) in [
+        (1.0, -0.5, [-0.25, 0.25]),
+        (1.0, 0.0, [0.0, 0.5]),
+        (1.0, -1.0, [-0.5, 0.0]),
+        (2.0, -0.5, [-0.5, 0.5]),
+    ] {
+        let mut world = films(blur, opens);
+        goes(&mut world, BOX, &[(0.0, 0.0, "line"), (96.0, 96.0, "line")]);
+        for of in [2, 3, 16] {
+            let long = (to - from) / f64::from(of);
+            for (n, (x, way)) in parts_of(&world, 7, of).into_iter().enumerate() {
+                let begins = 7.0 + from + long * n as f64;
+                near(Some(way), [begins, begins + long]);
+                near(Some([x, x]), [begins + long / 2.0; 2]);
+            }
+        }
+    }
+    // One is the frame as a whole.
+    let mut world = films(1.0, -0.5);
+    goes(&mut world, BOX, &[(0.0, 0.0, "line"), (96.0, 96.0, "line")]);
+    let [(x, way)] = parts_of(&world, 7, 1)[..] else {
+        panic!()
+    };
+    near(Some([x, x]), [7.0, 7.0]);
+    near(Some(way), [6.75, 7.25]);
+}
+
+#[test]
+fn what_jumps_at_a_frame_is_in_no_part_where_it_was() {
+    let mut world = films(1.0, -0.5);
+    goes(&mut world, BOX, &[(0.0, 0.0, "step"), (10.0, 50.0, "step")]);
+    for (k, at) in [(9, 0.0), (10, 50.0), (11, 50.0)] {
+        for (x, way) in parts_of(&world, k, 16) {
+            near(Some([x, x]), [at; 2]);
+            near(Some(way), [at; 2]);
+        }
+    }
+    // One that goes on from there does so in all of them.
+    goes(
+        &mut world,
+        BOX,
+        &[
+            (0.0, 0.0, "step"),
+            (10.0, 50.0, "line"),
+            (20.0, 60.0, "line"),
+        ],
+    );
+    for (n, (_, way)) in parts_of(&world, 10, 4).into_iter().enumerate() {
+        let begins = 50.0 + n as f64 / 16.0;
+        near(Some(way), [begins, begins + 1.0 / 16.0]);
+    }
+    // One that only begins to move does not jump.
+    goes(
+        &mut world,
+        BOX,
+        &[
+            (0.0, 0.0, "line"),
+            (10.0, 0.0, "line"),
+            (20.0, 10.0, "line"),
+        ],
+    );
+    let all = parts_of(&world, 10, 4);
+    near(Some(all[0].1), [0.0, 0.0]);
+    near(Some(all[1].1), [0.0, 0.0]);
+    near(Some(all[2].1), [0.0, 0.125]);
+    near(Some(all[3].1), [0.125, 0.25]);
+}
+
+#[test]
+fn a_camera_that_jumps_leaves_everything_else_as_it_goes() {
+    let mut world = films(1.0, -0.5);
+    goes(&mut world, BOX, &[(0.0, 0.0, "line"), (96.0, 96.0, "line")]);
+    let jumps = [(0.0, 0.0, "step"), (10.0, 5.0, "step")];
+    goes(&mut world, CAMERA, &jumps);
+    let film = *world.0.films.keys().next().unwrap();
+    let frames = FilmFrames::of(&world.0, film).unwrap();
+    let mut kept = Kept::default();
+    let frame = kept.evaluate_frame(&world.0, &frames, 10, None).unwrap();
+    for n in 0..4 {
+        let is = kept.evaluate_part(&world.0, &frame, [n, 4]).unwrap().moment;
+        assert!((is.camera.place.at[0] - 5.0).abs() < 1e-6, "{n}");
+    }
+    let all = parts_of(&world, 10, 4);
+    near(Some(all[0].1), [9.75, 9.875]);
+    near(Some(all[3].1), [10.125, 10.25]);
+}
+
+#[test]
+fn a_frame_without_time_is_the_same_in_every_part() {
+    let mut world = films(0.0, -0.5);
+    goes(&mut world, BOX, &[(0.0, 0.0, "line"), (96.0, 96.0, "line")]);
+    for (x, way) in parts_of(&world, 7, 5) {
+        near(Some([x, x]), [7.0; 2]);
+        near(Some(way), [7.0; 2]);
     }
 }

@@ -11,6 +11,7 @@ use kino_document::{
 use kino_evaluate::{
     DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, exposed, unseen,
 };
+use kino_finish::Nth;
 use kino_frame::{Camera, Moment};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
@@ -65,11 +66,37 @@ impl Default for Level {
     }
 }
 
+/// How every frame of a film is drawn.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stack {
+    pub(super) how: Quality,
+    /// It is the mean of so many pictures, of which each shows its own part of the time in which
+    /// the shutter is open.
+    pub(super) pictures: u32,
+}
+
+impl Default for Stack {
+    fn default() -> Self {
+        Self {
+            how: Quality::default(),
+            pictures: 1,
+        }
+    }
+}
+
+fn read_pictures(args: &mut Args) -> Result<u32, Refusal> {
+    let is = args.maybe("pictures")?.unwrap_or(1);
+    match (1..=1024).contains(&is) {
+        true => Ok(is),
+        false => Err(Refusal::range("\"pictures\" goes from 1 to 1024")),
+    }
+}
+
 /// How much is done for what is not on screen.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Off {
     /// For files, and whatever else somebody asks for.
-    pub(super) files: Quality,
+    pub(super) files: Stack,
     /// For the small pictures of the page.
     pub(super) small: Quality,
 }
@@ -129,14 +156,11 @@ impl Level {
         let is = Self {
             points: args.maybe("points")?.unwrap_or(plain.points),
             how: read_how(&mut args)?,
-            pictures: args.maybe("pictures")?.unwrap_or(plain.pictures),
+            pictures: read_pictures(&mut args)?,
         };
         args.end()?;
         if !(is.points > 0.0 && is.points <= 1.0) {
             return Err(Refusal::range("\"points\" goes from above 0 to 1"));
-        }
-        if !(1..=1024).contains(&is.pictures) {
-            return Err(Refusal::range("\"pictures\" goes from 1 to 1024"));
         }
         Ok(is)
     }
@@ -448,7 +472,8 @@ impl OnScreen {
         };
         self.mean = None;
         let shown = screen.show(gpu, |to| {
-            self.skipped = drawing.draw(gpu, to, (moment.0, moment.1, n), meshes, pictures);
+            let nth = n.map(|n| Nth { n, shown: true });
+            self.skipped = drawing.draw(gpu, to, (moment.0, moment.1, nth), meshes, pictures);
         })?;
         self.mean = n.filter(|_| shown).map(|n| (moment.0.clone(), n + 1));
         Ok(shown)
@@ -700,7 +725,7 @@ impl Engine {
     }
 
     /// Says how much is done for what is not on screen from now on, and leaves what is not named:
-    /// `{"files":{"samples":4, "ways":2}, "small":{"samples":4, "ways":1}}`. At first it is as
+    /// `{"files":{"samples":4, "ways":2, "pictures":16}, "small":{"samples":4, "ways":1}}`. At first it is as
     /// little as there is.
     ///
     /// # Errors
@@ -709,12 +734,18 @@ impl Engine {
         let read = |text| -> Result<Off, Refusal> {
             let mut args = Args::new(Json::read(text, 1)?)?;
             let mut off = self.off;
-            for (name, to) in [("files", &mut off.files), ("small", &mut off.small)] {
-                if let Some(how) = args.raw(name) {
-                    let mut args = Args::new(how)?;
-                    *to = read_how(&mut args)?;
-                    args.end()?;
-                }
+            if let Some(how) = args.raw("files") {
+                let mut args = Args::new(how)?;
+                off.files = Stack {
+                    pictures: read_pictures(&mut args)?,
+                    how: read_how(&mut args)?,
+                };
+                args.end()?;
+            }
+            if let Some(how) = args.raw("small") {
+                let mut args = Args::new(how)?;
+                off.small = read_how(&mut args)?;
+                args.end()?;
             }
             args.end()?;
             Ok(off)

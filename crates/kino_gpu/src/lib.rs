@@ -52,8 +52,10 @@ impl Gpu {
             let opened = adapter
                 .request_device(&wgpu::DeviceDescriptor {
                     label: Some("kopfkino"),
-                    // Only to say how long something takes. Not every card can.
-                    required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
+                    // To say how long something takes, and to add up many pictures without an
+                    // error. Not every card can.
+                    required_features: adapter.features()
+                        & (wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::FLOAT32_BLENDABLE),
                     ..Default::default()
                 })
                 .await
