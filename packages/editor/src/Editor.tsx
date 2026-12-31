@@ -1209,6 +1209,10 @@ export function Editor() {
       return said;
     },
     "path.to": ({ point, nth, higher, aside }) => {
+      if (point.some((x) => x < 0 || x > 1)) {
+        return refused("outOfRange", '"point" goes from (0, 0) to (1, 1)');
+      }
+      if (nth && nth < 0) return refused("outOfRange", '"nth" is not below 0');
       const [width, height] = shapeOf(settings?.size);
       const at = { spot: point, aspect: width / height, isPlan: false };
       const how = { nth: nth ?? 0, higher: higher ?? 0, aside: aside ?? 0 };
@@ -2093,6 +2097,7 @@ export function Editor() {
               tell={tell}
               onScreen={onScreen}
               settled={idle}
+              off={(name, given) => why(name, facts.value, given)}
               app={app}
               here={{
                 en: chosenIn(outline, chosen).entity?.id,

@@ -120,9 +120,11 @@ function Rename({ id, name, done }: { id: string; name: string; done: () => void
       value={typed}
       onChange={({ target }) => setTyped(target.value)}
       onBlur={end}
-      onKeyDown={({ nativeEvent, currentTarget }) => {
-        if (entered(nativeEvent)) currentTarget.blur();
-        else if (nativeEvent.key === "Escape" && !nativeEvent.isComposing) done();
+      onKeyDown={(event) => {
+        if (entered(event.nativeEvent)) event.currentTarget.blur();
+        if (!entered(event.nativeEvent, "Escape")) return;
+        event.preventDefault();
+        done();
       }}
     />
   );

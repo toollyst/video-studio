@@ -59,11 +59,10 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     if (event.key === "Escape") {
       if (isFull(front.current)) return act("view.full", { on: false });
       const wasAny = callOff();
-      // Not when it called off what a hand did, nor as long as it is held down then. In a field it
-      // takes back what was typed.
-      const { tagName = "" } = (event.target ?? {}) as Partial<Element>;
-      const isField = takesText(event.target) || /^(INPUT|SELECT)$/.test(tagName);
-      if (!wasAny && !isField && !event.defaultPrevented && !event.repeat) chooseLess();
+      // Not when it called off what a hand did or took back what was typed, nor as long as it is
+      // held down then. A syllable that is being put together is one of the keyboard.
+      const isOver = event.defaultPrevented || event.isComposing || event.repeat;
+      if (!wasAny && !isOver) chooseLess();
     }
     const pressed = keyOf(event);
     if (!pressed) return;

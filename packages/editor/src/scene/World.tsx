@@ -15,7 +15,7 @@ import {
 } from "../defaults/defaults.ts";
 import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
-import { brief, Numbers, useTimeText } from "../values/Numbers.tsx";
+import { type As, brief, Numbers, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
 import { clock } from "./Sky.tsx";
 
@@ -30,7 +30,12 @@ type Way = NonNullable<Args["sky.setSun"]["way"]>;
 
 const PER_KM = { unit: "per km", step: 0.0002 };
 /** Numbers of a world: what they are called, the way to them, what is there when nothing is said. */
-type Row = [labels: string[], path: string, usual: number[], how: { unit?: string; step: number }];
+type Row = [
+  labels: string[],
+  path: string,
+  usual: number[],
+  how: { as?: As; unit?: string; step: number },
+];
 const AIR: Row[] = [
   [["Red, green and blue light it scatters", "green", "blue"], "air/scatters", [0, 0, 0], PER_KM],
   [["Air gets thinner every"], "air/falloff", [8], { unit: "km", step: 0.05 }],
@@ -48,7 +53,7 @@ const REST: Row[] = [
   [["Light at night"], "night/lux", [0], { unit: "lux", step: 0.005 }],
   [["Its color", "green", "blue"], "night/color", [1, 1, 1], { step: 0.01 }],
   [["Stars"], "stars", [1], { unit: "times as bright", step: 0.05 }],
-  [["Turned at first", "It turns"], "spin", [0, 0], { unit: "° in 24 h", step: 1 }],
+  [["Turned at first", "It turns"], "spin", [0, 0], { as: "angle", unit: "° in 24 h", step: 1 }],
   [["Through full clouds"], "through", [0.2], { unit: "of the light", step: 0.005 }],
   [["Exposure looks at the sky"], "exposure/sky", [0.45], { step: 0.005 }],
 ];
@@ -264,8 +269,8 @@ function Sun({ scene, now, t, isHere, is, made }: SunProps) {
         </Do>
       </legend>
       {value("Lux without air", "power", { min: 0, step: Math.max(power / 200, 0.01) })}{" "}
-      {value("Kelvins", "temperature", { min: 1, step: 10 }, 0)}{" "}
-      {value("How wide it is", "size", { unit: "°", min: 0.001, max: 90, step: 0.01 }, 3)}{" "}
+      {value("Kelvins", "temperature", { as: "temperature", min: 1 }, 0)}{" "}
+      {value("How wide it is", "size", { as: "angle", min: 0.001, max: 90, step: 0.01 }, 3)}{" "}
       <Choice
         label="It"
         does={does}
@@ -280,15 +285,15 @@ function Sun({ scene, now, t, isHere, is, made }: SunProps) {
       />{" "}
       {way !== "calendar" && (
         <>
-          {value(way === "still" ? "High" : "Highest", "high", { unit: "°", step: 0.25 })}{" "}
-          {value("Around from the north", "around", { unit: "°", step: 0.5 })}{" "}
+          {value(way === "still" ? "High" : "Highest", "high", { as: "angle", step: 0.25 })}{" "}
+          {value("Around from the north", "around", { as: "angle" })}{" "}
         </>
       )}
       {way === "circle" && (
         <>
           {hours("Once around in", "every", 86_400)} {hours("Highest at", "highest", 43_200)}{" "}
           <Numbers
-            as="number"
+            as="angle"
             unit="° high"
             step={0.25}
             labels={["The pole it goes around is"]}

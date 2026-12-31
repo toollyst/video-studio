@@ -16,12 +16,19 @@ export function refused(code: Refused["refused"]["code"], say: string, fix?: str
 
 export const unknownId = (id: string) => refused("unknownId", `"${id}" is not here`);
 
+/** Whether these are arguments at all. */
+export function noGroup(given: unknown): Refused | undefined {
+  if (typeof given === "object" && given && !Array.isArray(given)) return;
+  return refused("badValue", "the arguments are not a group", "write them like { }");
+}
+
 /** Why these are not the arguments of something the page does, the way the engine says it. */
 export function wrong({ args }: About, given: unknown): Refused | undefined {
-  if (typeof given !== "object" || !given || Array.isArray(given)) {
-    return refused("badValue", "the arguments are not a group", "write them like { }");
-  }
-  const strange = Object.keys(given).find((name) => !args.some((arg) => arg.name === name));
+  const none = noGroup(given);
+  if (none) return none;
+  const strange = Object.keys(given as object).find(
+    (name) => !args.some((arg) => arg.name === name),
+  );
   if (strange) return refused("badValue", `"${strange}" is not known here`);
   for (const { name, is, needed } of args) {
     const value = (given as Record<string, unknown>)[name] ?? undefined;

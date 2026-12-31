@@ -18,7 +18,7 @@ type Props = {
 
 const FIELDS = [
   { is: "aperture", label: "Aperture f/", unit: "", step: 0.05, min: 1.2, max: 22 },
-  { is: "shutter", label: "Shutter angle", unit: "°", step: 1, min: 45, max: 360 },
+  { is: "shutter", label: "Shutter angle", as: "angle", step: 1, min: 45, max: 360 },
   { is: "iso", label: "ISO", unit: "", step: 10, min: 100, max: 6400 },
   { is: "filter", label: "Filter", unit: "stops", step: 0.02, min: 0, max: 15 },
   { is: "brighter", label: "Brighter by", unit: "stops", step: 0.02, min: -5, max: 5 },

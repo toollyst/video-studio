@@ -78,9 +78,11 @@ export function Make({ outline }: { outline: Outline }) {
           data-unsent={typed || undefined}
           value={typed}
           onChange={({ target }) => setTyped(target.value)}
-          onKeyDown={({ nativeEvent }) => {
-            if (entered(nativeEvent)) make(is, typed.trim() || usual);
-            else if (nativeEvent.key === "Escape" && !nativeEvent.isComposing) close();
+          onKeyDown={(event) => {
+            if (entered(event.nativeEvent)) make(is, typed.trim() || usual);
+            if (!entered(event.nativeEvent, "Escape")) return;
+            event.preventDefault();
+            close();
           }}
         />
       )}

@@ -19,9 +19,14 @@ export function Arrange({ count }: { count: number }) {
   const [whole, setWhole] = useState(false);
   const [to, setTo] = useState<keyof typeof WITH>("all");
   const [room, setRoom] = useState("");
-  // The engine says what is wrong with a number.
-  const often = Number(times);
-  const step = whole ? Number(far) / (often || 1) : Number(far);
+  // What is chosen is the first one of the row.
+  const more = Number(times) - 1;
+  const step = whole ? Number(far) / (more || 1) : Number(far);
+  const wrong = () => {
+    if (!(more >= 1)) return "A row has two or more";
+    // All of them would stand in the same place, and nobody would see it.
+    if (Number(far) === 0) return "Say how many meters";
+  };
   const by = AXES.map((axis) => (axis === along ? step : 0)) as Point;
   const against = to === "floor" ? { at: 0 } : to === "first" && { with: to };
   return (
@@ -34,7 +39,7 @@ export function Arrange({ count }: { count: number }) {
           Row of{" "}
           <input
             type="number"
-            min="1"
+            min="2"
             data-do="placement.duplicate"
             value={times}
             onChange={(event) => setTimes(event.target.value)}
@@ -69,7 +74,7 @@ export function Arrange({ count }: { count: number }) {
             <option key={axis}>{axis}</option>
           ))}
         </select>{" "}
-        <Do name="placement.duplicate" given={{ times: often, by }}>
+        <Do name="placement.duplicate" given={{ times: more, by }} off={wrong()}>
           Make the row
         </Do>
       </p>

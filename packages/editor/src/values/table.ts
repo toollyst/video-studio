@@ -86,7 +86,7 @@ const UP = measure("up", "pieces up", "number");
 const light = (
   name: string,
   label: string,
-  more: Pick<ValueRow, "max" | "step"> & { min?: number; as?: "length" } = {},
+  more: Pick<ValueRow, "max" | "step"> & { min?: number; as?: As } = {},
 ): ValueRow => ({
   label,
   path: `body.params.${name}`,
@@ -104,7 +104,12 @@ const light = (
     body: { params: { [name]: is } },
   }),
 });
-const KELVINS = light("temperature", "Temperature K", { min: 1000, max: 20000, step: 20 });
+const KELVINS = light("temperature", "Temperature K", {
+  min: 1000,
+  max: 20000,
+  step: 20,
+  as: "temperature",
+});
 const LAMP = [
   light("power", "Power", { step: 5 }),
   KELVINS,
@@ -143,12 +148,12 @@ export const TABLE: Record<string, ValueRow[]> = {
   "shape.sun": [
     light("power", "Lux", { step: 200 }),
     KELVINS,
-    light("size", "Degrees wide", { max: 90, step: 0.01 }),
+    light("size", "Degrees wide", { max: 90, step: 0.01, as: "angle" }),
   ],
   "shape.point": LAMP,
   "shape.spot": [
     ...LAMP,
-    light("cone", "Cone", { min: 1, max: 180, step: 0.25 }),
+    light("cone", "Cone", { min: 1, max: 180, step: 0.25, as: "angle" }),
     light("soft", "Soft edge", { max: 1, step: 0.005 }),
   ],
   part: [
@@ -205,9 +210,17 @@ export const TABLE: Record<string, ValueRow[]> = {
       read: ({ entity, placement }) => {
         if (!placement || !hasSize(entity)) return undefined;
         const { s } = placement;
-        return s?.every((x) => x === s[0]) ? s.slice(0, 1) : (s?.join(", ") ?? null);
+        const [one] = s ?? [];
+        if (!s || one === undefined) return null;
+        if (s.every((x) => x === one)) return [one];
+        // What is only flipped is as large as before.
+        return s.every((x) => Math.abs(x) === Math.abs(one)) ? [Math.abs(one)] : s.join(", ");
       },
-      args: ({ id }, [x]) => ({ placement: id, s: [x, x, x] }),
+      args: ({ id, placement }, [x]) => {
+        const is = placement?.s ?? [1, 1, 1];
+        const flipped = is.some((x) => x < 0) && is.some((x) => x > 0);
+        return { placement: id, s: is.map((s) => (flipped && s < 0 ? -Number(x) : x)) };
+      },
     },
   ],
 };

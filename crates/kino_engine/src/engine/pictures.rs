@@ -7,10 +7,10 @@ use std::sync::{Arc, Weak};
 
 use kino_assets::{Found, Levels as Made, cached, paths_of, prepare};
 use kino_document::{
-    Broken, EntityId, Field, Is, Json, Place, Project, SceneId, Step, wrong_asset,
+    Broken, EntityId, Field, Is, Json, Place, Project, Rule, SceneId, Step, wrong_asset,
 };
-use kino_evaluate::{PhotoSky, Picture as File, SceneMoment};
-use kino_frame::{Moment, PictureKey, PictureShape};
+use kino_evaluate::{PhotoSky, Picture as File, SceneMoment, maps_not_drawn};
+use kino_frame::{Maps, Moment, PictureKey, PictureShape};
 use kino_gpu::Gpu;
 use kino_render::{Levels, Meshes, Needs, Pictures};
 use kino_store::{Folder, sum};
@@ -399,8 +399,17 @@ impl Album {
             if let Some((path, is)) = state.and_then(|state| state.wrong.as_ref())
                 && told.insert(path)
             {
-                all.push((path.clone(), on.broken(is.clone())));
+                // The words of a rule about files know only where this one is.
+                let say = format!("\"{}\": {}", on.called(), is.say);
+                all.push((path.clone(), on.broken(Broken { say, ..is.clone() })));
             }
+        }
+        for (on, name) in beyond(project) {
+            let say = format!("the picture \"{}\" of {name}: {}", on.called(), one_more());
+            let fix = "take a picture out, or use one of the others for it";
+            let is = Broken::new(Rule::Slots, Place::Project, Vec::new(), say, fix);
+            let is = on.broken(is);
+            all.push((is.at.file(), is));
         }
         all
     }
@@ -414,7 +423,15 @@ impl Album {
             let why = state.end.as_ref()?.as_ref().err()?;
             Some((on.called().to_string(), why.clone()))
         };
-        on(project).into_iter().filter_map(one).collect()
+        let mut all: Vec<_> = on(project).into_iter().filter_map(one).collect();
+        // What it is on is seen when another picture of that is.
+        let is_seen = |(more, _): &(On, &str)| {
+            let mut all = on(project).into_iter();
+            all.any(|on| used.contains(&on.file.key()) && on.is_beside(more))
+        };
+        let more = beyond(project).into_iter().filter(is_seen);
+        all.extend(more.map(|(on, _)| (on.called().to_string(), one_more())));
+        all
     }
 
     /// The same for the answer to `engine.views`.
@@ -462,6 +479,14 @@ impl On<'_> {
         }
     }
 
+    /// Whether both are in the same material of an entity.
+    fn is_beside(&self, other: &On) -> bool {
+        match (self.says, other.says) {
+            (Says::Surface(a, one, _), Says::Surface(b, two, _)) => (a, one) == (b, two),
+            _ => false,
+        }
+    }
+
     /// What it is taken out of when it is not needed.
     pub fn whose(&self) -> &'static str {
         match self.says {
@@ -488,6 +513,33 @@ impl On<'_> {
         };
         Broken { at, path, ..is }
     }
+}
+
+/// Why a picture is not used that is on a surface with enough others.
+pub(crate) fn one_more() -> String {
+    let most = Maps::MOST;
+    format!("it is not used, because a surface has room for {most} different pictures")
+}
+
+/// The pictures that their surfaces have no room for, with the values they are for.
+fn beyond(project: &Project) -> Vec<(On<'_>, &str)> {
+    let full = |id: &EntityId| {
+        let its = project.entities.get(id).map(|is| is.materials.iter());
+        its.is_some_and(|mut all| all.any(|(_, is)| is.maps.len() > Maps::MOST))
+    };
+    let mut all = Vec::new();
+    for on in on(project) {
+        let Says::Surface(id, material, value) = on.says else {
+            continue;
+        };
+        let is = |(slot, name, why): &(&str, &str, &str)| {
+            (*slot, *name, *why) == (material, value, "tooMany")
+        };
+        if full(&id) && maps_not_drawn(&project.entities[&id]).iter().any(is) {
+            all.push((on, value));
+        }
+    }
+    all
 }
 
 /// All pictures of a project.

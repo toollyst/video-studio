@@ -51,6 +51,9 @@ pub(crate) const DONE: Shape = Either(&[
         redo: Yes,
         /// How many there are now, see `project.problems`. Files of pictures do not count.
         problems: Whole,
+        /// How many records are different that have no row there, such as sounds and data.
+        /// Not there when it is none.
+        others: Whole => maybe,
         /// Only after `film.setFormat`.
         frames: RECOUNT => maybe,
         /// Only after a command about when something is where on its path: what is slower now than

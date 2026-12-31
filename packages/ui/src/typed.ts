@@ -45,6 +45,7 @@ const isThere = ({ text, over }: Typed, is: string) => is === text || !over.incl
  * What is typed in a field until it is sent, to what it was typed for. That happens once: with
  * Enter, when something else is pressed, or when the field is left or goes away. Escape drops
  * it. When it is refused the field shows what is there, and with `keeps` what was refused stays.
+ * An Escape that dropped nothing is for whoever hears it next.
  * What is there can change while somebody types, like with every picture of a film that plays.
  * Then what is typed stays.
  */
@@ -116,8 +117,12 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
     "data-unsent": (now && !now.done && now.text !== is) || undefined,
     onChange: ({ target }: ChangeEvent<Typing>) =>
       hold({ text: target.value, over: [going.current, is], field: target, send }),
-    onKeyDown: ({ nativeEvent, currentTarget }: KeyboardEvent) => {
-      if (entered(nativeEvent, "Escape")) hold(undefined);
+    onKeyDown: (event: KeyboardEvent) => {
+      const { nativeEvent, currentTarget } = event;
+      if (entered(nativeEvent, "Escape")) {
+        if (now && !now.done && now.text !== is) event.preventDefault();
+        hold(undefined);
+      }
       if (!entered(nativeEvent) || currentTarget.tagName === "TEXTAREA") return;
       // What was refused can be tried again.
       if (going.current === undefined) held.current ??= now;

@@ -7,7 +7,7 @@ import type { Command, Done, Name, QuestionName, Refused } from "../bridge/messa
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { useStillWhy } from "../use.ts";
-import { type App, about, example, refused, wrong } from "./app.ts";
+import { type App, about, example, noGroup, refused, wrong } from "./app.ts";
 
 const KINDS = ["command", "history", "drag", "question", "app"] as const;
 /** So many characters of an answer are shown. More would make the page slow. */
@@ -27,6 +27,8 @@ type Props = {
   /** Is over when what was typed or done by hand before is. */
   settled: () => Promise<void>;
   app: Omit<App, Mine>;
+  /** Why something cannot be done now, when it is given that. */
+  off: (name: Name, given: object) => string | undefined;
   /** What is chosen or seen of every kind, by the first letters of its id. */
   here: Record<string, string | undefined>;
   /** Whether the engine runs. */
@@ -46,6 +48,7 @@ export function All({
   onScreen,
   settled,
   app,
+  off,
   here,
   ready,
 }: Props) {
@@ -84,6 +87,8 @@ export function All({
   function call(args: unknown): unknown {
     if (is?.kind === "question")
       return settled().then(() => engine?.ask(name as QuestionName, args as object));
+    const none = noGroup(args);
+    if (none) return none;
     if (is?.kind !== "app") {
       // It is no argument, but whoever writes a moment is asked for it.
       const { seenShot, ...given } = args as { seenShot?: string };
@@ -91,7 +96,10 @@ export function All({
       return tell({ name, args: given, ...(seen && { seenShot: seen }) } as Command);
     }
     // What was typed is looked at here, so from here on it is right.
-    return wrong(is, args) ?? all[name as keyof App](args as never);
+    const bad = wrong(is, args);
+    if (bad) return bad;
+    const why = off(name, args as object);
+    return why ? refused("badValue", why) : all[name as keyof App](args as never);
   }
 
   async function run() {
@@ -183,7 +191,10 @@ export function words(said: unknown): string {
     const { say, fix } = (said as Refused).refused;
     return fix ? `${say} (${fix})` : say;
   }
-  if ("changed" in said) return `Done: ${(said as Done).changed.length} changed`;
+  if ("changed" in said) {
+    const { changed, others = 0 } = said as Done;
+    return `Done: ${changed.length + others} changed`;
+  }
   const text = JSON.stringify(said);
   if (text.length <= MOST) return text;
   return `Only the first ${MOST} of ${text.length} characters:\n${text.slice(0, MOST)}`;

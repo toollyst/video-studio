@@ -87,6 +87,8 @@ test("every ratio is another picture, and none of it is black", async ({ page },
     expect(Math.abs(at.width / at.height / (wide / high) - 1)).toBeLessThan(0.02);
     await page.screenshot({ path: info.outputPath(`${ratio.replace(":", "x")}.png`) });
   }
+  await enter(page, "Ratio of the sides", "1000");
+  await expect(page.getByText('"1000" is no ratio from 0.05 to 20')).toBeVisible();
   await enter(page, "Ratio of the sides", "2.2");
   await expect(field(page, "Height")).toHaveValue("872");
   await expect(choice(page, "Aspect")).toHaveValue("2.20");

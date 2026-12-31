@@ -3900,6 +3900,8 @@ export type Done = {
   redo: boolean;
   /** How many there are now, see `project.problems`. Files of pictures do not count. */
   problems: number;
+  /** How many records are different that have no row there, such as sounds and data. Not there when it is none. */
+  others?: number;
   /** Only after `film.setFormat`. */
   frames?: Recount;
   /** Only after a command about when something is where on its path: what is slower now than somebody said, because it would have to go back or be there in no time. */

@@ -1,5 +1,5 @@
 import { Choice, Texts } from "@kopfkino/ui";
-import { memo } from "react";
+import { memo, useState } from "react";
 import type { Command, FilmFrames, Outline, Recount } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, leftOut, timecode } from "../bridge/time.ts";
 import { defaults } from "../defaults/defaults.ts";
@@ -69,6 +69,7 @@ type Props = {
 export const FilmSettings = memo(function FilmSettings(props: Props) {
   useDefaults();
   const { film, shots, frames, recount, run, read } = props;
+  const [wrong, setWrong] = useState("");
   const set = (what: object) => run({ name: "film.setFormat", args: { film: film.id, ...what } });
   const does = "film.setFormat";
   const pair = (text: string) => text.split("/").map(Number);
@@ -120,9 +121,11 @@ export const FilmSettings = memo(function FilmSettings(props: Props) {
         does={does}
         enter={([text = ""]) => {
           const ratio = ratioOf(text);
+          setWrong(ratio ? "" : `"${text}" is no ratio from 0.05 to 20. Write 16:9 or 2.39`);
           return ratio ? set({ aspect: sidesOf(ratio) }) : Promise.resolve(false);
         }}
       />{" "}
+      {wrong && <span role="status">{wrong} </span>}
       <Choice
         label="Frames per second"
         does={does}

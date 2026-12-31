@@ -153,10 +153,17 @@ test("in the plan a camera is put down and turned by what it sees", async ({ pag
     .getByRole("button", { name: "Place a camera here", exact: true })
     .boundingBox();
   if (!box || !button) throw new Error("there is no plan");
-  await page.mouse.move(button.x + 9, button.y + 9);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.8, { steps: 5 });
-  await page.mouse.up();
+  const before = await howMany(history(page));
+  for (const isMade of [false, true]) {
+    await page.mouse.move(button.x + 9, button.y + 9);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.8, { steps: 5 });
+    if (!isMade) await page.keyboard.press("Escape");
+    await page.mouse.up();
+    if (isMade) continue;
+    await page.waitForTimeout(300);
+    expect(await howMany(history(page))).toBe(before);
+  }
   await expect(line(page)).toContainText("Preview of Camera C");
   await page.locator("[aria-selected]").filter({ hasText: "Camera C" }).click();
   await expect(field(page, "y")).toHaveValue("1.6");

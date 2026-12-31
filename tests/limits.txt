@@ -14,6 +14,9 @@ temperature | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{
 cone | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"cone":181}}}
 cone | entity.attach {"entity":"$goal","kind":"light","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"cone":181}}}
 cone | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"cone":181}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"cone":181}}}
+disc | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"sun","params":{"size":91}}} | {"of":"$sun","path":["parts","main","body"],"to":{"shape":"sun","params":{"size":91}}}
+disc | entity.attach {"entity":"$goal","kind":"light","body":{"shape":"sun","params":{"size":91}}} | {"of":"$sun","path":["parts","main","body"],"to":{"shape":"sun","params":{"size":91}}}
+disc | entity.setBody {"entity":"$sun","body":{"shape":"sun","params":{"size":91}}} | {"of":"$sun","path":["parts","main","body"],"to":{"shape":"sun","params":{"size":91}}}
 soft | entity.create {"id":"$new_en","name":"New","kind":"light","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"soft":1.5}}}
 soft | entity.attach {"entity":"$goal","kind":"light","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"soft":1.5}}}
 soft | entity.setBody {"entity":"$spot","body":{"shape":"spot","params":{"soft":1.5}}} | {"of":"$spot","path":["parts","main","body"],"to":{"shape":"spot","params":{"soft":1.5}}}

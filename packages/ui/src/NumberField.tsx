@@ -32,7 +32,12 @@ export function NumberField({ label, does, value, set, ...range }: NumberFieldPr
             setText(target.value);
             setWrong(target.value === "" ? undefined : set(target.valueAsNumber));
           }}
-          onKeyDown={({ key }) => (key === "Enter" || key === "Escape") && setText(undefined)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== "Escape") return;
+            // This one took something back, and does nothing else then.
+            if (event.key === "Escape" && text !== undefined) event.preventDefault();
+            setText(undefined);
+          }}
           // What was wrong stays to be read until somebody comes back.
           onFocus={() => setWrong(undefined)}
           onBlur={() => setText(undefined)}

@@ -18,7 +18,7 @@ use limits::{TABLE, limits, named};
 const WHO: &str = "
 entity.create entity.attach entity.setBody: power size.box size.plane radius sensor lens exposure shutter motionBlur opens filter
 entity.create entity.attach entity.setBody: brighter height length round count
-entity.create entity.attach entity.setBody: size.lamp unit temperature cone soft
+entity.create entity.attach entity.setBody: size.lamp unit temperature cone soft disc
 entity.create entity.attach entity.setBody: value.color value.nits value.least value.most
 camera.createFromView: sensor lens
 camera.setExposure: exposure shutter motionBlur opens filter brighter

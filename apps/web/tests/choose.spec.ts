@@ -250,6 +250,12 @@ test("Esc lets go of what is chosen, after what it calls off first, and so does 
   await name.fill("Crate");
   await name.press("Escape");
   await expect(none).toHaveCount(0);
+  await expect(name).not.toHaveValue("Crate");
+  // The next one is about what is chosen, although the field still has the keys.
+  await expect(name).toBeFocused();
+  await name.press("Escape");
+  await expect(none).toBeVisible();
+  await box.click();
   const cut = page.getByRole("button", { name: "Cut tool" });
   await cut.click();
   await expect(cut).toHaveAttribute("aria-pressed", "true");
@@ -258,4 +264,21 @@ test("Esc lets go of what is chosen, after what it calls off first, and so does 
   await expect(none).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(none).toBeVisible();
+});
+
+test("the list of all commands says why something cannot be done", async ({ page }) => {
+  await open(page);
+  for (const name of ["path.back", "path.finish"]) {
+    expect(await call(page, name)).toMatch(/draw/i);
+  }
+  const id = "da_01kdvdna1w8a2yesy7gb0jnbqa";
+  const data = { id, name: "x", mime: "text/plain", item: 1, word: 1, parts: [] };
+  // It has no row of its own in what the page knows, and is a change like any other.
+  expect(await call(page, "data.create", data)).toBe("Done: 1 changed");
+  const steps = await history(page).count();
+  const wrong = { "history.undo": 5, "history.redo": null, "scene.setNumber": [] };
+  for (const [name, args] of Object.entries(wrong)) {
+    expect(await call(page, name, args as never), name).toMatch(/are not a group/);
+  }
+  await expect(history(page)).toHaveCount(steps);
 });

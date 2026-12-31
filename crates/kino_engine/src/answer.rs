@@ -60,13 +60,16 @@ pub fn answer(
         let paced = Paced::of(project, &envelope);
         let said = (envelope.seen_shot.is_some()).then(|| envelope.clone());
         let (mut looked, calc) = aside(project, &envelope);
-        let changed = drag.run(project, history, envelope, changed)?;
+        let (changed, others) = drag.run(project, history, envelope, changed)?;
         let mut all = vec![
             ("changed".into(), changed),
             ("undo".into(), Is::Bool(history.done().len() > 0).into()),
             ("redo".into(), Is::Bool(history.undone().len() > 0).into()),
             ("problems".into(), (count(project) as i64).write()),
         ];
+        if others > 0 {
+            all.push(("others".into(), (others as i64).write()));
+        }
         if let (Some(before), Some(after)) = (before, frames_of(project)) {
             all.push(("frames".into(), frames(&before, &after)));
         }
@@ -174,24 +177,28 @@ fn frames(before: &FilmFrames, after: &FilmFrames) -> Json {
     ])
 }
 
-fn changed(project: &Project, places: &BTreeSet<Place>) -> Json {
+/// The rows of the outline that are different, and how many records without a row are.
+fn changed(project: &Project, places: &BTreeSet<Place>) -> (Json, usize) {
     // A placement and its motion are one row.
     let twice = |place: &&Place| match **place {
         Place::Motion(scene, id) => places.contains(&Place::Placement(scene, id)),
         _ => false,
     };
-    let rows = places
-        .iter()
-        .filter(|place| !twice(place))
-        .filter_map(|place| {
-            let (list, id, row) = row(project, *place)?;
-            Some(object([
-                ("list", text(list)),
-                ("id", text(id)),
-                ("row", row.unwrap_or_else(|| Is::Nothing.into())),
-            ]))
-        });
-    Is::List(rows.collect()).into()
+    let places = places.iter().filter(|place| !twice(place));
+    let mut others = 0;
+    let rows = places.filter_map(|place| {
+        let Some((list, id, row)) = row(project, *place) else {
+            others += 1;
+            return None;
+        };
+        Some(object([
+            ("list", text(list)),
+            ("id", text(id)),
+            ("row", row.unwrap_or_else(|| Is::Nothing.into())),
+        ]))
+    });
+    let rows = Is::List(rows.collect()).into();
+    (rows, others)
 }
 
 /// Why a command was not done or a question not answered.

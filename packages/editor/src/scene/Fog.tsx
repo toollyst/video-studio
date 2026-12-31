@@ -75,8 +75,7 @@ export function Fog({ engine, scene, now }: Props) {
         <>
           <p>
             <Numbers
-              as="number"
-              unit="m"
+              as="length"
               step={Math.max((sight ?? 1000) / 100, 0.01)}
               min={0.4}
               about={now.about}
@@ -89,15 +88,23 @@ export function Fog({ engine, scene, now }: Props) {
               seen={seen}
               args={([to = Number.NaN]) => its({ sight: Number.isNaN(to) ? null : to })}
             />{" "}
-            {field("It begins after", start, "start", { unit: "m" })}{" "}
+            {field("It begins after", start, "start", { as: "length" })}{" "}
             {field("It hides at most", max, "max", { step: 0.01, max: 1 })}{" "}
             {field("It takes from lights", dims, "dims", { unit: "times", max: 1000 })}
           </p>
           <p>
             {falloff !== null && (
               <>
-                {field("As thick up to", height, "height", { unit: "m up", min: -1e5 })}{" "}
-                {field("Half of it after", falloff, "falloff", { unit: "m more", min: 0.01 })}{" "}
+                {field("As thick up to", height, "height", {
+                  as: "length",
+                  unit: "m up",
+                  min: -1e5,
+                })}{" "}
+                {field("Half of it after", falloff, "falloff", {
+                  as: "length",
+                  unit: "m more",
+                  min: 0.01,
+                })}{" "}
               </>
             )}
             {check("The same at any height", falloff === null, (to) =>

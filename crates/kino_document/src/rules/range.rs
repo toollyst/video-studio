@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 89] = [
+pub const LIMITS: [&str; 90] = [
     "power",
     "size.box",
     "size.plane",
@@ -63,6 +63,7 @@ pub const LIMITS: [&str; 89] = [
     "unit",
     "temperature",
     "cone",
+    "disc",
     "soft",
     "sky.color",
     "sky.nits",
@@ -237,6 +238,7 @@ pub fn body(body: &Body) -> Vec<Limit> {
         let all = is.fixed().unwrap_or_default();
         out.extend(match body {
             Body::Camera(_) => of_camera(path, path, all),
+            Body::Sun(_) if path == "params.size" => of_light("disc", path, all),
             _ => [too_far(path, all), of_light(path, path, all)].concat(),
         });
     }
@@ -305,6 +307,14 @@ fn of_light(name: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
             180.0,
             "\"cone\" goes from 1 to 180 degrees",
             "write how wide it shines, or make it shine all around",
+        ),
+        // With 90 it is half of the sky. That none is below 0 is said of all lamps.
+        "disc" => (
+            "disc",
+            f64::MIN,
+            90.0,
+            "\"size\" of a sun goes from 0 to 90 degrees",
+            "write 0.53 for the sun as it looks from the earth",
         ),
         "params.soft" => (
             "soft",

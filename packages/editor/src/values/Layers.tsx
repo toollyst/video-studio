@@ -118,8 +118,10 @@ export function Layers(props: Props) {
       setLifted(undefined);
       if (lifted.to !== index) tell("layer.reorder", { layer: id, index: lifted.to });
     } else if (key === "Enter" && shiftKey) setLifted({ id, to: index });
-    else if (key === "Escape" && lifted) setLifted(undefined);
-    else if (by && lifted) {
+    else if (key === "Escape" && lifted) {
+      event.preventDefault();
+      setLifted(undefined);
+    } else if (by && lifted) {
       setLifted({ id, to: Math.min(all.length - 1, Math.max(0, lifted.to + by)) });
     } else if (by) {
       const next = `[data-layer="${all[index + by]?.id}"] button`;

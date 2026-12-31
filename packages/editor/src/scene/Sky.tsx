@@ -8,7 +8,7 @@ import { defaults, lookOf } from "../defaults/defaults.ts";
 import { byId } from "../names.ts";
 import { useDefaults, useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
-import { brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
+import { type As, brief, Numbers, short, useTimeText } from "../values/Numbers.tsx";
 import type { Now } from "../values/OverTime.tsx";
 import { shapeOf } from "../values/table.ts";
 import { Corners } from "./Corners.tsx";
@@ -191,6 +191,7 @@ type Plain = Outline["scenes"][number]["skyPlain"];
 type Row = {
   name: keyof Plain;
   labels: string[];
+  as?: As;
   unit?: string;
   step: number;
   min?: number;
@@ -201,7 +202,7 @@ const RGB = { step: 0.01, min: 0 };
 const PLAIN: Row[] = [
   { name: "lux", labels: ["Its sun"], unit: "lux", step: 500, min: 0 },
   { name: "toward", labels: ["Comes from the right", "from above", "from behind"], step: 0.02 },
-  { name: "size", labels: ["Wide"], unit: "°", step: 0.05, min: 0.001, max: 90 },
+  { name: "size", labels: ["Wide"], as: "angle", step: 0.05, min: 0.001, max: 90 },
   { name: "color", labels: ["Color of the sun, red", "green", "blue"], ...RGB },
   { name: "around", labels: ["From all around"], unit: "lux", step: 100, min: 0 },
   { name: "aroundColor", labels: ["Color of that, red", "green", "blue"], ...RGB },
@@ -230,11 +231,11 @@ function PlainDay({ scene }: Pick<Props, "scene">) {
 }
 
 const FINDS = [
-  { name: "glare", label: "It shines within", unit: "°", step: 0.05, min: 0.1, max: 90 },
-  { name: "beside", label: "The sky beside it up to", unit: "°", step: 0.05, min: 0.1, max: 180 },
+  { name: "glare", label: "It shines within", as: "angle", step: 0.05, min: 0.1, max: 90 },
+  { name: "beside", label: "The sky beside it up to", as: "angle", step: 0.05, min: 0.1, max: 180 },
   { name: "brighter", label: "Brighter than that", unit: "times at least", step: 0.5, min: 1 },
   { name: "part", label: "Its light, of all on the floor, at least", step: 0.005, min: 0, max: 1 },
-  { name: "size", label: "Wide", unit: "°", step: 0.05, min: 0.001, max: 90 },
+  { name: "size", label: "Wide", as: "angle", step: 0.05, min: 0.001, max: 90 },
 ] as const;
 
 type PhotoProps = Pick<Props, "engine" | "outline" | "scene"> & {
@@ -272,9 +273,8 @@ function Photo({ engine, outline, scene, is, choosePhoto }: PhotoProps) {
         Another…
       </Do>{" "}
       <Numbers
-        as="number"
+        as="angle"
         unit="° to the right"
-        step={0.5}
         min={-360}
         max={360}
         labels={["Turned"]}
@@ -466,8 +466,7 @@ function Hour({ engine, outline, scene, now }: Props) {
       {place && (
         <p>
           <Numbers
-            as="number"
-            unit="°"
+            as="angle"
             step={0.1}
             min={-90}
             max={90}
@@ -478,9 +477,8 @@ function Hour({ engine, outline, scene, now }: Props) {
             args={(latlong) => ({ location: place.id, latlong })}
           />{" "}
           <Numbers
-            as="number"
+            as="angle"
             unit="° to the right"
-            step={0.5}
             min={-180}
             max={180}
             labels={["North is"]}

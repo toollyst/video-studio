@@ -365,9 +365,11 @@ function Field({ path, set }: Part) {
         {...field}
         size={Math.min(60, Math.max(8, shown.length))}
         onChange={type}
-        onKeyDown={({ nativeEvent }) => {
-          if (entered(nativeEvent)) void leave();
-          else if (nativeEvent.key === "Escape") setTyped(undefined);
+        onKeyDown={(event) => {
+          if (entered(event.nativeEvent)) void leave();
+          if (!entered(event.nativeEvent, "Escape") || typed === undefined) return;
+          event.preventDefault();
+          setTyped(undefined);
         }}
       />{" "}
       <Reset path={path} />

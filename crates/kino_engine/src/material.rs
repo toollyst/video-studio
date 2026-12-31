@@ -9,7 +9,7 @@ use kino_evaluate::{Picture, maps_not_drawn, not_drawn};
 use kino_math::color::Space;
 
 use crate::ask::Around;
-use crate::engine::pictures::said_smaller;
+use crate::engine::pictures::{one_more, said_smaller};
 use crate::outline::{object, text};
 
 fn there(project: &Project, id: EntityId) -> Result<&Entity, Refusal> {
@@ -67,6 +67,8 @@ fn picture(around: &Around, name: &str, map: &Map, why: Option<&'static str>) ->
         Some(Ok(())) => "ready",
         Some(Err(_)) => "wrong",
     };
+    let more = one_more();
+    let why = why.map(|why| if why == "tooMany" { &more } else { why });
     let mut all = vec![
         ("is", map.write()),
         ("uses", text(uses)),

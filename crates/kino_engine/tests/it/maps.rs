@@ -800,6 +800,12 @@ fn one_file_is_asked_for_once_and_nine_are_too_many() {
         said.contains(&ninth) && said.matches("maps.").count() == 1,
         "{said}"
     );
+    // Whoever looks for what is wrong finds it too.
+    let said = shown.engine.ask(r#"{"name":"project.problems"}"#);
+    let says = format!("of {}: it is not used, because", names[8]);
+    let way = format!(r#""path":["materials","main","maps","{}"]"#, names[8]);
+    assert!(said.contains(&says) && said.contains(&way), "{said}");
+    assert_eq!(said.matches("\"rule\"").count(), 1, "{said}");
 }
 
 #[test]

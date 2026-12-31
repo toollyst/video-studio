@@ -102,6 +102,7 @@ test("an example has new ids and those of what is chosen", () => {
 
 test("a long answer is cut, and says so", () => {
   expect(words({ changed: [1, 2] })).toBe("Done: 2 changed");
+  expect(words({ changed: [], others: 1 })).toBe("Done: 1 changed");
   const long = words({ text: "x".repeat(30_000) });
   expect(long).toMatch(/^Only the first 20000 of 30011 characters/);
   expect(long.length).toBeLessThan(20_100);

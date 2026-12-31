@@ -56,7 +56,10 @@ export function turnCamera(page: Window, from: PointerEvent, held: Held, start: 
   });
 }
 
-/** Hears where in the plan a button is let go of that is down now. Elsewhere nothing happens. */
+/**
+ * Hears where in the plan a button is let go of that is down now. Elsewhere nothing happens, and
+ * with Escape it is as if nobody had begun.
+ */
 export function intoPlan(
   page: Window,
   from: PointerEvent,
@@ -65,6 +68,16 @@ export function intoPlan(
   const gone = new AbortController();
   const how = { capture: true, signal: gone.signal };
   page.addEventListener("pointercancel", () => gone.abort(), how);
+  page.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      gone.abort();
+    },
+    how,
+  );
   page.addEventListener(
     "pointerup",
     (event) => {

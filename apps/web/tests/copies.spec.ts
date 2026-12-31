@@ -119,7 +119,12 @@ test("a row is one step, and is lined up and spaced with one press", async ({ pa
   await open(page);
   const [steps, many] = [await howMany(history(page)), await howMany(rows(page))];
   await choose(page, BALL);
-  await page.getByLabel("Row of").fill("11");
+  const make = page.getByRole("button", { name: "Make the row" });
+  await page.getByLabel("Row of").fill("1");
+  await expect(make).toHaveAttribute("title", /two or more/);
+  await page.getByLabel("Row of").fill("12");
+  await page.getByLabel("Meters", { exact: true }).fill("");
+  await expect(make).toHaveAttribute("title", /how many meters/);
   await page.getByLabel("Meters", { exact: true }).fill("-33");
   await page.getByLabel("Meters are").selectOption("to the last one");
   await page.getByLabel("Row along").selectOption("z");

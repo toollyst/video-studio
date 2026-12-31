@@ -52,7 +52,7 @@ export function Corners({ engine, scene, now }: Props) {
     <div data-corners>
       <p>
         {field("Dark corners", "amount", { step: 0.05, max: 10 })}{" "}
-        {field("They reach", "reach", { step: 0.05, unit: "m" })}{" "}
+        {field("They reach", "reach", { step: 0.05, as: "length" })}{" "}
         <Do name="scene.resetCorners" given={{ scene: scene.id }}>
           As at first
         </Do>

@@ -194,6 +194,16 @@ test("one press makes something its own mirror image, and another one takes that
   await flip.click();
   await expect(flip).toHaveAttribute("aria-pressed", "true");
   expect((await placement(page, BALL)).s).toEqual([-1, 1, 1]);
+  // What is only flipped has one size, and stays flipped with another one.
+  const size = page.getByRole("textbox", { name: "size", exact: true });
+  await expect(size).toHaveValue("1");
+  await size.fill("2");
+  await size.press("Enter");
+  await expect(size).toHaveValue("2");
+  expect((await placement(page, BALL)).s).toEqual([-2, 2, 2]);
+  await size.fill("1");
+  await size.press("Enter");
+  await expect(size).toHaveValue("1");
   await flip.click();
   await expect(flip).toHaveAttribute("aria-pressed", "false");
   expect((await placement(page, BALL)).s).toEqual([1, 1, 1]);
