@@ -34,7 +34,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That whatever is in front covers what is behind it in a blur took 2.
 // That every record is written nearly twice as quickly, because what is usual in it is known, took 2.
 // That the editor is made of pieces, each about one thing, took 2.
-const FIRST_KB: usize = 1894;
+// That light keeps its own width in a blur, and only changed projects are read again, took 1.
+const FIRST_KB: usize = 1895;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -266,7 +267,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That the timeline can be made wider, with all that moves in it below each other, took 4.
 // That whatever is in front covers what is behind it in a blur took 2.
 // That every record is written nearly twice as quickly, because what is usual in it is known, took 2.
-const EVERYTHING_KB: usize = 2502;
+// That light keeps its own width in a blur, and only changed projects are read again, took 2.
+const EVERYTHING_KB: usize = 2504;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
