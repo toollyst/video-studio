@@ -56,8 +56,8 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   const half = Number((await main.getAttribute("data-size"))?.split("x")[0]);
   await quality.selectOption("My own");
   // They begin as they were.
-  await expect(page.getByRole("textbox", { name: "Points" })).toHaveValue("0.5");
-  await expect(page.getByRole("textbox", { name: "Corners" })).toHaveValue("0");
+  await expect(page.getByRole("textbox", { name: "Points", exact: true })).toHaveValue("0.5");
+  await expect(page.getByRole("textbox", { name: "Corners", exact: true })).toHaveValue("0");
   await enter(page, "Points", "0.2");
   await expect
     .poll(async () => Number((await main.getAttribute("data-size"))?.split("x")[0]))

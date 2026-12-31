@@ -52,12 +52,14 @@ export type CommandName =
   | "location.setEarth"
   | "motion.clear"
   | "motion.clearPointTime"
+  | "motion.copyKeys"
   | "motion.deleteKeys"
   | "motion.deletePoints"
   | "motion.drawPath"
   | "motion.evenSpeed"
   | "motion.insertPoint"
   | "motion.mirror"
+  | "motion.moveKeys"
   | "motion.movePoints"
   | "motion.paste"
   | "motion.reverse"
@@ -190,6 +192,7 @@ export type QuestionName =
   | "scene.world"
   | "shot.seen"
   | "time.read"
+  | "timeline.curves"
   | "timeline.rows"
   | "under"
   | "value.explain"
@@ -302,6 +305,7 @@ export type AppName =
   | "view.scene"
   | "view.setArrows"
   | "view.setGuides"
+  | "view.setLane"
   | "view.setOnion"
   | "view.setSnap"
   | "view.setStripes"
@@ -311,6 +315,7 @@ export type AppName =
   | "view.swap"
   | "view.time"
   | "view.tool"
+  | "view.unfold"
   | "window.second";
 
 export type Name = CommandName | HistoryName | DragName | QuestionName | AppName;
@@ -1502,6 +1507,28 @@ export type Args = {
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
+  /** Says once more what some keys say, so that the first of them is at this moment. It takes the place of what is said at the same moments. What the other one cannot change stays as it is, and the answer says so under `left`. */
+  "motion.copyKeys": {
+    /** Whose values they are. */
+    from: string;
+    /** The keys of each value. */
+    keys: {
+      /** The way to the value. */
+      field: string;
+      /** When the keys are in its own time, as `value.overTime` lists it. */
+      at: number[];
+    }[];
+    /** Who does that too. It can be the same one. */
+    to: string;
+    /** The moment of the scene. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** Needed when nothing moves it yet. */
+    take?: string | null | undefined;
+    /** Needed when nobody moved it by hand yet. */
+    layer?: string | null | undefined;
+  };
   /** Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last. */
   "motion.deleteKeys": {
     /** Whose value it is. */
@@ -1619,6 +1646,32 @@ export type Args = {
     placement: string;
     /** Which way is turned around, as seen from what it goes along with. `x` is left and right, which is usual, `y` up and down, and `z` front and back. */
     axis?: "x" | "y" | "z" | null | undefined;
+  };
+  /** Takes keys to another moment, all by as much, and those of one value also to another value. None of them goes past a key that stays. */
+  "motion.moveKeys": {
+    /** Whose values they are. */
+    of: string;
+    /** The keys of each value. Without it all that are at `from`, whatever they are about. */
+    keys?: {
+      /** The way to the value. */
+      field: string;
+      /** When the keys are in its own time, as `value.overTime` lists it. */
+      at: number[];
+    }[] | null | undefined;
+    /** How much later in its own time. Below 0 it is earlier. */
+    by?: number | null | undefined;
+    /** A moment of the scene. Instead of `by`, `t` or `T` says when what is there comes from now on. */
+    from?: number | null | undefined;
+    /** The moment of the scene to which that comes. */
+    t?: number | null | undefined;
+    /** The same as a moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How much more each of them says, for one value that is a number or several. */
+    add?: unknown;
+    /** Whether they go as far as they can when something is in the way, instead of not at all. */
+    nearest?: boolean | null | undefined;
+    /** The layer that says so. Without it the uppermost that was made by hand. */
+    into?: string | null | undefined;
   };
   /** Moves points of a path. Each keeps its moment and its handles. */
   "motion.movePoints": {
@@ -2841,6 +2894,23 @@ export type Args = {
     /** What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now. */
     now?: number | null | undefined;
   };
+  /** How fast something goes along its path and every value of it that changes with time, as lines over the time of a film, or of one of its scenes alone, with all points and keys on them. They are what one layer says. */
+  "timeline.curves": {
+    /** The film. */
+    film: string;
+    /** A scene whose own time counts. */
+    scene?: string | null | undefined;
+    /** Whose lines. Without it those of the cameras, each only while the film looks through it. */
+    placement?: string | null | undefined;
+    /** The first moment of the film, or of the scene alone, that is wanted. */
+    from: number;
+    /** The last one. */
+    to: number;
+    /** In so many steps the lines go from the one to the other. */
+    columns: number;
+    /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
   /** When what moves, in the time of a film, or of one of its scenes alone. */
   "timeline.rows": {
     /** The film. */
@@ -2857,6 +2927,8 @@ export type Args = {
     first?: number | null | undefined;
     /** How many rows are wanted. Without it as many as the defaults say. */
     rows?: number | null | undefined;
+    /** Those of which it says where they stand, also when their rows are left out. */
+    find?: string[] | null | undefined;
   };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
@@ -3222,6 +3294,17 @@ export type Args = {
     /** What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most. */
     frames?: string[] | null | undefined;
   };
+  /** Says from where to where a line of an unfolded row goes, from its bottom to its top. */
+  "view.setLane": {
+    /** Whose row it is. Without it that of the cameras. */
+    placement?: string | null | undefined;
+    /** The way to the value, or `speed`. The speed is in km/h here. */
+    field: string;
+    /** The value at the bottom. Without both there is room for what the line needs. */
+    low?: number | null | undefined;
+    /** The value at the top. */
+    high?: number | null | undefined;
+  };
   /** Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there. */
   "view.setOnion": {
     /** Without it the other way round, or on when one of the numbers is given. */
@@ -3365,6 +3448,13 @@ export type Args = {
   };
   /** Takes the tool that cuts a shot where it is pressed, or puts it away. */
   "view.tool": Record<string, never>;
+  /** Shows below a row of the timeline how fast that goes and each of its values that changes, as lines. A hand can take what somebody said there up and down and to another moment. */
+  "view.unfold": {
+    /** Whose row. Without it that of the cameras. */
+    placement?: string | null | undefined;
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
+  };
   /** Where something in a scene is at a moment, which way it faces and how fast it is. */
   "where": {
     /** What stands in the scene. */
@@ -3528,6 +3618,7 @@ export type Answers = {
   "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
   "motion.clearPointTime": Done | Refused;
+  "motion.copyKeys": Done | Refused;
   "motion.deleteKeys": Done | Refused;
   "motion.deletePoints": Done | Refused;
   "motion.drawPath": Done | Refused;
@@ -3539,6 +3630,7 @@ export type Answers = {
   "motion.layers": Layers | Refused;
   "motion.legs": Legs | Refused;
   "motion.mirror": Done | Refused;
+  "motion.moveKeys": Done | Refused;
   "motion.movePoints": Done | Refused;
   "motion.paste": Done | Refused;
   "motion.path": {
@@ -3681,6 +3773,7 @@ export type Answers = {
   "sound.add": Record<string, never> | Refused;
   "sound.listen": Record<string, never> | Refused;
   "time.read": TimeRead | Refused;
+  "timeline.curves": Curves | Refused;
   "timeline.rows": Rows | Refused;
   "under": {
     at: Point | null;
@@ -3714,6 +3807,7 @@ export type Answers = {
   "view.scene": Record<string, never> | Refused;
   "view.setArrows": Record<string, never> | Refused;
   "view.setGuides": Record<string, never> | Refused;
+  "view.setLane": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
   "view.setStripes": Record<string, never> | Refused;
@@ -3725,6 +3819,7 @@ export type Answers = {
   "view.swap": Record<string, never> | Refused;
   "view.time": Record<string, never> | Refused;
   "view.tool": Record<string, never> | Refused;
+  "view.unfold": Record<string, never> | Refused;
   "where": Where | {
     all: (Where | Refused)[];
   } | Refused;
@@ -3947,6 +4042,11 @@ export type CornersNow = {
     reach: number | null;
     amount: number | null;
   }[];
+};
+
+export type Curves = {
+  /** One below the other. There are none for what does not change. */
+  lanes: Lane[];
 };
 
 export type Defaults = {
@@ -4346,6 +4446,12 @@ export type Frame = {
 
 export type From = "moment" | "shot" | "time" | "scene" | "placement" | "variant" | "entity" | "usual";
 
+export type Grip = {
+  /** How much later in its own time. On the way in it is below 0. */
+  t: number;
+  v: number[];
+};
+
 export type Held = {
   /** A point, or its handle on the way in or out. */
   is: "point" | "in" | "out";
@@ -4382,6 +4488,56 @@ export type Landing = {
   side: "floor" | "wall" | "ceiling" | "air";
 };
 
+export type Lane = {
+  /** The way to the value, or `null` when it is how fast it goes. */
+  field: string | null;
+  kind: "speed" | "number" | "numbers" | "color" | "switch";
+  /** The speed is in m/s. */
+  unit: string;
+  /** One for each shot that shows it. */
+  lines: {
+    placement: string;
+    shot: string | null;
+    from: number;
+    to: number;
+    /** How many numbers belong together. A color is red, green and blue, as a screen shows it from 0 to 1, and a switch is 0 or 1. */
+    each: number;
+    /** What it is, at moments that are equally far apart from `from` to `to`. */
+    v: number[];
+  }[];
+  /** Where somebody said what it is. Empty when there are too many of them. */
+  keys: LaneKey[];
+  /** How many keys there are. */
+  of: number;
+};
+
+export type LaneKey = {
+  placement: string;
+  shot: string | null;
+  /** When that is seen. */
+  at: number;
+  /** The moment of the scene. */
+  t: number;
+  /** The same in its own time, which is how it is written. */
+  own: number;
+  /** The how manieth of all keys or points of it this is, from 0 on. */
+  n: number;
+  /** How many of them there are, also where nobody sees them. */
+  among: number;
+  v: number[];
+  /** How it goes on from here. Empty for a speed. */
+  shape: string;
+  in: Grip | null;
+  out: Grip | null;
+  /** So many times as long as in its own time something takes here. Below 0 it runs back, and 0 is when nobody can say. */
+  slow: number;
+  /** For a speed the point, which of its two sides it is, how fast somebody said it is, and how fast it can be. */
+  point: string | null;
+  side: "arrive" | "leave" | null;
+  pace: string | number | null;
+  most: number | null;
+};
+
 export type LayerNow = {
   id: string;
   name: string;
@@ -4415,7 +4571,7 @@ export type Layers = {
 export type Left = {
   /** Whose it is. */
   placement: string;
-  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn";
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn" | "keys";
   /** For people. */
   why: string;
 };
@@ -4954,6 +5110,11 @@ export type Rows = {
   all: number;
   /** So many of them are not among these. */
   more: number;
+  /** Of those that `find` names, the how manieth of all each one is, from 0 on. */
+  found: {
+    placement: string;
+    at: number;
+  }[];
   /** Which parts of the scene the film shows, when that is seen alone. */
   used: {
     shot: string;

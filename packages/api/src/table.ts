@@ -1330,6 +1330,21 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"point\":\"pt_…\"}",
   },
   {
+    name: "motion.copyKeys", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "키 붙이기", en: "Paste keys" },
+    args: [
+      { name: "from", is: "pl_…", needed: true },
+      { name: "keys", is: "a list, each { field, at }", needed: true },
+      { name: "to", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "take", is: "a new tk_…", needed: false },
+      { name: "layer", is: "a new ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"from\":\"pl_…\",\"keys\":[{\"field\":\"at.s\",\"at\":[705600000]}],\"to\":\"pl_…\",\"t\":1411200000,\"take\":\"tk_…\",\"layer\":\"ly_…\"}",
+  },
+  {
     name: "motion.deleteKeys", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "이 순간의 값 지우기", en: "Forget a value at this moment" },
     args: [
@@ -1456,6 +1471,23 @@ export const TABLE = [
     ],
     when: ["engine", "placement", "moves"],
     example: "{\"placement\":\"pl_…\"}",
+  },
+  {
+    name: "motion.moveKeys", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "키 옮기기", en: "Move keys" },
+    args: [
+      { name: "of", is: "pl_…", needed: true },
+      { name: "keys", is: "a list, each { field, at }", needed: false },
+      { name: "by", is: "a time in flicks", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "add", is: "as in the example", needed: false },
+      { name: "nearest", is: "true or false", needed: false },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"of\":\"pl_…\",\"keys\":[{\"field\":\"at.s\",\"at\":[705600000]}],\"by\":352800000,\"add\":[0.5,0.5,0.5]}",
   },
   {
     name: "motion.movePoints", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2927,6 +2959,21 @@ export const TABLE = [
     example: "{\"text\":\"7:05\",\"as\":\"film\"}",
   },
   {
+    name: "timeline.curves", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "타임라인의 선", en: "The lines of the timeline" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: true },
+      { name: "to", is: "a time in flicks", needed: true },
+      { name: "columns", is: "a whole number", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\",\"from\":705600000,\"to\":705600000,\"columns\":600}",
+  },
+  {
     name: "timeline.rows", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "타임라인의 줄", en: "The rows of the timeline" },
     args: [
@@ -2937,6 +2984,7 @@ export const TABLE = [
       { name: "to", is: "a time in flicks", needed: false },
       { name: "first", is: "a whole number", needed: false },
       { name: "rows", is: "a whole number", needed: false },
+      { name: "find", is: "a list, each pl_…", needed: false },
     ],
     when: ["engine", "film"],
     example: "{\"film\":\"fi_…\",\"first\":0,\"rows\":40}",
@@ -3275,6 +3323,18 @@ export const TABLE = [
     example: "{\"frames\":[\"9:16\"]}",
   },
   {
+    name: "view.setLane", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "선의 높이 범위", en: "What a line has room for" },
+    args: [
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "field", is: "a text", needed: true },
+      { name: "low", is: "a number", needed: false },
+      { name: "high", is: "a number", needed: false },
+    ],
+    when: [],
+    example: "{\"field\":\"at.s\",\"low\":0,\"high\":2}",
+  },
+  {
     name: "view.setOnion", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "잔상 보기", en: "Show the frames before and after" },
     args: [
@@ -3398,6 +3458,16 @@ export const TABLE = [
     name: "view.tool", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "자르기 도구", en: "Take the cut tool" },
     args: [],
+    when: [],
+    example: "{}",
+  },
+  {
+    name: "view.unfold", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "줄 펼치기", en: "Unfold a row of the timeline" },
+    args: [
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "on", is: "true or false", needed: false },
+    ],
     when: [],
     example: "{}",
   },

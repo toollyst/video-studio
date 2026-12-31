@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use kino_document::{Field, GoTo, Hold, Id, Json, Pace, Piece, Speed, Stepped, Swap, View};
+use kino_document::{Field, GoTo, Hold, Id, Json, KeysOf, Pace, Piece, Speed, Stepped, Swap, View};
 use kino_math::Time;
 
 use crate::args::{Args, missing};
@@ -160,6 +160,12 @@ shaped! {
         p: POINT,
         /// How far the middle of the way there is beside the straight one, in meters.
         bend: POINT => maybe,
+    ]);
+    KeysOf = Shape::Group(group![
+        /// The way to the value.
+        field: Shape::Text,
+        /// When the keys are in its own time, as `value.overTime` lists it.
+        at: Shape::List(&Shape::Time),
     ]);
     Hold = Shape::Group(group![
         /// Where in its own time.

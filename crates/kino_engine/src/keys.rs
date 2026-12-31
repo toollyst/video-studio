@@ -180,7 +180,7 @@ pub fn over_time(project: &Project, around: &Around, args: OverTime) -> Result<J
 }
 
 /// What stands behind its numbers.
-fn unit<'a>(entity: &'a Entity, field: &str) -> &'a str {
+pub fn unit<'a>(entity: &'a Entity, field: &str) -> &'a str {
     let (part, its) = match field
         .strip_prefix("parts.")
         .and_then(|is| is.split_once('.'))

@@ -45,11 +45,13 @@ export function othersIn(
   now: number,
   cuts: number[],
   along: string[],
+  /** More of them that do not stand in the rows. */
+  more: number[] = [],
 ): number[] {
   const marks = [...rows, ...(cameras ? [cameras] : [])].flatMap((row) => row.marks);
   const rest = marks.filter(({ placement }) => !along.includes(placement));
   const until = rest.flatMap(({ until }) => until ?? []);
   // The last moment that a shot shows is a flick before the next one begins.
   const ends = used.flatMap(({ from, to }) => [from, to + 1]);
-  return [now, ...cuts, ...ends, ...rest.map(({ at }) => at), ...until];
+  return [now, ...cuts, ...ends, ...rest.map(({ at }) => at), ...until, ...more];
 }

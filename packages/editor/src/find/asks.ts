@@ -405,6 +405,12 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     ...aValue(here),
     pick("shape", "How it goes on", words(["auto", "line", "step", "jump", "free"])),
   ],
+  "motion.moveKeys": () => [
+    inTime("from", "Where the keys are now"),
+    inTime("t", "Where they come to"),
+  ],
+  // Which ones are meant is said by pressing them.
+  "motion.copyKeys": () => [undefined],
   "motion.paste": (here) => {
     const others = targetsOf(here.outline, meant(here).placement);
     return [pick("to", "Onto what", others, undefined, (id: string) => [id])];

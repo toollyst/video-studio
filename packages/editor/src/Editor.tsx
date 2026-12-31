@@ -290,7 +290,7 @@ export function Editor() {
   const looks = useSettings(isSlow, later);
   const { allPaths, onion, guides, precise, stretch, stripes, asOne, snapping, onlyInShot, vary } =
     looks;
-  const { quality } = looks;
+  const { quality, unfolded, rooms } = looks;
   const draws = useSame(drawsOf(quality.level));
   useEffect(() => {
     // When this fails the engine is gone, and others say so.
@@ -1728,6 +1728,7 @@ export function Editor() {
             run={run}
             cuts={cutsOf(seen.frames)}
             snaps={snapping.moments}
+            {...{ unfolded, rooms }}
             choose={(placement, point, more) => {
               choose(placement, more);
               setPoints(point ? { placement, points: [point] } : undefined);

@@ -44,7 +44,7 @@ pub use layers::bake::{
 };
 pub use layers::drawn::as_drawn;
 pub use layers::fit::{Turning, angles_at, apart_at_most, fit, gimbal};
-pub use layers::keys::{cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
+pub use layers::keys::{ValueLine, cut, handles_as_now, is_read, keys_at, numbers_of, value_at};
 pub use layers::place::{Elsewhere, Goes, axes_elsewhere, places_at};
 pub use layers::same::{Off, Times, reach};
 pub use layers::stack::{
@@ -85,6 +85,6 @@ pub use way::rig::{LevelNow, RIG_KINDS, RigKind, focus_weights};
 pub use way::trace::Trace;
 pub use way::trail::{Frames, Trail, Trails};
 pub use way::{
-    PIECES, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of, looks_from,
-    only_follows, passes_at, place_at, place_in_path, rests, way_of,
+    PIECES, Track, Way, by_hand, corner_of, curves_of, goes_somewhere, handles_of, layer_of,
+    looks_from, only_follows, passes_at, place_at, place_in_path, rests, way_of,
 };

@@ -19,8 +19,8 @@ const SECOND: i64 = FLICKS_PER_SECOND;
 /// By their place among the placements.
 const FLOOR: usize = 0;
 pub const BOX: usize = 1;
-const BALL: usize = 2;
-const CAMERA: usize = 3;
+pub const BALL: usize = 2;
+pub const CAMERA: usize = 3;
 const OTHER: usize = 4;
 
 // The tests here need only a part of it.

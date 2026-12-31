@@ -412,6 +412,63 @@ fn goes<'a, T>(
     Some(Goes::On(part.at(after), part.nits))
 }
 
+/// A value with keys for whoever asks for many of its moments: they are read only once.
+pub struct ValueLine {
+    keyed: Keyed,
+    keys: Vec<Key<Numbers>>,
+}
+
+/// They are numbers already.
+const READ: Reads<Numbers> = Reads {
+    value: |_, v| Some(*v),
+    away: |_, v| Some(*v),
+    nits: |_| false,
+};
+
+impl ValueLine {
+    /// `None` when one of them is another sort of value.
+    #[must_use]
+    pub fn of(keys: &[Key<Json>], keyed: Keyed) -> Option<Self> {
+        let read = |json: &Json| match (keyed, &json.is) {
+            (Keyed::Switch, Is::Bool(on)) => Some([f64::from(u8::from(*on)), 0.0, 0.0, 0.0]),
+            _ => numbers(keyed, json),
+        };
+        let handle = |handle: &Option<Handle<Json>>| {
+            let handle = handle.as_ref()?;
+            Some(Handle {
+                t: handle.t,
+                v: away(keyed, &handle.v)?,
+                ..Handle::default()
+            })
+        };
+        let keys = in_turn(keys).into_iter().map(|key| {
+            Some(Key {
+                t: key.t,
+                v: read(&key.v)?,
+                shape: key.shape.clone(),
+                r#in: handle(&key.r#in),
+                out: handle(&key.out),
+                ..Key::default()
+            })
+        });
+        let keys = keys
+            .collect::<Option<Vec<_>>>()
+            .filter(|is| !is.is_empty())?;
+        Some(Self { keyed, keys })
+    }
+
+    /// The numbers of the value at a moment, and 0 for those that it does not have. A color is in
+    /// ACEScg, and yes is 1.
+    #[must_use]
+    pub fn at(&self, time: Time) -> [f64; 4] {
+        match goes(&self.keys, self.keyed, time, true, &READ) {
+            Some(Goes::Stays(v)) => *v,
+            Some(Goes::On(all, _)) => all,
+            None => Numbers::default(),
+        }
+    }
+}
+
 /// The handles between a key and the next one with which `free` goes where these keys go now: the
 /// one out of the key `at` and the one into the next. After `step` and `jump` they go where `auto` does.
 #[must_use]

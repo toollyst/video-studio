@@ -187,6 +187,10 @@ fn every_answer_looks_as_described() {
                 &format!(r#"{{"id":"{half}","film":"{film}","t":352800000}}"#),
             ),
             (
+                "shot.roll",
+                &format!(r#"{{"front":"{first}","back":"{half}","by":35280000}}"#),
+            ),
+            (
                 "shot.join",
                 &format!(r#"{{"front":"{first}","back":"{half}"}}"#),
             ),
@@ -198,6 +202,16 @@ fn every_answer_looks_as_described() {
             (
                 "motion.setKeyShape",
                 &format!(r#"{{{key},"shape":"line"}}"#),
+            ),
+            (
+                "motion.moveKeys",
+                &format!(r#"{{"of":"{placement}","from":0,"by":35280000}}"#),
+            ),
+            (
+                "motion.copyKeys",
+                &format!(
+                    r#"{{"from":"{placement}","keys":[{{"field":"at.s","at":[35280000]}}],"to":"{placement}","t":0}}"#
+                ),
             ),
             ("motion.deleteKeys", &format!("{{{key}}}")),
             // By chance the shots or the cameras are mostly gone before.

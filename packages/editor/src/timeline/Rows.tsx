@@ -1,6 +1,7 @@
-import { useSteady } from "@kopfkino/ui";
+import { useSame, useSteady } from "@kopfkino/ui";
 import { memo, use, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
+import { newId } from "../bridge/id.ts";
 import type { Answers, Command, Outline, Refused } from "../bridge/messages.ts";
 import { countOf, FLICKS_PER_SECOND, nearestFrame, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
@@ -9,16 +10,19 @@ import type { chosenOn } from "../move/path.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
-import { type Hands, HIGH, Line, type Row, type Taking } from "./Line.tsx";
+import { CAMERAS, type Fold, gapAt, HIGH, type Rooms, rowAt, topOf } from "./folds.ts";
+import { type Hands, Line, type Row, type Taking } from "./Line.tsx";
 import { meet, othersIn } from "./meet.ts";
 import { Ruler, Widths } from "./Ruler.tsx";
 import { type Shown, Stretching, useStretch, Wide } from "./Stretching.tsx";
+import { type Copied, Unfolded } from "./Unfolded.tsx";
 import { useBox } from "./useBox.ts";
 
 type Said = Exclude<Answers["timeline.rows"], Refused>;
 
-/** How many rows there is room for. */
+/** How many rows there is room for, and how many when some of them are unfolded. */
 const SEEN = 11;
+const SEEN_UNFOLDED = 23;
 
 type Props = {
   engine: Engine | undefined;
@@ -43,6 +47,9 @@ type Props = {
   cuts: number[];
   /** Whether what a hand moves meets other moments. */
   snaps: boolean;
+  /** Which rows are unfolded, and from where to where their lines go. */
+  unfolded: string[];
+  rooms: Rooms;
   go: (t: number) => void;
   run: (command: Command) => Promise<boolean>;
 };
@@ -99,13 +106,15 @@ function Inside(props: Props) {
   const near = useStretch()?.near;
   /** The first row that is seen, and only every other one, so that less is asked for. */
   const [top, setTop] = useState(0);
+  const isOpen = more.unfolded.some((id) => id !== CAMERAS);
   const args = {
     film: film.id,
     ...(scene && { scene }),
     ...(chosen.length > 0 && { chosen: chosen.map(({ id }) => id) }),
     ...(near && { from: near[0], to: near[1] }),
     first: Math.max(top - 1, 0),
-    rows: SEEN + 4,
+    rows: (isOpen ? SEEN_UNFOLDED : SEEN) + 4,
+    ...(isOpen && { find: more.unfolded.filter((id) => id !== CAMERAS) }),
   };
   const said = useWatch(engine, "timeline.rows", args);
   // What a hand holds stays there while the next answer is on its way.
@@ -113,6 +122,17 @@ function Inside(props: Props) {
   if (said && "rows" in said && said !== last) setLast(said);
   const [held, hold] = useState<number>();
   const whole = held ?? more.whole;
+  /** How much is below each unfolded row. */
+  const [high, setHigh] = useState<Record<string, number>>({});
+  const tall = useSteady((id: string, much: number) =>
+    setHigh((is) => (is[id] === much ? is : { ...is, [id]: much })),
+  );
+  const folds = useSame(
+    (last?.found ?? [])
+      .filter(({ placement }) => more.unfolded.includes(placement))
+      .map(({ placement, at }): Fold => ({ at, high: high[placement] ?? 0 })),
+  );
+  const [copied, copy] = useState<Copied>();
   /** The moment that is met right now. */
   const [met, setMet] = useState<number>();
   const drag = use(CellsContext)?.drag;
@@ -120,7 +140,7 @@ function Inside(props: Props) {
     if (!drag || !last || width <= 0) return undefined;
     const its = drag(is.name, is.shot ?? undefined);
     hold(whole);
-    const others = snaps ? othersIn(last, at, cuts, is.along) : [];
+    const others = snaps ? othersIn(last, at, cuts, is.along, is.more) : [];
     const reach = (defaults.value.editor.hand.time / width) * whole;
     const end = (how: "commit" | "cancel") => () => {
       setMet(undefined);
@@ -130,15 +150,21 @@ function Inside(props: Props) {
       });
     };
     return {
-      update: (x: number, { altKey, shiftKey } = { altKey: false, shiftKey: false }) => {
-        const by = (x / width) * whole;
+      update: (x: number, { altKey, shiftKey } = { altKey: false, shiftKey: false }, y = 0) => {
+        const isOne = is.both && shiftKey && !altKey;
+        const isAside = Math.abs(x) >= Math.abs(y);
+        const down = isOne && isAside ? 0 : y;
+        const by = isOne && !isAside ? 0 : (x / width) * whole;
+        // What only goes up and down does not come to a frame by that.
+        const isStill = !!is.both && by === 0;
+        const isFree = is.isFree || isStill || (altKey && shiftKey);
         const free = { ref: 0, at: Math.round((is.its[0] ?? 0) + by), met: false };
-        const come = altKey && shiftKey ? free : meet(by, is.its, others, reach, film.fps);
+        const come = isFree ? free : meet(by, is.its, others, reach, film.fps);
         if (!come) return;
         is.shows(come.at);
         setMet(come.met ? come.at : undefined);
         const when = is.shot ? { T: come.at } : { t: come.at };
-        its.update(is.args(come.ref, when, altKey && !shiftKey));
+        its.update(is.args(come.ref, when, altKey && !shiftKey, { by, down, isStill }));
       },
       commit: end("commit"),
       cancel: end("cancel"),
@@ -168,7 +194,16 @@ function Inside(props: Props) {
     chooseAll: useSteady(chooseAll),
     go: useSteady(go),
     run: useSteady(run),
-    ...{ grab, find, along },
+    ...{ grab, find, along, tall, copied, copy: useSteady(copy) },
+    paste: useSteady(async (to: string | undefined) => {
+      const seen = await find(at);
+      const id = to ?? seen?.camera;
+      if (!copied || !seen || !id) return;
+      const when = scene ? { t: at } : { T: at };
+      const ids = { take: newId("tk"), layer: newId("ly") };
+      const args = { ...copied, to: id, ...when, ...ids };
+      run({ name: "motion.copyKeys", args, ...(seen.shot && { seenShot: seen.shot }) });
+    }),
   };
   if (!last || whole <= 0) return null;
   const now = (
@@ -187,9 +222,9 @@ function Inside(props: Props) {
         </Wide>
       )}
       <Wide
-        className="list"
+        className={isOpen ? "list unfolded" : "list"}
         onScroll={({ currentTarget: { scrollTop } }) =>
-          setTop(Math.floor(scrollTop / HIGH / 2) * 2)
+          setTop(Math.floor(rowAt(folds, scrollTop) / 2) * 2)
         }
       >
         <All
@@ -199,6 +234,7 @@ function Inside(props: Props) {
           first={last.first}
           all={last.all}
           used={last.used}
+          folds={folds}
           {...steady}
         />
         {now}
@@ -250,7 +286,8 @@ function Used({ used, whole }: { used: Said["used"]; whole: number }) {
   );
 }
 
-type AllProps = Omit<Props, "at" | "engine" | "shown" | "cuts" | "snaps"> &
+type AllProps = Omit<Props, "at" | "shown" | "cuts" | "snaps"> &
+  Pick<Parameters<typeof Unfolded>[0], "tall" | "copied" | "copy" | "paste"> &
   Hands & {
     rows: Row[];
     /** The how manieth of all the first one is, and how many there are. */
@@ -258,17 +295,20 @@ type AllProps = Omit<Props, "at" | "engine" | "shown" | "cuts" | "snaps"> &
     all: number;
     /** What the film shows of a scene that is seen alone. */
     used: Said["used"];
+    folds: Fold[];
   };
 
 /** Not drawn again only because a film plays. */
 const All = memo(function All(props: AllProps) {
-  const { rows, first, all, outline, chosen, chooseAll, on, run, used, ...more } = props;
+  const { rows, first, all, outline, chosen, chooseAll, on, used, folds, unfolded, ...more } =
+    props;
+  const { run } = more;
   const isOn = new Set(chosen.map(({ id }) => id));
   const list = useRef<HTMLUListElement>(null);
   const { box, ...hand } = useBox(({ left, right, top, bottom, width }, isMore) => {
     const [from, to] = [left, right].map((x) => (x / width) * props.whole) as [number, number];
     const touched = rows.filter(({ bars, marks }, at) => {
-      const y = (first + at) * HIGH;
+      const y = topOf(folds, first + at);
       const isAt = marks.some(({ at, until }) => at <= to && (until ?? at) >= from);
       return (
         y < bottom && y + HIGH > top && (isAt || bars.some((is) => is[0] <= to && is[1] >= from))
@@ -284,7 +324,7 @@ const All = memo(function All(props: AllProps) {
   const carry = (row: Row) => ({
     move: (y: number) => {
       const above = list.current?.getBoundingClientRect().top ?? 0;
-      const to = Math.min(Math.max(Math.round((y - above) / HIGH), 0), all);
+      const to = gapAt(folds, y - above, all);
       setPut({ placement: row.placement, to });
     },
     end: (is: boolean) => {
@@ -304,7 +344,7 @@ const All = memo(function All(props: AllProps) {
       ref={list}
       aria-label="What moves"
       data-do="view.choose"
-      style={{ height: all * HIGH }}
+      style={{ height: topOf(folds, all) }}
       {...hand}
     >
       {rows.map((row, at) => (
@@ -312,30 +352,45 @@ const All = memo(function All(props: AllProps) {
           key={row.placement}
           {...more}
           row={row}
-          top={(first + at) * HIGH}
+          top={topOf(folds, first + at)}
           name={placementName(outline, row.placement)}
           isChosen={isOn.has(row.placement)}
           points={on?.points ?? NONE}
           used={used}
           carry={carry(row)}
+          isUnfolded={unfolded.includes(row.placement)}
         />
       ))}
-      {put && <i data-drop={put.to} style={{ top: put.to * HIGH }} />}
+      {rows.map(
+        ({ placement }, at) =>
+          unfolded.includes(placement) && (
+            <Unfolded
+              key={placement}
+              {...more}
+              placement={placement}
+              top={topOf(folds, first + at) + HIGH}
+            />
+          ),
+      )}
+      {put && <i data-drop={put.to} style={{ top: topOf(folds, put.to) }} />}
       {box && <i data-box style={box} />}
     </ul>
   );
 });
 const NONE: string[] = [];
 
-type CamerasProps = Omit<AllProps, "rows" | "first" | "all" | "used" | "chooseAll"> & {
+type CamerasProps = Omit<AllProps, "rows" | "first" | "all" | "used" | "chooseAll" | "folds"> & {
   is: NonNullable<Said["cameras"]>;
 };
 
 /** What the camera of each shot does, in one row, whichever of them it is. */
 const Cameras = memo(function Cameras(props: CamerasProps) {
-  const { is, on, outline: _, chosen: __, run: ___, ...more } = props;
+  const { is, on, outline: _, chosen: __, unfolded, tall: ___, ...more } = props;
+  const [below, setBelow] = useState(0);
+  const isUnfolded = unfolded.includes(CAMERAS);
+  const tall = useSteady((_: string, high: number) => setBelow(high));
   return (
-    <ul aria-label="Cameras" style={{ height: HIGH }}>
+    <ul aria-label="Cameras" style={{ height: HIGH + (isUnfolded ? below : 0) }}>
       <Line
         {...more}
         row={is}
@@ -343,7 +398,9 @@ const Cameras = memo(function Cameras(props: CamerasProps) {
         name="Cameras"
         isChosen={false}
         points={on?.points ?? NONE}
+        isUnfolded={isUnfolded}
       />
+      {isUnfolded && <Unfolded {...more} top={HIGH} tall={tall} />}
     </ul>
   );
 });

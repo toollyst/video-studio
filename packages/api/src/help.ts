@@ -969,6 +969,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
+  "motion.copyKeys": {
+    help: "Says once more what some keys say, so that the first of them is at this moment. It takes the place of what is said at the same moments. What the other one cannot change stays as it is, and the answer says so under `left`.",
+    args: {
+      from: "Whose values they are.",
+      keys: "The keys of each value.",
+      to: "Who does that too. It can be the same one.",
+      t: "The moment of the scene.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      take: "Needed when nothing moves it yet.",
+      layer: "Needed when nobody moved it by hand yet.",
+    },
+  },
   "motion.deleteKeys": {
     help: "Takes the moment away at which a value was said, or all of them. Then the value does not change with time any more. The size, and whether it is seen, stay as they were last.",
     args: {
@@ -1062,6 +1074,20 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       placement: "What moves.",
       axis: "Which way is turned around, as seen from what it goes along with. `x` is left and right, which is usual, `y` up and down, and `z` front and back.",
+    },
+  },
+  "motion.moveKeys": {
+    help: "Takes keys to another moment, all by as much, and those of one value also to another value. None of them goes past a key that stays.",
+    args: {
+      of: "Whose values they are.",
+      keys: "The keys of each value. Without it all that are at `from`, whatever they are about.",
+      by: "How much later in its own time. Below 0 it is earlier.",
+      from: "A moment of the scene. Instead of `by`, `t` or `T` says when what is there comes from now on.",
+      t: "The moment of the scene to which that comes.",
+      T: "The same as a moment of the film, as the shot on screen shows it.",
+      add: "How much more each of them says, for one value that is a number or several.",
+      nearest: "Whether they go as far as they can when something is in the way, instead of not at all.",
+      into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
   "motion.movePoints": {
@@ -2131,6 +2157,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       now: "What it is now, from which `+` and `-` go on. Without it 0. Only for how much later, `-12` is 12 frames below 0, and not less than now.",
     },
   },
+  "timeline.curves": {
+    help: "How fast something goes along its path and every value of it that changes with time, as lines over the time of a film, or of one of its scenes alone, with all points and keys on them. They are what one layer says.",
+    args: {
+      film: "The film.",
+      scene: "A scene whose own time counts.",
+      placement: "Whose lines. Without it those of the cameras, each only while the film looks through it.",
+      from: "The first moment of the film, or of the scene alone, that is wanted.",
+      to: "The last one.",
+      columns: "In so many steps the lines go from the one to the other.",
+      into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
   "timeline.rows": {
     help: "When what moves, in the time of a film, or of one of its scenes alone.",
     args: {
@@ -2141,6 +2179,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       to: "Only what is seen until then.",
       first: "So many rows are left out at the beginning, also of those that are chosen.",
       rows: "How many rows are wanted. Without it as many as the defaults say.",
+      find: "Those of which it says where they stand, also when their rows are left out.",
     },
   },
   "under": {
@@ -2392,6 +2431,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       frames: "What of it would be left in pictures of these ratios, as `9:16` or `2.39`. Two at most.",
     },
   },
+  "view.setLane": {
+    help: "Says from where to where a line of an unfolded row goes, from its bottom to its top.",
+    args: {
+      placement: "Whose row it is. Without it that of the cameras.",
+      field: "The way to the value, or `speed`. The speed is in km/h here.",
+      low: "The value at the bottom. Without both there is room for what the line needs.",
+      high: "The value at the top.",
+    },
+  },
   "view.setOnion": {
     help: "Shows how what is chosen stands some frames before and after, faintly over the picture and the plan, or how all that moves does when nothing is chosen. While the film plays it is not there.",
     args: {
@@ -2485,6 +2533,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "view.tool": {
     help: "Takes the tool that cuts a shot where it is pressed, or puts it away.",
     args: {},
+  },
+  "view.unfold": {
+    help: "Shows below a row of the timeline how fast that goes and each of its values that changes, as lines. A hand can take what somebody said there up and down and to another moment.",
+    args: {
+      placement: "Whose row. Without it that of the cameras.",
+      on: "Without it the other way round.",
+    },
   },
   "where": {
     help: "Where something in a scene is at a moment, which way it faces and how fast it is.",

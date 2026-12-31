@@ -215,6 +215,7 @@ const doesWith = (args: object) => async (page: Page) => {
   await field(page, "Arguments").fill(JSON.stringify({ ...example, ...args }));
   await press(page, "Do");
 };
+const copied = { from: BOX, to: BOX, keys: [{ field: "at.s", at: [0] }], t: 705600000 };
 /** What the finder cannot ask for it leaves to that list. */
 const inList = (args: object): [Way, object, Way] => [
   "clip" in args ? aSound : aTrack,
@@ -406,6 +407,12 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
     { t: 0, shape: "line", in: undefined, out: undefined },
     ["Size", "0", "line"],
   ],
+  "motion.moveKeys": [
+    sized,
+    { from: 0, t: 705600000, keys: undefined, by: undefined, add: undefined },
+    ["0", "1s"],
+  ],
+  "motion.copyKeys": [sized, copied, both((page) => isGone(page), doesWith(copied))],
   "motion.deleteKeys": [sized, { t: 0 }, ["Size", "0"]],
   "clock.set": [box, types("Later by", "0.5"), ["0.5"]],
   "clock.hold": [box, { t: 0, len: 705600000 }, ["0", "1s"]],

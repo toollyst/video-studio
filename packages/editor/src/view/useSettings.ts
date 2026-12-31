@@ -3,6 +3,7 @@ import { type App, refused } from "../all/app.ts";
 import type { Args } from "../bridge/messages.ts";
 import { defaults } from "../defaults/defaults.ts";
 import type { Vary } from "../move/carry.ts";
+import { CAMERAS, type Rooms, roomOf } from "../timeline/folds.ts";
 import { GUIDES } from "./guiding.ts";
 import { asNow, changedQuality, chooseQuality, chosenQuality, usualQuality } from "./quality.ts";
 
@@ -25,6 +26,10 @@ export function useSettings(
   const [precise, setPrecise] = useState(false);
   /** Which part of the timeline was asked for last. */
   const [stretch, setStretch] = useState<Args["view.setTimeline"]>();
+  /** Whose rows of the timeline are unfolded. The cameras have no name there. */
+  const [unfolded, setUnfolded] = useState<string[]>([]);
+  /** From where to where their lines go where somebody said that. */
+  const [rooms, setRooms] = useState<Rooms>({});
   /** Whether there are stripes in the picture where all is white. */
   const [stripes, setStripes] = useState(false);
   /** Whether several are turned and sized around their middle. */
@@ -75,6 +80,20 @@ export function useSettings(
         return refused("outOfRange", "it ends after it begins, and `times` is above 0");
       setStretch({ from, to, times });
     },
+    "view.unfold": ({ placement: its, on }) =>
+      setUnfolded((is) => {
+        const placement = its ?? CAMERAS;
+        const others = is.filter((one) => one !== placement);
+        return (on ?? others.length === is.length) ? [...others, placement] : others;
+      }),
+    "view.setLane": ({ placement, field, low, high }) => {
+      const has = given(low) && given(high);
+      if (has ? Number(low) >= Number(high) : given(low, high))
+        return refused("outOfRange", "it needs both ends, and the lower one is below the other");
+      setRooms(({ [roomOf(placement, field)]: _, ...others }) =>
+        has ? { ...others, [roomOf(placement, field)]: [Number(low), Number(high)] } : others,
+      );
+    },
     "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
@@ -109,6 +128,7 @@ export function useSettings(
   const is = { allPaths, onion, guides, precise, stretch, stripes, asOne, snapping, onlyInShot };
   return {
     ...is,
+    ...{ unfolded, rooms },
     vary,
     quality,
     hasOwn: hasOwn !== undefined,

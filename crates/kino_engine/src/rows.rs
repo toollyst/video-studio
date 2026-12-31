@@ -334,6 +334,13 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
     kino_math::sort_by(&mut rows, |a: &(usize, _, _), b| a.cmp(b));
     rows.dedup();
     let count = rows.len();
+    let find = args.find.unwrap_or_default();
+    let found = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, _, id))| find.contains(id))
+        .map(|(at, (_, _, id))| object([("placement", text(id)), ("at", (at as i64).write())]))
+        .collect();
     let first = many(args.first.unwrap_or(0).max(0));
     let end = first.saturating_add(many(args.rows.unwrap_or(most.rows).max(0)));
     let mut at = 0;
@@ -397,6 +404,7 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
         ("first", (first.min(count) as i64).write()),
         ("all", (count as i64).write()),
         ("more", left.write()),
+        ("found", Is::List(found).into()),
         ("used", Is::List(used.collect()).into()),
     ]))
 }

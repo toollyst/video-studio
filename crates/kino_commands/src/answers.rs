@@ -78,7 +78,7 @@ pub(crate) const DONE: Shape = Either(&[
 const LEFT: Shape = named!["Left":
     /// Whose it is.
     placement: Text,
-    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn"]),
+    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn", "keys"]),
     /// For people.
     why: Text,
 ];
@@ -1034,8 +1034,74 @@ pub(crate) const ROWS: Shape = named!["Rows":
     all: Whole,
     /// So many of them are not among these.
     more: Whole,
+    /// Of those that `find` names, the how manieth of all each one is, from 0 on.
+    found: List(&Group(group![placement: Text, at: Whole])),
     /// Which parts of the scene the film shows, when that is seen alone.
     used: List(&Group(group![shot: Text, from: Whole, to: Whole])),
+];
+
+/// The end of a line between two keys that a hand can take, as seen from its key.
+const GRIP: Shape = OrNull(&Named(
+    "Grip",
+    &Group(group![
+        /// How much later in its own time. On the way in it is below 0.
+        t: Whole,
+        v: List(&Number),
+    ]),
+));
+
+pub(crate) const CURVES: Shape = named!["Curves":
+    /// One below the other. There are none for what does not change.
+    lanes: List(&Named("Lane", &Group(group![
+        /// The way to the value, or `null` when it is how fast it goes.
+        field: OrNull(&Text),
+        kind: Word(&["speed", "number", "numbers", "color", "switch"]),
+        /// The speed is in m/s.
+        unit: Text,
+        /// One for each shot that shows it.
+        lines: List(&Group(group![
+            placement: Text,
+            shot: OrNull(&Text),
+            from: Whole,
+            to: Whole,
+            /// How many numbers belong together. A color is red, green and blue, as a screen
+            /// shows it from 0 to 1, and a switch is 0 or 1.
+            each: Whole,
+            /// What it is, at moments that are equally far apart from `from` to `to`.
+            v: List(&Number),
+        ])),
+        /// Where somebody said what it is. Empty when there are too many of them.
+        keys: List(&Named("LaneKey", &Group(group![
+            placement: Text,
+            shot: OrNull(&Text),
+            /// When that is seen.
+            at: Whole,
+            /// The moment of the scene.
+            t: Whole,
+            /// The same in its own time, which is how it is written.
+            own: Whole,
+            /// The how manieth of all keys or points of it this is, from 0 on.
+            n: Whole,
+            /// How many of them there are, also where nobody sees them.
+            among: Whole,
+            v: List(&Number),
+            /// How it goes on from here. Empty for a speed.
+            shape: Text,
+            in: GRIP,
+            out: GRIP,
+            /// So many times as long as in its own time something takes here. Below 0 it runs
+            /// back, and 0 is when nobody can say.
+            slow: Number,
+            /// For a speed the point, which of its two sides it is, how fast somebody said it is,
+            /// and how fast it can be.
+            point: OrNull(&Text),
+            side: OrNull(&Word(&["arrive", "leave"])),
+            pace: OrNull(&PACE),
+            most: OrNull(&Number),
+        ]))),
+        /// How many keys there are.
+        of: Whole,
+    ]))),
 ];
 
 pub(crate) const FRAMES_AT: Shape = Group(group![

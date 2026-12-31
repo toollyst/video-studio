@@ -9,10 +9,10 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, DEFAULTS, DIFFERS, EXPLAINED,
-    EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOCUSED, FOG_AT,
-    FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MEASURED, MESH,
-    METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES,
+    AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, CURVES, DEFAULTS, DIFFERS,
+    EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOCUSED,
+    FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MEASURED,
+    MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES,
     PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT,
     SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
@@ -511,6 +511,31 @@ define! {
         first: Option<i64> => ["0"],
         /// How many rows are wanted. Without it as many as the defaults say.
         rows: Option<i64> => ["40"],
+        /// Those of which it says where they stand, also when their rows are left out.
+        find: Option<Vec<PlacementId>>,
+    }
+
+    /// How fast something goes along its path and every value of it that changes with time, as
+    /// lines over the time of a film, or of one of its scenes alone, with all points and keys on
+    /// them. They are what one layer says.
+    Question "timeline.curves" -> Either(&[CURVES, REFUSED]), See, Quick,
+        ["타임라인의 선", "The lines of the timeline"],
+    TimelineCurves {
+        /// The film.
+        film: FilmId,
+        /// A scene whose own time counts.
+        scene: Option<SceneId>,
+        /// Whose lines. Without it those of the cameras, each only while the film looks through
+        /// it.
+        placement: Option<PlacementId>,
+        /// The first moment of the film, or of the scene alone, that is wanted.
+        from: Time,
+        /// The last one.
+        to: Time,
+        /// In so many steps the lines go from the one to the other.
+        columns: i64 => ["600"],
+        /// The layer that is meant. When it is not there, the uppermost that was made by hand.
+        into: Option<LayerId>,
     }
 
     /// The frames of the shot at a frame of a film that come nearest to these moments of its
@@ -1235,6 +1260,30 @@ define! {
     SetTogether {
         /// Without it the other way round.
         on: Option<bool>,
+    }
+
+    /// Shows below a row of the timeline how fast that goes and each of its values that changes, as
+    /// lines. A hand can take what somebody said there up and down and to another moment.
+    App "view.unfold" -> NOTHING, See, Quick, ["줄 펼치기", "Unfold a row of the timeline"],
+    UnfoldRow {
+        /// Whose row. Without it that of the cameras.
+        placement: Option<PlacementId>,
+        /// Without it the other way round.
+        on: Option<bool>,
+    }
+
+    /// Says from where to where a line of an unfolded row goes, from its bottom to its top.
+    App "view.setLane" -> NOTHING, See, Quick,
+        ["선의 높이 범위", "What a line has room for"],
+    SetLane {
+        /// Whose row it is. Without it that of the cameras.
+        placement: Option<PlacementId>,
+        /// The way to the value, or `speed`. The speed is in km/h here.
+        field: String => ["\"at.s\"", "\"speed\""],
+        /// The value at the bottom. Without both there is room for what the line needs.
+        low: Option<f64> => ["0"],
+        /// The value at the top.
+        high: Option<f64> => ["2"],
     }
 
     /// What a hand moves goes to something exact that is near. Ctrl turns that round as long as it

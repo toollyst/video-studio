@@ -119,7 +119,14 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         None
     };
     // How much, or from when to when, and hardly anybody says both.
-    let ways = ["motion.shift", "motion.stretch", "motion.setStay"];
+    let of_two = of.name == "motion.copyKeys";
+    let of_many = of_two || of.name == "motion.moveKeys";
+    let ways = [
+        "motion.shift",
+        "motion.stretch",
+        "motion.setStay",
+        "motion.moveKeys",
+    ];
     let is_much = dice.below(2) == 0;
     let one_way = ways.contains(&of.name) && dice.below(8) > 0;
     for arg in of.args {
@@ -169,6 +176,14 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         }
         match (arg.name, &key) {
             ("of", Some((of, ..))) => all.push(format!(r#""of":"{of}""#)),
+            ("from", Some((of, ..))) if of_two => all.push(format!(r#""from":"{of}""#)),
+            ("from", Some((.., t))) => all.push(format!(r#""from":{}"#, t.flicks())),
+            ("keys", Some((_, field, t))) => {
+                all.push(format!(
+                    r#""keys":[{{"field":{field:?},"at":[{}]}}]"#,
+                    t.flicks()
+                ));
+            }
             ("field", Some((_, field, _))) => all.push(format!(r#""field":{field:?}"#)),
             // A key that is there has the moment that is written with it.
             ("own", Some((.., t))) => all.push(format!(r#""own":{}"#, t.flicks())),
@@ -177,7 +192,9 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
             }
             _ => {}
         }
-        if key.is_some() && ["of", "field", "t", "T", "own"].contains(&arg.name) {
+        let said = ["of", "field", "own", "from", "keys"].contains(&arg.name)
+            || (!of_many && ["t", "T"].contains(&arg.name));
+        if key.is_some() && said {
             continue;
         }
         if !arg.needed && needed.is_none() && dice.below(2) == 0 {
@@ -356,7 +373,13 @@ fn some_key(name: &str, project: &Project, dice: &mut Dice) -> Option<(Placement
             Time::from_flicks(frame * FLICKS_PER_SECOND / 24),
         ));
     }
-    if !["motion.setKeyShape", "motion.deleteKeys"].contains(&name) {
+    let about = [
+        "motion.setKeyShape",
+        "motion.deleteKeys",
+        "motion.moveKeys",
+        "motion.copyKeys",
+    ];
+    if !about.contains(&name) {
         return None;
     }
     let mut all = Vec::new();

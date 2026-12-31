@@ -83,5 +83,7 @@
   "motion blur streak smear 모션 블러 잔상 움직임 흐림": ["camera.setExposure"],
   "light lamp lumen kelvin 빛 조명 루멘 색온도 전구": ["entity.create", "entity.setBody"],
   "zoom 확대 늘리기 ruler": ["view.setTimeline"],
+  "graph curve dope sheet 그래프 커브 곡선 도프시트": ["view.unfold"],
+  "copy keyframes 키프레임 복사": ["motion.copyKeys"],
   "zebra 얼룩말 clipping": ["view.setStripes"]
 }

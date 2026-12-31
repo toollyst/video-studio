@@ -6,8 +6,8 @@ use kino_commands::others::{
     AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
     FacingOf, FieldsOf, FilmAt, FilmWhere, FocusOf, FogOf, FollowOf, FramesAt, FramesOf, Gimbal,
     LandingOf, LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
-    PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineRows, TryAs,
-    TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
+    PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineCurves,
+    TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -24,6 +24,7 @@ use kino_session::Play;
 
 use crate::answer::{line, refused};
 use crate::clock::{answer_clock, clock_of, seen};
+use crate::curves::answer_curves;
 use crate::engine::pictures::State;
 use crate::engine::play;
 use crate::film;
@@ -137,6 +138,14 @@ pub struct Around<'a> {
 ///           "marks":[{"at":0, "shot":"sh_…", "placement":"pl_…", "t":0, "point":"pt_…", "n":1,
 ///                     "passes":false}], "of":3}],
 ///  "cameras":null, "first":0, "all":1, "more":0, "used":[]}
+///
+/// {"name":"timeline.curves", "args":{"film":"fi_…","placement":"pl_…","from":0,"to":1764000000,"columns":2}}
+/// {"lanes":[{"field":"at.s", "kind":"numbers", "unit":"",
+///            "lines":[{"placement":"pl_…", "shot":"sh_…", "from":0, "to":1763999999, "each":3,
+///                      "v":[1,1,1,1.5,1.5,1.5,2,2,2]}],
+///            "keys":[{"placement":"pl_…", "shot":"sh_…", "at":0, "t":0, "own":0, "v":[1,1,1],
+///                     "shape":"auto", "in":null, "out":{"t":588000000,"v":[0,0,0]}, "slow":1,
+///                     "point":null, "side":null, "pace":null, "most":null}], "of":2}]}
 ///
 /// {"name":"time.read", "args":{"text":"705", "as":"film", "film":"fi_…"}}
 /// {"t":5086200000, "frame":173, "text":"00:00:07:05"}
@@ -274,6 +283,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "film.where" => rows::answer_where(project, &FilmWhere::read(args)?),
         "scene.end" => rows::answer_end(project, &SceneEnd::read(args)?),
         "timeline.rows" => rows::answer_rows(project, TimelineRows::read(args)?),
+        "timeline.curves" => answer_curves(project, &TimelineCurves::read(args)?),
         "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
@@ -389,7 +399,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(Is::List(all.collect()).into())
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, timeline.curves, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

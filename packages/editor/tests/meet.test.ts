@@ -47,7 +47,7 @@ test("nothing meets what goes along with it", () => {
   const said = {
     rows: [row("a", mark("a", 1, 2)), row("b", mark("b", 3, 4), mark("b", 5))],
     cameras: { bars: [], marks: [mark("c", 6)], of: 1 },
-    ...{ first: 0, all: 2, more: 0, used: [{ shot: "", from: 10, to: 19 }] },
+    ...{ first: 0, all: 2, more: 0, found: [], used: [{ shot: "", from: 10, to: 19 }] },
   };
   expect(othersIn(said, 0, [7], ["a"])).toEqual([0, 7, 10, 20, 3, 5, 6, 4]);
   expect(othersIn(said, 0, [], ["b", "c"])).toEqual([0, 10, 20, 1, 2]);

@@ -202,7 +202,7 @@ fn in_film(work: &Work, [low, high]: [Option<i64>; 2]) -> Option<String> {
     ))
 }
 
-fn endless<T>(_: T) -> Refusal {
+pub fn endless<T>(_: T) -> Refusal {
     Refusal::range("a point of its path would be endlessly late or early")
 }
 

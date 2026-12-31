@@ -45,7 +45,9 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That refusals and values over time say more exactly what and in which unit took 1.
 // That a hand takes bars, ends and stays through the time, and says to when, took 3.
 // That whoever looks around stays above the ground, sees it as bright as before and finds back took 3.
-const FIRST_KB: usize = 1926;
+// The lines of the speed and of every value in the timeline, and moving, copying and bending keys,
+// took 20.
+const FIRST_KB: usize = 1946;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -288,7 +290,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That refusals and values over time say more exactly what and in which unit took 1.
 // That a hand takes bars, ends and stays through the time, and says to when, took 5.
 // That whoever looks around stays above the ground, sees it as bright as before and finds back took 5.
-const EVERYTHING_KB: usize = 2546;
+// The lines of the timeline took 26.
+const EVERYTHING_KB: usize = 2572;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

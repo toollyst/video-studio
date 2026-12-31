@@ -94,23 +94,23 @@ define! {
 }
 
 /// A value that can change, and where its keys are if it has any.
-struct Row {
+pub struct Row {
     scene: SceneId,
-    id: PlacementId,
-    field: String,
-    keyed: Keyed,
-    spot: Option<Spot>,
+    pub id: PlacementId,
+    pub field: String,
+    pub keyed: Keyed,
+    pub spot: Option<Spot>,
     /// Which one it is, and whether it alone says what moves.
     layer: Option<(LayerId, bool)>,
     /// How many values change in the layer, and which of them this is.
     count: Option<usize>,
     index: Option<usize>,
-    keys: Vec<Key<Json>>,
+    pub keys: Vec<Key<Json>>,
     /// Which of the three angles it is, and their order. The keys of those stand with what says
     /// where something looks.
-    axis: Option<(usize, AxisOrder)>,
+    pub axis: Option<(usize, AxisOrder)>,
     /// Along which of the three axes it says where something is. Those stand with its path.
-    place: Option<usize>,
+    pub place: Option<usize>,
 }
 
 const XYZ: [&str; 3] = ["x", "y", "z"];
@@ -124,7 +124,7 @@ pub fn fits(keyed: Keyed, v: &Json) -> bool {
 }
 
 impl Row {
-    fn of(work: &Work, id: PlacementId, field: String, into: Option<LayerId>) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId, field: String, into: Option<LayerId>) -> Done<Self> {
         let (scene, placement) = work.placement(id)?;
         let own = Own::of(placement, work.entity(placement.entity)?);
         let axis = ANGLES.iter().position(|name| *name == field);
@@ -190,12 +190,12 @@ impl Row {
         })
     }
 
-    fn at(&self) -> Place {
+    pub fn at(&self) -> Place {
         Place::Motion(self.scene, self.id)
     }
 
     /// The key at this moment.
-    fn key(&self, when: &When) -> Option<usize> {
+    pub fn key(&self, when: &When) -> Option<usize> {
         let all = self.keys.iter().enumerate();
         let all = all.filter(|(_, key)| when.is(key.t));
         let far = |key: &Key<Json>| key.t.flicks().abs_diff(when.t.flicks());
@@ -233,7 +233,7 @@ impl Row {
     }
 
     /// The way to its keys.
-    fn way(&self) -> Vec<Step> {
+    pub fn way(&self) -> Vec<Step> {
         if let Some(axis) = self.place {
             let to = ["axes", XYZ[axis], "keys"].map(Step::Field);
             return [&self.position()[..], &to].concat();
@@ -253,7 +253,7 @@ impl Row {
     }
 
     /// The layer that is meant.
-    fn is<'a>(&self, work: &'a Work) -> Option<&'a Layer> {
+    pub fn is<'a>(&self, work: &'a Work) -> Option<&'a Layer> {
         let motion = work.project.motions.get(&(self.scene, self.id))?;
         self.spot?.is(motion)
     }
@@ -308,7 +308,7 @@ impl Row {
     }
 
     /// The way into one of them.
-    fn to(&self, key: usize, name: &'static str) -> Vec<Step> {
+    pub fn to(&self, key: usize, name: &'static str) -> Vec<Step> {
         [self.way(), vec![Step::At(key), Step::Field(name)]].concat()
     }
 
@@ -352,7 +352,7 @@ impl Row {
 
     /// Whether it can be this. It is as for the command that says it for all time, only that
     /// what grows can begin with nothing.
-    fn check(&self, v: &Json) -> Done {
+    pub fn check(&self, v: &Json) -> Done {
         if let Some(name) = self.field.strip_prefix("materials.main.base.") {
             if !matches!(v.clone().to(), Ok(Value::<Json>::Fixed(_))) {
                 return Err(Refusal::bad("\"v\" should be a value that is fixed"));
@@ -398,7 +398,7 @@ impl Row {
 }
 
 /// When it is about where something is along one axis: nothing else says that already.
-fn no_path(work: &Work, row: &Row) -> Done {
+pub fn no_path(work: &Work, row: &Row) -> Done {
     let Some(layer) = row.is(work).filter(|_| row.place.is_some()) else {
         return Ok(());
     };
@@ -521,7 +521,7 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     set_key(work, &row, &when, args.v, (args.take, args.layer))
 }
 
-fn set_key(
+pub fn set_key(
     work: &mut Work,
     row: &Row,
     when: &When,

@@ -112,6 +112,8 @@ record! {
     /// A place that something goes to. `bend` is how far the middle of the way there is beside the
     /// straight one. It is no part of any file either.
     GoTo { p: [f64; 3], bend: Option<[f64; 3]> = None, }
+    /// Some keys of one value, by when they are in its own time. It is no part of any file either.
+    KeysOf { field: String, at: Vec<Time>, }
     /// `power` is in lux. It shines along its own -z, the way a camera looks. `temperature` is in
     /// kelvins, and `color` is what gets through something in front of it. `size` is how much of
     /// the sky it takes up from one side to the other, in degrees: edges of shadows are as soft. Without `shadows` it

@@ -595,6 +595,9 @@ main .rows .list {
   max-height: 198px;
   overflow: auto;
 }
+main .rows .list.unfolded {
+  max-height: 414px;
+}
 main .rows ul {
   position: relative;
   margin: 0;
@@ -632,7 +635,7 @@ main .rows [data-used] > span {
   outline-offset: -1px;
   background: rgb(128 128 128 / 40%);
 }
-main .rows li > button:not([data-moment]),
+main .rows li > button:not([data-moment], [data-do="view.unfold"]),
 main .rows li > b,
 main .rows li > [data-count] {
   position: sticky;
@@ -662,6 +665,17 @@ main .rows ul > [data-box] {
   background: rgb(80 120 255 / 20%);
   border: 1px solid rgb(80 120 255);
   pointer-events: none;
+}
+main .rows li > [data-do="view.unfold"] {
+  position: sticky;
+  z-index: 2;
+  left: 0;
+  width: 12px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10px;
 }
 main .rows li > i {
   position: absolute;
@@ -698,9 +712,10 @@ main .rows li > [data-do="motion.setStay"] {
   background: orange;
   cursor: ew-resize;
 }
-main .rows li > output {
+main .rows output {
   position: absolute;
-  z-index: 2;
+  z-index: 3;
+  white-space: nowrap;
   top: 0;
   padding: 0 4px;
   margin-left: 12px;
@@ -748,4 +763,118 @@ main .rows li > button[data-out] {
 }
 main .rows li > button[data-moment][aria-pressed="true"] {
   background: orange;
+}
+main .rows li[data-lanes] {
+  background: rgb(128 128 128 / 5%);
+  overflow: visible;
+  outline: none;
+}
+/* The buttons stay where they can be seen. */
+main .rows [data-lanes] > div:first-child,
+main .rows [data-lanes] > span {
+  position: sticky;
+  left: 12px;
+  width: fit-content;
+  height: 22px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+main .rows [data-lanes] > div:first-child :is(button, select) {
+  height: 20px;
+  padding-block: 0;
+  font-size: 11px;
+}
+main .rows [data-lane] {
+  position: relative;
+  box-sizing: border-box;
+  height: 56px;
+  overflow: clip;
+  border-top: 1px solid rgb(128 128 128 / 30%);
+  touch-action: none;
+}
+main .rows [data-lane] > b {
+  position: sticky;
+  z-index: 3;
+  left: 12px;
+  width: fit-content;
+  font-size: 11px;
+  font-weight: normal;
+  white-space: nowrap;
+  pointer-events: none;
+}
+main .rows [data-lane] > b > button {
+  height: 16px;
+  padding-block: 0;
+  font-size: 10px;
+  pointer-events: auto;
+}
+main .rows [data-lane] svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 56px;
+  overflow: visible;
+  pointer-events: none;
+}
+main .rows [data-lane] path,
+main .rows [data-lane] line {
+  fill: none;
+  stroke: rgb(80 120 255);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+main .rows [data-lane] path[data-axis="y"] {
+  stroke: limegreen;
+}
+main .rows [data-lane] path[data-axis="x"] {
+  stroke: tomato;
+}
+main .rows [data-lane] line {
+  stroke: orange;
+  stroke-width: 1;
+}
+main .rows [data-band] {
+  position: absolute;
+  top: 18px;
+  height: 20px;
+  pointer-events: none;
+}
+main .rows [data-lane] [data-key] {
+  position: absolute;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border: 1px solid black;
+  background: white;
+  translate: -50% -50%;
+  rotate: 45deg;
+  cursor: move;
+}
+main .rows [data-lane] [data-do="motion.setArrive"],
+main .rows [data-lane] [data-do="motion.setLeave"] {
+  border-radius: 5px;
+  cursor: ns-resize;
+}
+main .rows [data-lane] [data-key][data-most] {
+  border-top: 3px solid red;
+}
+main .rows [data-lane] [data-key][aria-pressed="true"] {
+  background: orange;
+  outline: 2px solid orange;
+}
+main .rows [data-lane] [data-key][data-grip] {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: orange;
+}
+main .rows [data-lane] > [data-box] {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  background: rgb(80 120 255 / 20%);
+  border: 1px solid rgb(80 120 255);
+  pointer-events: none;
 }

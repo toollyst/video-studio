@@ -139,6 +139,8 @@ struct Part {
 }
 
 impl Track {
+    /// All parts of a path. Nothing of them is measured yet.
+    #[must_use]
     pub fn of(points: &[Point]) -> Self {
         let timed = timed(points);
         let parts = parts(points, &timed).into_iter().map(|part| Part {
@@ -173,6 +175,13 @@ impl Track {
         let (path, stops) = part.made.get_or_init(made);
         let far = progress(calc.way("progress"), stops, time);
         Some((part.points.clone(), path, far))
+    }
+
+    /// How fast it goes along the path at `time`, in meters per second.
+    #[must_use]
+    pub fn speed(&self, points: &[Point], calc: &Calc, time: Time) -> f64 {
+        self.walk(points, calc, time)
+            .map_or(0.0, |(_, _, (_, speed))| speed)
     }
 
     /// Which of the points it has come to at `time`, and how much of the curve to the next one it

@@ -2,6 +2,7 @@
 
 mod clock;
 mod covered;
+mod curves;
 mod follow;
 pub(crate) mod here;
 mod kept;

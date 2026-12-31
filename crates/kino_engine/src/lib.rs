@@ -6,6 +6,7 @@
 mod answer;
 mod ask;
 mod clock;
+mod curves;
 mod engine;
 mod film;
 mod follow;

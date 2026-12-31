@@ -9,8 +9,6 @@ export type Row = Said["rows"][number];
 type Mark = Row["marks"][number];
 type When = { T: number } | { t: number };
 
-/** How high a row is, in CSS pixels. */
-export const HIGH = 18;
 /** So far a hand may tremble before a press takes a row along, in CSS pixels. */
 const TREMBLE = 4;
 
@@ -24,9 +22,25 @@ export type Taking = {
   /** What goes along, so that nothing of it is met. */
   along: string[];
   /** The arguments when that one of its moments comes then, and with Alt nothing else does. */
-  args: (ref: number, when: When, alone: boolean) => object;
+  args: (ref: number, when: When, alone: boolean, far: Far) => object;
+  /** It can also go up and down, and with Shift only one of the two. */
+  both?: boolean;
+  /** It meets nothing, and not even a frame. */
+  isFree?: boolean;
+  /** Other moments that it can meet, which have no marks in the rows. */
+  more?: number[];
   /** Hears where the first of its moments is, and nothing once it is over. */
   shows: (at: number | undefined) => void;
+};
+
+/** How far a hand is from where it began. */
+type Far = {
+  /** In flicks. */
+  by: number;
+  /** In CSS pixels. */
+  down: number;
+  /** Whether it only goes up and down. */
+  isStill: boolean;
 };
 
 export type Hands = {
@@ -56,6 +70,8 @@ type LineProps = Hands & {
   used?: Said["used"];
   /** What a hand does that takes it up or down by its name. */
   carry?: { move: (y: number) => void; end: (is: boolean) => void };
+  /** Whether its lines are below it. */
+  isUnfolded: boolean;
 };
 
 /** One command for all of these, as one step. */
@@ -66,7 +82,8 @@ function forAll(ids: string[], name: "motion.shift" | "motion.stretch", args: ob
 }
 
 /** One that moves: from when to when, and where somebody said something about it. */
-export function Line({ row, top, name, isChosen, points, used = [], carry, ...more }: LineProps) {
+export function Line(props: LineProps) {
+  const { row, top, name, isChosen, points, used = [], carry, isUnfolded, ...more } = props;
   const { film, whole, choose, grab, find, along } = more;
   const { placement, ends } = row;
   /** The mark that a hand holds, and where it is then: what the shots show there does not count. */
@@ -143,6 +160,16 @@ export function Line({ row, top, name, isChosen, points, used = [], carry, ...mo
         hand.onPointerDown(event);
       }}
     >
+      {(row.of > 0 || isUnfolded) && (
+        <Do
+          name="view.unfold"
+          given={placement ? { placement } : {}}
+          aria-expanded={isUnfolded}
+          aria-label={`Lines of ${name}`}
+        >
+          {isUnfolded ? "▾" : "▸"}
+        </Do>
+      )}
       {placement && carry ? (
         <Title {...{ name, carry }} choose={(more) => choose(placement, null, more)} />
       ) : (
@@ -303,21 +330,24 @@ type OneProps = Held & {
   stays: (at: number | undefined) => void;
 };
 
-/** A moment that somebody set. One at which it comes to a point can be dragged. */
+/** A moment that somebody set. What was said there goes to another one with a hand. */
 function One({ is, at, isChosen, isOut, says, choose, go, ...more }: OneProps) {
   const { grab, width, part, shows, stays } = more;
   const { placement, point, shot, until } = is;
   /** While a hand has its end, that is there also when it does not stay any more. */
   const [end, setEnd] = useState<number>();
-  const take = (name: "motion.setPointTime" | "motion.setStay", from: number) => {
-    if (!point) return undefined;
+  const take = (does: "motion.setPointTime" | "motion.setStay", from: number) => {
     choose(placement, point);
+    const keys = { of: placement, from: is.t };
     const taking: Taking = {
-      ...{ name, shot, its: [from], along: [placement] },
+      ...{ name: point ? does : "motion.moveKeys", shot, its: [from], along: [placement] },
       // Nobody has to hit the last moment that it can be there.
-      args: (_, when, keepRest) => ({ placement, point, ...when, keepRest, nearest: true }),
+      args: (_, when, keepRest) => ({
+        ...(point ? { placement, point, keepRest } : keys),
+        ...{ ...when, nearest: true },
+      }),
       shows: (at) => {
-        if (name === "motion.setPointTime") return shows(at);
+        if (does === "motion.setPointTime") return shows(at);
         setEnd(at);
         stays(at);
       },

@@ -506,7 +506,7 @@ fn left_as_it_was(work: &mut Work, whole: &Whole) -> Done {
 
 /// The own time of something at one moment, and at another one to which that comes. Nothing when
 /// nobody asked for that.
-fn from_to(
+pub fn from_to(
     work: &Work,
     id: PlacementId,
     from: Option<Time>,
