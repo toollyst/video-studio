@@ -187,6 +187,52 @@ fn what_moves_is_where_it_was_while_the_shutter_was_open() {
     }
 }
 
+/// Its own edge left a bright line in a streak when something stood right behind it.
+#[test]
+fn a_streak_is_the_same_however_near_something_is_behind_it() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let edges: [Goes; 3] = [
+        |t| placed([5.03 + t * 0.5, 0.0, -4.0], [10.0, 9.0, 0.02], 0.0),
+        |t| placed([5.034 + t * 0.5, 0.0, -4.0], [10.0, 9.0, 0.02], 0.0),
+        |t| placed([5.039 + t * 0.5, 0.0, -4.0], [10.0, 9.0, 0.02], 0.0),
+    ];
+    // Each goes back by another part of its distance: from 0.5 % to 10 %.
+    let behind: [Goes; 6] = [
+        |_| placed([0.0, 0.0, -9.0], [40.0, 40.0, 0.02], 0.0),
+        |_| placed([0.0, 0.0, -4.02], [40.0, 40.0, 0.0], 0.0),
+        |_| placed([0.0, 0.0, -4.04], [40.0, 40.0, 0.0], 0.0),
+        |_| placed([0.0, 0.0, -4.12], [40.0, 40.0, 0.0], 0.0),
+        |_| placed([0.0, 0.0, -4.25], [40.0, 40.0, 0.0], 0.0),
+        |_| placed([0.0, 0.0, -4.4], [40.0, 40.0, 0.0], 0.0),
+    ];
+    scene.2.set_quality(Quality {
+        samples: 4,
+        streaks: 48,
+        longest: 0.5,
+        ..Quality::PLAIN
+    });
+    let middle = (SIZE * SIZE / 2) as usize;
+    for (n, edge) in edges.into_iter().enumerate() {
+        let mut first: Option<Vec<f64>> = None;
+        for wall in behind {
+            let goings = Goings {
+                things: vec![(edge, 0.9), (wall, 0.0)],
+                camera: stands,
+            };
+            let is = picture(&mut scene, &goings.opened());
+            let row = &is[middle..middle + SIZE as usize];
+            let falls = row.windows(2).map(|two| two[0] - two[1]);
+            let most = falls.fold(0.0, f64::max);
+            assert!(most <= 2.0, "{n}: {row:?}");
+            let first = first.get_or_insert_with(|| is.clone());
+            let apart = is.iter().zip(&*first).map(|(a, b)| (a - b).abs());
+            assert!(apart.fold(0.0, f64::max) <= 1.0, "{n}: {row:?}");
+        }
+    }
+}
+
 #[test]
 fn what_stands_still_stays_as_it_was_whatever_was_drawn_before() {
     let Some(mut scene) = Scene::new() else {

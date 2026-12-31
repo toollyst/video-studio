@@ -131,8 +131,9 @@ fn kino_point(@builtin(position) at: vec4f) -> kino_Point {
     if is.way.x < kino_STAYS {
         return is;
     }
-    // At the edge of something that moves it can be in the point and not in its middle.
-    if back < front * 0.98 {
+    // At the edge of something that moves it can be in the point and not in its middle. What lies
+    // behind it can be close, so it has to be much more like the nearest than like the farthest.
+    if back < front * 0.9999 {
         let last = vec2i(kino_input.size.xy) - 1;
         var nearest = 9;
         for (var y = -1; y <= 1; y++) {
@@ -140,7 +141,7 @@ fn kino_point(@builtin(position) at: vec4f) -> kino_Point {
                 let there = clamp(here + vec2i(x, y), vec2i(), last);
                 let way = textureLoad(kino_moves, there, 0);
                 let far = textureLoad(kino_depth, there, 0);
-                let same = abs(far - front) < front * 0.02;
+                let same = abs(far - front) < min(front * 0.02, 0.5 * abs(far - back));
                 if way.x < kino_STAYS && same && x * x + y * y < nearest {
                     nearest = x * x + y * y;
                     is.way = way;
@@ -296,7 +297,7 @@ fn kino_streak(@builtin(position) at: vec4f) -> @location(0) vec4f {
             let other = distance(way.xy, own.xy) + distance(way.zw, own.zw);
             let differs = saturate(2.0 * other / its - 0.5);
             let same = 1.0 - smoothstep(0.02, 0.1, abs(far - deep));
-            let seen = max(kino_before(deep, far), same * differs);
+            let seen = min(kino_before(deep, far) + same * differs, 1.0);
             let part = seen * covers * hits * apart / max(its, apart);
             before += textureLoad(kino_light, vec2i(there), 0) * part;
             much += part;
