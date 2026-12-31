@@ -60,6 +60,16 @@ shutter | entity.attach {"entity":"$goal","kind":"camera","body":{"exposure":{"s
 shutter | entity.setBody {"entity":"$lens","body":{"exposure":{"shutter":361}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"shutter":361}}}
 shutter | camera.setExposure {"camera":"$looking","shutter":361} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"shutter":361}}}
 shutter | motion.setValueKey {"of":"$looking","field":"body.exposure.shutter","t":0,"v":361} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"shutter":361}}}
+motionBlur | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"motionBlur":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"motionBlur":-1}}}
+motionBlur | entity.attach {"entity":"$goal","kind":"camera","body":{"exposure":{"motionBlur":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"motionBlur":-1}}}
+motionBlur | entity.setBody {"entity":"$lens","body":{"exposure":{"motionBlur":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"motionBlur":-1}}}
+motionBlur | camera.setExposure {"camera":"$looking","motionBlur":-1} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"motionBlur":-1}}}
+motionBlur | motion.setValueKey {"of":"$looking","field":"body.exposure.motionBlur","t":0,"v":-1} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"motionBlur":-1}}}
+opens | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"opens":0.5}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"opens":0.5}}}
+opens | entity.attach {"entity":"$goal","kind":"camera","body":{"exposure":{"opens":0.5}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"opens":0.5}}}
+opens | entity.setBody {"entity":"$lens","body":{"exposure":{"opens":0.5}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"opens":0.5}}}
+opens | camera.setExposure {"camera":"$looking","opens":0.5} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"opens":0.5}}}
+opens | motion.setValueKey {"of":"$looking","field":"body.exposure.opens","t":0,"v":0.5} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"opens":0.5}}}
 filter | entity.create {"id":"$new_en","name":"New","kind":"camera","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"filter":-1}}}
 filter | entity.attach {"entity":"$goal","kind":"camera","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"filter":-1}}}
 filter | entity.setBody {"entity":"$lens","body":{"exposure":{"filter":-1}}} | {"of":"$lens","path":["parts","main","body"],"to":{"exposure":{"filter":-1}}}

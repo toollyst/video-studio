@@ -53,6 +53,8 @@ pub(crate) struct Ready {
     reach: f64,
     /// Which row of the card it has.
     pub(crate) row: u32,
+    /// Where it is when the shutter opens and when it closes, when it moves by itself then.
+    pub(crate) way: Option<[Place; 2]>,
 }
 
 impl Ready {
@@ -291,6 +293,7 @@ pub(crate) fn prepare(thing: &Thing, meshes: &Meshes, paints: &Paints) -> Result
         surface,
         holes,
         row: 0,
+        way: None,
     })
 }
 

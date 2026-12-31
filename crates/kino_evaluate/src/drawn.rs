@@ -39,6 +39,8 @@ pub fn as_drawn(field: &str, json: &Json) -> Json {
         "body.lens" | "body.sensor" => each(&Camera::some),
         "body.exposure.aperture" | "body.exposure.iso" => each(&Exposure::above_0),
         "body.exposure.shutter" => each(&Exposure::open),
+        "body.exposure.motionBlur" => each(&Exposure::blurs),
+        "body.exposure.opens" => each(&Exposure::moment),
         _ => {
             let name = field.strip_prefix("materials.main.base.");
             name.and_then(Property::named)

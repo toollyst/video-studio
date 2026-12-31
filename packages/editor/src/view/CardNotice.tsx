@@ -14,6 +14,9 @@ type Props = {
 export function CardNotice({ engine, quality, least }: Props) {
   const card = useValue(engine?.card);
   const [heard, setHeard] = useState<typeof card>();
+  /** The last time that less could be drawn. Whoever chose that then has answered. */
+  const [asked, setAsked] = useState<typeof card>();
+  if (card && quality !== least && asked !== card) setAsked(card);
   if (card && "gone" in card) {
     const { gone, wait } = card;
     const again = `Trying again in ${wait / 1000} s. Reloading the page with the browser's button may help`;
@@ -24,13 +27,18 @@ export function CardNotice({ engine, quality, least }: Props) {
       </p>
     );
   }
-  if (!card?.often || heard === card || quality === least) return null;
+  const none = quality === least;
+  if (!card?.often || heard === card || (none && asked === card)) return null;
   return (
     <p role="alert" data-card="often">
       The graphics card stopped three times within a minute. It may have too much to do.{" "}
-      <Do name="view.quality" given={{ quality: least }}>
-        Draw less
-      </Do>{" "}
+      {none ? (
+        "Nothing less can be chosen here, but other programs may need it too, or its driver a newer version."
+      ) : (
+        <Do name="view.quality" given={{ quality: least }}>
+          Draw less
+        </Do>
+      )}{" "}
       <Do name="view.quality" onClick={() => setHeard(card)}>
         Leave it as it is
       </Do>

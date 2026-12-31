@@ -117,3 +117,20 @@ test("the aperture can change over time", async ({ page }) => {
   await expect(says(page)).toContainText("The filter takes 9.4 stops");
   await expect.poll(() => looks(page)).toBe(before);
 });
+
+test("what moves while the shutter is open leaves a streak", async ({ page }, info) => {
+  await open(page);
+  await enter(page, "Frame", "24");
+  const before = await still(page);
+  await enter(page, "Motion blur", "1");
+  await expect(async () => expect(await still(page)).not.toBe(before)).toPass();
+  await page.screenshot({ path: info.outputPath("streaks.png") });
+  const half = await still(page);
+  await enter(page, "Shutter angle", "360");
+  await expect(async () => expect(await still(page)).not.toBe(half)).toPass();
+  const around = await still(page);
+  await enter(page, "Shutter opens", "0");
+  await expect(async () => expect(await still(page)).not.toBe(around)).toPass();
+  await enter(page, "Motion blur", "0");
+  await expect(async () => expect(await still(page)).toBe(before)).toPass();
+});

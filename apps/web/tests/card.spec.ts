@@ -179,6 +179,20 @@ test("a card that goes away again and again is asked about once, and then less i
   await expect(page.locator('[data-do="view.quality"] option:checked')).toHaveText(/fast/i);
 });
 
+test("whoever has the least already is told as well", async ({ page, browser, context }) => {
+  await plainly(context);
+  await open(page, "");
+  await page.locator('[data-do="view.quality"]').first().selectOption({ label: "Fast" });
+  for (const n of [1, 2, 3]) {
+    await cardBack(page, () => crash(browser));
+    await expect(notice(page)).toHaveCount(n === 3 ? 1 : 0);
+  }
+  await expect(notice(page)).toContainText("Nothing less can be chosen here");
+  await expect(notice(page).getByRole("button", { name: "Draw less" })).toHaveCount(0);
+  await notice(page).getByRole("button", { name: "Leave it as it is" }).click();
+  await expect(notice(page)).toHaveCount(0);
+});
+
 test("a film that plays goes on with the next card", async ({ page, browser, context }) => {
   await goesOn(page, browser, context, false);
 });

@@ -543,9 +543,9 @@ export function Editor() {
 
   /** Whoever is here for the first time sees a film at once. Gives why not. */
   async function showExample(started: Engine): Promise<string> {
-    const files = await example();
+    const { files, assets } = await example();
     // Nothing was done to the empty project yet, so nothing is in the way.
-    if (typeof (await started.open(files, false, [], true)) === "string") return "";
+    if (typeof (await started.open(files, false, assets, true)) === "string") return "";
     if (started.keeps) setShown();
     setBegins("soon");
     return "";
@@ -884,7 +884,10 @@ export function Editor() {
   }
 
   async function openExample() {
-    const opened = await open(async (engine, lose) => engine.open(await example(), lose, [], true));
+    const opened = await open(async (engine, lose) => {
+      const { files, assets } = await example();
+      return engine.open(files, lose, assets, true);
+    });
     if (opened) setBegins("soon");
     return opened;
   }

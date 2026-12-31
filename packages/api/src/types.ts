@@ -672,6 +672,10 @@ export type Args = {
     filter?: number | null | undefined;
     /** So many stops brighter than all of that says. Below 0 it is darker. */
     brighter?: number | null | undefined;
+    /** Over how much of its way what moves is spread while the shutter is open: 1 is all of it, as on a real camera, and 0 nothing. */
+    motionBlur?: number | null | undefined;
+    /** When the shutter opens, in parts of the time that it is open: with -0.5 half of it is before the moment of the picture, with 0 all of it after that and with -1 before. */
+    opens?: number | null | undefined;
     /** Whether it is always as bright as its scene says. Without that it keeps the filter that it has at this moment. */
     keep?: boolean | null | undefined;
     /** The moment of the scene. Needed when a value has keys. */
@@ -1101,6 +1105,10 @@ export type Args = {
     blur?: number | null | undefined;
     /** Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that. */
     widest?: number | null | undefined;
+    /** At how many places every point looks for what moves over it while the shutter is open, from 0 to 256. With 0 nothing is spread. */
+    streaks?: number | null | undefined;
+    /** How far something is spread at most, as a part of the height of the picture, from 0.001 to 0.5. */
+    longest?: number | null | undefined;
   };
   /** Shows how a film becomes a file, or hides it. */
   "export.open": Record<string, never>;
@@ -3097,6 +3105,10 @@ export type Args = {
     blur?: number | null | undefined;
     /** Half of the largest circle that a point gets then, as a part of the height of the picture, from 0.001 to 0.5. What is even more out of focus stays like that. */
     widest?: number | null | undefined;
+    /** At how many places every point looks for what moves over it while the shutter is open, from 0 to 256. With 0 nothing is spread. */
+    streaks?: number | null | undefined;
+    /** How far something is spread at most, as a part of the height of the picture, from 0.001 to 0.5. */
+    longest?: number | null | undefined;
     /** Of how many pictures it becomes the mean while nothing moves, from 1 to 1024. */
     pictures?: number | null | undefined;
   };
@@ -3731,6 +3743,8 @@ export type Body = {
   /** In stops. */
   filter: number | null;
   brighter: number | null;
+  motionBlur: number | null;
+  opens: number | null;
   keep: boolean;
 };
 
@@ -3924,6 +3938,10 @@ export type Exposed = {
   filter: number;
   /** In stops. */
   brighter: number;
+  /** Over how much of its way what moves is spread while the shutter is open. 1 is all of it. */
+  motionBlur: number;
+  /** How much of that time before the moment of the picture it opens. -0.5 is half of it. */
+  opens: number;
   keep: boolean;
   /** The exposure value at ISO 100 without the filter. */
   ev100: number;

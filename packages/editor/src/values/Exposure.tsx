@@ -22,6 +22,9 @@ const FIELDS = [
   { is: "iso", label: "ISO", unit: "", step: 10, min: 100, max: 6400 },
   { is: "filter", label: "Filter", unit: "stops", step: 0.02, min: 0, max: 15 },
   { is: "brighter", label: "Brighter by", unit: "stops", step: 0.02, min: -5, max: 5 },
+  // As large as with a real camera at 1, and more is no mistake.
+  { is: "motionBlur", label: "Motion blur", unit: "×", step: 0.02, min: 0, max: 2 },
+  { is: "opens", label: "Shutter opens", unit: "", step: 0.01, min: -1, max: 0 },
 ] as const;
 
 const stops = (x: number) => `${short(x, 1)} ${Math.abs(x) === 1 ? "stop" : "stops"}`;

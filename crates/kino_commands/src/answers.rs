@@ -389,6 +389,8 @@ const BODY: Shape = Named(
             /// In stops.
             filter: OrNull(&Number),
             brighter: OrNull(&Number),
+            motionBlur: OrNull(&Number),
+            opens: OrNull(&Number),
             keep: Yes,
         ]),
     ]),
@@ -1158,6 +1160,10 @@ pub(crate) const EXPOSED: Shape = named!["Exposed":
     filter: Number,
     /// In stops.
     brighter: Number,
+    /// Over how much of its way what moves is spread while the shutter is open. 1 is all of it.
+    motionBlur: Number,
+    /// How much of that time before the moment of the picture it opens. -0.5 is half of it.
+    opens: Number,
     keep: Yes,
     /// The exposure value at ISO 100 without the filter.
     ev100: Number,

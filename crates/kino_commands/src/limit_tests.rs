@@ -16,12 +16,12 @@ use limits::{TABLE, limits, named};
 
 /// Which commands keep to which limits.
 const WHO: &str = "
-entity.create entity.attach entity.setBody: power size.box size.plane radius sensor lens exposure shutter filter
+entity.create entity.attach entity.setBody: power size.box size.plane radius sensor lens exposure shutter motionBlur opens filter
 entity.create entity.attach entity.setBody: brighter height length round count
 entity.create entity.attach entity.setBody: size.lamp unit temperature cone soft
 entity.create entity.attach entity.setBody: value.color value.nits value.least value.most
 camera.createFromView: sensor lens
-camera.setExposure: exposure shutter filter brighter
+camera.setExposure: exposure shutter motionBlur opens filter brighter
 scene.setExposure: ev
 scene.setDaylight: daylight
 scene.setHour: sky.time sky.date sky.haze sky.cover
@@ -38,7 +38,7 @@ scene.create scene.setSky scene.setSkyPhoto scene.setFog: sky.color sky.nits sky
 entity.setMaterial: value.color value.nits value.least value.most value.number value.switch
 entity.setMaterial: value.factor value.direction value.range picture
 motion.setValueKey: temperature
-motion.setValueKey: power sensor lens size.keys exposure shutter filter brighter
+motion.setValueKey: power sensor lens size.keys exposure shutter motionBlur opens filter brighter
 motion.setValueKey: value.color value.nits value.least value.most value.number value.range
 film.setGrade: grade.bright grade.contrast grade.temperature grade.tint grade.middle
 film.setFormat: timecode

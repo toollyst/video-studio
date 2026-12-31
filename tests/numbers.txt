@@ -49,6 +49,7 @@ crates/kino_document/src/rules/mod.rs | FAR | precision | lengths are not exact 
 crates/kino_document/src/rules/mod.rs | MOMENT | agreement | two moments of a path are a millisecond apart
 crates/kino_document/src/rules/range.rs | RANGES | precision | where the formulas of a grade hold, and nothing is more than a picture can hold
 crates/kino_document/src/rules/range.rs | RANGE_OF_CAMERA STOPS LOUDEST | precision | beyond that numbers of 32 bits get lost
+crates/kino_document/src/rules/range.rs | MOST_BLUR | budget | how much longer than its shutter says a streak may be, with a cost that grows with it
 crates/kino_document/src/scene_records.rs | HAND | agreement | what the files of a project mean by a hand that says nothing else
 crates/kino_document/src/scene_records.rs | SIGHT | agreement | how far one sees in a fog, as those say it who measure it
 crates/kino_document/src/world.rs | FAR LIGHT ANGLE TAKES LONG | limit | numbers that can still be calculated with
@@ -103,6 +104,7 @@ crates/kino_evaluate/src/trace.rs | * | precision | how often a way is looked at
 crates/kino_evaluate/src/trail.rs | MOST TOGETHER | budget | how many places the ways of a scene have
 crates/kino_evaluate/src/trail.rs | STILL | precision | what goes nowhere
 crates/kino_evaluate/src/way.rs | PIECES | precision | of how many pieces a curve is drawn
+crates/kino_evaluate/src/opened.rs | UNLIKE | precision | when one looks again whether something jumped
 crates/kino_finish/src/aces2.rs | * | agreement | ACES 2
 crates/kino_finish/src/agx.rs | * | agreement | AgX
 crates/kino_finish/src/grade.rs | FREE FAR BEND | agreement | how ACES pulls in colors that no screen has
@@ -112,6 +114,7 @@ crates/kino_frame/src/camera.rs | SUNNY | agreement | what the files of a projec
 crates/kino_frame/src/picture.rs | MOST ALL | fact | how many pictures a surface has
 crates/kino_frame/src/picture.rs | SKY | precision | how finely a photo of a sky is kept
 crates/kino_frame/src/sky.rs | * | precision | how finely the table of a sky is
+crates/kino_frame/src/exposure.rs | MOST_BLUR | budget | the same as in the document, for what comes from elsewhere
 crates/kino_gpu/src/* | * | budget | how long a card is waited for, how much of it is timed, and how a picture is kept
 crates/kino_math/src/* | * | agreement | how time, timecode and colors are written, and what is only rounding
 crates/kino_media/src/* | * | agreement | what PNG, JPEG, WebP, EXR, HDR, MP4 and AV1 say, and what is too large to be read
@@ -148,6 +151,8 @@ crates/kino_render/src/shadows.rs | ROOM LAMPS MOST | budget | how much memory s
 crates/kino_render/src/shadows.rs | SIDES APART | fact | the sides of a box, and where an input begins
 crates/kino_render/src/sky.rs | SEEN | precision | how little a star may add to be left out
 crates/kino_render/src/sky.rs | INPUT | fact | how the input of a shader is written
+crates/kino_render/src/streaks.rs | INPUT STAYS NUMBERS | fact | how many bytes the input of a shader has, what no way can be, and how many numbers say where a thing is
+crates/kino_render/src/streaks.rs | PARTS | budget | into how many parts of the picture the longest way is divided
 crates/kino_session/src/clock.rs | * | precision | how the clock of a device with sound is understood that trembles
 crates/kino_session/src/play.rs | * | precision | how near a change of the screen a frame may come
 crates/kino_shade/src/* | * | precision | how finely the light that a surface sends back was added up

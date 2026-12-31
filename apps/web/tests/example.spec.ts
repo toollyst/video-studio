@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { preview } from "vite";
 
@@ -123,4 +125,24 @@ test("without the example the page can be used all the same", async ({ page }) =
   await button(page, "New: 3D").click();
   await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   errors = errors.filter((why) => !why.includes("ERR_FAILED"));
+});
+
+test("the example can be taken along whole, with its sound", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(page.getByRole("status").first()).toHaveText("First light");
+  const zip = async (name: string) => {
+    const coming = page.waitForEvent("download");
+    await button(page, "Download the project").click();
+    const file = info.outputPath(name);
+    await (await coming).saveAs(file);
+    const all = execFileSync("unzip", ["-Z1", file]).toString().trim().split("\n");
+    expect(new Set(all).size).toBe(all.length);
+    const sounds = execFileSync("unzip", ["-p", file, "assets/*"]);
+    expect(sounds).toEqual(readFileSync("packages/editor/src/example/light.opus"));
+    return all;
+  };
+  const first = await zip("first.zip");
+  await page.reload();
+  await expect(page.getByRole("status").first()).toHaveText("First light");
+  expect(await zip("second.zip")).toEqual(first);
 });

@@ -220,20 +220,20 @@ motion.setValueKey {"of":"$inner","field":"materials.light.base.emission_luminan
 motion.setValueKey {"of":"$inner","field":"materials.light.base.emission_luminance","t":4727520000,"v":5000}
 motion.setValueKey {"of":"$inner","field":"materials.light.base.emission_luminance","t":5150880000,"v":1500}
 motion.setValueKey {"of":"$inner","field":"materials.light.base.emission_luminance","t":10584000000,"v":9000}
-# Four cameras.
+# Four cameras. What moves while the shutter of one is open leaves a streak.
 eye = entity.create {"name":"Camera","kind":"camera","category":"camera","body":{"lens":28}}
 wide = placement.drop {"scene":"$plain","entity":"$eye","p":[-1.9,1,196],"q":[0.04362,-0.00872,0.00038,0.99901]}
 motion.setPointAt {"placement":"$wide","t":0,"p":[-1.9,1.0,196]}
 motion.setPointAt {"placement":"$wide","t":4586400000,"p":[-1.0,1.15,191]}
 motion.evenSpeed {"placement":"$wide"}
 motion.setValueKey {"of":"$wide","field":"body.lens","t":0,"v":32}
-camera.setExposure {"camera":"$wide","brighter":-1,"t":0}
+camera.setExposure {"camera":"$wide","brighter":-1,"motionBlur":1,"t":0}
 near = placement.drop {"scene":"$plain","entity":"$eye","p":[2.3,2.25,183.6],"q":[0.01917,0.05668,-0.00109,0.99821]}
 motion.setPointAt {"placement":"$near","t":4233600000,"p":[2.3,2.25,183.6]}
 motion.setPointAt {"placement":"$near","t":7408800000,"p":[1.9,2.0,176.8]}
 motion.evenSpeed {"placement":"$near"}
 motion.setValueKey {"of":"$near","field":"body.lens","t":0,"v":50}
-camera.setExposure {"camera":"$near","brighter":-0.75,"t":0}
+camera.setExposure {"camera":"$near","brighter":-0.75,"motionBlur":1,"t":0}
 # First whoever walks there is sharp, and then the gate.
 motion.setValueKey {"of":"$near","field":"body.exposure.aperture","t":0,"v":1.4}
 camera.setFocus {"camera":"$near","target":"$walks","p":[0,1.4,0],"t":0}
@@ -243,13 +243,13 @@ motion.setPointAt {"placement":"$below","t":7056000000,"p":[-13,1.5,40]}
 motion.setPointAt {"placement":"$below","t":10936800000,"p":[-9,1.2,33]}
 motion.evenSpeed {"placement":"$below"}
 motion.setValueKey {"of":"$below","field":"body.lens","t":0,"v":20}
-camera.setExposure {"camera":"$below","brighter":-0.35,"t":0}
+camera.setExposure {"camera":"$below","brighter":-0.35,"motionBlur":1,"t":0}
 far = placement.drop {"scene":"$plain","entity":"$eye","p":[0,1.5,226],"q":[0.04885,0,0,0.99881]}
 motion.setPointAt {"placement":"$far","t":10584000000,"p":[0,1.5,226]}
 motion.setPointAt {"placement":"$far","t":16934400000,"p":[0,1.8,210]}
 motion.evenSpeed {"placement":"$far"}
 motion.setValueKey {"of":"$far","field":"body.lens","t":0,"v":66}
-camera.setExposure {"camera":"$far","brighter":-3,"t":0}
+camera.setExposure {"camera":"$far","brighter":-3,"motionBlur":1,"t":0}
 motion.setValueKey {"of":"$far","field":"body.exposure.brighter","t":10591056000,"v":-3}
 motion.setValueKey {"of":"$far","field":"body.exposure.brighter","t":15523200000,"v":-3.8}
 shot.add {"film":"$film","scene":"$plain","camera":"$wide","length":4233600000,"t":0}

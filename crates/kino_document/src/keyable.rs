@@ -527,6 +527,8 @@ mod tests {
                 "body.exposure.iso number",
                 "body.exposure.filter number",
                 "body.exposure.brighter number",
+                "body.exposure.motionBlur number",
+                "body.exposure.opens number",
             ]
         );
         let light = |shape: &str, more: &[&str]| {

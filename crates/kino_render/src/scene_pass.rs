@@ -15,7 +15,7 @@ use crate::paints::{Now, Paints, Sides, Way};
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, View, faint, prepare};
 use crate::shadows::{self, Plan};
-use crate::{Meshes, WrongPaint, blur, fog, hidden, open, photo, sky};
+use crate::{Meshes, WrongPaint, blur, fog, hidden, open, photo, sky, streaks};
 
 /// Enough to be far beyond white, and little enough that nothing overflows on the card.
 pub(crate) const BRIGHTEST: f64 = 1e18;
@@ -80,6 +80,10 @@ pub struct Quality {
     /// Half of the largest circle that a point is blurred to, as a part of the height of the
     /// picture.
     pub widest: f64,
+    /// At how many places every point looks for what moves over it. With 0 nothing is spread.
+    pub streaks: u32,
+    /// How far something is spread at most, as a part of the height of the picture.
+    pub longest: f64,
 }
 
 impl Quality {
@@ -94,6 +98,8 @@ impl Quality {
         faint: 0.0005,
         blur: 32,
         widest: 0.04,
+        streaks: 24,
+        longest: 0.1,
     };
 }
 
@@ -149,6 +155,9 @@ pub struct ScenePass {
     photo: photo::Drawn,
     fog: fog::Drawn,
     blur: blur::Drawn,
+    streaks: streaks::Drawn,
+    /// By how much the last picture was moved.
+    moved: [f32; 2],
     /// What drew the fog of the last picture.
     over: Option<fog::Ready>,
     /// The light of the skies, which is there once for all, and that of the last picture.
@@ -209,7 +218,7 @@ impl ScenePass {
                 self.sky.another(),
                 self.photo.another(),
                 self.fog.another(),
-                self.blur.another(),
+                (self.blur.another(), self.streaks.another()),
             ),
             (
                 Rc::clone(&self.skies),
@@ -243,6 +252,7 @@ impl ScenePass {
         }
         self.open.forget();
         self.blur.forget();
+        self.streaks.forget();
         self.bindings = None;
     }
 
@@ -252,7 +262,12 @@ impl ScenePass {
         marks: Marks,
         maps: shadows::Maps,
         stills: Rc<RefCell<Stills>>,
-        (sky, photo, fog, blur): (sky::Drawn, photo::Drawn, fog::Drawn, blur::Drawn),
+        (sky, photo, fog, (blur, streaks)): (
+            sky::Drawn,
+            photo::Drawn,
+            fog::Drawn,
+            (blur::Drawn, streaks::Drawn),
+        ),
         (skies, open, hidden): (Rc<RefCell<around::Kept>>, open::Drawn, hidden::OnCard),
     ) -> Self {
         let input = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -290,6 +305,8 @@ impl ScenePass {
             photo,
             fog,
             blur,
+            streaks,
+            moved: [0.0; 2],
             over: None,
             skies,
             around: None,
@@ -316,6 +333,7 @@ impl ScenePass {
             depth
                 + self.open.bytes()
                 + self.blur.bytes()
+                + self.streaks.bytes()
                 + lamps
                 + self.table.bytes()
                 + self.hidden.bytes(),
@@ -439,6 +457,17 @@ impl ScenePass {
         let fog = self.fog(gpu, view, moment, &depth);
         let how = (self.quality.blur, self.quality.widest, self.n);
         let blurred = blur::How::of(&moment.camera, size, how);
+        let how = (self.quality.streaks, self.quality.longest);
+        let spread = streaks::How::of(moment, size, how, (self.moved, self.n));
+        let still = match spread {
+            Some(_) => Some(self.streaks.still(gpu, view.texture())),
+            None => {
+                self.streaks.forget();
+                None
+            }
+        };
+        // What is drawn first when what moves is spread later.
+        let done = still.as_ref().unwrap_or(view);
         let sharp = match blurred {
             Some(_) => Some(self.blur.sharp(gpu, view.texture())),
             None => {
@@ -447,7 +476,7 @@ impl ScenePass {
             }
         };
         // What is drawn first when it is blurred later.
-        let to = sharp.as_ref().unwrap_or(view);
+        let to = sharp.as_ref().unwrap_or(done);
         let many = (samples > 1).then(|| {
             let (light, format) = (&mut self.many[0], to.texture().format());
             kept(gpu, light, (size, samples), format).create_view(&Default::default())
@@ -477,7 +506,11 @@ impl ScenePass {
                 view: &depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: match is_marked && samples == 1 || fog.is_some() || blurred.is_some() {
+                    store: match is_marked && samples == 1
+                        || fog.is_some()
+                        || blurred.is_some()
+                        || spread.is_some()
+                    {
                         true => wgpu::StoreOp::Store,
                         false => wgpu::StoreOp::Discard,
                     },
@@ -577,7 +610,11 @@ impl ScenePass {
             pass.draw(0..3, 0..1);
         }
         if let Some(how) = blurred {
-            (self.blur).draw(gpu, &mut work, (&depth, samples), how, view);
+            (self.blur).draw(gpu, &mut work, (&depth, samples), how, done);
+        }
+        if let Some(how) = &spread {
+            let (depth, things) = ((&depth, samples), (&self.list, meshes));
+            self.sent += (self.streaks).draw(gpu, &mut work, depth, how, things, view);
         }
         self.over = fog;
         if is_first {
@@ -773,9 +810,14 @@ impl ScenePass {
             let still = self.stills.borrow_mut().of(&moment.still, on_card);
             *skipped = still.skipped.clone();
             let mut moving = Vec::with_capacity(moment.things.len());
-            for thing in &moment.things {
+            let opened = moment.opened.as_ref().map(|opened| &opened.places);
+            for (n, thing) in moment.things.iter().enumerate() {
+                let way = opened.and_then(|ways| *ways.get(n)?);
                 match prepare(thing, meshes, &self.paints) {
-                    Ok(one) => moving.push(one),
+                    Ok(mut one) => {
+                        one.way = way;
+                        moving.push(one);
+                    }
                     Err(count) => *count(skipped) += 1,
                 }
             }
@@ -840,6 +882,7 @@ impl ScenePass {
             });
             let turned = f64::from(self.n) * 0.618_033_988_749_894_8 % 1.0;
             let turned = (turned * std::f64::consts::TAU) as f32;
+            self.moved = moved;
             let moved = [moved[0], moved[1], turned, 0.0];
             let [thick, color, suns, ahead] = fog;
             let input = [
@@ -1031,7 +1074,7 @@ pub(crate) type Axes = [[f64; 3]; 3];
 
 /// The lens as the shader wants it, how deep something is in a flat picture, and the camera's
 /// axes. `None` when it takes no picture.
-fn lens(camera: &Camera, aspect: f64) -> Option<([f32; 3], [f32; 4], Axes)> {
+pub(crate) fn lens(camera: &Camera, aspect: f64) -> Option<([f32; 3], [f32; 4], Axes)> {
     let axes = camera.axes()?;
     let [sx, sy] = camera.scale(aspect);
     let lens = [sx, sy, camera.near].map(|x| x as f32);

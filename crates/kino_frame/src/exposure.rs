@@ -15,6 +15,11 @@ pub struct Exposure {
     pub filter: f64,
     /// So many times twice as bright as all of that says.
     pub brighter: f64,
+    /// Over how much of its way what moves in that time is spread: 1 is all of it.
+    pub motion_blur: f64,
+    /// When the shutter opens, in parts of the time that it is open, before the moment of the
+    /// picture.
+    pub opens: f64,
     /// Whether it is as bright as the scene says. Then the filter follows from the others.
     pub keep: bool,
 }
@@ -27,12 +32,26 @@ impl Default for Exposure {
             iso: 800.0,
             filter: 0.0,
             brighter: 0.0,
+            motion_blur: 0.0,
+            opens: -0.5,
             keep: true,
         }
     }
 }
 
 impl Exposure {
+    /// No more is to be seen of a way than so many times of it.
+    const MOST_BLUR: f64 = 10.0;
+
+    /// From when to when what moves is spread, in frames before and after the moment of the
+    /// picture. `None` when it is not.
+    #[must_use]
+    pub fn spread(&self) -> Option<[f64; 2]> {
+        let is = self.some();
+        let long = is.shutter / 360.0 * is.motion_blur;
+        (long > 0.0).then_some([is.opens * long, (is.opens + 1.0) * long])
+    }
+
     /// The exposure value at ISO 100, without a filter, for a film with so many frames a second.
     #[must_use]
     pub fn ev100(&self, fps: f64) -> f64 {
@@ -68,6 +87,8 @@ impl Exposure {
             aperture: Self::above_0(self.aperture),
             shutter: Self::open(self.shutter),
             iso: Self::above_0(self.iso),
+            motion_blur: Self::blurs(self.motion_blur),
+            opens: Self::moment(self.opens),
             ..self
         }
     }
@@ -76,6 +97,18 @@ impl Exposure {
     #[must_use]
     pub fn above_0(x: f64) -> f64 {
         x.clamp(1e-3, 1e6)
+    }
+
+    /// The nearest part of a way.
+    #[must_use]
+    pub fn blurs(x: f64) -> f64 {
+        x.clamp(0.0, Self::MOST_BLUR)
+    }
+
+    /// The nearest moment at which a shutter opens for a picture of this moment.
+    #[must_use]
+    pub fn moment(x: f64) -> f64 {
+        x.clamp(-1.0, 0.0)
     }
 
     /// The nearest angle of a shutter.

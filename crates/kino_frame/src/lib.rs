@@ -53,6 +53,17 @@ pub struct Moment {
     pub corners: Corners,
     /// How the light becomes a picture.
     pub finish: Finish,
+    /// What moves while the shutter is open, when that is to be seen.
+    pub opened: Option<Opened>,
+}
+
+/// Where everything is when a shutter opens and when it closes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opened {
+    /// The camera. What it is set to does not matter.
+    pub cameras: [Camera; 2],
+    /// The things of [`Moment::things`], in the same order. `None` stays where it is.
+    pub places: Vec<Option<[Place; 2]>>,
 }
 
 impl Default for Moment {
@@ -67,6 +78,7 @@ impl Default for Moment {
             fog: None,
             corners: Corners::default(),
             finish: Finish::default(),
+            opened: None,
         }
     }
 }
@@ -118,6 +130,7 @@ impl fmt::Debug for Moment {
             fog,
             corners,
             finish,
+            opened,
         } = self;
         f.debug_struct("Moment")
             .field("things", &All(self))
@@ -128,6 +141,7 @@ impl fmt::Debug for Moment {
             .field("fog", fog)
             .field("corners", corners)
             .field("finish", finish)
+            .field("opened", opened)
             .finish()
     }
 }
@@ -144,6 +158,7 @@ impl PartialEq for Moment {
             fog,
             corners,
             finish,
+            opened,
         } = self;
         let split = Arc::ptr_eq(still, &other.still) && *things == other.things;
         (split || self.all().eq(other.all()))
@@ -154,6 +169,7 @@ impl PartialEq for Moment {
             && *fog == other.fog
             && *corners == other.corners
             && *finish == other.finish
+            && *opened == other.opened
     }
 }
 

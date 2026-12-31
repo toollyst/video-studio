@@ -108,6 +108,8 @@ fn one_layer_is_what_it_always_was() {
             let is = format!("{:?}", seen(&world, &world.0, dice.part() * 4.0));
             let is = [
                 ", focus_m: None",
+                ", opened: None",
+                ", motion_blur: 0.0, opens: -0.5",
                 ", daylight: None",
                 ", plain: None",
                 ", middle: 0.18",

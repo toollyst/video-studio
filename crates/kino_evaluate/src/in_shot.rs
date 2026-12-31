@@ -159,16 +159,31 @@ impl Kept {
         (scene, time): (SceneId, Time),
         through: impl Into<Through>,
     ) -> SceneMoment {
-        let mut all = self.evaluate_as_seen(project, shot, (scene, time), through.into());
+        let later = |by: Time| Time::from_flicks(time.flicks().saturating_add(by.flicks()));
+        self.evaluate_opened(project, (shot, scene), through.into(), later)
+    }
+
+    /// The same with what moves while the shutter is open. `at` is the moment of the scene that
+    /// is shown so much later.
+    pub(crate) fn evaluate_opened(
+        &mut self,
+        project: &Project,
+        (shot, scene): (Option<ShotId>, SceneId),
+        through: Through,
+        at: impl Fn(Time) -> Time,
+    ) -> SceneMoment {
+        let time = at(Time::default());
+        let mut all = self.evaluate_as_seen(project, shot, (scene, time), through.clone());
         if all.camera.is_some() {
             // Only here is it known which film it is.
             let camera = all.moment.camera;
             all.moment.camera = exposed(project, shot, all.moment.ev, camera);
+            self.open(project, (shot, scene, &through), &mut all, at);
         }
         all
     }
 
-    fn evaluate_as_seen(
+    pub(crate) fn evaluate_as_seen(
         &mut self,
         project: &Project,
         shot: Option<ShotId>,

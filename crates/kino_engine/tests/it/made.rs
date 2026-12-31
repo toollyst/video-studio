@@ -159,7 +159,7 @@ fn what_nobody_knows_is_a_grey_box_in_its_place() {
     };
     for n in 0..100 {
         let entity = format!(
-            "{{\n  \"format\": \"entity/10\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"category\": \"prop\",\n  \"parts\": {{\n    \"main\": {{\n      \"kind\": \"새것\",\n      \"body\": {{\"n{n}\":[1.0]}}\n    }}\n  }}\n}}\n"
+            "{{\n  \"format\": \"entity/11\",\n  \"id\": \"en_{n:026}\",\n  \"name\": \"a\",\n  \"order\": \"a0\",\n  \"category\": \"prop\",\n  \"parts\": {{\n    \"main\": {{\n      \"kind\": \"새것\",\n      \"body\": {{\"n{n}\":[1.0]}}\n    }}\n  }}\n}}\n"
         );
         files.insert(format!("entities/en_{n:026}.json"), entity.into_bytes());
         lines += &format!(

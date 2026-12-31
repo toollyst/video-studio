@@ -83,8 +83,8 @@ test("one that cannot be used any more takes no other one with it", async () => 
   expect(Object.keys(quality.sets)).toEqual([...Object.keys(APP.quality.sets), "draft"]);
   // It is from before some of these numbers were there.
   const { within, shadows, soft, lamps, faint } = APP.quality.files;
-  const { blur, widest } = Object.values(APP.quality.sets)[0] ?? {};
-  const anew = { within, shadows, soft, lamps, faint, blur, widest };
+  const { blur, widest, streaks, longest } = Object.values(APP.quality.sets)[0] ?? {};
+  const anew = { within, shadows, soft, lamps, faint, blur, widest, streaks, longest };
   expect(quality.sets.draft).toEqual({ ...draft, ...anew });
 });
 

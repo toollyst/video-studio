@@ -43,6 +43,9 @@ mod legs;
 mod lit;
 mod longer;
 mod moves;
+mod opened;
+#[cfg(test)]
+mod opened_tests;
 mod order;
 #[cfg(test)]
 mod parent_tests;

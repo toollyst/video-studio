@@ -256,14 +256,15 @@ function use(next: Place | undefined, its?: Turn, more = false): void {
 
 /** A place in the browser for a project that is not there yet. */
 async function beginNew(root: FileSystemDirectoryHandle, more = false, example?: string) {
-  const { disk, turn } = brought ?? (await make(root, example));
+  const { disk, turn } = brought ?? (await make(root));
   brought = undefined;
+  disk.example = example;
   use(disk, turn, more);
   claim();
 }
 
-async function make(root: FileSystemDirectoryHandle, example?: string): Promise<InBrowser> {
-  const disk = new BrowserDisk(root, newId("br"), example);
+async function make(root: FileSystemDirectoryHandle): Promise<InBrowser> {
+  const disk = new BrowserDisk(root, newId("br"));
   const turn = new Turn(disk.id, does);
   await turn.open();
   return { disk, turn };

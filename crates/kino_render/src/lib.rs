@@ -37,6 +37,9 @@ mod scene_pass;
 mod shadow_tests;
 mod shadows;
 mod sky;
+mod streaks;
+#[cfg(test)]
+mod streaks_tests;
 mod test_card;
 #[cfg(test)]
 mod tests;

@@ -80,6 +80,8 @@ pub fn answer_exposure(project: &Project, args: &ExposureOf) -> Result<Json, Ref
         ("iso", is.iso.write()),
         ("filter", is.filter.write()),
         ("brighter", is.brighter.write()),
+        ("motionBlur", is.motion_blur.write()),
+        ("opens", is.opens.write()),
         ("keep", is.keep.write()),
         ("ev100", ev100.write()),
         ("scene", ev_at(project, *scene, t).write()),

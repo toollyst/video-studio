@@ -811,6 +811,8 @@ fn exposure(is: &kino_document::Exposure, time: Time) -> Result<Exposure, String
         iso: now(&is.iso, "iso", time)?,
         filter: now(&is.filter, "filter", time)?,
         brighter: now(&is.brighter, "brighter", time)?,
+        motion_blur: now(&is.motion_blur, "motionBlur", time)?,
+        opens: now(&is.opens, "opens", time)?,
         keep: is.keep,
     })
 }

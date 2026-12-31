@@ -141,7 +141,12 @@ fn between_two_keys_it_is_as_if_that_were_written_there() {
                 .into_iter()
                 .map(move |field| (*id, field))
         }) {
-            let ([a, b], middle) = ends(keyed);
+            let ([mut a, mut b], mut middle) = ends(keyed);
+            if field == "body.exposure.opens" {
+                // It is before the picture, or in the middle of it.
+                [a, b] = [-0.75_f64, -0.25].map(|x| x.write());
+                middle = vec![-0.5];
+            }
             let mut moving = plain.clone();
             // What has a path already has only this instead of it.
             moving.motions.retain(|(_, one), _| *one != id);

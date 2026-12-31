@@ -13,6 +13,8 @@ const LEVELS: [keyof Level, string][] = [
   ["faint", "Lamps end at"],
   ["blur", "Out of focus"],
   ["widest", "Largest circle"],
+  ["streaks", "Motion blur at"],
+  ["longest", "Longest streak"],
   ["pictures", "Pictures when still"],
 ];
 
@@ -32,6 +34,7 @@ const STEPS: Partial<Record<keyof Level, number>> = {
     lamps: 64,
     faint: 0.0001,
     widest: 0.01,
+    longest: 0.01,
   },
 };
 

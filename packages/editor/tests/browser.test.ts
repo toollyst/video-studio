@@ -359,7 +359,8 @@ test("a look at the projects changes nothing, and says what is wrong with them",
   const root = inside.folder();
   expect(await list(root)).toEqual([]);
   const make = async (id: string, project = `{"name":"${id}"}`) => {
-    const disk = new BrowserDisk(root, id, "sum");
+    const disk = new BrowserDisk(root, id);
+    disk.example = "sum";
     const files: Write[] = [
       ["write", "project.json", bytes(project)],
       ["write", NEW, bytes("a scene")],

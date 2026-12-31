@@ -2,6 +2,17 @@
 
 Every change that somebody can see, the newest first, with where to try it. The [demo](https://toollyst.github.io/video-studio/) always has all of it. 새로 된 것을 맨 위부터 적습니다. 데모에는 늘 다 들어 있습니다.
 
+## 2026-12-31
+
+- **Motion blur.** What moves while the shutter of a camera is open leaves a streak, and so does everything when the camera itself moves: as long as its shutter angle says at 1, longer or shorter as you like, and none at 0, which is how every film was until now. What jumps from one place to another leaves none. It can change over time like all the other values. *Try:* choose a camera, "Motion blur" 1 and "Shutter angle" 360, and look at something fast; "Shutter opens" says whether the streak lies before the moment, after it or around it. The rings of the gate in the example have it.
+  **모션 블러.** 카메라의 셔터가 열린 동안 움직인 것은 그만큼 번지고, 카메라가 움직이면 모두 번집니다. 1이면 셔터 각도대로, 더 길게나 짧게도 되고, 0이면 지금까지처럼 번지지 않습니다. 자리를 순간에 옮긴 것은 번지지 않습니다. 다른 값처럼 시간에 따라 바뀔 수 있습니다. *해 보기:* 카메라를 고르고 "Motion blur"를 1, "Shutter angle"을 360으로 한 다음 빠른 것을 봅니다. "Shutter opens"는 번짐이 그 순간의 앞인지 뒤인지 가운데인지입니다. 예제에서는 문의 고리들에 켜져 있습니다.
+- **How finely streaks are made is up to you.** "Motion blur at" is how many places are looked at for each point, and "Longest streak" how long one gets at most. *Try:* "Quality", "My own".
+  **번짐을 얼마나 곱게 만들지 정할 수 있습니다.** "Motion blur at"은 한 점마다 몇 곳을 살필지, "Longest streak"은 가장 길게 얼마나 번질지입니다. *해 보기:* "Quality" → "My own".
+- **The example is whole when you take it along.** "Download the project" put its sound into the file twice the first time, and one of the two was broken, so a copy could be silent. *Try:* "Open the example", "Download the project", and unpack it.
+  **예제를 받으면 온전합니다.** "Download the project"로 처음 받을 때 소리 파일이 두 번 들어가고 그 하나가 깨져 있어, 풀어 보면 소리가 없을 수 있었습니다. *해 보기:* "Open the example" → "Download the project"로 받아서 풀어 봅니다.
+- **With "Fast" you are told too when the graphics card stops again and again.** Until now only those were asked who could choose something less. *Try:* `chrome://gpucrash` in another tab of Chrome, three times within a minute.
+  **"Fast"에서도 그래픽카드가 자꾸 끊기면 알려 줍니다.** 지금까지는 더 낮출 화질이 있을 때만 물었습니다. *해 보기:* 크롬의 다른 탭에서 `chrome://gpucrash`를 1분에 세 번 엽니다.
+
 ## 2026-12-30
 
 - **Focus.** A camera can be sharp on one thing, and what lies in front of it and behind it gets soft, as wide as its lens, its sensor and its aperture make it. It stays on what it is sharp on, wherever that goes, and it can go over to another thing during a shot. Until somebody says it, all is sharp as before. *Try:* choose a camera, open "Press what is sharp", and press something in the picture; go to a later moment and press something else. A small number at "Aperture" makes it softer. The shot over the shoulder in the example goes from the traveller to the gate.

@@ -1,5 +1,5 @@
 {
-  "format": "entity/10",
+  "format": "entity/11",
   "id": "en_01kdvdna3qe00800000000003q",
   "name": "Camera",
   "order": "a9",
@@ -8,7 +8,7 @@
   "parts": {
     "main": {
       "kind": "camera",
-      "body": {"lens":28,"exposure":{"brighter":-3}}
+      "body": {"lens":28,"exposure":{"brighter":-3,"motionBlur":1}}
     }
   }
 }

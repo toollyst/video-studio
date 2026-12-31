@@ -214,7 +214,8 @@ impl Kept {
             && is_camera_in(project, scene, camera).is_ok()
         {
             let finish = is.at.moment.finish;
-            is.at = self.evaluate_in_shot(project, Some(is.shot), (scene, is.t), Some(camera));
+            let at = later(shot, time_in_shot(frames.rate, is.k, shutter));
+            is.at = self.evaluate_opened(project, (Some(is.shot), scene), Some(camera).into(), at);
             is.at.moment.finish = finish;
             (is.scene, is.nothing) = (Some(scene), None);
         }
@@ -237,10 +238,11 @@ impl Kept {
         let still = [k.saturating_sub(1), k.saturating_add(1)]
             .map(at)
             .contains(&t);
-        let (nothing, scene, mut at) = match shows(self, project, *film, shot, t) {
-            Ok((scene, at)) => (None, scene, at),
-            Err(why) => (Some(why), None, only(grey())),
-        };
+        let (nothing, scene, mut at) =
+            match shows(self, project, *film, shot, time_in_shot(rate, k, shutter)) {
+                Ok((scene, at)) => (None, scene, at),
+                Err(why) => (Some(why), None, only(grey())),
+            };
         at.moment.finish = finish_of(project.films.get(film));
         Some(FilmMoment {
             shot: id,
@@ -261,13 +263,23 @@ pub fn scene_of(project: &Project, shot: &Shot) -> Option<SceneId> {
     scene.filter(|scene| project.scenes.contains_key(scene))
 }
 
-/// What a shot shows at the moment `t` of its scene, or why it cannot be shown.
+/// The moment of its scene that a shot shows so much later than `in_shot`.
+fn later(shot: &Shot, in_shot: Time) -> impl Fn(Time) -> Time {
+    move |by| {
+        scene_time(
+            shot,
+            Time::from_flicks(in_shot.flicks().saturating_add(by.flicks())),
+        )
+    }
+}
+
+/// What a shot shows so long after its beginning, or why it cannot be shown.
 fn shows(
     kept: &mut Kept,
     project: &Project,
     film: FilmId,
     shot: &Shot,
-    t: Time,
+    in_shot: Time,
 ) -> Result<(Option<SceneId>, SceneMoment), String> {
     if let Some(broken) = project.stops(Place::Shot(film, shot.id)) {
         return Err(broken.say.clone());
@@ -283,7 +295,8 @@ fn shows(
     }
     let scene = scene_of(project, shot).ok_or("the scene of this shot is not there")?;
     is_camera_in(project, scene, camera)?;
-    let at = kept.evaluate_in_shot(project, Some(shot.id), (scene, t), Some(camera));
+    let of = (Some(shot.id), scene);
+    let at = kept.evaluate_opened(project, of, Some(camera).into(), later(shot, in_shot));
     Ok((Some(scene), at))
 }
 

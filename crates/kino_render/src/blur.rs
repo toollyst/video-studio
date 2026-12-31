@@ -269,7 +269,7 @@ impl Drawn {
     }
 }
 
-fn group_of(
+pub(crate) fn group_of(
     gpu: &Gpu,
     layout: &wgpu::BindGroupLayout,
     all: &[(u32, wgpu::BindingResource<'_>)],
@@ -312,7 +312,7 @@ fn levels<'a>(
 
 const TEXT: &str = kino_shade::wgsl!("blur.wgsl");
 
-fn number() -> wgpu::BindingType {
+pub(crate) fn number() -> wgpu::BindingType {
     wgpu::BindingType::Buffer {
         ty: wgpu::BufferBindingType::Uniform,
         has_dynamic_offset: false,
@@ -320,7 +320,7 @@ fn number() -> wgpu::BindingType {
     }
 }
 
-fn seen(sample_type: wgpu::TextureSampleType, multisampled: bool) -> wgpu::BindingType {
+pub(crate) fn seen(sample_type: wgpu::TextureSampleType, multisampled: bool) -> wgpu::BindingType {
     wgpu::BindingType::Texture {
         sample_type,
         view_dimension: wgpu::TextureViewDimension::D2,
@@ -328,10 +328,13 @@ fn seen(sample_type: wgpu::TextureSampleType, multisampled: bool) -> wgpu::Bindi
     }
 }
 
-fn layout_of(gpu: &Gpu, all: &[(u32, wgpu::BindingType)]) -> wgpu::BindGroupLayout {
+pub(crate) fn layout_of(gpu: &Gpu, all: &[(u32, wgpu::BindingType)]) -> wgpu::BindGroupLayout {
     let entries = all.iter().map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
         binding: *binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
+        visibility: match ty {
+            wgpu::BindingType::Buffer { .. } => wgpu::ShaderStages::VERTEX_FRAGMENT,
+            _ => wgpu::ShaderStages::FRAGMENT,
+        },
         ty: *ty,
         count: None,
     });
@@ -402,7 +405,7 @@ impl Tools {
     }
 }
 
-fn pipeline(
+pub(crate) fn pipeline(
     gpu: &Gpu,
     (shader, layout): (&wgpu::ShaderModule, &wgpu::BindGroupLayout),
     (point, targets): (&str, &[wgpu::TextureFormat]),

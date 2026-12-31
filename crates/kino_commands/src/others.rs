@@ -1133,6 +1133,12 @@ define! {
         /// Half of the largest circle that a point gets then, as a part of the height of the
         /// picture, from 0.001 to 0.5. What is even more out of focus stays like that.
         widest: Option<f64> => ["0.04"],
+        /// At how many places every point looks for what moves over it while the shutter is open,
+        /// from 0 to 256. With 0 nothing is spread.
+        streaks: Option<i64> => ["24"],
+        /// How far something is spread at most, as a part of the height of the picture, from
+        /// 0.001 to 0.5.
+        longest: Option<f64> => ["0.1"],
         /// Of how many pictures it becomes the mean while nothing moves, from 1 to 1024.
         pictures: Option<i64> => ["16"],
     }
@@ -1492,6 +1498,12 @@ define! {
         /// Half of the largest circle that a point gets then, as a part of the height of the
         /// picture, from 0.001 to 0.5. What is even more out of focus stays like that.
         widest: Option<f64> => ["0.04"],
+        /// At how many places every point looks for what moves over it while the shutter is open,
+        /// from 0 to 256. With 0 nothing is spread.
+        streaks: Option<i64> => ["24"],
+        /// How far something is spread at most, as a part of the height of the picture, from
+        /// 0.001 to 0.5.
+        longest: Option<f64> => ["0.1"],
     }
 
     /// Begins to make the film, or a part of it, into a video.

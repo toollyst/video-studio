@@ -86,10 +86,9 @@ export class BrowserDisk implements Place {
   #looks = false;
 
   /** One that is not there yet begins with the first thing that is written. */
-  constructor(root: FileSystemDirectoryHandle, id: string, example?: string) {
+  constructor(root: FileSystemDirectoryHandle, id: string) {
     this.#root = root;
     this.id = id;
-    if (example) this.#table.example = example;
   }
 
   /**
@@ -182,6 +181,11 @@ export class BrowserDisk implements Place {
 
   get example(): string | undefined {
     return this.#table.example;
+  }
+
+  /** Only as long as nothing is in it but the files that the example brings along. */
+  set example(is: string | undefined) {
+    this.#table.example = is;
   }
 
   /** Whether it is only what was left behind when the project went to a folder. */

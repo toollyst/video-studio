@@ -75,6 +75,8 @@ const LABELS: Record<string, string> = {
   "body.lens": "Lens",
   "body.exposure.aperture": "Aperture",
   "body.exposure.shutter": "Shutter",
+  "body.exposure.motionBlur": "Motion blur",
+  "body.exposure.opens": "Shutter opens",
   "body.exposure.iso": "Film speed",
   "body.exposure.filter": "Filter in stops",
   "body.exposure.brighter": "Brighter in stops",

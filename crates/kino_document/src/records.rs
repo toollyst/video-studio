@@ -89,12 +89,16 @@ record! {
         exposure: Exposure = Exposure::default(),
     }
     /// How much light becomes white. `shutter` is in degrees of a turn that takes as long as a
-    /// frame, and `filter` and `brighter` are in stops. As long as it is to `keep` how bright its
+    /// frame, and `filter` and `brighter` are in stops. What moves in that time is spread over so
+    /// much of its way: all of it with a `motionBlur` of 1. The shutter opens so much of that time
+    /// before the moment of the picture: half with -0.5. As long as it is to `keep` how bright its
     /// scene says it is, nobody asks for the `filter`: it is as dark as it has to be then.
     Exposure {
         aperture: Value<f64> = Value::Fixed(2.8), shutter: Value<f64> = Value::Fixed(180.0),
         iso: Value<f64> = Value::Fixed(800.0), filter: Value<f64> = Value::Fixed(0.0),
-        brighter: Value<f64> = Value::Fixed(0.0), keep: bool = true,
+        brighter: Value<f64> = Value::Fixed(0.0),
+        motion_blur as "motionBlur": Value<f64> = Value::Fixed(0.0),
+        opens: Value<f64> = Value::Fixed(-0.5), keep: bool = true,
     }
     /// From where something is seen. A camera without a name, and no part of any file. With
     /// `across` nothing gets smaller with the distance: it sees so many metres from left to right
@@ -607,9 +611,13 @@ impl Body {
 
     /// Every value that can change with time, with the way to it.
     #[must_use]
-    pub fn lengths(&self) -> [Option<(&'static str, Length<'_>)>; 6] {
+    pub fn lengths(&self) -> [Option<(&'static str, Length<'_>)>; 8] {
         use Length::{One, Three, Two};
-        let two = |one, other| [one, other, None, None, None, None];
+        let some = |all: [Option<_>; 6]| {
+            let [a, b, c, d, e, f] = all;
+            [a, b, c, d, e, f, None, None]
+        };
+        let two = |one, other| some([one, other, None, None, None, None]);
         let size = |is| two(Some(("params.size", is)), None);
         let radius = |is| Some(("params.radius", One(is)));
         match self {
@@ -638,43 +646,45 @@ impl Body {
                     ("exposure.iso", &exposure.iso),
                     ("exposure.filter", &exposure.filter),
                     ("exposure.brighter", &exposure.brighter),
+                    ("exposure.motionBlur", &exposure.motion_blur),
+                    ("exposure.opens", &exposure.opens),
                 ]
                 .map(|(path, is)| Some((path, One(is))))
             }
             Self::Sun(is) => {
                 let is = &is.params;
-                [
+                some([
                     Some(("params.power", One(&is.power))),
                     Some(("params.temperature", One(&is.temperature))),
                     Some(("params.size", One(&is.size))),
                     None,
                     None,
                     None,
-                ]
+                ])
             }
             Self::Bulb(is) => {
                 let is = &is.params;
-                [
+                some([
                     Some(("params.power", One(&is.power))),
                     Some(("params.temperature", One(&is.temperature))),
                     Some(("params.size", One(&is.size))),
                     is.reach.as_ref().map(|is| ("params.reach", One(is))),
                     None,
                     None,
-                ]
+                ])
             }
             Self::Spot(is) => {
                 let is = &is.params;
-                [
+                some([
                     Some(("params.power", One(&is.power))),
                     Some(("params.temperature", One(&is.temperature))),
                     Some(("params.size", One(&is.size))),
                     is.reach.as_ref().map(|is| ("params.reach", One(is))),
                     Some(("params.cone", One(&is.cone))),
                     Some(("params.soft", One(&is.soft))),
-                ]
+                ])
             }
-            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => [None; 6],
+            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => some([None; 6]),
         }
     }
 

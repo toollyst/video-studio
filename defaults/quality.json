@@ -11,6 +11,8 @@
       "faint": 0.0005,
       "blur": 64,
       "widest": 0.08,
+      "streaks": 32,
+      "longest": 0.15,
       "pictures": 16
     },
     "normal": {
@@ -24,6 +26,8 @@
       "faint": 0.0005,
       "blur": 48,
       "widest": 0.08,
+      "streaks": 24,
+      "longest": 0.1,
       "pictures": 1
     },
     "fast": {
@@ -37,6 +41,8 @@
       "faint": 0.0005,
       "blur": 16,
       "widest": 0.04,
+      "streaks": 12,
+      "longest": 0.08,
       "pictures": 1
     }
   },
@@ -51,6 +57,8 @@
     "lamps": 2048,
     "faint": 0.0005,
     "blur": 96,
-    "widest": 0.1
+    "widest": 0.1,
+    "streaks": 48,
+    "longest": 0.3
   }
 }

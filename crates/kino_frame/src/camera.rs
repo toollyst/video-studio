@@ -90,6 +90,12 @@ impl Camera {
         }
     }
 
+    /// How much larger or smaller the lens of the other makes everything, as a part of it.
+    #[must_use]
+    pub fn zoomed(&self, other: &Self) -> f64 {
+        (self.focal_mm / other.focal_mm - 1.0).abs()
+    }
+
     /// How wide and how high the part of the sensor is that a picture is taken with.
     #[must_use]
     pub fn used_mm(&self, aspect: f64) -> [f64; 2] {

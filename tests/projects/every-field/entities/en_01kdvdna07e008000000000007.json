@@ -1,5 +1,5 @@
 {
-  "format": "entity/10",
+  "format": "entity/11",
   "id": "en_01kdvdna07e008000000000007",
   "name": "Camera A",
   "order": "a3",
@@ -8,7 +8,7 @@
   "parts": {
     "main": {
       "kind": "camera",
-      "body": {"sensor":[24,18],"lens":40,"exposure":{"aperture":4,"shutter":90,"iso":400,"filter":2,"brighter":0.5,"keep":false}}
+      "body": {"sensor":[24,18],"lens":40,"exposure":{"aperture":4,"shutter":90,"iso":400,"filter":2,"brighter":0.5,"motionBlur":1.5,"opens":-0.25,"keep":false}}
     }
   }
 }

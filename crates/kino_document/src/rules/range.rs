@@ -37,7 +37,7 @@ pub struct Limit {
 }
 
 /// What all of them are called.
-pub const LIMITS: [&str; 87] = [
+pub const LIMITS: [&str; 89] = [
     "power",
     "size.box",
     "size.plane",
@@ -54,6 +54,8 @@ pub const LIMITS: [&str; 87] = [
     "shutter",
     "filter",
     "brighter",
+    "motionBlur",
+    "opens",
     "ev",
     "daylight",
     "loud",
@@ -144,6 +146,8 @@ pub(crate) fn is_of_camera(is: f64) -> bool {
 }
 /// How many times light can be doubled or halved, and which exposure values there are.
 pub const STOPS: f64 = 60.0;
+/// Nobody sees more of a way than so many times of it.
+const MOST_BLUR: f64 = 10.0;
 /// The loudest that anything can be made, in dB.
 pub const LOUDEST: f64 = 100.0;
 const GRADES: [&str; 5] = [
@@ -324,6 +328,9 @@ fn of_camera(field: &str, path: &'static str, all: &[f64]) -> Vec<Limit> {
         "shutter" => ("shutter", [RANGE_OF_CAMERA[0], 360.0]),
         "filter" => ("filter", [0.0, STOPS]),
         "brighter" => ("brighter", [-STOPS, STOPS]),
+        "motionBlur" => ("motionBlur", [0.0, MOST_BLUR]),
+        // The moment of the picture is one of those in which it is open.
+        "opens" => ("opens", [-1.0, 0.0]),
         _ => ("exposure", RANGE_OF_CAMERA),
     };
     between(name, path, last, all, [least, most])

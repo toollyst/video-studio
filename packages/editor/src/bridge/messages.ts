@@ -202,7 +202,8 @@ export type View = {
  * the picture has, times this, and their edges get at most as `soft` as so many of them. A lamp has
  * at most so many points. Without an end of its own its light ends where that is this `faint`.
  * What is out of focus is looked for at so many places for its `blur`, and half of a circle is at
- * most this part of the height, the `widest`.
+ * most this part of the height, the `widest`. What moves while the shutter is open is looked for
+ * at so many places for its `streaks`, and goes at most this part of the height, the `longest`.
  * While nothing moves it becomes the mean of so many `pictures`.
  */
 export type Level = Draws & { points: number; pictures: number };
@@ -218,6 +219,8 @@ export type Draws = {
   faint?: number;
   blur?: number;
   widest?: number;
+  streaks?: number;
+  longest?: number;
 };
 
 export type ViewChange = Partial<Omit<View, "id">>;

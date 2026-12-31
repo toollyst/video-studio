@@ -90,8 +90,11 @@ fn read_how(args: &mut Args) -> Result<Quality, Refusal> {
         return Err(Refusal::range("\"ways\" goes from 0 to 16"));
     }
     let blur = whole("blur", usual.blur)?;
-    if blur > 256 {
-        return Err(Refusal::range("\"blur\" goes from 0 to 256"));
+    let streaks = whole("streaks", usual.streaks)?;
+    for (name, is) in [("blur", blur), ("streaks", streaks)] {
+        if is > 256 {
+            return Err(Refusal::range(format!("\"{name}\" goes from 0 to 256")));
+        }
     }
     let mut number = |name: &str, usual: f64, [least, most]: [f64; 2]| {
         let is = args.maybe(name)?.unwrap_or(usual);
@@ -111,13 +114,15 @@ fn read_how(args: &mut Args) -> Result<Quality, Refusal> {
         lamps: number("lamps", usual.lamps, [64.0, 8192.0])?,
         faint: number("faint", usual.faint, [0.00001, 0.1])?,
         widest: number("widest", usual.widest, [0.001, 0.5])?,
+        longest: number("longest", usual.longest, [0.001, 0.5])?,
         blur,
+        streaks,
     })
 }
 
 impl Level {
     /// `{"points":0.5, "samples":4, "ways":2, "within":0.5, "shadows":1, "soft":32, "lamps":2048,
-    /// "faint":0.0005, "blur":32, "widest":0.04, "pictures":16}`. What is not there stays plain.
+    /// "faint":0.0005, "blur":32, "widest":0.04, "streaks":24, "longest":0.1, "pictures":16}`. What is not there stays plain.
     fn read(json: Json) -> Result<Self, Refusal> {
         let mut args = Args::new(json)?;
         let plain = Self::default();
