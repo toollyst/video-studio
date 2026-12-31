@@ -31,7 +31,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That a camera is sharp on something and blurs the rest took 17.
 // That what moves leaves a streak took 12.
 // That the timeline can be made wider, with all that moves in it below each other, took 4.
-const FIRST_KB: usize = 1888;
+// That whatever is in front covers what is behind it in a blur took 2.
+const FIRST_KB: usize = 1890;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -261,7 +262,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That a camera is sharp on something and blurs the rest took 18.
 // That what moves leaves a streak took 13.
 // That the timeline can be made wider, with all that moves in it below each other, took 4.
-const EVERYTHING_KB: usize = 2496;
+// That whatever is in front covers what is behind it in a blur took 2.
+const EVERYTHING_KB: usize = 2498;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
