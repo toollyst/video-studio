@@ -412,6 +412,7 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   // From the browser into one with a project: the list leads back to what stays, and to what
   // went to an empty folder before.
   await read(page);
+  await expect(entity(page)).toHaveText("Box (prop)");
   await rename(page, "Stays");
   await open("one");
   await expect(entity(page)).toHaveText("Box (prop)");
@@ -538,6 +539,8 @@ test("a folder that cannot be opened again says why, and nothing goes there", as
   await rename(page, "Far away");
   await expect(saved(page)).toHaveText("Saved");
   await read(page);
+  // Until it is open, a press still means the one before.
+  await expect(entity(page)).toHaveText("Box (prop)");
   await rename(page, "Here");
   // There is a project in it already, so nothing moves.
   await choose(page, "one");
