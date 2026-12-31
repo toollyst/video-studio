@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **A colour behind everything stays when something is out of focus.** Since this morning the background of a scene whose sky is one colour became black as soon as the lens was not sharp everywhere, on screen and in files. It is back, and soft edges lie over it as they should. *Try:* "One color" for the sky, "Aperture" 1.4, and press something near under "Press what is sharp".
+  **초점이 흐려져도 단색 배경이 그대로입니다.** 오늘 아침부터 하늘을 한 가지 색으로 둔 장면은 렌즈 초점이 조금이라도 흐려지면 배경이 검게 나왔습니다. 화면에서도 파일에서도 그랬습니다. 이제 제 색으로 나오고, 흐린 가장자리도 그 위에 맞게 놓입니다. *해 보기:* 하늘을 "One color"로, "Aperture"를 1.4로 하고, "Press what is sharp"로 가까운 것을 누릅니다.
 - **Files that broke are found when a project is opened.** Every sound, picture and data file of it is looked at while you do nothing else, and one that is gone or is not what it was stands under "Problems" with its name and what to do. A sound like that is not played as noise any more. A film that lacks something says so as soon as it is made, and so does "Download the project". *Try:* download the example, unpack it, overwrite a file in `assets` with another one, and open the folder.
   **프로젝트를 열면 깨진 파일을 찾아냅니다.** 아무것도 안 하는 사이에 소리, 그림, 데이터 파일을 하나씩 살펴서, 없어졌거나 원래와 다른 것을 이름과 고치는 법과 함께 "Problems"에 적습니다. 그런 소리는 이제 잡음으로 나오지 않습니다. 무엇이 빠진 영상은 다 만들어지는 대로 알려 주고, "Download the project"도 그렇습니다. *해 보기:* 예제를 받아서 풀고, `assets`의 파일 하나를 다른 파일로 덮어쓴 다음 그 폴더를 엽니다.
 - **Esc lets go of what is chosen.** The orange line around something, and its arrows, go away with Esc or with "Choose nothing" on the right side. Until now only a press on the empty sky did that. *Try:* press the ground in the example, which has its line along the horizon, and then Esc.

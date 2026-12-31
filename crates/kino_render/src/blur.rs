@@ -12,8 +12,8 @@ use crate::scene_pass::{bytes, forget, kept};
 const INPUT: u64 = 48;
 const LIGHT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const ONE: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
-/// What is behind, what is in front, how much there is of both, and the widest circle.
-const APART: [wgpu::TextureFormat; 4] = [LIGHT, LIGHT, LIGHT, ONE];
+/// What is behind, what is in front, how much there is of both, and how wide the circles are.
+const APART: [wgpu::TextureFormat; 4] = [LIGHT; 4];
 /// How often half as many points stand for the picture. A point of the last is 32 wide.
 const LEVELS: u32 = 6;
 

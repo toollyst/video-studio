@@ -227,3 +227,39 @@ fn what_stands_behind_does_not_make_an_edge_sharper() {
     // Before light had a circle of its own it was 170, because it went further than that.
     assert!(all_of_it.iter().all(|is| *is <= 120.0), "{all_of_it:?}");
 }
+
+/// A colour of the screen is put behind everything last, by how much of a point is covered.
+#[test]
+fn as_much_as_there_is_of_something_covers_what_is_behind_everything() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    let covered = |scene: &mut Scene, moment: &Moment| -> Vec<f64> {
+        let (picture, _) = scene.draw_at(SIZE, moment);
+        let first = (SIZE * SIZE / 2) as usize;
+        let row = &picture[first..first + SIZE as usize];
+        row.iter().map(|is| f64::from(is[3])).collect()
+    };
+    for (far, at) in [(6.0, 3.0), (3.0, 3.0), (1.6, 3.0), (1.0, 3.0)] {
+        for aperture in [0.7, 2.8] {
+            for shines in [0.9, 0.0] {
+                let mut moment = half(far, at);
+                moment.camera.exposure.aperture = aperture;
+                moment.background = Behind::Screen([1.0; 3]);
+                if shines == 0.0 {
+                    moment.things[0].surface.emission = [0.0; 3];
+                }
+                scene.2.set_quality(blur(96));
+                let is = covered(&mut scene, &moment);
+                let [all, one] = moment.camera.circles(1.0).unwrap();
+                let wide = (all + one / far).abs() * f64::from(SIZE) / 2.0;
+                let what = format!("{far} {at} {aperture} {shines}: {wide} {is:?}");
+                assert!(is[0] == 255.0 && is[SIZE as usize - 1] == 0.0, "{what}");
+                let wanted = edge(wide.max(0.5));
+                let part = |row: &[f64]| falls_to(row, 0.15) - falls_to(row, 0.85);
+                let most = f64::max(1.0, 0.1 * part(&wanted));
+                assert!((part(&is) - part(&wanted)).abs() < most, "{what}");
+            }
+        }
+    }
+}
