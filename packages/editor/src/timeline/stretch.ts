@@ -32,9 +32,14 @@ export const moved = (is: Omit<Sight, "left">, left: number): Sight => ({
 /** How many times as wide it is after a wheel went so far, or two fingers. */
 export const wheeled = (by: number) => Math.exp(-within(by, -STEP, STEP) / PIXELS);
 
-/** The frame that begins nearest to a place, from 0 to 1 in all of it. */
-export const frameAt = (x: number, whole: number, rate: Rate) =>
-  Math.max(nearestFrame(x * whole, rate), 0);
+/**
+ * The frame that is at a place, from 0 to 1 in all of it. Each one goes from its own mark to the
+ * next one. Nobody hits a mark more exactly than by `pixel`, which is just as large a part of all.
+ */
+export function frameAt(x: number, whole: number, rate: Rate, pixel: number): number {
+  const near = nearestFrame(x * whole, rate);
+  return Math.max(startOf(near, rate) > (x + pixel) * whole ? near - 1 : near, 0);
+}
 
 /** In an hour of names there are so many of these. */
 const TIMES = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 18_000, 36_000];

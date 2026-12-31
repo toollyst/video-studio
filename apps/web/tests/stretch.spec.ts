@@ -93,6 +93,17 @@ test("a hand on the ruler goes to the frame that is drawn there", async ({ page 
     const line = await list(page).locator("xpath=following-sibling::i").boundingBox();
     expect(Math.abs((line?.x ?? 0) - x)).toBeLessThanOrEqual(2);
   }
+  // All of a frame is that one, up to where the next one begins.
+  await call(page, "view.setTimeline", { from: 1.9 * FLICKS, to: 2.4 * FLICKS });
+  await expect.poll(() => times(page)).toBeCloseTo(4 / 0.5, 3);
+  const box = await wide(page).boundingBox();
+  const [begins] = await middle(mark(page, "00:00:02:00"));
+  const [, high] = await middle(wide(page));
+  for (const part of [0.9, 0.1, 0.6, 0.4]) {
+    await page.mouse.click(begins + (part * (box?.width ?? 0)) / 12, high);
+    await expect(code(page)).toHaveValue("00:00:02:00");
+  }
+  await call(page, "view.setTimeline", { from: 1.9 * FLICKS, to: 2.2 * FLICKS });
   // Whoever goes on goes along with the picture.
   for (let step = 0; step < 8; step++) await page.keyboard.press("ArrowRight");
   await expect(code(page)).toHaveValue("00:00:02:08");

@@ -32,7 +32,7 @@ export function Ruler({ film, whole, count, does, go }: Props) {
     // What is seen of it. Behind its ends a hand means these.
     const seen = box.parentElement?.parentElement?.getBoundingClientRect() ?? all;
     const x = Math.min(Math.max(clientX, seen.left), seen.right);
-    go(frameAt((x - all.left) / all.width, whole, film.fps));
+    go(frameAt((x - all.left) / all.width, whole, film.fps, 1 / all.width));
   };
   return (
     <div

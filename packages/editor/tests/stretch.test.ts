@@ -59,11 +59,26 @@ test("a place is the frame that is drawn there, at ten widths", () => {
         // Half a pixel beside it, when a frame has more than that.
         const at = (startOf(frame, rate) / whole) * pixels + (roll() - 0.5) * 0.5;
         const isWide = pixels / frames > 1;
-        const said = frameAt(at / pixels, whole, rate);
+        const said = frameAt(at / pixels, whole, rate, 1 / pixels);
         expect(Math.abs(said - frame)).toBeLessThanOrEqual(
           isWide ? 0 : 0.5 * (frames / pixels) + 1,
         );
       }
+    }
+  }
+});
+
+test("all of a wide frame shows it, up to the mark of the next one", () => {
+  const roll = dice(12);
+  for (const rate of RATES) {
+    const whole = startOf(240, rate);
+    for (let n = 0; n < 500; n++) {
+      const frame = Math.floor(roll() * 239);
+      // From 8 to 80 pixels, and up to the last one of them.
+      const wide = 8 + roll() * 72;
+      const pixels = wide * 240;
+      const at = (startOf(frame, rate) / whole) * pixels + roll() * (wide - 1.01);
+      expect(frameAt(at / pixels, whole, rate, 1 / pixels)).toBe(frame);
     }
   }
 });
