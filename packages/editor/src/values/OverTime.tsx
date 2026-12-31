@@ -38,6 +38,8 @@ export type Now = {
   layer: Chosen | undefined;
   /** The frames of the film in which the shot on screen is seen, when a film is. */
   film: { id: string; first: number; last: number } | undefined;
+  /** The film of the timeline, also while a scene is seen alone. */
+  timeline: string | undefined;
   toFrame: (n: number) => void;
   toSeconds: (seconds: number) => void;
 };

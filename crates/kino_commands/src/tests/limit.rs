@@ -34,7 +34,7 @@ scene.setFog: fog.density fog.height fog.falloff fog.start fog.glow fog.max fog.
 location.setEarth: earth.lat earth.long earth.north earth.zone
 audio.addClip audio.setClip: loud
 audio.setClip: fade
-scene.create scene.setSky scene.setSkyPhoto scene.setFog: sky.color sky.nits sky.least sky.most
+scene.create scene.setSky scene.setSkyPhoto scene.setFog marker.add marker.set: sky.color sky.nits sky.least sky.most
 entity.setMaterial: value.color value.nits value.least value.most value.number value.switch
 entity.setMaterial: value.factor value.direction value.range picture
 motion.setValueKey: temperature

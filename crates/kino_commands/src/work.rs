@@ -15,7 +15,8 @@ pub type Done<T = ()> = Result<T, Refusal>;
 pub struct Left {
     /// Whose it is.
     pub placement: PlacementId,
-    /// `target`, `value`, `camera`, `focus`, `path`, `parent`, `ground` or `turn`.
+    /// `target`, `value`, `camera`, `focus`, `path`, `parent`, `ground`, `turn`, `keys` or
+    /// `marker`.
     pub what: &'static str,
     /// For people.
     pub why: String,
@@ -79,6 +80,7 @@ impl<'a> Work<'a> {
 
     /// Work that failed, or that broke a rule, is taken back right here.
     pub fn end(mut self, done: Done) -> Done<Worked> {
+        let done = done.and_then(|()| crate::commands::marker::settle(&mut self));
         let done = done.and_then(|()| self.say_files());
         if let Err(refusal) = done.and_then(|()| self.check()) {
             self.take_back();

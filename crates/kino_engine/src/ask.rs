@@ -5,9 +5,9 @@ use std::cell::RefCell;
 use kino_commands::others::{
     AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
     FacingOf, FieldsOf, FilmAt, FilmWhere, FocusOf, FogOf, FollowOf, FramesAt, FramesOf, Gimbal,
-    LandingOf, LayersOf, LegsOf, LensOf, MaterialNotDrawn, MaterialValues, MeshOf, OverTime,
-    PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead, TimelineCurves,
-    TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
+    LandingOf, LayersOf, LegsOf, LensOf, MarkersOf, MaterialNotDrawn, MaterialValues, MeshOf,
+    OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead,
+    TimelineCurves, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -33,6 +33,7 @@ use crate::keys::{explain, gimbal, over_time};
 use crate::landing::{answer_landing, answer_snap, answer_step};
 use crate::legs::legs;
 use crate::lens::{answer_exposure, answer_focus, answer_lens};
+use crate::markers::{answer_markers, marker_of};
 use crate::material::{answer_not_drawn, answer_values};
 use crate::mesh::{answer_bodies, answer_mesh};
 use crate::outline::{object, or_nothing, outline, text};
@@ -117,6 +118,9 @@ pub struct Around<'a> {
 /// {"at":[0,0,2]}
 ///
 /// {"name":"film.sounds", "args":{"film":"fi_…"}}
+///
+/// {"name":"film.markers", "args":{"film":"fi_…"}}
+/// {"markers":[]}
 ///
 /// {"name":"film.frames", "args":{"film":"fi_…"}}
 /// {"fps":[24,1], "length":1764000000, "frames":60,
@@ -286,6 +290,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "timeline.curves" => answer_curves(project, &TimelineCurves::read(args)?),
         "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
         "film.sounds" => answer_sounds(project, SoundsOf::read(args)?.film),
+        "film.markers" => answer_markers(project, MarkersOf::read(args)?.film),
         "time.read" => film::read_time(project, TimeRead::read(args)?),
         "amount.read" => film::read_amount(project, AmountRead::read(args)?),
         "camera.lens" => answer_lens(project, LensOf::read(args)?),
@@ -399,7 +404,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(Is::List(all.collect()).into())
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, timeline.curves, film.framesAt, film.sounds, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, timeline.curves, film.framesAt, film.sounds, film.markers, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
@@ -655,6 +660,7 @@ fn path(
             ("middle", trace.point(index).write()),
             ("t", point.t.map(|t| seen(clock, t)).write()),
             ("own", point.t.write()),
+            ("marker", marker_of(point.anchor.as_ref())),
             ("shape", text(&point.shape)),
             ("in", into.write()),
             ("out", out.write()),

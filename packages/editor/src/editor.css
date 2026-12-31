@@ -343,6 +343,27 @@ main .sound > i[data-end="end"] {
 main .lanes [data-quiet] {
   opacity: 0.5;
 }
+main .flags {
+  position: relative;
+  height: 16px;
+  overflow: clip;
+}
+/* Its lower left corner is the moment. */
+main .flags button {
+  position: absolute;
+  max-width: 160px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 0;
+  border-left: 3px solid;
+  border-radius: 0 6px 6px 0;
+  font-size: 10px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+}
 main .strip {
   position: relative;
   contain: layout paint;

@@ -26,6 +26,7 @@ mod way;
 
 pub use alone::evaluate_entity;
 pub use differs::{Differs, Where, differs, end_of, marks_of, moments_of, says_a_moment};
+pub use film::anchors::{Anchors, Found};
 pub use film::film_time::{Beside, Shown, Shows, goes_until, seen_at, seen_by};
 pub use film::longer::{longer, moves_until};
 pub use film::open_for::WholeFrame;

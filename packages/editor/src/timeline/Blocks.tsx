@@ -52,8 +52,11 @@ type Props = {
   cut: (part: number) => void;
   /** `after` is `null` for the beginning. */
   reorder: (shot: string, after: string | null) => void;
-  /** Takes hold of an edge. It is told how far the hand is then: 1 is as long as the film. */
-  trim: (edge: Edge) => Slide | undefined;
+  /**
+   * Takes hold of an edge in a strip that is so many pixels wide. It is told how far the hand is
+   * then: 1 is as long as the film.
+   */
+  trim: (edge: Edge, wide: number) => Slide | undefined;
 };
 type Held = {
   id: string;
@@ -160,7 +163,7 @@ export const Blocks = memo(function Blocks(props: Props) {
     if (!moved.current) return;
     if (!mine.edge) return setTo(place(clientX));
     if (begins) {
-      mine.slide = trim(mine.edge);
+      mine.slide = trim(mine.edge, mine.wide);
       const is = on.find(({ shot }) => shot.id === mine.id);
       if (mine.slide && is) setWas({ id: mine.id, length: lengthText(is.length, film.fps), whole });
     }

@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use kino_document::{
-    ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, Own, PLACES, Place, PlacementId, PointId,
-    Project, RowId, TrackId, Value,
+    ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, MarkerId, Own, PLACES, Place, PlacementId,
+    PointId, Project, RowId, TrackId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -66,7 +66,10 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     match some_args(one, project, dice, depth) {
         Some(args) => Some((one.name, args)),
         // There are no sounds in most projects, and most skies stay as they are.
-        None if one.name.starts_with("audio.") || one.name == "scene.deleteHour" => {
+        None if one.name.starts_with("audio.")
+            || one.name.starts_with("marker.")
+            || one.name == "scene.deleteHour" =>
+        {
             inside(project, dice, depth)
         }
         None => None,
@@ -107,6 +110,16 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         });
         let (scene, t) = dice.pick(&scenes.collect::<Vec<_>>())?;
         return Some(format!(r#"{{"scene":"{scene}","t":{}}}"#, t.flicks()));
+    }
+    if of.name == "marker.add" && dice.below(8) > 0 {
+        let (id, film) = (dice.id("mk"), one_of(&project.films, dice)?);
+        let place = some_place(project, dice);
+        return Some(format!(r#"{{"id":{id},"film":{film},"name":"M",{place}}}"#));
+    }
+    if of.name == "marker.set" && dice.below(8) > 0 {
+        let marker = dice.pick(&markers(project))?;
+        let place = some_place(project, dice);
+        return Some(format!(r#"{{"marker":"{marker}",{place}}}"#));
     }
     let mut all = Vec::new();
     let key = some_key(of.name, project, dice);
@@ -294,6 +307,11 @@ fn value(shape: &Shape, project: &Project, dice: &mut Dice, depth: u8) -> Option
                 Some(point) => format!("\"{point}\""),
                 None => dice.id(kind),
             },
+            // Many projects have none.
+            "mk" => match dice.pick(&markers(project)) {
+                Some(marker) => format!("\"{marker}\""),
+                None => dice.id(kind),
+            },
             "ly" => match dice.pick(&layers(project)) {
                 Some(layer) => format!("\"{layer}\""),
                 None => dice.id(kind),
@@ -344,6 +362,32 @@ fn layers(project: &Project) -> Vec<LayerId> {
     let takes = project.motions.values().flat_map(|motion| &motion.takes);
     let layers = takes.flat_map(|take| &take.layers);
     layers.map(|layer| layer.id).collect()
+}
+
+fn markers(project: &Project) -> Vec<MarkerId> {
+    let all = project.rows.keys().filter_map(|id| match id {
+        RowId::Marker(id) => Some(*id),
+        _ => None,
+    });
+    all.collect()
+}
+
+/// What a marker goes along with, and when: hardly any two of these fit by chance.
+fn some_place(project: &Project, dice: &mut Dice) -> String {
+    let t = (dice.below(120) as i64 - 10) * FLICKS_PER_SECOND / 24;
+    let to = ["film", "shot", "scene", "marker"][dice.below(4)];
+    let of = match to {
+        "shot" => one_of(&project.shots, dice),
+        "scene" => one_of(&project.scenes, dice),
+        "marker" => dice.pick(&markers(project)).map(|id| format!("\"{id}\"")),
+        _ => None,
+    };
+    match of {
+        Some(of) if dice.below(3) > 0 => format!(r#""to":"{to}","of":{of},"at":{t}"#),
+        Some(of) if to == "marker" => format!(r#""to":"{to}","of":{of},"t":{t}"#),
+        _ if to != "marker" => format!(r#""to":"{to}","t":{t}"#),
+        _ => format!(r#""t":{t}"#),
+    }
 }
 
 /// Every point of every path.

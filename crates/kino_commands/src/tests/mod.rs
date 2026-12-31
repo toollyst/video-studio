@@ -24,6 +24,7 @@ mod library;
 mod limit;
 mod line_up;
 mod look;
+mod marker;
 mod merge;
 mod move_keys;
 mod pace;

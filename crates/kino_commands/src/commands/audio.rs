@@ -402,7 +402,13 @@ pub(super) fn shift(work: &mut Work, shot: ShotId, by: Time) -> Done {
             work.set(at, &path, &apart(is.anchor.offset, by))?;
         }
     }
-    Ok(())
+    super::marker::along(work, shot, |is| match is.to.as_str() {
+        "shot" => Ok(Anchor {
+            offset: apart(is.offset, by),
+            ..is
+        }),
+        _ => Ok(is),
+    })
 }
 
 /// What goes along with a shot is heard so long after its first picture as `to` makes of what
@@ -416,16 +422,20 @@ pub(super) fn carry(work: &mut Work, shot: ShotId, to: impl Fn(Time) -> Done<Tim
             tracks.any(|track| track.id == id && track.locked)
         })
     };
+    let later = |is: &Anchor| -> Done<Time> {
+        let own = if is.to == "map" { skip } else { NO_TIME };
+        Ok(add(to(apart(is.offset, own))?, own))
+    };
     let mut all = along(work, shot);
     all.retain(|(_, sound)| !locked(sound.track));
     for (at, is) in all {
-        // One of them is counted in the own time of the shot.
-        let own = if is.anchor.to == "map" { skip } else { NO_TIME };
-        let offset = add(to(apart(is.anchor.offset, own))?, own);
         let path = [Step::Field("anchor"), Step::Field("offset")];
-        work.set(at, &path, &offset)?;
+        work.set(at, &path, &later(&is.anchor)?)?;
     }
-    Ok(())
+    super::marker::along(work, shot, |is| {
+        let offset = later(&is)?;
+        Ok(Anchor { offset, ..is })
+    })
 }
 
 /// Attached to a shot, so long after its beginning.
@@ -448,6 +458,28 @@ pub(super) fn split(
     back: ShotId,
 ) -> Done {
     let skip = work.shot(front)?.1.skip;
+    let part = |is: &Anchor| {
+        // How long after its beginning the shot is cut.
+        let before = apart(from, is.offset);
+        let before = if is.to == "map" {
+            add(before, skip)
+        } else {
+            before
+        };
+        // The second part has the same own time.
+        let offset = if is.to == "map" {
+            is.offset
+        } else {
+            apart(is.offset, from)
+        };
+        let of = Some(back.to_string());
+        let is = is.clone();
+        (before, Anchor { of, offset, ..is })
+    };
+    super::marker::along(work, front, |is| match part(&is) {
+        (before, there) if before <= NO_TIME => Ok(there),
+        _ => Ok(is),
+    })?;
     let all = along(work, front);
     if all.is_empty() {
         return Ok(());
@@ -463,23 +495,12 @@ pub(super) fn split(
         )
     });
     for (n, (at, is)) in (0..).zip(all) {
-        // How long after its beginning the shot is cut.
-        let before = apart(from, is.anchor.offset);
-        let before = match is.anchor.to.as_str() {
-            "shot" => before,
-            "map" => add(before, skip),
-            _ => continue,
-        };
+        if !matches!(is.anchor.to.as_str(), "shot" | "map") {
+            continue;
+        }
+        let (before, there) = part(&is.anchor);
         if before <= NO_TIME {
-            let anchor = match is.anchor.to.as_str() {
-                "shot" => on(back, apart(is.anchor.offset, from)),
-                // The second part has the same own time.
-                _ => Anchor {
-                    of: Some(back.to_string()),
-                    ..is.anchor
-                },
-            };
-            work.set(at, &ANCHOR, &anchor)?;
+            work.set(at, &ANCHOR, &there)?;
         } else if is.on_shot_end == "cut" && is.len.is_none_or(|len| len > before) {
             let id = SoundId::parse(&back.nth(n, "au")).unwrap_or_default();
             let len = is.len.map(|len| apart(len, before).max(MOMENT));
@@ -515,9 +536,28 @@ pub(super) fn split(
     Ok(())
 }
 
+/// What goes along with the second one is at the same moment of the film as before.
+fn join_markers(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
+    let skip = work.shot(back)?.1.skip;
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let first = |shot| {
+        let is = frames.shots.iter().find(|one| one.shot == shot);
+        is.map(|is| frames.rate.start_of(is.first))
+    };
+    let Some((front_is, back_is)) = first(front).zip(first(back)) else {
+        return Ok(());
+    };
+    super::marker::along(work, back, |is| {
+        let own = if is.to == "map" { skip } else { NO_TIME };
+        let later = add(apart(is.offset, own), apart(back_is, front_is));
+        Ok(on(front, later))
+    })
+}
+
 /// Two shots become one. What goes along with the second one has to go along with the first one
 /// then, and is heard when it was.
 pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
+    join_markers(work, film, front, back)?;
     let [ends, mut moves] = [front, back].map(|shot| along(work, shot));
     if ends.is_empty() && moves.is_empty() {
         return Ok(());

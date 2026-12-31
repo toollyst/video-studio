@@ -1,0 +1,4 @@
+{"format":"markers/1"}
+{"id":"mk_01kdvdna5te00800000000005t","name":"The gate is sharp","anchor":{"to":"scene","of":"sc_01kdvdna02e008000000000002","offset":6491520000}}
+{"id":"mk_01kdvdna5ve00800000000005v","name":"The sun is up","anchor":{"to":"scene","of":"sc_01kdvdna02e008000000000002","offset":15523200000},"note":"Move it: the picture gets darker then"}
+{"id":"mk_01kdvdna5we00800000000005w","name":"The music opens","anchor":{"to":"film","offset":8467200000}}

@@ -78,7 +78,7 @@ pub(crate) const DONE: Shape = Either(&[
 const LEFT: Shape = named!["Left":
     /// Whose it is.
     placement: Text,
-    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn", "keys"]),
+    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn", "keys", "marker"]),
     /// For people.
     why: Text,
 ];
@@ -748,6 +748,8 @@ const PATH: Shape = named!["Path":
         t: OrNull(&Whole),
         /// The same in its own time, which is how it is written.
         own: OrNull(&Whole),
+        /// The marker that it goes along with.
+        marker: OrNull(&Text),
         /// How the path goes through it: `auto` is smoothly, `corner` straight in and out, and
         /// `free` as its handles say.
         shape: Text,
@@ -1098,6 +1100,8 @@ pub(crate) const CURVES: Shape = named!["Curves":
             side: OrNull(&Word(&["arrive", "leave"])),
             pace: OrNull(&PACE),
             most: OrNull(&Number),
+            /// The marker that it goes along with.
+            marker: OrNull(&Text),
         ]))),
         /// How many keys there are.
         of: Whole,
@@ -1155,6 +1159,38 @@ pub(crate) const FILM_SOUNDS: Shape = named!["FilmSounds":
         /// What is not as it should be, for people.
         say: List(&Text),
     ])),
+];
+
+pub(crate) const FILM_MARKERS: Shape = named!["FilmMarkers":
+    /// From the first one in the film on. Those that are not seen come last.
+    markers: List(&Named("FilmMarker", &Group(group![
+        marker: Text,
+        /// The film that it is written in.
+        film: Text,
+        name: Text,
+        /// `null` for the usual one.
+        color: OrNull(&Any),
+        note: Text,
+        /// What it goes along with: `film`, `shot`, `scene` or `marker`, or something that it
+        /// cannot go along with yet.
+        to: Text,
+        /// Which one that is.
+        of: OrNull(&Text),
+        /// How long after the beginning of that it is.
+        after: Whole,
+        /// The scene that it belongs to in the end, and at which moment of that it is.
+        scene: OrNull(&Text),
+        t: OrNull(&Whole),
+        shot: OrNull(&Text),
+        /// The moments of the film at which that is seen: none, one, or several.
+        at: List(&Whole),
+        /// Whether that with which it goes along is gone.
+        lost: Yes,
+        /// Why it is not seen in the film, for people.
+        say: OrNull(&Text),
+        /// How many points and keys go along with it.
+        moves: Whole,
+    ]))),
 ];
 
 pub(crate) const STEPS: Shape = named!["Steps":

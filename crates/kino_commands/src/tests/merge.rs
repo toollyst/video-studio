@@ -1074,7 +1074,7 @@ fn what_cannot_be_one_layer_says_why() {
         OVER,GOES | OVER,"facing":{"raw":{"asset":"as_1"}} | "facing"
         OVER,WAYNEW | BY:"layer",GOES | "newer"
         OVER,POINTNEW | BY:"layer",GOES | "newer"
-        OVER,POINTANCHOR | BY:"layer",GOES | "anchor"
+        OVER,POINTANCHOR | BY:"layer",GOES | "id"
         OVER,TURNPOSE | BY:"layer",OTHER | "pose"
         OVER,TURNNEW | BY:"layer",OTHER | "newer"
         OVER,SIZENEW | BY:"layer",SIZE | "newer"

@@ -3,6 +3,7 @@ import type { Engine } from "../bridge/engine.ts";
 import type { Args, Command, Legs, Less, Path } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
+import { GoesWith } from "../markers/GoesWith.tsx";
 import { type Chosen, goesInto, into, layersIn } from "../move/layer.ts";
 import type { chosenOn } from "../move/path.ts";
 import { useWatch } from "../use.ts";
@@ -111,6 +112,17 @@ export function Points(props: Props) {
                       }}
                     />
                   )}{" "}
+                  {t !== null && now.timeline && (
+                    <GoesWith
+                      {...{ engine, scene }}
+                      marker={together(path.points, on.points)}
+                      film={now.timeline}
+                      choose={(marker) => {
+                        const args = { of: placement, points: on.points, marker };
+                        run({ name: "motion.goWith", args });
+                      }}
+                    />
+                  )}{" "}
                   {t !== null && (
                     <Do name="motion.clearPointTime" given={{ placement, point: id }}>
                       Take its time away
@@ -136,6 +148,14 @@ export function Points(props: Props) {
       )}
     </>
   );
+}
+
+/** The marker that all of these go along with, `null` for none, and nothing when it is not the same. */
+function together(all: Path["points"], chosen: string[]): string | null | undefined {
+  const [first = null, ...rest] = all
+    .filter(({ id }) => chosen.includes(id))
+    .map(({ marker }) => marker);
+  return rest.every((one) => one === first) ? first : undefined;
 }
 
 const HOWS: [string, string][] = [

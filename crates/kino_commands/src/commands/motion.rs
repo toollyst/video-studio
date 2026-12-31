@@ -923,6 +923,11 @@ pub struct Spot {
 }
 
 impl Spot {
+    pub const fn at(take: usize, layer: usize) -> Self {
+        let layer = Some(layer);
+        Self { take, layer }
+    }
+
     pub fn of(motion: &Motion) -> Option<Self> {
         let (take, layer) = motion.hand_layer();
         take.map(|take| Self { take, layer })

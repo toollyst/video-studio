@@ -987,6 +987,15 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"at\":0,\"moments\":[705600000]}",
   },
   {
+    name: "film.markers", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "영화의 마커", en: "The markers of a film" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+    ],
+    when: ["engine", "film"],
+    example: "{\"film\":\"fi_…\"}",
+  },
+  {
     name: "film.setFormat", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "영화 규격 바꾸기", en: "Change the format of a film" },
     args: [
@@ -1287,6 +1296,48 @@ export const TABLE = [
     example: "{\"location\":\"lo_…\",\"latlong\":[37.57,126.98],\"north\":90,\"zone\":9}",
   },
   {
+    name: "marker.add", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마커 꽂기", en: "Add a marker" },
+    args: [
+      { name: "id", is: "a new mk_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "name", is: "a text", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "to", is: "\"film\" or \"shot\" or \"scene\" or \"marker\"", needed: false },
+      { name: "of", is: "a text", needed: false },
+      { name: "at", is: "a time in flicks", needed: false },
+      { name: "color", is: "as in the example or null", needed: false },
+      { name: "note", is: "a text", needed: false },
+    ],
+    when: ["engine", "film"],
+    example: "{\"id\":\"mk_…\",\"film\":\"fi_…\",\"t\":705600000,\"of\":\"sh_…\",\"color\":{\"space\":\"srgb\",\"v\":[1,0.6,0.2]},\"note\":\"The door closes\"}",
+  },
+  {
+    name: "marker.delete", kind: "command", permission: "delete", cost: "quick", cancel: false,
+    title: { ko: "마커 지우기", en: "Delete a marker" },
+    args: [
+      { name: "marker", is: "mk_…", needed: true },
+    ],
+    when: ["engine"],
+    example: "{\"marker\":\"mk_…\"}",
+  },
+  {
+    name: "marker.set", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마커 바꾸기", en: "Change a marker" },
+    args: [
+      { name: "marker", is: "mk_…", needed: true },
+      { name: "name", is: "a text", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "to", is: "\"film\" or \"shot\" or \"scene\" or \"marker\"", needed: false },
+      { name: "of", is: "a text", needed: false },
+      { name: "at", is: "a time in flicks", needed: false },
+      { name: "color", is: "as in the example or null", needed: false },
+      { name: "note", is: "a text", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"marker\":\"mk_…\",\"t\":705600000,\"of\":\"sh_…\",\"color\":{\"space\":\"srgb\",\"v\":[1,0.6,0.2]},\"note\":\"The door closes\"}",
+  },
+  {
     name: "material.notDrawn", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "겉에서 아직 안 보이는 것", en: "What is not seen of a surface" },
     args: [
@@ -1427,6 +1478,19 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
+    name: "motion.goWith", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "마커를 따라가기", en: "Go along with a marker" },
+    args: [
+      { name: "of", is: "pl_…", needed: true },
+      { name: "points", is: "a list, each pt_…", needed: false },
+      { name: "keys", is: "a list, each { field, at }", needed: false },
+      { name: "marker", is: "mk_… or null", needed: true },
+      { name: "into", is: "ly_…", needed: false },
+    ],
+    when: ["engine", "placement", "moves"],
+    example: "{\"of\":\"pl_…\",\"keys\":[{\"field\":\"at.s\",\"at\":[705600000]}],\"marker\":\"mk_…\"}",
   },
   {
     name: "motion.insertPoint", kind: "command", permission: "edit", cost: "quick", cancel: false,

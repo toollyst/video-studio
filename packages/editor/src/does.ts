@@ -14,6 +14,7 @@ export type Given = Record<string, unknown>;
 export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "camera.createFromView": [],
   "history.undoThis": [],
+  "marker.add": [],
   "motion.drawPath": [],
   "motion.evenSpeed": [],
   "motion.setPointAt": [],
@@ -102,6 +103,9 @@ export type Here = {
   /** The sounds of the film and their tracks, where they are on screen, and the chosen one. */
   sounds: Exclude<Answers["film.sounds"], Refused> | undefined;
   sound: string;
+  /** The markers of the film on screen, and the chosen one. */
+  markers: Exclude<Answers["film.markers"], Refused>["markers"] | undefined;
+  marker: string;
   /** What is chosen of what the page keeps itself. */
   now: Partial<Record<Name, string>>;
 };
@@ -140,9 +144,10 @@ export function fill(name: Name, given: Given, here: Here, fresh = newId): Given
     const clip = here.sounds?.sounds.find(({ sound }) => sound === here.sound);
     if (clip) Object.assign(all, { clip: { id: clip.sound }, track: { id: clip.track } });
   }
+  if (name.startsWith("marker.") && here.marker) all.marker = { id: here.marker };
   const { placement = "", points: [id = ""] = [] } = here.on ?? {};
   const onPath =
-    id && /^motion\.(.+Points?(Name|Shape|Time)?|set(Speed|Arrive|Leave|Stay))$/.test(name);
+    id && /^motion\.(goWith|.+Points?(Name|Shape|Time)?|set(Speed|Arrive|Leave|Stay))$/.test(name);
   const point = { id };
   if (onPath)
     Object.assign(all, { placement: { id: placement }, point, after: point, from: point });

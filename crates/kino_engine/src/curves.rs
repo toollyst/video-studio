@@ -15,6 +15,7 @@ use kino_math::{Time, color::Space};
 use crate::clock::seen;
 use crate::film::frames_of;
 use crate::keys::unit;
+use crate::markers::marker_of;
 use crate::outline::{object, or_nothing, text};
 
 /// In more steps than a screen has points nobody could see a line.
@@ -76,6 +77,8 @@ struct Mark {
     r#in: Option<Grip>,
     out: Option<Grip>,
     pace: Option<Paced>,
+    /// The marker that it goes along with.
+    marker: Json,
 }
 type Grip = (Time, Vec<f64>);
 
@@ -219,6 +222,7 @@ fn key(
         ("side", or_nothing(pace.map(|is| is.side))),
         ("pace", pace.map_or_else(nothing, |is| is.said.clone())),
         ("most", pace.map_or_else(nothing, |is| is.most.write())),
+        ("marker", mark.marker.clone()),
     ])
 }
 
@@ -282,6 +286,7 @@ fn speed_line(project: &Project, id: PlacementId, into: Option<LayerId>) -> Opti
                 r#in: None,
                 out: None,
                 pace: Some(pace),
+                marker: marker_of(point.anchor.as_ref()),
             });
         }
     }
@@ -365,6 +370,7 @@ fn value_line(
                 .filter(|_| bends(n))
                 .and_then(|is| grip(&is[0])),
             pace: None,
+            marker: marker_of(key.anchor.as_ref()),
         }
     });
     let marks = marks.collect();

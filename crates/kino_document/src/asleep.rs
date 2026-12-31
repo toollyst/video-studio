@@ -263,7 +263,7 @@ impl Place {
     /// Whether nothing happens because of anything in it yet.
     fn sleeps(&self) -> bool {
         match self {
-            Self::Row(_, id) => !matches!(id, RowId::Sound(_)),
+            Self::Row(_, id) => !matches!(id, RowId::Sound(_) | RowId::Marker(_)),
             Self::Code(..) | Self::Within(..) | Self::WithinMotion(..) => true,
             _ => false,
         }

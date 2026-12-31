@@ -18,6 +18,7 @@ import { type Fold, gapAt, HIGH, rowAt, topOf } from "../src/timeline/folds.ts";
 const key = (own: number, v: number[], more: Partial<LaneKey> = {}): LaneKey => ({
   ...{ placement: "pl_a", shot: null, at: own, t: own, own, n: own, among: 3, v, shape: "auto" },
   ...{ in: null, out: null, slow: 1, point: null, side: null, pace: null, most: null },
+  marker: null,
   ...more,
 });
 const lane = (v: number[], each = 1, more: Partial<Lane> = {}): Lane => ({

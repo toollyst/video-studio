@@ -263,6 +263,11 @@ placement.setLabel {"placement":"$wide","label":"Wide"}
 placement.setLabel {"placement":"$near","label":"Over the shoulder"}
 placement.setLabel {"placement":"$below","label":"From below"}
 placement.setLabel {"placement":"$far","label":"Sunrise"}
+# Names for moments. The picture stays as dark as the sun is bright, whenever that comes.
+marker.add {"film":"$film","name":"The gate is sharp","to":"scene","of":"$plain","at":6491520000}
+sun = marker.add {"film":"$film","name":"The sun is up","to":"scene","of":"$plain","at":15523200000,"note":"Move it: the picture gets darker then"}
+motion.goWith {"of":"$far","keys":[{"field":"body.exposure.brighter","at":[15523200000]}],"marker":"$sun"}
+marker.add {"film":"$film","name":"The music opens","to":"film","at":8467200000}
 # Its sound lies next to the folder, in light.opus, and the page puts it in.
 track = audio.addTrack {"film":"$film","name":"Music","bus":"music"}
 audio.addClip {"film":"$film","track":"$track","asset":"cee839dc9fe66c3488927568c350b0ef395ecc8bbb9c7a4dc655560bb9980429","name":"First light","kind":"music","at":0,"len":16228800000}

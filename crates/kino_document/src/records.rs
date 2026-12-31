@@ -246,7 +246,7 @@ record! {
         stay: Time = Time::default(), arrive: Pace = Pace::default(), leave: Pace = Pace::default(),
         shape: String = "auto".into(), r#in as "in": Option<[f64; 3]> = None,
         out: Option<[f64; 3]> = None,
-        anchor: Option<Anchor> = None => asleep,
+        anchor: Option<Anchor> = None,
     }
     /// Only one of these counts: `at` before `along`, which needs a path, before `axes`. Without
     /// any it is turned as it stands.

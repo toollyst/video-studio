@@ -204,6 +204,12 @@ fn every_answer_looks_as_described() {
                 &format!(r#"{{{key},"shape":"line"}}"#),
             ),
             (
+                "motion.goWith",
+                &format!(
+                    r#"{{"of":"{placement}","keys":[{{"field":"at.s","at":[0]}}],"marker":null}}"#
+                ),
+            ),
+            (
                 "motion.moveKeys",
                 &format!(r#"{{"of":"{placement}","from":0,"by":35280000}}"#),
             ),

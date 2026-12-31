@@ -26,7 +26,7 @@ record! {
     Key<T> {
         t: Time, v: T, r#in as "in": Option<Handle<T>> = None, out: Option<Handle<T>> = None,
         kind: String = "key".into() => asleep, shape: String = "auto".into(),
-        pose: Option<String> = None => asleep, anchor: Option<Anchor> = None => asleep,
+        pose: Option<String> = None => asleep, anchor: Option<Anchor> = None,
     }
     Handle<T> { t: Time, v: T, }
     /// An expression such as `sin(t*2)*0.3`. Its text is not checked yet.

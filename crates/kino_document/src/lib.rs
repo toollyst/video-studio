@@ -7,6 +7,7 @@
 extern crate self as kino_document;
 
 mod asleep;
+mod bound;
 mod by_name;
 mod calc;
 mod change;
@@ -47,6 +48,7 @@ mod value;
 mod world;
 
 pub use asleep::{Inner, Missing, idle, own_ids};
+pub use bound::{Bound, Lost, Root};
 pub use by_name::ByName;
 pub use calc::{Calc, WAYS, Way};
 pub use change::{Change, Place, Step};

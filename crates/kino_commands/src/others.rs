@@ -10,11 +10,12 @@ use kino_math::Time;
 use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, CURVES, DEFAULTS, DIFFERS,
-    EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_SOUNDS, FILM_WHERE, FOCUSED,
-    FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS, LEGS, LENS, MEASURED,
-    MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES, PATHS, PICKED, PLACES,
-    PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT,
-    SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
+    EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_MARKERS, FILM_SOUNDS,
+    FILM_WHERE, FOCUSED, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS,
+    LEGS, LENS, MEASURED, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES,
+    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
+    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER,
+    VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -555,6 +556,14 @@ define! {
     Question "film.sounds" -> Either(&[FILM_SOUNDS, REFUSED]), See, Quick,
         ["영화의 소리", "The sounds of a film"],
     SoundsOf {
+        /// The film.
+        film: FilmId,
+    }
+
+    /// The markers of a film, and those of other films at a moment of a scene that it shows.
+    Question "film.markers" -> Either(&[FILM_MARKERS, REFUSED]), See, Quick,
+        ["영화의 마커", "The markers of a film"],
+    MarkersOf {
         /// The film.
         film: FilmId,
     }
