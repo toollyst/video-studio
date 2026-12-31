@@ -47,7 +47,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That whoever looks around stays above the ground, sees it as bright as before and finds back took 3.
 // The lines of the speed and of every value in the timeline, and moving, copying and bending keys,
 // took 20.
-const FIRST_KB: usize = 1946;
+// That nothing is lost while a project opens, and that light stays in what is around a lamp, took 1.
+const FIRST_KB: usize = 1947;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \

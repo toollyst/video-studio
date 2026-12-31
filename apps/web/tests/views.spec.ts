@@ -533,7 +533,11 @@ test("a lost graphics card comes back with every picture", async ({ page, browse
   await drawn();
   await expect(page.getByLabel("Frame", { exact: true })).toHaveValue("40");
   const before: Buffer[] = [];
-  for (const canvas of all) before.push(await shot(canvas));
+  for (const canvas of all) {
+    // Nothing moves, so better pictures follow the first one.
+    await expect(canvas).toHaveAttribute("data-coming", "0");
+    before.push(await shot(canvas));
+  }
   const same = async () => {
     for (const [n, canvas] of all.entries()) await shows(page, canvas, before[n] as Buffer);
   };
