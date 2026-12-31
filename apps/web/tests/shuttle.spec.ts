@@ -101,12 +101,15 @@ test("J, K and L play backwards, stop, and play faster each time", async ({ page
   await nowhere(page);
   await page.keyboard.press("j");
   await expect(rate(page)).toHaveAttribute("data-rate", "-1");
+  // A slow machine shows only some of them, but it goes on until there are enough.
+  const back: number[] = [];
+  const more = async () => back.push(...(await shown(page)));
+  await expect.poll(more, { intervals: [50] }).toBeGreaterThan(3);
   await expect.poll(() => frameOf(page), { intervals: [50] }).toBeLessThan(70);
   await page.keyboard.press("k");
   await expect(button(page)).toHaveText("Play");
   await expect(rate(page)).toHaveCount(0);
-  const back = await shown(page);
-  expect(back.length).toBeGreaterThan(3);
+  await more();
   expect(back).toEqual([...back].sort((a, b) => b - a));
 
   // As fast as a hand can, each press counts.

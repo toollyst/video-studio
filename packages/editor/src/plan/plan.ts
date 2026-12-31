@@ -46,7 +46,7 @@ export function sightOf(plan: Plan, [width, height]: Size): Sight {
     Math.sin(t) * high,
     -Math.cos(t) * Math.cos(a) * high,
   ];
-  return { p, q, lens, sensor, across, right, up, back };
+  return { p, q, lens, sensor, across, brighter: null, right, up, back };
 }
 
 /** The place at the height of its middle that is seen at a point of it. */

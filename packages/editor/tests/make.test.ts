@@ -53,7 +53,8 @@ test("going around keeps what is in the middle and how far it is", () => {
     expect(Math.hypot(...middleAgain)).toBeLessThan(1e-5);
   }
   expect(nearer(at, 100).far).toBeCloseTo(far * 1.001 ** 100);
-  expect(nearer(at, -100_000).far).toBe(0.05);
+  // What is nearer than that cannot be seen.
+  expect(nearer(at, -100_000).far).toBe(0.12);
   // Nothing is in the middle of the sky, so it goes around a point in front of it.
   const up = around({ ...beginning(), p: [1, 2, 3], q: [0, 0, 0, 1] });
   expect(up).toMatchObject({ middle: [1, 2, -2], far: 5 });

@@ -225,7 +225,8 @@ test("a thousand turns of the wheel end in front of what is there", async ({ pag
       if (i % 20 === 0) await new Promise((done) => setTimeout(done, i % 200 === 0 ? 400 : 16));
     }
   });
-  await expect(says(page)).toContainText("0.11 m to the middle");
+  // Any lower, and the lower edge of the picture would be in the floor.
+  await expect(says(page)).toContainText("0.05 m high · 7° down · 0.36 m to the middle");
   const made = (await stepsOf(page)) - steps;
   expect(made).toBeGreaterThan(0);
   expect(made).toBeLessThan(12);

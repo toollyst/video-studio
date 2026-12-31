@@ -108,9 +108,14 @@ const sidesWith = (files: Defaults["files"], ...asked: string[]) => {
   const all = new Set([...files.shorter, ...asked.map(Number).filter((is) => is > 1)]);
   return { shorter: [...all].sort((a, b) => a - b), nearest: files.nearest };
 };
-const isSize = (short: string) => short === "film" || short === "near" || /^[1-9]\d*$/.test(short);
+const isSize = (short: string) =>
+  short === "film" || short === "near" || (/^\d+$/.test(short) && Number(short) > 1);
 const noSize = (short: string) =>
-  refused("badValue", `"${short}" is not a size`, 'take "film", or how many points a side has');
+  refused(
+    "badValue",
+    `"${short}" is not a size`,
+    'take "film", or how many points the shorter side has, from 2 on',
+  );
 
 /** Why a file cannot have this size, and which one it can have. */
 function cannot(as: File["as"], all: Choice[], one: Choice) {

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use kino_document::{
-    At, Body, CameraBody, EntityId, Field, Motion, Override, Place, Placement, PlacementId,
-    SceneId, SeedId, ShotId, Step, Turn, Value, View, range,
+    At, Body, CameraBody, EntityId, Exposure, Field, Motion, Override, Place, Placement,
+    PlacementId, SceneId, SeedId, ShotId, Step, Turn, Value, View, range,
 };
 
 use super::facing::looking_at;
@@ -148,6 +148,10 @@ fn create_from_view(work: &mut Work, args: CreateFromView) -> Done {
     let body = Body::Camera(CameraBody {
         sensor: view.sensor,
         lens: Value::Fixed(view.lens),
+        exposure: Exposure {
+            brighter: Value::Fixed(view.brighter),
+            ..Exposure::default()
+        },
         ..CameraBody::default()
     });
     within(range::body(&body))?;

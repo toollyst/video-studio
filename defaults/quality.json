@@ -59,7 +59,7 @@
       "faint": 0.0005,
       "blur": 96,
       "widest": 0.1,
-      "streaks": 48,
+      "streaks": 192,
       "longest": 0.3,
       "pictures": 1
     },

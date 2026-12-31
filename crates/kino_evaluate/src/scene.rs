@@ -686,6 +686,10 @@ pub fn camera_of(project: &Project, view: &View) -> Option<Camera> {
         focal_mm: view.lens,
         sensor_mm: view.sensor,
         all_across: all_across(project),
+        exposure: Exposure {
+            brighter: view.brighter,
+            ..Exposure::default()
+        },
         ..Camera::default()
     };
     let [.., back] = camera.axes()?;

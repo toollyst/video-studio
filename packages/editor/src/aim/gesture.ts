@@ -53,7 +53,7 @@ export function begin(hands: Hands, kind: Kind, spot: Spot, aspect: number): Ges
     const picked = await engine.ask("view.pick", { ...now.ask, point, aspect, pinned: true });
     if ("refused" in picked || !picked.camera) return undefined;
     const { camera: sight, hits, t } = picked;
-    const hit = hits[0]?.at;
+    const [seen] = hits;
     let turns = TURNS.includes(kind);
     if (turns) {
       const said = await engine.ask("placement.turning", { placement: camera, t, shot: now.shot });
@@ -65,7 +65,11 @@ export function begin(hands: Hands, kind: Kind, spot: Spot, aspect: number): Ges
       }
       turns = !why;
     }
-    return [{ sight, is: aimedOf(sight), spot, hit }, hands.drag(now.shot, turn), turns];
+    return [
+      { sight, is: aimedOf(sight), spot, hit: seen?.at, normal: seen?.normal },
+      hands.drag(now.shot, turn),
+      turns,
+    ];
   };
   const started = start().then((is) => {
     if (!is) {

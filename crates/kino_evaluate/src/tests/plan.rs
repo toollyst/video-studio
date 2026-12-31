@@ -17,7 +17,8 @@ fn seen(view: &View, p: [f64; 3], aspect: f64) -> Option<[f64; 2]> {
 fn everything_in_a_scene_is_seen_from_above() {
     let mut project = two_shots();
     let scene = *project.scenes.keys().next().unwrap();
-    let [first, second, gone] = [0, 1, 2].map(|n| *project.placements.keys().nth(n).unwrap());
+    // The first one is the floor, which counts for nothing beside the others.
+    let [first, second, gone] = [1, 2, 3].map(|n| *project.placements.keys().nth(n).unwrap());
     project.motions.clear();
     project.placements.retain(|id, _| *id <= gone);
     let place = |project: &mut Project, id, p| {
@@ -53,6 +54,15 @@ fn everything_in_a_scene_is_seen_from_above() {
             "{left:?} {right:?}"
         );
     }
+    // What is only behind everything does not make dots of the rest, unless it is all there is.
+    let wide = |project: &Project| above(&mut Kept::default(), project, scene, DOWN, 1.0);
+    let both = wide(&project);
+    let back = project.placements[&second].1.entity;
+    project.entities.get_mut(&back).unwrap().category = "background".into();
+    let front = wide(&project);
+    assert!(front.across < both.across, "{front:?} {both:?}");
+    project.placements.retain(|id, _| *id == second);
+    assert!((wide(&project).p[0] - ends[1][0]).abs() < 1.0);
     // Nothing at all is ten metres around the origin.
     project.placements.clear();
     let empty = above(&mut Kept::default(), &project, scene, DOWN, 1.0);

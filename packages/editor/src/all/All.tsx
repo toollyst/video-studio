@@ -85,10 +85,10 @@ export function All({
 
   /** Nothing is waited for before it is called: a window to choose a file only opens then. */
   function call(args: unknown): unknown {
-    if (is?.kind === "question")
-      return settled().then(() => engine?.ask(name as QuestionName, args as object));
     const none = noGroup(args);
     if (none) return none;
+    if (is?.kind === "question")
+      return settled().then(() => engine?.ask(name as QuestionName, args as object));
     if (is?.kind !== "app") {
       // It is no argument, but whoever writes a moment is asked for it.
       const { seenShot, ...given } = args as { seenShot?: string };

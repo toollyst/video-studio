@@ -103,7 +103,7 @@ impl Engine {
     }
 
     /// All that is heard in a film or that part of it, for the `Sounds` of the other part, and where each of the
-    /// files can be: its hash, and then the paths. A sample has 16 `bits`, or 24.
+    /// files can be: its hash, and then the paths. It is only to `listen` to here, or for a file.
     ///
     /// # Errors
     /// When there is no such film, or nothing of it.
@@ -111,18 +111,19 @@ impl Engine {
     pub fn sound_list(
         &self,
         film: &str,
-        bits: u32,
+        listen: bool,
         shots: Option<Vec<String>>,
         from: Option<f64>,
         to: Option<f64>,
     ) -> Result<Array, JsError> {
         let id = FilmId::parse(film).ok_or_else(|| wrong(film))?;
-        let depth = match bits {
-            16 => Depth::Sixteen,
-            _ => Depth::TwentyFour,
+        // Every browser plays 16 bits, and not every one more.
+        let depth = match listen {
+            true => Depth::Sixteen,
+            false => Depth::TwentyFour,
         };
         let part = part(shots, from, to)?;
-        let sound = self.engine.sound(id, &part, RATE, depth);
+        let sound = self.engine.sound(id, &part, (RATE, depth), listen);
         let sound = sound.map_err(|why| JsError::new(&why))?;
         let files = Array::new();
         for hash in sound.files() {

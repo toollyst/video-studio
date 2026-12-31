@@ -62,7 +62,11 @@ function Row({ row, of, engine, now }: RowProps) {
         {...(step && { step })}
         values={is.map(Number)}
         mark={path === undefined ? undefined : row.moves?.(of) ? KEYED : FIXED}
-        args={(values, { at }) => row.args(of, values, at)}
+        args={(values, { at, hand }) => {
+          const args = row.args(of, values, at);
+          // A hand only goes no further.
+          return "refused" in args && hand ? undefined : cells?.understood(args);
+        }}
       />
     </p>
   );

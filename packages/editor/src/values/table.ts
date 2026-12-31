@@ -1,3 +1,4 @@
+import { refused } from "../all/app.ts";
 import type { Lists, Name, ValueOverTime } from "../bridge/messages.ts";
 import { hasSize } from "../names.ts";
 import type { As } from "./Numbers.tsx";
@@ -219,6 +220,14 @@ export const TABLE: Record<string, ValueRow[]> = {
       args: ({ id, placement }, [x]) => {
         const is = placement?.s ?? [1, 1, 1];
         const flipped = is.some((x) => x < 0) && is.some((x) => x > 0);
+        // One number cannot say which of them are turned around then.
+        if (flipped && Number(x) < 0) {
+          return refused(
+            "badValue",
+            "it is flipped along some axes",
+            "type a size above 0, or Flip",
+          );
+        }
         return { placement: id, s: is.map((s) => (flipped && s < 0 ? -Number(x) : x)) };
       },
     },

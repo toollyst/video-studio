@@ -862,6 +862,9 @@ pub(crate) const SIGHT: Shape = named!["Sight":
     sensor: PAIR,
     /// So many meters from left to right, when nothing gets smaller with the distance.
     across: OrNull(&Number),
+    /// By how many stops it is brighter than its scene says. Nobody works that out where only
+    /// places are asked for.
+    brighter: OrNull(&Number),
     /// From the middle of the picture to its right edge.
     right: POINT,
     /// From the middle of the picture to its upper edge.

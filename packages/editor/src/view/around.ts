@@ -1,11 +1,22 @@
-import { anglesOf, forwardOf, turnOf } from "../angles.ts";
-import type { Eye, Point } from "../bridge/messages.ts";
+import { anglesOf, forwardOf, rotated, turnOf } from "../angles.ts";
+import type { Eye, Point, Sight } from "../bridge/messages.ts";
 import { type Defaults, defaults } from "../defaults/defaults.ts";
+import type { Spot } from "../move/plane.ts";
 
 /** A look from anywhere, around a point that stays where it is. */
 export type Around = { eye: Eye; middle: Point; far: number };
 
-const NEAREST = 0.05;
+/**
+ * What a hand does not go beyond: down to where the ground is below it, and away from the middle
+ * of all that there is.
+ */
+export type Limits = {
+  ground?: number | undefined;
+  all?: { middle: Point; far: number } | undefined;
+};
+
+/** What is nearer than 0.1 m cannot be seen, and neither can the ground when one is that low. */
+const NEAREST = 0.12;
 /** What is further away than this is not what somebody looks at. */
 const FURTHEST = 100;
 
@@ -28,7 +39,11 @@ export function floorIn({ p, q }: Eye): { place: Point; far: number } | undefine
 }
 
 /** Only what makes a view, and nothing that follows from it. */
-export const eyeOf = ({ p, q, lens, sensor }: Eye) => ({ p, q, lens, sensor });
+export const eyeOf = ({ p, q, lens, sensor, brighter }: Eye) => ({
+  ...{ p, q, lens, sensor },
+  // Without it, it is as bright as its scene says.
+  ...(brighter && { brighter }),
+});
 
 /** The same look from a place on the ground: level, and as high as somebody's eyes. */
 export const standing = (eye: Eye, [x, y, z]: Point): Eye => {
@@ -40,25 +55,106 @@ export const standing = (eye: Eye, [x, y, z]: Point): Eye => {
 export function around(eye: Eye): Around {
   const floor = floorIn(eye);
   const far = floor?.far ?? 5;
-  const forward = forwardOf(eye.q);
-  const ahead = eye.p.map((x, i) => x + far * (forward[i] ?? 0)) as Point;
-  return { eye: eyeOf(eye), middle: floor?.place ?? ahead, far };
+  return { eye: eyeOf(eye), middle: floor?.place ?? ahead(eye.p, eye.q, far), far };
 }
 
-/** After the hand went so many points of the screen to the right and down. */
-export function turned({ eye, middle, far }: Around, right: number, down: number): Around {
+/** So much of a way there, from 0 to 1, that all before it is `good` too. */
+function most(good: (much: number) => boolean): number {
+  if (good(1)) return 1;
+  let [much, step] = [0, 0.5];
+  for (; step > 0.001; step /= 2) if (good(much + step)) much += step;
+  return much;
+}
+
+const ahead = (p: Point, q: Eye["q"], far: number) =>
+  p.map((x, i) => tidy(x + far * (forwardOf(q)[i] ?? 0))) as Point;
+
+/** How low it can go. Whoever is below that already is there on purpose. */
+const lowest = ({ p }: Eye, { ground = Number.NEGATIVE_INFINITY }: Limits) =>
+  p[1] >= ground + NEAREST ? ground + NEAREST : Number.NEGATIVE_INFINITY;
+
+/**
+ * After the hand went so many points of the screen to the right and down. It goes around `held`,
+ * which stays where it is in the picture, or around what is in the middle.
+ */
+export function turned(
+  { eye, middle, far }: Around,
+  right: number,
+  down: number,
+  held = middle,
+  limits: Limits = {},
+): Around {
   const [x, y] = anglesOf(eye.q);
   const pixel = defaults.value.editor.hand.turn;
-  const steep = Math.min(Math.max(x - down * pixel, -89), 89);
-  return at(middle, far, [steep, y - right * pixel], eye);
+  const up = Math.min(Math.max(x - down * pixel, -89), 89) - x;
+  const from = eye.p.map((p, i) => p - (held[i] ?? 0)) as Point;
+  const own = rotated(turnOf([x, y, 0]), from, true);
+  const to = (much: number) => {
+    const q = turnOf([x + up * much, y - right * pixel, 0]);
+    // Around the middle it stays just as far away, however often somebody turns.
+    if (held === middle) return { q, p: ahead(middle, q, -far) };
+    return { q, p: rotated(q, own).map((x, i) => tidy(x + (held[i] ?? 0))) as Point };
+  };
+  const low = lowest(eye, limits);
+  const { p, q } = to(most((much) => to(much).p[1] >= low));
+  const now = held === middle ? middle : ahead(p, q, far);
+  return { eye: { ...eye, p, q }, middle: now, far };
 }
 
-/** After the wheel went so far. */
-export function nearer({ eye, middle, far }: Around, wheel: number): Around {
-  const next = Math.max(far * 1.001 ** wheel, NEAREST);
-  const forward = forwardOf(eye.q);
-  const p = middle.map((m, i) => tidy(m - next * (forward[i] ?? 0))) as Point;
-  return { eye: { ...eye, p }, middle, far: next };
+/** After the wheel went so far, towards `to` or away from it. */
+export function nearer(
+  { eye, middle, far }: Around,
+  wheel: number,
+  to = middle,
+  limits: Limits = {},
+): Around {
+  const way = to.map((x, i) => x - (eye.p[i] ?? 0)) as Point;
+  const long = Math.hypot(...way);
+  const next = Math.max(long * 1.001 ** wheel, Math.min(long, NEAREST));
+  const by = long > 0 ? 1 - next / long : 0;
+  const low = lowest(eye, limits);
+  const p = eye.p.map((x, i) => tidy(x + by * (way[i] ?? 0))) as Point;
+  p[1] = Math.max(p[1], low);
+  const { all } = limits;
+  const out = ({ p }: Pick<Eye, "p">) => Math.hypot(...p.map((x, i) => x - (all?.middle[i] ?? 0)));
+  if (wheel > 0 && all && out({ p }) > Math.max(all.far, out(eye))) return { eye, middle, far };
+  const less = Math.max(far * (1 - by), NEAREST);
+  return { eye: { ...eye, p }, middle: ahead(p, eye.q, less), far: less };
+}
+
+/** How far ahead something is. */
+export const aheadOf = ({ p, q }: Eye, at: Point) =>
+  forwardOf(q).reduce((sum, x, i) => sum + x * ((at[i] ?? 0) - (p[i] ?? 0)), 0);
+
+/** What is so many meters ahead, at a point of the picture. */
+export const placeAt = ({ p, right, up, back }: Sight, [x, y]: Spot, far: number): Point =>
+  p.map(
+    (at, i) =>
+      at + far * ((2 * x - 1) * (right[i] ?? 0) + (1 - 2 * y) * (up[i] ?? 0) - (back[i] ?? 0)),
+  ) as Point;
+
+/** After a hand drew the picture along by what is so far ahead, from one point of it to another. */
+export function slid(
+  { eye, middle, far }: Around,
+  { right, up }: Sight,
+  [from, to]: [Spot, Spot],
+  deep = far,
+  limits: Limits = {},
+): Around {
+  const [x, y] = [2 * deep * (from[0] - to[0]), 2 * deep * (to[1] - from[1])];
+  const p = eye.p.map((at, i) => tidy(at + x * (right[i] ?? 0) + y * (up[i] ?? 0))) as Point;
+  p[1] = Math.max(p[1], lowest(eye, limits));
+  const by = p.map((at, i) => at - (eye.p[i] ?? 0));
+  return { eye: { ...eye, p }, middle: middle.map((m, i) => m + (by[i] ?? 0)) as Point, far };
+}
+
+/** From so far away all is seen that is in a plan of this width, in the same direction. */
+export const farFrom = (across: number, { right }: Sight) => across / (2 * Math.hypot(...right));
+
+/** So that all of that is in the picture. What is nearer than its middle is larger. */
+export function fitted({ eye }: Around, middle: Point, far: number): Around {
+  const back = far * 1.2 + NEAREST;
+  return { eye: { ...eye, p: ahead(middle, eye.q, -back) }, middle, far: back };
 }
 
 let begun: { of: Defaults["editor"]["start"]; eye: Eye } | undefined;

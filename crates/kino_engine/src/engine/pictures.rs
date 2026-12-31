@@ -588,16 +588,23 @@ impl Engine {
     /// everywhere where it can be, and `kept` where that should be that was made of it before.
     ///
     /// ```json
-    /// [{"key":"8a91…", "asset":"9f86…", "wanted":"srgb", "files":["assets/9f/9f86….png"],
+    /// [{"key":"8a91…", "asset":"9f86…", "name":"moon.jpg", "wanted":"srgb", "files":["assets/9f/9f86….png"],
     ///   "kept":".cache/pictures/9f86…-srgb-2"}]
     /// ```
     pub fn take_wanted(&mut self) -> String {
         let album = self.album.get_mut();
+        // Mostly there is none, and this is asked after every picture.
+        let named = match album.wanted.is_empty() {
+            true => Vec::new(),
+            false => on(&self.project),
+        };
         let one = |key: PictureKey| {
             let (file, _) = album.all.get(&key)?;
+            let its = named.iter().find(|on| on.file.asset == file.asset);
             Some(object([
                 ("key", text(format!("{:x}", key.0))),
                 ("asset", text(&file.asset)),
+                ("name", text(its.map_or("", On::called))),
                 ("wanted", text(&file.wanted)),
                 ("files", paths_of(&file.asset).to_vec().write()),
                 ("kept", text(kept_at(file))),

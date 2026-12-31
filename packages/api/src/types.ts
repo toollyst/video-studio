@@ -290,6 +290,7 @@ export type AppName =
   | "view.choose"
   | "view.chooseAt"
   | "view.chooseIn"
+  | "view.fit"
   | "view.frame"
   | "view.full"
   | "view.hide"
@@ -540,6 +541,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     };
   };
   /** Says which shots change, when something is about a camera that several are taken with. */
@@ -2933,6 +2936,11 @@ export type Args = {
     /** Whether what is all behind something else is chosen too. */
     covered?: boolean | null | undefined;
   };
+  /** Looks from where all of the scene can be seen, or all of what is chosen, in the same direction. The project stays as it is. */
+  "view.fit": {
+    /** What has to be seen. */
+    what: "all" | "chosen";
+  };
   /** Goes to a frame of the film. */
   "view.frame": {
     /** Its number. The first one is 0. */
@@ -2973,6 +2981,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
     /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. */
     box: [number, number, number, number];
@@ -3013,6 +3023,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
     /** From (0, 0) at the top left to (1, 1). */
     point: [number, number];
@@ -3037,6 +3049,10 @@ export type Args = {
     y?: number | null | undefined;
     /** How far the wheel goes. Less than 0 is nearer. */
     nearer?: number | null | undefined;
+    /** How far the picture is drawn along, to the right and down, in percent of its size. */
+    along?: [number, number] | null | undefined;
+    /** Whether it can go through the ground. Without it, it stops above that. */
+    through?: boolean | null | undefined;
   };
   /** How bright a part of a picture is, measured in the picture as it is drawn. A color that somebody chose for what is behind everything is no light, so it does not count. */
   "view.meter": {
@@ -3066,6 +3082,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
     /** Two corners of that part, each from (0, 0) at the top left to (1, 1): x, y, x, y. Without it all of the picture. */
     box?: [number, number, number, number] | null | undefined;
@@ -3115,6 +3133,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
     /** From (0, 0) at the top left to (1, 1). A hand can go on beside the picture, and there it is what would be seen if that were wider. */
     point: [number, number];
@@ -3290,6 +3310,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
   };
   /** Where something that is there comes to be when it goes to a point of the picture, and how long that takes. It stands on what is seen there, turned as it is now, and beside a wall: on the ground there when it stood before, and else as high as the point. Where nothing is, it stays as high as before. */
@@ -3322,6 +3344,8 @@ export type Args = {
       across?: number | undefined;
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
+      /** By how many stops it is brighter than its scene says. */
+      brighter?: number | undefined;
     } | null | undefined;
     /** From (0, 0) at the top left to (1, 1). */
     point: [number, number];
@@ -3671,6 +3695,7 @@ export type Answers = {
   "view.choose": Record<string, never> | Refused;
   "view.chooseAt": Record<string, never> | Refused;
   "view.chooseIn": Record<string, never> | Refused;
+  "view.fit": Record<string, never> | Refused;
   "view.frame": Record<string, never> | Refused;
   "view.full": Record<string, never> | Refused;
   "view.hide": Record<string, never> | Refused;
@@ -5020,6 +5045,8 @@ export type Sight = {
   sensor: [number, number];
   /** So many meters from left to right, when nothing gets smaller with the distance. */
   across: number | null;
+  /** By how many stops it is brighter than its scene says. Nobody works that out where only places are asked for. */
+  brighter: number | null;
   /** From the middle of the picture to its right edge. */
   right: Point;
   /** From the middle of the picture to its upper edge. */

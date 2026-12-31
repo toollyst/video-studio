@@ -34,7 +34,7 @@ function sightOf({ p, e, lens }: Aimed): Sight {
   const sensor: [number, number] = [36, 20.25];
   const [wide, high] = sensor.map((x) => x / 2 / lens) as Spot;
   return {
-    ...{ p, q, lens, sensor, across: null },
+    ...{ p, q, lens, sensor, across: null, brighter: 0 },
     right: after(q, [wide, 0, 0]),
     up: after(q, [0, high, 0]),
     back: after(q, [0, 0, 1]),

@@ -84,7 +84,15 @@ export class Reader {
 }
 
 /** One of those that the engine needs, see `take_wanted` there. */
-export type Needed = { key: string; asset: string; wanted: string; files: string[]; kept: string };
+export type Needed = {
+  key: string;
+  asset: string;
+  /** What people call it, or nothing. */
+  name: string;
+  wanted: string;
+  files: string[];
+  kept: string;
+};
 
 /** Where its files are, and the engine that gets it. */
 export type Between = {

@@ -2220,6 +2220,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       covered: "Whether what is all behind something else is chosen too.",
     },
   },
+  "view.fit": {
+    help: "Looks from where all of the scene can be seen, or all of what is chosen, in the same direction. The project stays as it is.",
+    args: {
+      what: "What has to be seen.",
+    },
+  },
   "view.frame": {
     help: "Goes to a frame of the film.",
     args: {
@@ -2278,6 +2284,8 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       x: "So many points of the screen to the right.",
       y: "So many points of the screen down.",
       nearer: "How far the wheel goes. Less than 0 is nearer.",
+      along: "How far the picture is drawn along, to the right and down, in percent of its size.",
+      through: "Whether it can go through the ground. Without it, it stops above that.",
     },
   },
   "view.meter": {

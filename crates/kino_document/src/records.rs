@@ -102,10 +102,12 @@ record! {
     }
     /// From where something is seen. A camera without a name, and no part of any file. With
     /// `across` nothing gets smaller with the distance: it sees so many metres from left to right
-    /// around `p`, and nothing that is higher than `cut`.
+    /// around `p`, and nothing that is higher than `cut`. It is `brighter` by so many stops than
+    /// its scene says it is.
     View {
         p: [f64; 3], q: [f64; 4] = [0.0, 0.0, 0.0, 1.0], lens: f64 = 35.0,
         sensor: [f64; 2] = [36.0, 20.25], across: Option<f64> = None, cut: Option<f64> = None,
+        brighter: f64 = 0.0,
     }
     /// A place that something goes to. `bend` is how far the middle of the way there is beside the
     /// straight one. It is no part of any file either.

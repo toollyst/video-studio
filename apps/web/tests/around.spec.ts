@@ -1,0 +1,121 @@
+import { expect, type Page, type TestInfo, test } from "@playwright/test";
+import { colors, listen } from "./help/film.ts";
+import { call } from "./help/kept.ts";
+import { plainly } from "./help/looks.ts";
+import { film } from "./help/still.ts";
+
+test.beforeEach(({ context }) => plainly(context));
+test.use({ viewport: { width: 1601, height: 1200 } });
+listen();
+
+const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+
+/** How bright the big picture is as a whole, from 0 to 255. */
+async function mean(page: Page, info: TestInfo, name: string): Promise<number> {
+  const path = info.outputPath(`${name}.png`);
+  await film(page);
+  await page.locator("[data-panel=view] canvas").screenshot({ path });
+  const all = colors(path);
+  return all.reduce((sum, one) => sum + one, 0) / all.length;
+}
+
+/** Where the picture is, and what is in the middle of it. */
+async function place(page: Page) {
+  const box = await page.locator("[data-panel=view] canvas").boundingBox();
+  if (!box) throw new Error("there is no picture");
+  const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+  const drag = async (button: "right" | "middle", by: [x: number, y: number], more?: "Alt") => {
+    const [x, y] = at(0.5, 0.5);
+    await page.mouse.move(x, y);
+    // What the hand holds is asked for when it comes there.
+    await page.waitForTimeout(300);
+    if (more) await page.keyboard.down(more);
+    await page.mouse.down({ button });
+    await page.mouse.move(x + by[0], y + by[1], { steps: 12 });
+    await page.mouse.up({ button });
+    if (more) await page.keyboard.up(more);
+  };
+  return { ...box, at, drag };
+}
+
+/** Makes a camera of what is seen and says where that stands. The first one is seen after that. */
+async function eye(page: Page): Promise<number[]> {
+  const cameras = page.getByRole("list", { name: "Cameras" }).getByRole("button");
+  const count = await cameras.count();
+  await press(page, "Place a camera here");
+  await expect(cameras).toHaveCount(count + 1);
+  await expect(page.locator("[data-seeing]")).toBeVisible();
+  const { placements } = JSON.parse(await call(page, "project.outline"));
+  await cameras.first().click();
+  await expect(cameras.first()).toHaveAttribute("aria-pressed", "true");
+  // Whoever looks around begins with what is on screen.
+  await film(page);
+  return placements.at(-1).p;
+}
+
+test("whoever looks around sees it as bright as the shot", async ({ page }, info) => {
+  await page.goto("/");
+  await expect(field(page, "Open a project folder")).toBeEnabled();
+  await field(page, "Open a project folder").setInputFiles("tests/projects/two-shots");
+  await press(page, "Shoot");
+  await expect(page.locator("[data-now-shot]")).toBeVisible();
+  const was = await mean(page, info, "shot");
+  const camera = "pl_01kdvdna0ce00800000000000c";
+  await call(page, "camera.setExposure", { camera, brighter: -3 });
+  await expect.poll(() => mean(page, info, "dark")).toBeLessThan(was * 0.7);
+  const dark = await mean(page, info, "dark");
+  const { at } = await place(page);
+  await page.mouse.move(...at(0.5, 0.5));
+  await page.mouse.wheel(0, 40);
+  await expect(page.getByText("Free view")).toBeVisible();
+  const free = await mean(page, info, "free");
+  expect(Math.abs(free / dark - 1)).toBeLessThan(0.1);
+});
+
+test("a hand stays above the ground, moves along, and finds the way back", async ({ page }) => {
+  await page.goto("/");
+  await press(page, "New: 3D");
+  await expect(page.locator("[data-panel=view] canvas")).toBeVisible();
+  await expect(page.getByRole("tree", { name: "In this scene" })).toContainText("Floor");
+  await press(page, "Shoot");
+  // This makes room for its answers, so the picture is elsewhere from then on.
+  await call(page, "project.calc");
+  const { at, drag, height } = await place(page);
+  const isFree = page.getByText("Free view");
+  await drag("right", [0, -height * 0.45]);
+  await expect(isFree).toBeVisible();
+  // Nobody comes through the floor by accident.
+  const low = await eye(page);
+  expect(low[1]).toBeGreaterThan(0.1);
+  expect(low[1]).toBeLessThan(0.3);
+  await drag("right", [0, -height * 0.45], "Alt");
+  await expect(isFree).toBeVisible();
+  expect((await eye(page))[1]).toBeLessThan(0);
+
+  // To the side it goes along, and stands as high as before.
+  await page.mouse.move(...at(0.5, 0.5));
+  await page.mouse.wheel(0, 1);
+  await expect(isFree).toBeVisible();
+  const before = await eye(page);
+  await drag("middle", [200, 0]);
+  await expect(isFree).toBeVisible();
+  const beside = await eye(page);
+  expect(beside[0]).toBeLessThan((before[0] ?? 0) - 0.5);
+  expect(beside[1]).toBeCloseTo(before[1] ?? 0, 1);
+
+  // However long somebody turns the wheel, it is still to be seen. That comes last, because this
+  // camera is a part of everything too.
+  const away = async () => {
+    await page.mouse.move(...at(0.5, 0.5));
+    for (let n = 0; n < 60; n++) await page.mouse.wheel(0, 400);
+    await expect(isFree).toBeVisible();
+  };
+  await away();
+  await press(page, "See all");
+  const all = Math.hypot(...(await eye(page)));
+  await away();
+  const far = Math.hypot(...(await eye(page)));
+  expect(far).toBeGreaterThan(all * 2);
+  expect(far).toBeLessThan(all * 20);
+});

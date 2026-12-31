@@ -99,7 +99,16 @@ impl Line {
             let points = spot.there(motion).to_vec();
             (!points.is_empty()).then_some((spot, points))
         });
-        let (spot, points) = there(found, "path of", id)?;
+        let (spot, points) = found.ok_or_else(|| {
+            let who = work.project.call(Place::Placement(scene, id));
+            let by_axis =
+                motion.is_some_and(|is| is.layers().iter().any(|is| is.going().is_some()));
+            let why = Refusal::unknown(format!("{who} has no path"));
+            match by_axis {
+                true => why.fix("each of its axes moves alone: motion.toPath makes a path of that"),
+                false => why.fix("motion.setPointAt makes one"),
+            }
+        })?;
         let at = Place::Motion(scene, id);
         Ok(Self { at, spot, points })
     }

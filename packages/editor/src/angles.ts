@@ -42,6 +42,18 @@ export function anglesOf([a, b, c, d]: Turn): Point {
   ];
 }
 
+/** Where something goes that is turned like this, or back again. */
+export function rotated([a, b, c, d]: Turn, [px, py, pz]: Point, back = false): Point {
+  const length = Math.hypot(a, b, c, d) * (back ? -1 : 1);
+  const [x, y, z, w] = [a / length, b / length, c / length, d / Math.abs(length)];
+  const [tx, ty, tz] = [2 * (y * pz - z * py), 2 * (z * px - x * pz), 2 * (x * py - y * px)];
+  return [
+    px + w * tx + y * tz - z * ty,
+    py + w * ty + z * tx - x * tz,
+    pz + w * tz + x * ty - y * tx,
+  ];
+}
+
 /** The way a camera looks that is turned like this, with length 1. */
 export function forwardOf([a, b, c, d]: Turn): Point {
   const length = Math.hypot(a, b, c, d);

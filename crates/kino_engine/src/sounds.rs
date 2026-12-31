@@ -222,7 +222,22 @@ impl SoundFile {
         rate: u32,
         depth: Depth,
     ) -> Result<Self, String> {
-        let all = sounds_of(project, film, false)?;
+        Self::made(project, film, parts, (rate, depth), false)
+    }
+
+    /// The same for somebody who works on it: when some tracks are listened to alone, only these
+    /// are heard.
+    ///
+    /// # Errors
+    /// The same.
+    pub fn made(
+        project: &Project,
+        film: FilmId,
+        parts: Option<&Parts>,
+        (rate, depth): (u32, Depth),
+        solo: bool,
+    ) -> Result<Self, String> {
+        let all = sounds_of(project, film, solo)?;
         let mut heard = heard_of(project, film, rate, &all)?;
         let mut left = match parts {
             Some(parts) => parts.samples(rate),

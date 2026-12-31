@@ -304,7 +304,7 @@ test("in a new project the camera is always there, and a plane is seen on the fl
   await make(page, "Plane");
   await put(page, "Plane 1");
   await field(page, "color").fill("#ff0000");
-  /** How much of the picture is red, in points of one that is 960 × 540. */
+  /** How much of the picture is red, in points of one that is 960 × 540, when it is there too. */
   const red = async () => {
     const png = (await shot(page)).toString("base64");
     return page.evaluate(async (png) => {
@@ -316,27 +316,31 @@ test("in a new project the camera is always there, and a plane is seen on the fl
       let count = 0;
       for (let i = 0; i < data.length; i += 4)
         if ((data[i] ?? 0) > 100 + (data[i + 1] ?? 0)) count++;
-      return (count * 960 * 540) / image.width / image.height;
+      const there = Math.floor(image.height * 0.85) * image.width + image.width / 2;
+      const [r = 0, g = 0] = data.slice(Math.floor(there) * 4);
+      return r > 100 + g ? (count * 960 * 540) / image.width / image.height : 0;
     }, png);
   };
   const box = await canvas(page).boundingBox();
-  const [x, y] = [(box?.x ?? 0) + 400, (box?.y ?? 0) + 200];
+  // On the plane: whoever turns there goes around it, and the wheel goes to it.
+  const { x: left, y: top, width: wide, height: high } = box ?? { x: 0, y: 0, width: 0, height: 0 };
+  const [x, y] = [left + wide / 2, top + high * 0.85];
   // What is chosen would be moved, and a press alone chooses.
   await camera.click();
   for (const [right, down, wheel, wanted] of [
-    [0, 0, 0, 2696],
-    [60, 40, 0, 4310],
-    [0, 0, 250, 2945],
-    [0, 0, 250, 1977],
-    [0, 0, 250, 1287],
-    [0, 0, 250, 825],
-    [0, 0, -1000, 4310],
-    [130, 20, 0, 7884],
-    [-90, 50, 0, 7260],
-    [200, -30, 0, 5752],
-    [0, 0, 1000, 2163],
-    [0, 0, -1000, 5752],
-    [-170, 60, 0, 9113],
+    [0, 0, 0, 2736],
+    [60, 40, 0, 5482],
+    [0, 0, 250, 3355],
+    [0, 0, 250, 2064],
+    [0, 0, 250, 1242],
+    [0, 0, 250, 763],
+    [0, 0, -1000, 5482],
+    [130, 20, 0, 6936],
+    [-90, 50, 0, 9758],
+    [200, -30, 0, 8624],
+    [0, 0, 1000, 1097],
+    [0, 0, -1000, 8624],
+    [-170, 60, 0, 11275],
   ] as const) {
     await page.mouse.move(x, y);
     if (right) await page.mouse.down({ button: "right" });

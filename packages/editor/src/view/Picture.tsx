@@ -17,7 +17,7 @@ import type { Met } from "../move/snap.ts";
 import { placementName } from "../names.ts";
 import type { Marks as MarksOf } from "../plan/Marks.tsx";
 import type { Planned } from "../plan/usePlan.ts";
-import { type Around, nearer, turned } from "./around.ts";
+import { type Around, aheadOf, type Limits, nearer, placeAt, slid, turned } from "./around.ts";
 import type { useBelow } from "./below.ts";
 import { Canvas, shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";
@@ -36,7 +36,7 @@ export type Shared = {
   /** From where the plan is seen. */
   plan: Planned;
   /** Looks from somewhere else, seen from where one looks now. Changes nothing in the project. */
-  lookAround: (change: (from: Around) => Around) => void;
+  lookAround: (change: (from: Around, limits: Limits) => Around, through?: boolean) => void;
   /** Finds out what a press meets. It is its turn until it is done. */
   touch: (
     spot: Spot,
@@ -127,6 +127,8 @@ type Hand = {
   at: Spot;
   /** Up to where the way was gone already. */
   gone: Spot;
+  /** What it holds while it looks around, when something is there. */
+  held?: Point | undefined;
   up: boolean;
   /** Whether nothing comes from it any more. */
   over: boolean;
@@ -174,8 +176,15 @@ export function Picture(props: Props) {
     if (is.does === "around") {
       const from = is.spot(is.gone);
       is.gone = is.at;
-      if (!isPlan) lookAround((from) => turned(from, right, down));
-      else if (is.button === RIGHT && plan.plan?.tilt) plan.around(right, down);
+      const { held, keys } = is;
+      if (!isPlan) {
+        lookAround((at, limits) => {
+          if (is.button === RIGHT && !keys.whole)
+            return turned(at, right, down, held ?? at.middle, limits);
+          const deep = held && aheadOf(at.eye, held);
+          return sight ? slid(at, sight, [from, spot], deep, limits) : at;
+        }, keys.alone);
+      } else if (is.button === RIGHT && plan.plan?.tilt) plan.around(right, down);
       else plan.draw(from, spot);
     } else if (is.does === "box") setBox([is.spot(is.from), spot]);
     else if (typeof is.does === "object") {
@@ -234,6 +243,16 @@ export function Picture(props: Props) {
     const now = { button, from: at, at, gone: at, up: false, over: false, known: button !== 0 };
     const is: Hand = { ...now, how, keys, spot, aspect, other: more };
     hand.current = is;
+    if (button !== 0 && !isPlan) {
+      const holds = below.there({ spot: spot(at), aspect, isPlan });
+      if (holds instanceof Promise) {
+        is.known = false;
+        holds.then((hit) => {
+          Object.assign(is, { held: hit?.at, known: true });
+          go(is);
+        });
+      } else is.held = holds?.at;
+    }
     below.hold(true);
     if (button !== 0) return;
     const presses = { whole: keys.whole, again, pinned: false };
@@ -326,12 +345,17 @@ export function Picture(props: Props) {
       hand={said}
     />
   );
-  const wheel = ({ deltaY, currentTarget, clientX, clientY }: WheelEvent) => {
-    if (!sight) return;
-    if (!isPlan) return lookAround((from) => nearer(from, deltaY));
+  const wheel = ({ deltaY, altKey, currentTarget, clientX, clientY }: WheelEvent) => {
     const box = currentTarget.querySelector("canvas")?.getBoundingClientRect();
-    if (box?.height)
-      plan.wheel(deltaY, [(clientX - box.x) / box.width, (clientY - box.y) / box.height]);
+    if (!sight || !box?.height) return;
+    const at: Spot = [(clientX - box.x) / box.width, (clientY - box.y) / box.height];
+    if (isPlan) return plan.wheel(deltaY, at);
+    const under = below.hit.value?.at;
+    lookAround((from, limits) => {
+      // What is there now and not what was there when the page was drawn.
+      const to = under ?? placeAt({ ...sight, p: from.eye.p }, at, from.far);
+      return nearer(from, deltaY, to, limits);
+    }, altKey);
   };
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: lists do the same for the keyboard

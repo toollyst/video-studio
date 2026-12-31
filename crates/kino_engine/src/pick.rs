@@ -18,7 +18,7 @@ use kino_mesh::Side;
 use kino_session::{Grip, Hand, take};
 
 use crate::ask::{shows, there};
-use crate::film::{camera, frames_of, sight};
+use crate::film::{frames_of, sight};
 use crate::outline::{object, or_nothing, text};
 
 /// Which picture somebody means: a frame of a film, or a scene at a moment.
@@ -146,10 +146,14 @@ pub fn answer_pick(project: &Project, kept: &RefCell<Kept>, args: Pick) -> Resul
         let on = Some((hit.face, side_of(hit.own, forward)));
         row(kept, hit.placement, hit.at, hit.normal, hit.far, on)
     }));
+    // Nobody worked out how bright it is there.
+    let its = at.camera.as_ref().map_or(Is::Nothing.into(), |view| {
+        sight(view, &at.moment.camera, aspect, None)
+    });
     Ok(object([
         ("hits", Is::List(all).into()),
         ("t", t.write()),
-        ("camera", camera(&at, aspect)),
+        ("camera", its),
         ("path", path.unwrap_or_else(|| Is::Nothing.into())),
     ]))
 }
@@ -180,7 +184,7 @@ pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Res
     };
     let camera = camera_of(project, &view);
     let camera = camera.ok_or_else(|| Refusal::bad("\"q\" is no direction"))?;
-    Ok(sight(&view, &camera, aspect))
+    Ok(sight(&view, &camera, aspect, None))
 }
 
 /// What a hand takes of these paths: a handle of the point that is open, a point, or the line.

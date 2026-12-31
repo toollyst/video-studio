@@ -19,6 +19,7 @@ const [PNG, ORIGINAL] = ["assets/9f/9f.png", "assets/9f/9f.jpg"];
 const IS = {
   key: "a",
   asset: "9f",
+  name: "a.png",
   wanted: "file",
   files: [PNG, ORIGINAL],
   kept: "k",

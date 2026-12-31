@@ -135,7 +135,13 @@ export function View(props: Props) {
         {free && (
           <span>
             {" "}
-            Free view <Do name="view.back">Back</Do>
+            Free view <Do name="view.back">Back</Do>{" "}
+            <Do name="view.fit" given={{ what: "all" }}>
+              See all
+            </Do>{" "}
+            <Do name="view.fit" given={{ what: "chosen" }}>
+              See the chosen
+            </Do>
           </span>
         )}
         <Below hit={hit} outline={outline} />

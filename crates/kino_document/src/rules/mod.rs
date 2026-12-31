@@ -397,7 +397,8 @@ impl Project {
     }
 
     /// That and its id.
-    fn call(&self, at: Place) -> String {
+    #[must_use]
+    pub fn call(&self, at: Place) -> String {
         let (name, id) = (self.name(at), at.id());
         if name == id {
             at.what()

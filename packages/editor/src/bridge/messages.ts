@@ -92,6 +92,7 @@ export type Eye = {
   sensor: [width: number, height: number];
   across?: number | null;
   cut?: number;
+  brighter?: number | null;
 };
 
 /**

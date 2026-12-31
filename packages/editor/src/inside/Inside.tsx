@@ -311,7 +311,10 @@ function Language({ engine }: { engine: Engine | undefined }) {
     const is = await engine?.ask("words.missing", { language });
     if (!is) return;
     if ("refused" in is) return setSaid(is.refused.say);
-    setSaid(`${is.missing} of ${is.all} missing, ${is.single} in one language only`);
+    const counted = `${is.missing} of ${is.all} missing, ${is.single} in one language only`;
+    // Then it was perhaps written in another way than there.
+    const hasNone = is.missing > 0 && is.missing === is.all - is.single;
+    setSaid(hasNone ? `${counted}: no text is in "${language.trim()}"` : counted);
   };
   return (
     <p>

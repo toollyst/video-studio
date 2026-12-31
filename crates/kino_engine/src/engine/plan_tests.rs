@@ -259,6 +259,24 @@ fn a_camera_is_taken_in_a_plan() {
 
 /// `cargo nextest run -p kino_engine --release --run-ignored only --no-capture a_plan_of_ten`
 #[test]
+fn who_looks_around_sees_it_as_bright_as_before() {
+    let Some(mut engine) = engine() else { return };
+    let files = run_file(&Files::new(), TWO_SHOTS).unwrap().files;
+    engine.open(&files).unwrap();
+    let scene = *engine.project.scenes.keys().next().unwrap();
+    let ev = |engine: &mut Engine, brighter: f64| {
+        let view = read(&format!(
+            r#"{{"p":[0,2,9],"q":[0,0,0,1],"lens":35,"brighter":{brighter}}}"#
+        ));
+        let is = engine.moment(scene, Through::View(view), Time::default());
+        is.moment.ev - is.moment.camera.ev
+    };
+    for brighter in [0.0, 2.0, -3.5] {
+        assert!((ev(&mut engine, brighter) - brighter).abs() < 1e-9);
+    }
+}
+
+#[test]
 #[ignore = "measures time"]
 #[allow(clippy::disallowed_methods)]
 fn a_plan_of_ten_thousand_is_ready_quickly() {

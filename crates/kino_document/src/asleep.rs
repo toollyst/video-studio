@@ -407,6 +407,7 @@ impl Project {
     /// the order of the files.
     #[must_use]
     pub fn words(&self, language: &str) -> Missing {
+        let is_it = |one: &str| one.eq_ignore_ascii_case(language.trim());
         let mut are = Missing::default();
         for at in self.by_file() {
             let Some(mut record) = self.copy(at) else {
@@ -416,7 +417,7 @@ impl Project {
                 are.all += 1;
                 match said {
                     Said::One => are.single += 1,
-                    Said::In(all) if all.iter().any(|one| one == language) => {}
+                    Said::In(all) if all.iter().any(|one| is_it(one)) => {}
                     Said::In(_) => are.missing.push((at, path.into())),
                 }
             });

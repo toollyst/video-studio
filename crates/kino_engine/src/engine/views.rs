@@ -12,7 +12,7 @@ use kino_evaluate::{
     DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, exposed, unseen,
 };
 use kino_finish::Nth;
-use kino_frame::{Camera, Moment};
+use kino_frame::{Camera, Moment, possible};
 use kino_gpu::{Gpu, GpuError, Screen, wgpu};
 use kino_math::Time;
 use kino_render::{
@@ -599,7 +599,7 @@ fn shows(
         (From::Camera(_), None) => Err("there is no scene now".into()),
         (From::Eye(eye), _) => {
             let camera = camera_of(project, eye).map(|camera| Camera {
-                ev: is.moment.ev,
+                ev: possible(is.moment.ev - eye.brighter),
                 ..camera
             });
             camera.ok_or("it has no direction, or no lens".into())

@@ -995,6 +995,18 @@ define! {
         y: Option<f64>,
         /// How far the wheel goes. Less than 0 is nearer.
         nearer: Option<f64>,
+        /// How far the picture is drawn along, to the right and down, in percent of its size.
+        along: Option<[f64; 2]>,
+        /// Whether it can go through the ground. Without it, it stops above that.
+        through: Option<bool>,
+    }
+
+    /// Looks from where all of the scene can be seen, or all of what is chosen, in the same
+    /// direction. The project stays as it is.
+    App "view.fit" -> NOTHING, See, Quick, ["모두 보이게", "See all of it"] when ["scene"],
+    FitView {
+        /// What has to be seen.
+        what: String where ["all", "chosen"],
     }
 
     /// Takes something from the library in hand. The next press on a picture puts it there.

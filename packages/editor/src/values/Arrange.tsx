@@ -11,6 +11,9 @@ const SPOTS = {
 } as const;
 const WITH = { all: "All of them", first: "The first one", floor: "0" } as const;
 
+/** So many more are made at once. The engine says the same. */
+const MOST = 10_000;
+
 /** Puts what is chosen into the scene once more, lines it up and spaces it evenly. */
 export function Arrange({ count }: { count: number }) {
   const [times, setTimes] = useState("2");
@@ -24,6 +27,8 @@ export function Arrange({ count }: { count: number }) {
   const step = whole ? Number(far) / (more || 1) : Number(far);
   const wrong = () => {
     if (!(more >= 1)) return "A row has two or more";
+    if (!Number.isInteger(more)) return "Say how many as a whole number";
+    if (more > MOST) return `A row of ${times} is too long: at most ${MOST + 1}`;
     // All of them would stand in the same place, and nobody would see it.
     if (Number(far) === 0) return "Say how many meters";
   };

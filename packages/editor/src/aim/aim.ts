@@ -12,7 +12,14 @@ export type Kind = Mover | "around" | "lens";
 export type Aimed = { p: Point; e: Point; lens: number };
 
 /** What a hand began with: the camera, and where what is under the hand is, if anything is. */
-export type Start = { sight: Sight; is: Aimed; spot: Spot; hit: Point | undefined };
+export type Start = {
+  sight: Sight;
+  is: Aimed;
+  spot: Spot;
+  hit: Point | undefined;
+  /** Which way what is there looks. */
+  normal?: Point | undefined;
+};
 
 /**
  * So near it comes to something and no nearer, in meters ahead. What is nearer than 0.1 cannot be
@@ -97,11 +104,28 @@ export function shifted({ sight, is, spot, hit }: Start, to: Spot): Aimed {
   return { ...is, p: is.p.map((x, i) => tidy(x + (a[i] ?? 0) - (b[i] ?? 0))) as Point };
 }
 
+const dot = (a: Point, b: Point) => a.reduce((sum, x, i) => sum + x * (b[i] ?? 0), 0);
+
+/**
+ * How far before something flat it has to stop that is seen from the side, such as the ground.
+ * Any nearer, and an edge of the picture would be behind it.
+ */
+function besideOf({ right, up, back }: Sight, way: Point, normal: Point): number {
+  const toward = -dot(way, normal);
+  const side = Math.sign(toward) || 1;
+  const deep = side * dot(back, normal) + Math.abs(dot(right, normal)) + Math.abs(dot(up, normal));
+  return (STOPS * Math.max(deep, 0)) / Math.max(Math.abs(toward), 0.001);
+}
+
 /**
  * Goes towards what is under the hand, or away from it, by a part of how far that is. `by` below
  * 0 is nearer, as with a wheel. It stops before it, unless it may go `through`.
  */
-export function nearer({ sight, is, spot, hit }: Start, by: number, through = false): Aimed {
+export function nearer(
+  { sight, is, spot, hit, normal }: Start,
+  by: number,
+  through = false,
+): Aimed {
   const plane = { through: ahead(is, forwardOf(sight.q), NOTHING), normal: sight.back };
   const to = hit ?? meets(sight, plane, spot, Number.POSITIVE_INFINITY);
   if (!to) return is;
@@ -111,7 +135,8 @@ export function nearer({ sight, is, spot, hit }: Start, by: number, through = fa
   const unit = way.map((x) => x / far) as Point;
   // One that is nearer than that already stays where it is.
   const depth = -unit.reduce((sum, x, i) => sum + x * (sight.back[i] ?? 0), 0);
-  const least = Math.min(far, STOPS / Math.max(depth, 0.1));
+  const before = Math.max(STOPS / Math.max(depth, 0.1), normal ? besideOf(sight, unit, normal) : 0);
+  const least = Math.min(far, before);
   const left = through ? far - (1 - Math.exp(by * 0.001)) * Math.max(far, 1) : far * 1.001 ** by;
   return { ...is, p: ahead(is, unit, far - (through ? left : Math.max(left, least))) };
 }

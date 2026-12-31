@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use kino_document::{PlacementId, Project, SceneId, View};
 use kino_frame::{
-    Behind, Camera, Finish, Light, Moment, PaintKey, Place, Surface, Thing, white_at,
+    Behind, Camera, Finish, Light, Moment, PaintKey, Place, Surface, Thing, possible, white_at,
 };
 use kino_math::color::{Space, light};
 use kino_math::{Quat, Time, add, dot, sqrt, unit};
@@ -35,6 +35,12 @@ pub const DOWN: [f64; 4] = [
 #[must_use]
 pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], aspect: f64) -> View {
     let mut places: Vec<[f64; 3]> = Vec::new();
+    // Mountains far away would make dots of all the others, unless there is nothing else.
+    let mut here = project
+        .placements
+        .iter()
+        .filter(|(_, (at, _))| *at == scene);
+    let some = here.any(|(id, _)| !is_back(project, *id));
     let all = project.placements.values();
     let along = all.filter(|(at, is)| *at == scene && is.parent.is_some());
     // All at once, because everything in a long chain needs all that is before it.
@@ -42,7 +48,7 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
     let beginning = |stills| Standing::with(kept, project, scene, stills, Time::default());
     let standing = stills.as_deref().map(beginning);
     for (id, (at, placement)) in &project.placements {
-        if *at != scene {
+        if *at != scene || (some && is_back(project, *id)) {
             continue;
         }
         let within = standing.as_ref().map(|all| all.along(placement));
@@ -72,14 +78,18 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
     all_of_these(&places, q, aspect, 10.0)
 }
 
+/// Whether it belongs to what is behind everything.
+fn is_back(project: &Project, id: PlacementId) -> bool {
+    let one = project.placements.get(&id);
+    let entity = one.and_then(|(_, one)| project.entities.get(&one.entity));
+    entity.is_none_or(|is| &*is.category == "background")
+}
+
 /// The corners of everything that is seen in `scene`, at many moments of it. Of a background
 /// there are none: a floor or a sky is as large as it likes, and all the others would be dots.
 fn all_the_time(kept: &mut Kept, project: &Project, scene: SceneId, places: &mut Vec<[f64; 3]>) {
-    let back = |is: &SceneMoment, thing: &Thing| {
-        let one = project.placements.get(&is.numbers[thing.number as usize]);
-        let entity = one.and_then(|(_, one)| project.entities.get(&one.entity));
-        entity.is_none_or(|is| &*is.category == "background")
-    };
+    let back =
+        |is: &SceneMoment, thing: &Thing| is_back(project, is.numbers[thing.number as usize]);
     let mut put = |is: &SceneMoment, things: &[Thing]| {
         for thing in things.iter().filter(|thing| thing.seen && !back(is, thing)) {
             places.extend(corners(is, thing));
@@ -162,8 +172,7 @@ fn all_of_these(places: &[[f64; 3]], q: [f64; 4], aspect: f64, least: f64) -> Vi
         lens: 35.0,
         sensor: [36.0, 20.25],
         across: Some((1.2 * far[0]).max(1.2 * far[1] * aspect).max(least)),
-        cut: None,
-        unknown: Default::default(),
+        ..View::default()
     }
 }
 
@@ -238,7 +247,7 @@ impl SceneMoment {
             return false;
         };
         self.fit(&mut camera);
-        camera.ev = self.moment.ev;
+        camera.ev = possible(self.moment.ev - view.brighter);
         (self.moment.camera, self.camera) = (camera, Some(view));
         true
     }

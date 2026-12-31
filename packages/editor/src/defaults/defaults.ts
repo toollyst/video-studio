@@ -278,6 +278,7 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (!isWhole(ghosts.count, 10)) return '"editor/ghosts/count" goes from 1 to 10';
   if (!isWhole(ghosts.every, 240)) return '"editor/ghosts/every" goes from 1 to 240';
   if (!(snap.grid >= 0 && snap.grid <= 100)) return '"editor/snap/grid" goes from 0 to 100';
+  if (!(hand.away >= 1 && hand.away <= 1000)) return '"editor/hand/away" goes from 1 to 1000';
   if (!(hand.time >= 0 && hand.time <= 100)) return '"editor/hand/time" goes from 0 to 100';
   if (!(all.editor.fastest >= 1)) return '"editor/fastest" is 1 or more';
   if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';

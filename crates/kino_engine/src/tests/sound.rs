@@ -371,3 +371,32 @@ fn what_is_not_what_it_was_is_not_heard() {
         assert!(said.len() == all && said[0].contains(why), "{said:?}");
     }
 }
+
+/// Whoever listens here hears only the tracks that are to be heard alone, and a file has all.
+#[test]
+fn a_track_is_heard_alone_only_here() {
+    let (mut project, film) = world(&mut Dice(5), 0);
+    let first = project.rows.values().find_map(|(_, row)| match row {
+        Row::Sound(sound) => Some(sound.track),
+        _ => None,
+    });
+    let audio = &mut project.films.get_mut(&film).unwrap().audio;
+    let mut other = audio.tracks[0].clone();
+    other.id = Default::default();
+    audio.tracks.push(other);
+    let count = |project: &Project, solo| {
+        let how = (RATE, Depth::Sixteen);
+        SoundFile::made(project, film, None, how, solo)
+            .unwrap()
+            .sounds
+    };
+    assert_eq!([false, true].map(|solo| count(&project, solo)), [2, 2]);
+    let tracks = &mut project.films.get_mut(&film).unwrap().audio.tracks;
+    tracks.last_mut().unwrap().solo = true;
+    assert_eq!([false, true].map(|solo| count(&project, solo)), [2, 0]);
+    let tracks = &mut project.films.get_mut(&film).unwrap().audio.tracks;
+    tracks
+        .iter_mut()
+        .for_each(|is| is.solo = Some(is.id) == first);
+    assert_eq!([false, true].map(|solo| count(&project, solo)), [2, 1]);
+}

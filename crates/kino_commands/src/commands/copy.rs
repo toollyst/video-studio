@@ -63,8 +63,8 @@ struct InShot {
 fn duplicate(work: &mut Work, args: DuplicatePlacements) -> Done {
     let times = args.times.unwrap_or(1);
     if !(1..=MOST).contains(&times) {
-        let why = format!("\"times\" is {times}, which is not from 1 to {MOST}");
-        return Err(Refusal::range(why));
+        let why = format!("{times} more of them cannot be made at once");
+        return Err(Refusal::range(why).fix(format!("\"times\" is from 1 to {MOST}")));
     }
     let these = &args.placements;
     let Some(here) = Here::of(work, these, args.t, args.film_t)? else {

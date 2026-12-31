@@ -131,6 +131,7 @@ impl Engine {
     }
 
     /// All that is heard in a film as it is now, or in a part of it, without what is being dragged.
+    /// With `solo` only the tracks that somebody listens to alone, if there are any.
     ///
     /// # Errors
     /// When there is no such film or part of it, or it has no frames.
@@ -138,12 +139,12 @@ impl Engine {
         &self,
         film: FilmId,
         part: &Part,
-        rate: u32,
-        depth: Depth,
+        (rate, depth): (u32, Depth),
+        solo: bool,
     ) -> Result<SoundFile, String> {
         let (_, frames) = frames_of(&self.project, film).map_err(|refusal| refusal.say)?;
         let parts = part.of(&frames)?;
-        SoundFile::new(&self.project, film, Some(&parts), rate, depth)
+        SoundFile::made(&self.project, film, Some(&parts), (rate, depth), solo)
     }
 
     /// Asks for all pictures on the surfaces of the frame `n` of the file, and gives whether they are there.

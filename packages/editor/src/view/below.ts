@@ -21,31 +21,57 @@ export function useBelow(ask: (at: Place) => Promise<Answers["view.pick"]> | und
   const asks = useSteady(ask);
   const [below] = useState(() => {
     const hit = new Value<Below | undefined>(undefined);
+    /** Whether the mouse is over a picture in which somebody can look around. */
+    const near = new Value(false);
     let at: Place | undefined;
     let isAsking = false;
     let isHeld = false;
+    /** The place that `hit` is about, as long as the picture is the same. */
+    let known: Place | undefined;
+    const hitIn = (said: Answers["view.pick"] | undefined, isPlan?: boolean): Below | undefined => {
+      const now = said && "hits" in said ? said.hits[0] : undefined;
+      return now && { ...now, far: isPlan ? undefined : now.distance };
+    };
     const over = async (to: Place | undefined) => {
       at = to;
+      near.value = to !== undefined && !to.isPlan;
       if (isAsking) return;
       isAsking = true;
       let last: Place | undefined;
       do {
         last = at;
         const said = last && !isHeld ? await asks(last)?.catch(() => undefined) : undefined;
-        const now = said && "hits" in said ? said.hits[0] : undefined;
-        const far = last?.isPlan ? undefined : now?.distance;
-        if (now || hit.value) hit.value = now && { ...now, far };
+        const now = hitIn(said, last?.isPlan);
+        if (now || hit.value) hit.value = now;
+        known = last === at ? last : undefined;
       } while (last !== at);
       isAsking = false;
     };
     /** Something else can be there by now. */
-    const again = () => over(at && { ...at });
+    const again = () => {
+      known = undefined;
+      return over(at && { ...at });
+    };
+    /**
+     * What is at this place. A hand can come there and take hold before anybody asked, and then
+     * it is what it holds a little later.
+     */
+    const there = (place: Place): (Below | undefined) | Promise<Below | undefined> => {
+      const { spot, isPlan } = place;
+      if (known && known.isPlan === isPlan && known.spot.every((x, i) => x === spot[i])) {
+        return hit.value;
+      }
+      return (asks(place) ?? Promise.resolve(undefined)).then(
+        (said) => hitIn(said, isPlan),
+        () => undefined,
+      );
+    };
     /** Nobody wants to know it as long as a hand is there. */
     const hold = (is: boolean) => {
       isHeld = is;
       if (!is) again();
     };
-    return { hit, over, again, hold };
+    return { hit, near, over, again, there, hold };
   });
   return below;
 }

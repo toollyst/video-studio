@@ -357,7 +357,7 @@ function Shake({ span, values, about, tell }: ShakeProps) {
         <Numbers
           key={name}
           about={String(span?.span ?? 0)}
-          as={name === "roll" ? "angle" : "number"}
+          as={name === "roll" ? "angle" : name === "size" ? "percent" : "number"}
           labels={[label]}
           values={[span ? is : Number.NaN]}
           show={round}

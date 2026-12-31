@@ -226,7 +226,16 @@ fn seen(project: &Project, id: PlacementId, layer: &Layer) -> Done<(Layer, Vec<S
     };
     let (mut is, mut gone) = (layer.clone(), Vec::new());
     if kino_evaluate::follows(layer) {
-        let why = format!("the layer \"{name}\" follows something, which no path can say");
+        let who = match &**name {
+            "" => project
+                .placements
+                .get(&id)
+                .map_or_else(String::new, |(scene, _)| {
+                    project.call(Place::Placement(*scene, id))
+                }),
+            name => format!("the layer \"{name}\""),
+        };
+        let why = format!("{who} follows something, which no path can say");
         return Err(bad(why).fix("let it stop following first, or keep the layer"));
     }
     // Whatever else can say where it is or how it is turned.

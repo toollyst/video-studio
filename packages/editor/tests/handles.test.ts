@@ -18,7 +18,14 @@ function sight(p: Point, turn: number, down: number, isPlan: boolean): Sight {
   const high = isPlan ? between(1, 40) : between(0.1, 0.6);
   const wide = high * 1.78;
   return {
-    ...{ p, q: [0, 0, 0, 1], lens: 35, sensor: [36, 20.25], across: isPlan ? wide * 2 : null },
+    ...{
+      p,
+      q: [0, 0, 0, 1],
+      lens: 35,
+      sensor: [36, 20.25],
+      across: isPlan ? wide * 2 : null,
+      brighter: 0,
+    },
     right: [c * wide, 0, -s * wide],
     up: [-s * u * high, v * high, -c * u * high],
     back: [s * v, u, c * v],

@@ -251,12 +251,14 @@ fn overlays(is: &SceneMoment) -> Json {
 pub fn camera(is: &SceneMoment, aspect: f64) -> Json {
     let view = is.camera.as_ref();
     view.map_or(Is::Nothing.into(), |view| {
-        sight(view, &is.moment.camera, aspect)
+        let brighter = is.moment.ev - is.moment.camera.ev;
+        sight(view, &is.moment.camera, aspect, Some(brighter))
     })
 }
 
-/// The camera of this view. `null` when it sees nothing.
-pub fn sight(view: &View, camera: &Camera, aspect: f64) -> Json {
+/// The camera of this view, and by how many stops it is brighter than its scene, when that is known.
+/// `null` when it sees nothing.
+pub fn sight(view: &View, camera: &Camera, aspect: f64, brighter: Option<f64>) -> Json {
     let sides = camera.sides(aspect);
     sides.map_or(Is::Nothing.into(), |[right, up, back]| {
         object([
@@ -265,6 +267,7 @@ pub fn sight(view: &View, camera: &Camera, aspect: f64) -> Json {
             ("lens", view.lens.write()),
             ("sensor", view.sensor.write()),
             ("across", view.across.write()),
+            ("brighter", brighter.write()),
             ("right", right.write()),
             ("up", up.write()),
             ("back", back.write()),

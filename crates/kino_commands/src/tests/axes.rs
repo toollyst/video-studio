@@ -135,6 +135,14 @@ const THROWN: [(f64, [f64; 3]); 4] = [
 fn only_what_is_changed_along_one_axis_moves() {
     let (mut world, scene, id) = world(these(&[&format!("{COVERS},{}", path(&THROWN))]), false, "");
     into(&mut world, "motion.toAxes", id, 0).unwrap();
+    // What asks for a path says what it is about by its name, and what makes one.
+    let args = format!(r#"{{"placement":"{id}"}}"#);
+    let no = world.run("motion.evenSpeed", &args).unwrap_err();
+    let who = world
+        .project
+        .call(kino_document::Place::Placement(scene, id));
+    assert_eq!(no.say, format!("{who} has no path"));
+    assert!(no.fix.unwrap().contains("motion.toPath"));
     let was = world.project.clone();
     let one = &layers(&was, id)[0].going().unwrap().y.keys;
     let before = |t: i64| place(&was, id, t);

@@ -897,7 +897,7 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   if (as === "pictures" || ask.of === "pictures") {
     return void add(measures((says) => new PicturesWork(about, source, says)));
   }
-  const all = as === "video" ? soundsOf(engine, ask, 24) : undefined;
+  const all = as === "video" ? soundsOf(engine, ask, false) : undefined;
   const sounds = all?.files.size ? all : undefined;
   const into = how.sound === "FLAC" ? "flac" : (`${how.noise}` as const);
   const open = async ({ name, level }: Codec) => {
@@ -909,9 +909,16 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   add(measures((says) => new VideoWork(about, source, says, how, open, mix)));
 }
 
-/** What is heard in a film or a part of it as it is now, and the files for that. */
-function soundsOf(engine: Engine, { film, shots, from, to }: PartOfFilm, bits: number): SoundsOf {
-  const [list, paths] = engine.soundList(film, bits, shots, from, to);
+/**
+ * What is heard in a film or a part of it as it is now, and the files for that. Only who listens
+ * here hears some tracks alone.
+ */
+function soundsOf(
+  engine: Engine,
+  { film, shots, from, to }: PartOfFilm,
+  listens: boolean,
+): SoundsOf {
+  const [list, paths] = engine.soundList(film, listens, shots, from, to);
   // Asked for at once, because another project can be open by the time they are needed.
   const find = async (all: string[]) => {
     for (const path of all) {
@@ -926,8 +933,7 @@ function addSounds(
   engine: Engine,
   { id, title, as, ...part }: { id: string; title: string } & Sounded,
 ): Refused | undefined {
-  // Every browser plays 16 bits, and not every one more.
-  const sounds = soundsOf(engine, part, as === "listen" ? 16 : 24);
+  const sounds = soundsOf(engine, part, as === "listen");
   jobs.add({ id, kind: "export", title, total: 0 }, (says) => {
     const into = as === "flac" ? ".flac" : ".wav";
     return new SoundWork(sounds, says, into, () => new Reader(needMedia()));
@@ -986,7 +992,8 @@ function readPictures(engine: Engine): void {
     },
   };
   for (const one of all) {
-    const about = { id: newId("jb"), kind: "import", title: "Read a picture", total: 0 } as const;
+    const title = `Read ${one.name || "a picture"}`;
+    const about = { id: newId("jb"), kind: "import", title, total: 0 } as const;
     reading.add(about.id);
     const read = () => {
       part = media?.promise ?? part ?? needMedia();

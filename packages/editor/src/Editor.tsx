@@ -64,6 +64,7 @@ import { pathInWorld } from "./move/frame.ts";
 import { type Moment, pathsOf, type Turn } from "./move/hand.ts";
 import { type Chosen, into, goesInto as intoOf, layerNames, layersIn } from "./move/layer.ts";
 import { choosing, chosenOn, type OnPath } from "./move/path.ts";
+import type { Spot } from "./move/plane.ts";
 import { useHands } from "./move/useHands.ts";
 import {
   byId,
@@ -101,7 +102,17 @@ import { useKeys } from "./useKeys.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
-import { type Around, around, beginning, nearer, turned } from "./view/around.ts";
+import {
+  type Around,
+  around,
+  beginning,
+  farFrom,
+  fitted,
+  type Limits,
+  nearer,
+  slid,
+  turned,
+} from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { CardNotice } from "./view/CardNotice.tsx";
@@ -111,6 +122,7 @@ import { Picture, type Shared } from "./view/Picture.tsx";
 import { usualQuality } from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
+import { useLimits } from "./view/useLimits.ts";
 import { useSettings } from "./view/useSettings.ts";
 import { View } from "./view/View.tsx";
 
@@ -561,7 +573,28 @@ export function Editor() {
     setTime(inScene);
   }
 
-  function lookAround(change: (from: Around) => Around) {
+  /** From where all of it is seen, or what is chosen, as one looks now. */
+  async function fitView({ what }: Args["view.fit"]) {
+    const { camera: sight } = look;
+    const engine = running.current;
+    if (!engine || !inView || !sight) return refused("badValue", "no scene is seen");
+    const placements = picked.map(({ id }) => id);
+    const isAll = what === "all";
+    if (!isAll && placements.length === 0)
+      return refused("badValue", "nothing in this scene is chosen");
+    const [width, height] = shapeOf(settings?.size);
+    const t = "t" in look ? look.t : at;
+    const shot = "shot" in look ? look.shot : undefined;
+    const some = isAll ? {} : { t, shot, placements };
+    const ask = { scene: inView, ...some, q: sight.q, aspect: width / height };
+    const said = await engine.ask("view.plan", ask);
+    if ("refused" in said) return said;
+    const { p, across } = said;
+    if (across !== null) lookAround((from) => fitted(from, p, farFrom(across, sight)));
+  }
+
+  /** With `through` it can go through the ground. */
+  function lookAround(change: (from: Around, limits: Limits) => Around, through = false) {
     if (!inView || !(isFree || look.camera)) return refused("badValue", "no scene is seen");
     if (!isFree) enterScene(inView, "");
     setFree((old) => {
@@ -570,7 +603,8 @@ export function Editor() {
       const seenShot = "shot" in look ? look.shot : undefined;
       const before = from?.before ?? { show, time: inScene(time) };
       const t = from ? from.t : flicks(inScene(time).seconds);
-      return { scene: inView, at: change(at), before, shot: from ? from.shot : seenShot, t };
+      const until = through ? { all: limits.current.all } : limits.current;
+      return { scene: inView, at: change(at, until), before, shot: from ? from.shot : seenShot, t };
     });
   }
 
@@ -663,6 +697,11 @@ export function Editor() {
         setBaked(said.baked);
         setGone(said.targetGone?.length ?? 0);
         setLeftOut(said.left);
+        // Then it can look as if the button did nothing at all.
+        const [kept] = said.left ?? [];
+        if (kept && !said.changed.length && !name.startsWith("drag.")) {
+          refuse(`Nothing changed: ${kept.why}`, true);
+        }
         if (name === "placement.duplicate" || name === "drag.commit")
           changed.current = said.changed;
         return said;
@@ -1034,10 +1073,20 @@ export function Editor() {
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
   const seenNow = moment(n);
+  const [wide, high] = shapeOf(settings?.size);
   const below = useBelow(({ spot: point, aspect, isPlan }) => {
     const now = playing ? undefined : moment(n, isPlan ? plan.eye : undefined);
     return now && engine?.ask("view.pick", { ...now.ask, point, aspect });
   });
+  const isNear = useValue(below.near) && !playing;
+  const seenFrom = useMemo(() => look.camera && around(look.camera).eye, [look.camera]);
+  const limits = useLimits(
+    engine,
+    inView,
+    isFree ? free.at.eye : (isNear && seenFrom) || undefined,
+    (from) => moment(n, from),
+    { sight: look.camera, aspect: wide / high },
+  );
   // Then something else is there.
   // biome-ignore lint/correctness/useExhaustiveDependencies: these say so
   useEffect(() => void below.again(), [look, plan.eye, swapped]);
@@ -1170,8 +1219,17 @@ export function Editor() {
       }
       seeCamera(id || (shot?.camera ?? ""));
     },
-    "view.look": ({ x, y, nearer: by }) =>
-      lookAround((from) => nearer(turned(from, x ?? 0, y ?? 0), by ?? 0)),
+    "view.look": ({ x, y, nearer: by, along, through }) =>
+      lookAround((from, limits) => {
+        const now = turned(from, x ?? 0, y ?? 0, undefined, limits);
+        const near = nearer(now, by ?? 0, undefined, limits);
+        const [right, down] = along ?? [0, 0];
+        const to: Spot = [right / 100, down / 100];
+        return along && look.camera
+          ? slid(near, look.camera, [[0, 0], to], undefined, limits)
+          : near;
+      }, through ?? false),
+    "view.fit": fitView,
     "view.back": () =>
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
     "placement.hold": ({ entity }) =>

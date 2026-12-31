@@ -127,7 +127,7 @@ fn one_layer_is_what_it_always_was() {
                 ", flat: None",
                 ", stripes: false",
                 ", all_across: false",
-                ", across: None, cut: None",
+                ", across: None, cut: None, brighter: 0.0",
             ]
             .iter()
             .fold(is, |is, new| is.replace(new, ""))

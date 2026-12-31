@@ -151,6 +151,8 @@ shaped! {
         across: Shape::Number => maybe,
         /// What is higher than this is not seen in a plan.
         cut: Shape::Number => maybe,
+        /// By how many stops it is brighter than its scene says.
+        brighter: Shape::Number => maybe,
     ]);
     Speed = FRACTION;
     GoTo = Shape::Group(group![

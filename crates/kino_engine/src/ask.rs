@@ -334,7 +334,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         "words.missing" => {
             let language = WordsMissing::read(args)?.language;
-            if language.is_empty() {
+            if language.trim().is_empty() {
                 return Err(Refusal::bad("\"language\" is empty"));
             }
             let are = project.words(&language);
@@ -954,6 +954,8 @@ mod tests {
         assert_eq!(places, Some(&*wanted.join(",")));
         let none = r#"{"all":103,"missing":0,"single":3,"where":[]}"#;
         assert_eq!(ask("ko"), none);
+        // Whoever types it does not look at large letters and spaces.
+        assert_eq!(ask(" KO "), none);
         assert!(ask("en-US").contains(r#""missing":100"#));
         assert!(ask("").contains(r#""badValue""#));
     }
