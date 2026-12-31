@@ -1089,7 +1089,13 @@ impl<'a> Standing<'a> {
                     (far.map(|far| far.max(0.0)), why.or(behind))
                 };
                 let mut why = Vec::new();
-                lens.focus_m = rig::focus(focus, known.time, on, &mut why);
+                let nearest = (Camera {
+                    focus_m: Some(0.0),
+                    ..*lens
+                })
+                .sharp_at();
+                let nearest = nearest.unwrap_or_default();
+                lens.focus_m = rig::focus(focus, known.time, nearest, on, &mut why);
                 why.retain(|why| !say.contains(why));
                 say.extend(why);
             }

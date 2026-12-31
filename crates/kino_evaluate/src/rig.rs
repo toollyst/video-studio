@@ -519,10 +519,13 @@ pub fn focus_weights(all: &[Focus], time: Time) -> Vec<f64> {
 }
 
 /// How far away it is sharp, in metres. `on` says where a target is, seen along the way that the
-/// camera looks, or why nobody knows.
+/// camera looks, or why nobody knows. From one to another it goes evenly in 1 / distance, which is
+/// how a lens turns and how wide the circles are that it makes: in metres nearly all of the way to
+/// something far away would be over at once. `nearest` is as close as this lens gets.
 pub(crate) fn focus(
     all: &[Focus],
     time: Time,
+    nearest: f64,
     on: impl Fn(&Focus) -> (Option<f64>, Option<String>),
     say: &mut Vec<String>,
 ) -> Option<f64> {
@@ -545,8 +548,12 @@ pub(crate) fn focus(
         found.extend(far.map(|far| (n, far, w)));
     }
     let first = found.first().map(|(_, far, _)| *far);
-    let all = covering(found);
+    let mut all = covering(found);
+    all.retain(|(.., much)| *much != 0.0);
+    if all.len() < 2 {
+        return all.first().map(|(_, far, _)| *far).or(first);
+    }
     let much: f64 = all.iter().map(|(.., much)| much).sum();
-    let sum: f64 = all.iter().map(|(_, far, much)| far * much).sum();
-    if much == 0.0 { first } else { Some(sum / much) }
+    let near = |(_, far, much): &(usize, f64, f64)| much / f64::max(*far, nearest);
+    Some(much / all.iter().map(near).sum::<f64>())
 }

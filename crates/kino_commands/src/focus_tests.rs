@@ -116,6 +116,28 @@ fn it_goes_over_from_one_to_the_next() {
     assert_eq!(world.sharp(5 * SECOND, |_| [0.0; 3])[0], 4.0);
 }
 
+/// Everything endlessly far away gets softer or sharper by as much in each frame, however far it
+/// goes. In metres it would nearly all happen in the first one.
+#[test]
+fn it_goes_over_evenly_however_far_that_is() {
+    for (near, far) in [(2, 20), (2, 100_000), (100_000, 2)] {
+        let mut world = world(FAST);
+        world.focus(&format!(r#""distance":{near}"#)).unwrap();
+        let args = format!(r#""distance":{far},"t":{SECOND},"blend":{SECOND}"#);
+        world.focus(&args).unwrap();
+        // The circles are as wide as this says.
+        let wide = |t: i64| 1.0 / world.sharp(t, |_| [0.0; 3])[0];
+        let (from, to) = (wide(SECOND), wide(2 * SECOND));
+        for n in 1..24 {
+            // How the change begins and ends softly.
+            let part = f64::from(n) / 24.0;
+            let part = part * part * part * (part * (part * 6.0 - 15.0) + 10.0);
+            let is = (wide(SECOND + i64::from(n) * SECOND / 24) - from) / (to - from);
+            assert!((is - part).abs() < 1e-9, "{near} {far} {n}: {is} {part}");
+        }
+    }
+}
+
 #[test]
 fn it_is_sharp_at_a_point_of_what_turns_and_grows() {
     let mut world = world(FAST);
