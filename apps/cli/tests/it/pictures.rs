@@ -25,7 +25,8 @@ const MOTION: &str =
     "scenes/sc_01kdvdna02e008000000000002/motion/pl_01kdvdna0ae00800000000000a.json";
 
 /// The program, called with these words: `{}` is the project with two shots, and `~` is a space
-/// in a name.
+/// in a name. With a graphics card a frame is the mean of many pictures when nobody says anything,
+/// and what is compared here has one everywhere.
 pub fn kino(folder: &Path, words: &str) -> Command {
     let mut kino = Command::new(env!("CARGO_BIN_EXE_kino"));
     let project = root().join("tests/projects/two-shots");
@@ -35,6 +36,9 @@ pub fn kino(folder: &Path, words: &str) -> Command {
             "{}" => kino.arg(&project),
             _ => kino.arg(word.replace('~', " ")),
         };
+        if ["picture", "pictures", "video"].contains(&word) && !words.contains("--look") {
+            kino.args(["--look", "draft"]);
+        }
     }
     kino
 }
