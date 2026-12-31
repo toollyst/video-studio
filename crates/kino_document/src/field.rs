@@ -301,7 +301,7 @@ pub fn renew_record(to: &mut dyn Record, json: Json, notes: &mut Notes) -> Read 
 pub fn write_record(record: &dyn Record) -> Json {
     let usual = usual(record);
     let (fields, unknown) = record.all();
-    let mut to = Vec::new();
+    let mut to = Vec::with_capacity(fields.len() + unknown.len());
     for ((column, field), usual) in record.columns().iter().zip(fields).zip(&*usual) {
         let json = field.write();
         if column.needed || json != *usual {

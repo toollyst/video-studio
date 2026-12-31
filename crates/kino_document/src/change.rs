@@ -216,7 +216,7 @@ impl Project {
         let at = change.at();
         let back = match self.quickly(&change) {
             Some((back, _)) => back,
-            None => self.slowly(change)?,
+            None => self.slowly(change, None)?,
         };
         self.marks.add(Some(at));
         Ok(back)
@@ -232,14 +232,21 @@ impl Project {
             self.marks.add(Some(at));
             return Ok(done);
         }
+        if matches!(change, Change::Create { .. } | Change::Delete { .. }) {
+            return Ok((self.apply(change.clone())?, true));
+        }
         let before = self.record(&at);
-        let back = self.slowly(change.clone())?;
+        let back = self.slowly(change.clone(), before.as_ref())?;
         self.marks.add(Some(at));
         Ok((back, self.record(&at) != before))
     }
 
-    /// Writes, changes and reads the whole record.
-    pub(crate) fn slowly(&mut self, change: Change) -> Result<Change, Problem> {
+    /// Writes, changes and reads the whole record. It is `known` when somebody wrote it already.
+    pub(crate) fn slowly(
+        &mut self,
+        change: Change,
+        known: Option<&Json>,
+    ) -> Result<Change, Problem> {
         match change {
             Change::Parts { at, swaps } => Ok(self.swap(at, &swaps)?.0),
             Change::Create { at, is } => {
@@ -250,7 +257,7 @@ impl Project {
                     }
                     Place::Shot(_, id) => self.shots.contains_key(&id),
                     Place::Row(_, id) => self.rows.contains_key(&id),
-                    _ => self.record(&at).is_some(),
+                    _ => self.has(at),
                 };
                 if taken {
                     return Err(wrong(format!("{} is already used", at.what())));
@@ -261,7 +268,7 @@ impl Project {
                 Ok(Change::Delete { at })
             }
             Change::Delete { at } => {
-                let is = self.there(&at, &[])?;
+                let is = self.there(&at, &[], known)?;
                 match at {
                     Place::Project => return Err(wrong("a project cannot delete itself")),
                     Place::Entity(id) => _ = self.entities.remove(&id),
@@ -285,7 +292,7 @@ impl Project {
             Change::Set { at, ref path, .. } => {
                 whole(&at, path, true)?;
                 let lists = path.iter().rposition(|step| matches!(step, Step::At(_)));
-                let mut json = self.there(&at, &path[..lists.map_or(0, |at| at + 1)])?;
+                let mut json = self.there(&at, &path[..lists.map_or(0, |at| at + 1)], known)?;
                 let is_order = path[0] == Step::Field("order");
                 let back = inside(&mut json, &path.clone(), change)?;
                 self.put(&at, json)?;
@@ -298,7 +305,7 @@ impl Project {
             | Change::Remove { at, ref path, .. }
             | Change::Move { at, ref path, .. } => {
                 whole(&at, path, false)?;
-                let mut json = self.there(&at, path)?;
+                let mut json = self.there(&at, path, known)?;
                 let back = inside(&mut json, &path.clone(), change)?;
                 self.put(&at, json)?;
                 Ok(back)
@@ -374,9 +381,10 @@ impl Project {
     }
 
     /// What is usual and stands on the way to a list is written out, so that it can be changed.
-    fn there(&self, at: &Place, path: &[Step]) -> Result<Json, Problem> {
+    fn there(&self, at: &Place, path: &[Step], known: Option<&Json>) -> Result<Json, Problem> {
         let none = || wrong(format!("there is no {}", at.what()));
-        let mut json = self.record(at).ok_or_else(none)?;
+        let is = known.cloned().or_else(|| self.record(at));
+        let mut json = is.ok_or_else(none)?;
         if !path.is_empty()
             && let Some(mut record) = self.copy(*at)
         {

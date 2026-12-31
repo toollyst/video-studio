@@ -323,19 +323,23 @@ fn what_is_round_looks_the_same_way_on_both_sides_of_a_line() {
             for (from, to) in [(0, 1), (1, 2), (2, 0)] {
                 let mut ends = [triangle[from], triangle[to]];
                 ends.sort_unstable_by_key(|at| place[*at as usize]);
-                // As the graphics card has it, some way from one to the other.
-                let [a, b] = ends.map(|at| mesh.normals[at as usize].map(f64::from));
-                let on = |part: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * part);
-                let is = [0.05, 0.5, 0.95].map(|part| unit(on(part)).unwrap());
+                let is = ends.map(|at| mesh.normals[at as usize]);
                 lines.push((ends.map(|at| place[at as usize]), is));
             }
         }
         let mut order: Vec<_> = (0..).zip(&lines).map(|(n, one)| (one.0, n)).collect();
         order.sort_unstable();
+        // As the graphics card has it, some way from one to the other.
+        let looks = |ends: [[f32; 3]; 2]| {
+            let [a, b] = ends.map(|one| one.map(f64::from));
+            let on = |part: f64| [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * part);
+            [0.05, 0.5, 0.95].map(|part| unit(on(part)).unwrap())
+        };
         for same in order.chunk_by(|a, b| a.0 == b.0) {
-            let looks = |n: usize| lines[same[n].1].1;
-            for n in 1..same.len() {
-                for (is, other) in looks(n).iter().zip(&looks(0)) {
+            let ends = |n: usize| lines[same[n].1].1;
+            // Most are the same on both sides, and nothing is apart there.
+            for n in (1..same.len()).filter(|n| ends(*n) != ends(0)) {
+                for (is, other) in looks(ends(n)).iter().zip(&looks(ends(0))) {
                     let apart = length(subtract(*is, *other));
                     assert!(apart < 1e-4 || apart > edge, "{called}: {apart}");
                 }

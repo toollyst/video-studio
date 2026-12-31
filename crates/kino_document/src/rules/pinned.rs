@@ -26,7 +26,7 @@ pub fn look(project: &Project, changed: &[Was], out: &mut Vec<Broken>) {
     };
     for (at, before) in changed {
         // Whoever takes away what it is made of, or where it stands, wants that.
-        if project.record(at).is_none() && !is_wanted(project, *at, changed) {
+        if !project.has(*at) && !is_wanted(project, *at, changed) {
             continue;
         }
         let (mut at, mut other) = (*at, false);

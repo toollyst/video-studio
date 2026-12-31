@@ -1306,7 +1306,7 @@ fn the_short_way_to_a_change_ends_where_the_long_way_does() {
             let (at, mut other) = (change.at(), project.clone());
             let before = project.record(&at);
             let quick = project.quickly(&change);
-            let slow = other.slowly(change.clone());
+            let slow = other.slowly(change.clone(), None);
             let differs = other.record(&at) != before;
             if quick.is_some() {
                 short += 1;

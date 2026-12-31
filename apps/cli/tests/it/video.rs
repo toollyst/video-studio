@@ -29,11 +29,14 @@ fn look_alike(folder: &Path, size: &str, pictures: &[(&Vec<u8>, usize)]) {
     for (picture, n) in pictures {
         let words = format!("picture {{}} --frame {n} --size {size} -o a.PNG");
         answer(folder, &words);
-        let png = fs::read(folder.join("a.PNG")).unwrap();
-        let (_, _, rgba) = read_png(Cursor::new(png)).unwrap();
-        let near = psnr(picture, &rgba);
-        assert!(near > 38.0, "{n}: {near}");
+        looks_like(picture, *n, &folder.join("a.PNG"));
     }
+}
+
+fn looks_like(picture: &[u8], n: usize, file: &Path) {
+    let (_, _, rgba) = read_png(Cursor::new(fs::read(file).unwrap())).unwrap();
+    let near = psnr(picture, &rgba);
+    assert!(near > 38.0, "{n}: {near}");
 }
 
 #[test]
@@ -77,8 +80,14 @@ fn a_part_of_a_film_begins_and_ends_where_it_was_told_to() {
         return;
     };
     assert_eq!(part.len(), 20);
-    let part: Vec<_> = part.iter().zip(50..).collect();
-    look_alike(&folder, "1280x720", &part);
+    // Many in a row are the same as each by itself, as another test says, and sooner there.
+    answer(
+        &folder,
+        "pictures {} --from 50 --to 69 --size 1280x720 -o row",
+    );
+    for (picture, n) in part.iter().zip(50..) {
+        looks_like(picture, n, &folder.join(format!("row/film-{n:06}.png")));
+    }
 }
 
 /// The first and the last of three shots: both have the pictures and the sound that they have in
