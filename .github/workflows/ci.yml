@@ -1,314 +1,69 @@
-name: CI
+name: Measure
 
 on:
-  pull_request:
   push:
-    # What comes next is tried on a branch of its own before it goes into main.
-    branches: [main, "try-*"]
-  schedule:
-    # Every third day: caches are thrown away after a week without use.
-    - cron: "23 4 */3 * *"
+    branches: ["try-2"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: true
-
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
-  # A runner without a graphics card is a failure here, not a skipped test.
   KINO_GPU: required
 
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    outputs:
-      code: ${{ steps.look.outputs.code }}
-      range: ${{ steps.look.outputs.range }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: What changed
-        id: look
-        env:
-          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          AFTER: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          if git merge-base "$BEFORE" "$AFTER" >/dev/null 2>&1; then
-            range="$BEFORE..$AFTER"
-            changed=$(git diff --name-only "$(git merge-base "$BEFORE" "$AFTER")" "$AFTER")
-          else
-            range="$AFTER"
-            changed="everything"
-          fi
-          code=false
-          if echo "$changed" | grep -qvE '^$|\.md$|^LICENSE-|^\.github/ISSUE_TEMPLATE/'; then code=true; fi
-          echo "range=$range" >> "$GITHUB_OUTPUT"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "range $range, code $code"
-
-  guard:
-    needs: plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: typos
-      - name: Nothing private in any commit
-        env:
-          RANGE: ${{ needs.plan.outputs.range }}
-        run: cargo xtask guard "$RANGE"
-      - name: Old projects still open the same
-        env:
-          RANGE: ${{ needs.plan.outputs.range }}
-        run: cargo xtask formats "$RANGE"
-      - run: typos
-
-  lint:
-    needs: plan
-    if: needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: cargo-deny,zizmor
-      - run: cargo fmt --all --check
-      - run: cargo xtask layers
-      - run: cargo xtask api --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run lint
-      - run: cargo xtask licenses
-      - run: zizmor .github
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-  rust:
-    needs: plan
-    if: needs.plan.outputs.code == 'true'
+  windows:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
-    # Windows takes 11 to 20 of them, by how fast the machine is that it gets.
-    timeout-minutes: 30
+        how: [as it is, lld, dxc, heap]
+    runs-on: windows-2025
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: false
+          shared-key: none
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest@0.9.154
-      - name: A graphics card made of software, and a second opinion on our films
-        if: runner.os == 'Linux'
-        # The server that has them sometimes sends nothing for minutes. Asking again helps, and
-        # soon.
-        env:
-          QUICK: -o Acquire::http::Timeout=10 -o Acquire::Retries=8
+      - name: What there is
+        shell: pwsh
         run: |
-          for time in 1 2 3; do
-            sudo timeout -k 5 120 sh -c "apt-get $QUICK update -qq && apt-get $QUICK install -yqq --no-install-recommends mesa-vulkan-drivers ffmpeg" && exit
-          done
-          exit 1
-      - run: cargo nextest run --workspace --locked
-        env:
-          KINO_FFMPEG: ${{ runner.os == 'Linux' && 'required' || '' }}
-      - run: cargo xtask times target/nextest/default/junit.xml
-        if: ${{ !cancelled() }}
-      - name: Keep the pictures that are different
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures-${{ matrix.os }}
-          path: target/pictures
-          if-no-files-found: ignore
-
-  web:
-    needs: plan
-    if: needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: wasm-bindgen@0.2.130
-      - run: cargo xtask wasm
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run types
-      - run: pnpm run test
-      - run: pnpm run build
-      - run: cargo xtask sizes
-      - name: Keep the page for its tests
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: page
-          path: apps/web/dist
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-      - name: Keep what may come first
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: first
-          path: target/sizes/first.json
-          if-no-files-found: error
-          retention-days: 1
-          overwrite: true
-      - name: Keep the page for publishing
-        if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: apps/web/dist
-          retention-days: 3
-
-  # The page in a real browser. There are more of these tests with everything the page can do,
-  # so several machines share them.
-  browser:
-    needs: [plan, web]
-    if: needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: ${{ github.event_name == 'schedule' && 45 || 25 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: page
-          path: apps/web/dist
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: first
-          path: target/sizes
-      - id: browser
-        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: kept
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ steps.browser.outputs.version }}
-      - run: pnpm exec playwright install --with-deps --no-shell chromium
-      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.ref == 'refs/heads/main' && steps.kept.outputs.cache-hit != 'true'
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ steps.browser.outputs.version }}
-      - name: A second opinion on the films that the page makes
-        # Installing the browser has just asked which packages there are.
-        env:
-          QUICK: -o Acquire::http::Timeout=10 -o Acquire::Retries=8
+          Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\dxcompiler.dll" | ForEach-Object { "$_ $($_.VersionInfo.FileVersion) $($_.VersionInfo.ProductVersion)" }
+          (Invoke-RestMethod https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest) | ForEach-Object { $_.tag_name; $_.assets | ForEach-Object { "$($_.browser_download_url) $($_.digest)" } }
+          Get-MpComputerStatus | Select-Object RealTimeProtectionEnabled, AntivirusEnabled
+          Get-Volume
+          "TEMP $env:TEMP"
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
+      - name: Another linker
+        if: matrix.how == 'lld'
+        shell: pwsh
+        run: '"CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=rust-lld" >> $env:GITHUB_ENV'
+      - name: Another shader compiler
+        if: matrix.how == 'dxc'
+        shell: pwsh
         run: |
-          for time in 1 2 3; do
-            sudo timeout -k 5 120 apt-get $QUICK install -yqq --no-install-recommends ffmpeg && exit
-          done
-          exit 1
-      - run: pnpm run browser --shard=${{ matrix.part }}/6
-        env:
-          # How often a page is killed while it saves.
-          KINO_KILLS: ${{ github.event_name == 'schedule' && 200 || 20 }}
-          KINO_FFMPEG: required
-          # Shows what the browser itself says, for example when it loses the graphics card.
-          DEBUG: pw:browser
-      - run: cargo xtask times test-results/times.json
-        if: ${{ !cancelled() }}
-      - name: Keep what the browser showed
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: browser-${{ matrix.part }}
-          path: |
-            playwright-report
-            test-results
-          if-no-files-found: ignore
-
-  # The one check a pull request needs. A job that was not needed counts as passed.
-  ci-ok:
-    if: always()
-    needs: [plan, guard, lint, rust, web, browser]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - env:
-          CODE: ${{ needs.plan.outputs.code }}
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          $one = (Invoke-RestMethod https://api.github.com/repos/microsoft/DirectXShaderCompiler/releases/latest).assets | Where-Object { $_.name -like "dxc_*.zip" } | Select-Object -First 1
+          Invoke-WebRequest $one.browser_download_url -OutFile dxc.zip
+          Expand-Archive dxc.zip dxc
+          "$pwd\dxc\bin\x64" >> $env:GITHUB_PATH
+      - name: The newer heap of Windows
+        if: matrix.how == 'heap'
+        shell: pwsh
+        run: '"KINO_SEGMENT_HEAP=1" >> $env:GITHUB_ENV'
+      - name: Build
+        run: cargo nextest run --workspace --locked --no-run
+      - name: The segment heap in every program
+        if: matrix.how == 'heap'
+        shell: pwsh
         run: |
-          echo "code $CODE, results $RESULTS"
-          for result in $RESULTS; do
-            case "$result" in
-              success) ;;
-              skipped) [ "$CODE" = false ] || exit 1 ;;
-              *) exit 1 ;;
-            esac
-          done
-
-  # Puts the newest page online, once somebody has turned on GitHub Pages in the settings.
-  publish:
-    needs: [plan, ci-ok]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment: github-pages
-    concurrency:
-      group: publish
-      cancel-in-progress: false
-    steps:
-      - id: pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          if gh api "repos/$REPOSITORY/pages" --silent; then
-            echo "on=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::GitHub Pages is off, so nothing was published. Settings > Pages > Source: GitHub Actions"
-          fi
-      - if: steps.pages.outputs.on == 'true'
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1"><application><windowsSettings><heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType></windowsSettings></application></assembly>' | Out-File heap.manifest -Encoding utf8
+          $mt = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\mt.exe" | Select-Object -Last 1
+          Get-ChildItem target\debug\deps\*.exe | ForEach-Object { & $mt -nologo -manifest heap.manifest "-outputresource:$($_.FullName);#1" }
+      - name: Run
+        run: cargo nextest run --workspace --locked
