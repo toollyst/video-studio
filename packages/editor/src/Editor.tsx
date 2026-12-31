@@ -10,15 +10,12 @@ import {
   useState,
 } from "react";
 import type { Tool } from "./aim/aim.ts";
-import type { Hands } from "./aim/gesture.ts";
 import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
-import { BACK, WAITS } from "./bridge/card.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
-import { chooseFile, Engine, NoCard } from "./bridge/engine.ts";
+import { chooseFile } from "./bridge/engine.ts";
 import { assetsOf, readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
-import { JobList } from "./bridge/job-list.ts";
 import type {
   Answers,
   Args,
@@ -27,17 +24,11 @@ import type {
   Done,
   Eye,
   FilmLook,
-  Held,
-  InTheWay,
   Left,
   Less,
-  Projects as Listed,
   Look,
   Name,
-  Outline,
   Path,
-  Played,
-  PlayState,
   Point,
   Recount,
   Refused,
@@ -45,10 +36,7 @@ import type {
   Used,
   What,
 } from "./bridge/messages.ts";
-import { isReplaced, wasReloaded } from "./bridge/page.ts";
-import { NO_PANELS, Part, Parts, UNFETCHED } from "./bridge/parts.ts";
-import type { Past } from "./bridge/past.ts";
-import { Store } from "./bridge/store.ts";
+import { NO_PANELS, Part } from "./bridge/parts.ts";
 import {
   countOf,
   FLICKS_PER_SECOND,
@@ -59,102 +47,71 @@ import {
   timeText,
 } from "./bridge/time.ts";
 import { Value } from "./bridge/watch.ts";
-import { pack, zip } from "./bridge/zip.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
-import { defaults } from "./defaults/defaults.ts";
 import type { Mine as Settled } from "./defaults/Panel.tsx";
-import {
-  type Facts,
-  fill,
-  type Given,
-  goesAlone,
-  type Here,
-  meant,
-  WHY,
-  whichOf,
-  why,
-} from "./does.ts";
+import { type Facts, fill, type Given, goesAlone, type Here, meant, whichOf, why } from "./does.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
-import { setShown, wasShown } from "./example/shown.ts";
 import type { Finding } from "./find/Find.tsx";
 import { did } from "./find/recent.ts";
 import type { Within } from "./inside/Inside.tsx";
 import { Getting } from "./jobs/Getting.tsx";
-import { shortcut, takesText, UNSENT } from "./keys.ts";
+import { UNSENT } from "./keys.ts";
 import { Library } from "./library/Library.tsx";
 import type { Carried, Vary } from "./move/carry.ts";
-import { leading, together } from "./move/command.ts";
 import type { Drawer, Drawn } from "./move/draw.ts";
-import { pathInWorld, wayInside } from "./move/frame.ts";
-import {
-  hold,
-  type Moment,
-  type Moving,
-  pathsOf,
-  pull,
-  type Touched,
-  type Turn,
-  touch,
-} from "./move/hand.ts";
+import { pathInWorld } from "./move/frame.ts";
+import { type Moment, pathsOf, type Turn } from "./move/hand.ts";
 import { type Chosen, into, goesInto as intoOf, layerNames, layersIn } from "./move/layer.ts";
-import { bending, choosing, chosenOn, heldOf, type OnPath } from "./move/path.ts";
-import { meets, type Spot } from "./move/plane.ts";
-import type { Spins } from "./move/rings.ts";
-import type { Going, Met } from "./move/snap.ts";
+import { choosing, chosenOn, type OnPath } from "./move/path.ts";
+import { useHands } from "./move/useHands.ts";
 import {
   byId,
   camerasIn,
   chosenIn,
-  hasSize,
-  nextName,
   numbered,
   placementName,
   placementsOf,
   quietCamera,
   shotAt,
-  untitled,
 } from "./names.ts";
 import { Panel } from "./Panel.tsx";
-import { placeOf } from "./place.ts";
 import { LEAST, LOWEST, MOST, moved, zoomed } from "./plan/plan.ts";
 import { usePlan } from "./plan/usePlan.ts";
 import { type Panel as Is, ROOMS, type Room } from "./rooms.ts";
 import { Safe } from "./Safe.tsx";
-import { saveAs } from "./save-as.ts";
 import { Scene } from "./scene/Scene.tsx";
 import type { SetFile } from "./scene/SetPicker.tsx";
+import { useAdding } from "./scene/useAdding.ts";
 import type { Waits } from "./scene/WhichShots.tsx";
 import { type Show, seen as see } from "./seen.ts";
 import { remember, remembered, within } from "./sizes.ts";
+import { fetchPanels, RELOAD } from "./start/fetch.ts";
+import { useEngine } from "./start/useEngine.ts";
+import { picker, useProject } from "./start/useProject.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
-import { ALL, faster, nextOf, partWith, shotStart } from "./timeline/play.ts";
-import { lengthOf, Strip, whatIsSeen } from "./timeline/Strip.tsx";
+import { lengthOf, Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
+import { usePlaying } from "./timeline/usePlaying.ts";
 import type { Exporter } from "./top/Export.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
-import { Top, type Trouble } from "./top/Top.tsx";
+import { Top } from "./top/Top.tsx";
 import { useDefaults, useValue, useWatch, useWatchEach } from "./use.ts";
+import { useKeys } from "./useKeys.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
 import { Undo } from "./values/Undo.tsx";
-import { type Around, around, beginning, eyeOf, nearer, standing, turned } from "./view/around.ts";
+import { type Around, around, beginning, nearer, turned } from "./view/around.ts";
 import { useBelow } from "./view/below.ts";
 import { Canvas, shapeOf } from "./view/Canvas.tsx";
 import { CardNotice } from "./view/CardNotice.tsx";
-import { isFull, showFull } from "./view/full.ts";
-import { GUIDES } from "./view/guiding.ts";
+import { showFull } from "./view/full.ts";
 import { drawsOf } from "./view/levels.ts";
-import { type Keys, Picture, type Pressed, type Presses, type Shared } from "./view/Picture.tsx";
-import {
-  asNow,
-  changedQuality,
-  chooseQuality,
-  chosenQuality,
-  usualQuality,
-} from "./view/quality.ts";
+import { Picture, type Shared } from "./view/Picture.tsx";
+import { usualQuality } from "./view/quality.ts";
 import { Seeing } from "./view/Seeing.tsx";
 import { Small, type SmallWhat } from "./view/Small.tsx";
+import { useSettings } from "./view/useSettings.ts";
 import { View } from "./view/View.tsx";
 
 const NOTHING: Look = { leftOut: [], overlays: [], camera: null, where: {} };
@@ -163,8 +120,6 @@ const BEGINNING: Time = { moment: 0, seconds: 0 };
 
 /** Whichever film is chosen. Only one place knows which one that is. */
 const THE_FILM: Show = { show: "", camera: "" };
-
-type Call = Args["batch"]["commands"][number];
 
 /** A look at a scene from anywhere, and what was seen before that. It is in no project. */
 type Free = {
@@ -177,57 +132,7 @@ type Free = {
   t: number;
 };
 
-/** Not every browser can write to a folder. */
-type Picker = (how: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle>;
-const picker = () => (window as { showDirectoryPicker?: Picker }).showDirectoryPicker;
-
-type Asked = (how: { mode: "readwrite" }) => Promise<PermissionState>;
-/** Whether the page may write there. The browser asks the visitor, when it has to. */
-async function mayWrite(folder: FileSystemDirectoryHandle): Promise<boolean> {
-  const asks = folder as { queryPermission?: Asked; requestPermission?: Asked };
-  const how = { mode: "readwrite" } as const;
-  if (((await asks.queryPermission?.(how)) ?? "granted") === "granted") return true;
-  return (await asks.requestPermission?.(how).catch(() => "denied")) === "granted";
-}
-
-const QUESTIONS: Record<InTheWay, string> = {
-  unsaved: "What you did here is not saved, and opening this project loses it. Open it?",
-};
-
-/**
- * Why the panels did not come, whatever the browser says about it. A new version of the page has
- * other files, and some browsers do not ask for a file again that did not come once.
- */
-const RELOAD = "; if it still does not come, save and reload the page";
-
-/** The panels that come after the first picture. */
-async function fetchPanels() {
-  try {
-    return await import("./later.ts");
-  } catch (error) {
-    if (!(await isReplaced())) throw error;
-    throw new Error("There is a newer version of this page");
-  }
-}
-
-/** The film that comes with the program. It is only loaded when somebody is to see it. */
-async function example() {
-  try {
-    return await (await import("./example/example.ts")).example();
-  } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    throw new Error(`The example could not be loaded: ${why}`);
-  }
-}
-
-/** An engine that stops again so soon is not started again by itself, in milliseconds. */
-const SOON = 10_000;
-/** Nothing meets anything. Always the same, so that nothing is drawn anew for it. */
-const NO_MET: Met = [];
 const NONE_SEEN: ReadonlySet<string> = new Set();
-/** What was on its way when the engine stopped can be in the project or not. */
-const MISSING = "The picture stopped for a moment. The last thing you did may be missing";
-
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
  * that is on the page is an answer of the engine, or belongs to one panel alone.
@@ -253,8 +158,6 @@ export function Editor() {
   const [joint, setJoint] = useState<Joint>();
   /** The sound of the film that is chosen when nothing else is. */
   const [sound, setSound] = useState("");
-  /** How long the one that was added last is silent at its beginning. */
-  const [added, setAdded] = useState<{ sound: string; silence: number }>();
   /** Whether a press on the strip cuts there. */
   const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
@@ -273,62 +176,19 @@ export function Editor() {
   /** In which rooms the other picture is the big one. */
   const [swaps, setSwaps] = useState<Partial<Record<Room, boolean>>>({});
   const [folded, setFolded] = useState(false);
-  const [ownQuality, setOwnQuality] = useState(chosenQuality);
-  const [allPaths, setAllPaths] = useState(false);
-  const [onion, setOnion] = useState(() => ({ on: false, ...defaults.value.editor.ghosts }));
-  const [guides, setGuides] = useState(GUIDES);
-  /** Whether there are arrows for all three axes at what is chosen. */
-  const [precise, setPrecise] = useState(false);
-  /** Which part of the timeline was asked for last. */
-  const [stretch, setStretch] = useState<Args["view.setTimeline"]>();
-  /** Whether there are stripes in the picture where all is white. */
-  const [stripes, setStripes] = useState(false);
-  /** What was made once more last, and of what. */
-  const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
-  /** What is being made once more right now. */
-  const copying = useRef(Promise.resolve<string[] | undefined>(undefined));
-  /** Whether several are turned and sized around their middle. */
-  const [asOne, setAsOne] = useState(true);
   /** What was turned by hand and looks somewhere instead, and why that did not show. */
   const [byHand, setByHand] = useState<{
     why: string;
     args: Args["placement.turnBy"];
     shot: string | undefined;
   }>();
-  const [snapping, setSnapping] = useState(() => ({ on: false, ...defaults.value.editor.snap }));
-  /** Whether only what the shot shows is listed, and what was found of that. */
-  const [onlyInShot, setOnlyInShot] = useState(false);
+  /** What was found that a shot shows. */
   const [found, setFound] = useState<{ shot: string; seen: ReadonlySet<string> }>();
-  /** What meets what while a hand moves something. */
-  const [met, setMet] = useState(NO_MET);
   const [second, setSecond] = useState<Second>();
-  const [playing, setPlaying] = useState(false);
   /** Whether the film that was just opened has to play as soon as it is on screen, or is told to. */
   const [begins, setBegins] = useState<false | "soon" | "told">(false);
-  /** How many frames were left out since it began to play. */
-  const [missed, setMissed] = useState(0);
-  /** How many times as fast it plays, and what comes again and again. */
-  const [rates, setRates] = useState(0);
-  const [part, setPart] = useState(ALL);
-  const [loops, setLoops] = useState(false);
-  /** The same as somebody wants it, before the engine has said so. */
-  const wants = useRef({ rate: 0, part: ALL, asks: 0 });
-  /** Where somebody went who goes on from there before that is drawn. */
-  const went = useRef<number>(undefined);
-  /** Whether K is held down, and whether J or L goes slowly meanwhile. */
-  const slowly = useRef({ k: false, goes: false });
   /** The lens that was asked for last, for which camera, and until when the screen may not know. */
   const lensAsked = useRef({ lens: 0, camera: "", until: 0 });
-  /** How often somebody went elsewhere while it plays, and the engine does not know it yet. */
-  const going = useRef(0);
-  /** Whether the engine stopped before it said what became of the last thing that was done. */
-  const dropped = useRef(false);
-  /** The frame that was on screen last while it plays. What is on the page can be older. */
-  const heard = useRef(0);
-
-  const [state, setState] = useState<"starting" | "ready" | "failed" | "reopening">("starting");
-  const [turn, setTurn] = useState(0);
-  const [trouble, setTrouble] = useState<Trouble>();
   /** The camera through which somebody only looks at the film, which is taken with another one. */
   const [preview, setPreview] = useState("");
   /** What a hand does with the camera that is on screen, when that is what it moves. */
@@ -341,8 +201,6 @@ export function Editor() {
   const inHand = useRef<Command>(undefined);
   const [sizes, setSizes] = useState(remembered);
   const [jobs, setJobs] = useState(false);
-  /** Whether the projects of this browser are shown. */
-  const [kept, setKept] = useState(false);
   const [used, setUsed] = useState<Used>();
   const exporter = useRef<Exporter>(null);
   const panelOfDefaults = useRef<Pick<App, Settled>>(null);
@@ -359,29 +217,36 @@ export function Editor() {
   const [gone, setGone] = useState(0);
   /** What it could not do, and why. */
   const [leftOut, setLeftOut] = useState<Left[]>();
-  /** Something is on its way into a scene. Until it is there, a second press waits. */
-  const [putting, setPutting] = useState(false);
   /** What is looked for, since when, and in which window. */
   const [finding, setFinding] = useState<{ first: Finding; turn: number; page: Document }>();
-  /** The window in which something was pressed last. What is typed next goes there. */
-  const front = useRef(document);
   const [explained, setExplained] = useState<Name>();
   /** Whether the list of all commands is open, and what it does. */
   const [listed, setListed] = useState(false);
   const commands = useRef<Pick<App, Mine>>(null);
   const [dragging, setDragging] = useState(false);
-  /** What the projects are called that were open since the page was. */
-  const names = useRef<string[]>([]);
-  const [engine, setEngine] = useState<Engine>();
+  const ended = () => {
+    held.current = undefined;
+    drawer.current = undefined;
+    setDrawing(undefined);
+    plays.ended();
+    setBegins(false);
+  };
+  const {
+    engine,
+    running,
+    store,
+    list,
+    parts,
+    state,
+    turn,
+    restart,
+    trouble,
+    setTrouble,
+    refuse,
+    understood,
+  } = useEngine(ended, () => setBegins("soon"));
   /** Whether a sound device counts the time of a film that plays. */
   const counts = useValue(engine?.device.counts);
-  /** The engine that runs now. A stopped one is still shown, but has nothing to say any more. */
-  const running = useRef<Engine>(undefined);
-  const [store] = useState(() => new Store());
-  /** What was asked of any engine and takes long. */
-  const [list] = useState(() => new JobList(saveAs));
-  /** What every engine only gets when it needs it. */
-  const [parts] = useState(() => new Parts());
   const [panels] = useState(() => new Part(fetchPanels, NO_PANELS, RELOAD));
   const coming = useValue(panels)?.state;
   const later = panels.here;
@@ -389,11 +254,6 @@ export function Editor() {
   const [drawn, setDrawn] = useState(false);
   /** What was pressed before its panel was here, once each. */
   const [early, setEarly] = useState<{ name: Name; given: Given }[]>([]);
-  const past = useRef<Past>(undefined);
-  /** When the engine was last started again by itself. */
-  const again = useRef(Number.NEGATIVE_INFINITY);
-  /** How often in a row the graphics card was gone, and since when it is there. */
-  const card = useRef({ gone: 0, since: Number.POSITIVE_INFINITY });
   const held = useRef<Drag>(undefined);
   /** Whether something of the library is carried over the pictures, and how to put it down. */
   const [carrying, setCarrying] = useState(false);
@@ -409,26 +269,16 @@ export function Editor() {
     // What a hand does from now on is not waited for.
     return drawn ? drawn.then(() => turns.current) : turns.current;
   });
-  const [vary, setVary] = useState<Vary>({ turn: 0, size: 0 });
-  /** What is typed in one field right after the other one must not bring back what was there. */
-  const differs = (what: Partial<Vary>) => setVary((old) => ({ ...old, ...what }));
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
-  /** Until the last sound that was chosen has its place. */
-  const adding = useRef(Promise.resolve());
-
   const outline = useWatch(engine, "project.outline");
   // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
   useDefaults();
-  const hasOwn = asNow(ownQuality);
-  const quality = hasOwn ?? usualQuality(!isSlow);
-  const setQuality = (to: Args["view.quality"]) => {
-    const is = changedQuality(quality, to);
-    if (typeof is === "string") return refused("outOfRange", is);
-    chooseQuality(is);
-    setOwnQuality(is);
-  };
+  const looks = useSettings(isSlow, later);
+  const { allPaths, onion, guides, precise, stretch, stripes, asOne, snapping, onlyInShot, vary } =
+    looks;
+  const { quality } = looks;
   const draws = useSame(drawsOf(quality.level));
   useEffect(() => {
     // When this fails the engine is gone, and others say so.
@@ -470,102 +320,18 @@ export function Editor() {
   const seen = see(outline, frames, shown, time.moment);
   const ready = state === "ready";
 
-  function start() {
-    let gone = false;
-    let later: ReturnType<typeof setTimeout> | undefined;
-    const next = () => setTurn((turn) => turn + 1);
-    /** Asks for the card again. Gives what to say meanwhile, when that takes a while. */
-    const reopen = (why: string): string => {
-      if (performance.now() - card.current.since > BACK) card.current.gone = 0;
-      card.current.since = Number.POSITIVE_INFINITY;
-      const wait = WAITS[Math.min(card.current.gone++, WAITS.length - 1)] ?? 0;
-      later = setTimeout(next, wait);
-      if (wait === 0) return "";
-      const help = "Reloading the page with the browser's button may help";
-      return `${why}. Trying again in ${wait / 1000} s. ${help}`;
-    };
-    const fail = (why: string, broke = false, isCard = false) => {
-      if (gone) return;
-      gone = true;
-      running.current = undefined;
-      held.current = undefined;
-      drawer.current = undefined;
-      setDrawing(undefined);
-      setPlaying(false);
-      setBegins(false);
-      const reopens = isCard || (broke && performance.now() - again.current > SOON);
-      setState(reopens ? "reopening" : "failed");
-      if (!reopens) return setTrouble({ why, restart: true });
-      again.current = performance.now();
-      const waits = isCard ? reopen(why) : "";
-      setTrouble(waits ? { why: waits, restart: true } : undefined);
-      if (!isCard) next();
-    };
-    /** Gets the newer version of this page when there is one, as long as nothing was done here. */
-    const renews = async () => {
-      if (gone || turn > 0 || wasReloaded() || !(await isReplaced())) return false;
-      location.reload();
-      return true;
-    };
-    (async () => {
-      const started = await Engine.start(store, defaults.value, list, parts);
-      if (store.isGone && (await renews())) return;
-      if (gone) return started.close();
-      running.current = started;
-      started.onlost = (why) => fail(why, true);
-      let why = await started.openLast(past.current);
-      past.current = started.past;
-      if (turn === 0 && started.fresh && !wasShown()) {
-        why = await showExample(started).catch(({ message }: Error) => message);
-        if (gone) return;
-      }
-      // It counts from here, however long it took.
-      if (state === "reopening") again.current = performance.now();
-      card.current.since = performance.now();
-      setEngine(started);
-      if (dropped.current) why ||= MISSING;
-      dropped.current = false;
-      setTrouble(why ? { why, restart: false } : undefined);
-      setState("ready");
-    })().catch(async (error: Error) => {
-      // Whoever has no card at all hears it at once.
-      const isCard = error instanceof NoCard && past.current !== undefined;
-      if (!isCard && (await renews())) return;
-      const newer = !isCard && (await isReplaced());
-      const help = newer ? ". There is a newer version of this page, reload it" : "";
-      fail(error.message + help, false, isCard);
-    });
-    return () => {
-      gone = true;
-      clearTimeout(later);
-      running.current?.close();
-      running.current = undefined;
-    };
-  }
-
-  /** Whoever is here for the first time sees a film at once. Gives why not. */
-  async function showExample(started: Engine): Promise<string> {
-    const { files, assets } = await example();
-    // Nothing was done to the empty project yet, so nothing is in the way.
-    if (typeof (await started.open(files, false, assets, true)) === "string") return "";
-    if (started.keeps) setShown();
-    setBegins("soon");
-    return "";
-  }
-
-  const begin = useEffectEvent(start);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a turn is when to start again
-  useEffect(() => begin(), [turn]);
-
-  function restart() {
-    setState("starting");
-    setTrouble(undefined);
-    setTurn((turn) => turn + 1);
-  }
-
   // Whatever changes, the picture and the numbers follow together.
   const { film, n, scene, camera, waiting } = seen;
   const [filmId, sceneId, cameraId] = [film?.id, scene?.id, camera?.id];
+  /** Everything that can be done, also for what is made before that is known here. */
+  const acts: Doing["act"] = (...how) => act(...how);
+  const plays = usePlaying({
+    ...{ engine, running, film: filmId, films: seen.films, frames: seen.frames, n },
+    ...{ setTime, setLook, setTrouble },
+    chosen: () => picked.map(({ id }) => id),
+    act: acts,
+  });
+  const { playing, stop, go, standStill, atOnce } = plays;
   // A film that plays shows its frames by itself. Only what else is new has to be asked for.
   const still = playing ? undefined : n;
   const rate = seen.frames?.fps;
@@ -677,26 +443,6 @@ export function Editor() {
     engine.ask("motion.path", { placements: ids, ...its }).then(put, () => {});
   }, [engine, outline, all, layerId]);
 
-  const hear = useEffectEvent((now: PlayState & Partial<Played>) => {
-    // As long as nothing plays, the time is what somebody made it.
-    if ((playing || now.playing) && now.film === filmId && rate && going.current === 0) {
-      heard.current = now.at;
-      setTime((old) => ({ ...old, moment: startOf(now.at, rate) }));
-    }
-    setPlaying(now.playing);
-    setMissed(now.missed);
-    const { rate: rates, from, to } = now;
-    setRates(rates);
-    setLoops(now.again);
-    setPart((old) => (old.from === from && old.to === to ? old : { from, to }));
-    if (wants.current.asks === 0) Object.assign(wants.current, { rate: rates, part: { from, to } });
-    if (now.look) setLook(now.look);
-    if (now.why) setTrouble({ why: now.why, restart: true });
-  });
-  useEffect(() => {
-    if (engine) engine.onplay = (now) => hear(now);
-  }, [engine]);
-
   // After the two above: the picture has to be at the beginning, and somebody has to hear it play.
   useEffect(() => {
     if (begins !== "soon" || !ready || !engine || !filmId || !rate || waiting || playing) return;
@@ -712,50 +458,39 @@ export function Editor() {
     return () => document.removeEventListener("visibilitychange", play);
   }, [begins, ready, engine, filmId, rate, waiting, playing]);
 
-  const refuse = useCallback((error: unknown, refused = false, fix?: string, at?: string) => {
-    // When the engine stopped, the page says so already.
-    if (!running.current) {
-      dropped.current = true;
-      return;
-    }
-    const why = error instanceof Error ? error.message : String(error);
-    // The line with "Try again" says this one, whatever needed the part.
-    if (why.startsWith(UNFETCHED) || why.startsWith(NO_PANELS)) return;
-    setTrouble({ why, restart: false, refused, fix, at });
-  }, []);
-
-  /** What was typed for something, or nothing. Then the page says why. */
-  const understood = useCallback(
-    <Said extends object>(said: Said | Refused | undefined): Said | undefined => {
-      const no = said && "refused" in said ? said.refused : undefined;
-      if (no) refuse(no.say, true, no.fix);
-      else setTrouble((old) => (old?.refused ? undefined : old));
-      return said && "refused" in said ? undefined : (said as Said | undefined);
-    },
-    [refuse],
-  );
   const read: ReadTime = useCallback(
     async (args) => understood(await running.current?.ask("time.read", args)),
     [understood],
   );
 
-  /** What is not looked at does not play. */
-  function stop() {
-    wants.current.rate = 0;
-    running.current?.play("play.stop").catch(() => {});
-  }
-
-  function go(to: Partial<Time>) {
-    setTime((old) => ({ ...old, ...to }));
-    const engine = running.current;
-    if (!playing || !engine || !filmId || !rate || to.moment === undefined) return;
-    heard.current = nearestFrame(to.moment, rate);
-    going.current++;
-    const there = () => {
-      going.current--;
-    };
-    engine.play("play.seek", { film: filmId, t: to.moment }).then(there, there);
-  }
+  const isTyping = () =>
+    [document, second?.window.document].some((page) => page?.querySelector(UNSENT));
+  /** What was typed right before is on its way, and the engine answers in order. */
+  const typedFirst = async (does: () => unknown) => {
+    if (isTyping()) {
+      // A number is read before it is sent.
+      await idle();
+      // And one of a row waits for the others of it before that.
+      await allSent();
+      await running.current?.ask("engine.card");
+    }
+    return does();
+  };
+  const project = useProject({
+    ...{ running, store, name: outline?.name, refuse, typedFirst },
+    stop,
+    leaves: () => setTrouble(undefined),
+    came: () => {
+      setRecount(undefined);
+      setProblem(undefined);
+      // The first one, also when this is the same project once more.
+      setFilmChosen("");
+      lookAt(THE_FILM);
+      setTime(BEGINNING);
+      setBegins(false);
+    },
+    shows: () => setBegins("soon"),
+  });
 
   /** Opens a second window for one of these. One that is open already shows it instead. */
   function showSecond(shows: Second["shows"] | "none") {
@@ -841,121 +576,6 @@ export function Editor() {
     setFree(undefined);
     setShow(shot && !hasFrames(format) ? { show: scene, camera } : before.show);
     setTime(before.time);
-  }
-
-  /** Opens another project. Nothing that was done is lost before somebody said so. */
-  async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | InTheWay>) {
-    setTrouble(undefined);
-    stop();
-    const engine = running.current;
-    try {
-      if (!engine) return;
-      // What was typed right before still belongs to the one that is open.
-      await typedFirst(() => {});
-      // It can stop meanwhile, and then this was not done.
-      if (!running.current) return void refuse(MISSING);
-      let opened = await how(running.current, false);
-      if (typeof opened === "string") {
-        if (!window.confirm(QUESTIONS[opened])) return;
-        opened = await how(running.current, true);
-      }
-      if (typeof opened === "string") return;
-      names.current.push(opened.name);
-      setRecount(undefined);
-      setProblem(undefined);
-      // The first one, also when this is the same project once more.
-      setFilmChosen("");
-      lookAt(THE_FILM);
-      setTime(BEGINNING);
-      setBegins(false);
-      return opened;
-    } catch (error) {
-      refuse(running.current === engine ? error : MISSING);
-    }
-  }
-
-  async function startNew(commands: string, given: unknown) {
-    const make = async (engine: Engine) => {
-      // Those in the browser count too. When nobody can read them, or it takes long, they do not.
-      const read = engine.keeps ? store.list().catch(() => []) : [];
-      const soon = new Promise<[]>((resolve) => setTimeout(() => resolve([]), 1000));
-      const kept = (await Promise.race([read, soon])).map(({ name }) => name);
-      return engine.create(commands, untitled([...names.current, ...kept]), given);
-    };
-    return open(async (engine, lose) => engine.open(await make(engine), lose));
-  }
-
-  async function openExample() {
-    const opened = await open(async (engine, lose) => {
-      const { files, assets } = await example();
-      return engine.open(files, lose, assets, true);
-    });
-    if (opened) setBegins("soon");
-    return opened;
-  }
-
-  /** Opens one that is kept in this browser, or says why not. */
-  async function openEarlier(id: string) {
-    let no = refused("badValue", "no project was opened");
-    const ask = async (lose: boolean) => {
-      try {
-        const said = await running.current?.openEarlier(id, lose);
-        if (said) return said;
-        no = unknownId(id);
-      } catch (error) {
-        no = refused("badValue", (error as Error).message);
-      }
-      throw new Error(no.refused.say);
-    };
-    // The one that is open stays as it is, also what is looked at and whether it plays.
-    const first = ask(false);
-    if ((await first.catch(() => {})) === "here") return;
-    const opened = await open(
-      (_, lose) => (lose ? ask(true) : first) as Promise<Outline | InTheWay>,
-    );
-    // Now more can be known about it.
-    if (kept) store.list().catch(() => {});
-    return opened ? undefined : no;
-  }
-
-  function saveZip(parts: BlobPart[], name: string, left: string[]) {
-    saveAs(new Blob(parts, { type: "application/zip" }), `${name}.zip`);
-    if (left.length > 0) refuse(`Not everything is in the zip. ${left.join(". ")}`);
-  }
-
-  async function download() {
-    try {
-      const engine = running.current;
-      const files = await engine?.files();
-      if (!engine || !files) return;
-      const { parts, left } = await pack(files, await store.assets());
-      saveZip(parts, outline?.name || "project", left);
-      if (left.length === 0) await engine.exported();
-    } catch (error) {
-      refuse(error);
-    }
-  }
-
-  /**
-   * From here on everything that is done is saved in the folder, and what was done so far as
-   * well when it is empty.
-   */
-  async function openToSave() {
-    // Nothing is said when nobody chose one.
-    const folder = await picker()?.({ mode: "readwrite" }).catch(() => undefined);
-    if (folder) return open((engine, lose) => engine.openToSave(folder, lose));
-  }
-
-  /** The folder of the last visit. The browser asks first, and only right after a press. */
-  async function reopenFolder() {
-    const { name, folder } = store.saving.value?.again ?? {};
-    if (!folder) return refused("badValue", WHY.again, "use project.openFolder");
-    if (!(await mayWrite(folder))) {
-      const no = refused("badValue", `the browser does not let this page into the folder ${name}`);
-      refuse(no.refused.say);
-      return no;
-    }
-    return opened(open((engine, lose) => engine.openToSave(folder, lose, true)));
   }
 
   /** With the layer that is chosen now. */
@@ -1078,74 +698,6 @@ export function Editor() {
     setAll((all) => all.map((id) => (own && isOld(id) ? own : id)));
   }
 
-  /** A project without any scene gets its first one together with what is put into it. */
-  function intoScene(name: string, scene: string, commands: Call[]): Command {
-    const args = { id: scene, name: "Scene 1", newLocation: newId("lo") };
-    const first: Call = { name: "scene.create", args };
-    const all = outline?.scenes.length ? commands : [first, ...commands];
-    return all[0] && all.length === 1 ? all[0] : { name: "batch", args: { name, commands: all } };
-  }
-
-  /** Until it is there, a second press waits. */
-  async function put(command: Command, then?: () => void) {
-    setPutting(true);
-    const done = await run(command);
-    setPutting(false);
-    if (done) then?.();
-    return done;
-  }
-
-  async function drop(id: string, entity?: Outline["entities"][number]) {
-    if (!entity) return;
-    const scene = inView ?? outline?.scenes[0]?.id ?? newId("sc");
-    const args = { id, scene, entity: entity.id, ...placeOf(entity, look.camera) };
-    const command: Call = { name: "placement.drop", args };
-    return put(intoScene("Put in the scene", scene, [command]), () => choose(id));
-  }
-
-  /** Puts a camera to where one looks from. The first one of a project also gets a shot. */
-  async function placeCamera(
-    { id, newEntity }: Pick<Args["camera.createFromView"], "id" | "newEntity">,
-    from: Eye = eye ?? look.camera ?? beginning(),
-  ) {
-    if (!outline) return;
-    const scene = inView ?? newId("sc");
-    const names = outline.entities.map(({ name }) => name);
-    const view = eyeOf(from);
-    const length = Math.round(defaults.value.editor.shots.first * FLICKS_PER_SECOND);
-    // Who looked around in the film sees the same moment of it by the new camera.
-    const isSame = isFree && free.shot !== undefined && flicks(time.seconds) === free.t;
-    const args = { id, newEntity, scene, name: nextName("Camera", names), view };
-    const commands: Call[] = [{ name: "camera.createFromView", args }];
-    if (outline.shots.length === 0) {
-      const film = settings?.id ?? newId("fi");
-      const create: Call = { name: "film.create", args: { id: film, name: "Film" } };
-      if (outline.films.length === 0) commands.push(create);
-      const shot = { id: newId("sh"), film, scene, camera: id, length };
-      commands.push({ name: "shot.add", args: shot });
-    }
-    return put(intoScene("Place a camera", scene, commands), () => {
-      if (isSame) lookBack(free);
-      if (isSame || filmId) return setPreview(id);
-      setFree(undefined);
-      enterScene(scene, id);
-    });
-  }
-
-  /** Puts a new camera where a hand lets go of it in the plan. It looks as somebody looks now. */
-  const carryCamera = (from: PointerEvent) =>
-    later?.intoPlan(window, from, async (point, aspect) => {
-      const now = moment(atOnce(), plan.eye);
-      const [engine, sight] = [running.current, plan.sight];
-      if (!now || !engine || !sight) return;
-      const said = await engine.ask("view.pick", { ...now.ask, point, aspect });
-      const hit = "hits" in said ? said.hits.find(({ face }) => face !== null) : undefined;
-      const at = hit?.at ?? meets(sight, { through: [0, 0, 0], normal: [0, 1, 0] }, point);
-      if (!at) return;
-      const ids = { id: newId("pl"), newEntity: newId("en") };
-      placeCamera(ids, standing(eye ?? look.camera ?? beginning(), at));
-    });
-
   /** Turns a camera with a hand that holds what it sees in the plan. */
   const turnSight = (camera: string, at: Point, from: PointerEvent) => {
     const now = moment(atOnce(), plan.eye);
@@ -1239,91 +791,14 @@ export function Editor() {
     return { ask, when: { t }, shot, says: timeText(t, countOf(settings)) };
   }
 
-  /** Where the arrows are: at the chosen point of a path, or else at the first chosen thing. */
-  function arrowsAt() {
-    if (playing || drawing) return undefined;
-    const [point] = seenOn?.points ?? [];
-    const row = paths[seenOn?.placement ?? ""]?.points.find(({ id }) => id === point);
-    // A point of a path has nothing above it.
-    if (row) return { middle: row.middle, top: row.middle[1], all: precise };
-    const [first, ...more] = every.flatMap(({ id }) => {
-      const now = look.where[id];
-      return now && "middle" in now ? [now] : [];
-    });
-    if (!first) return undefined;
-    const many = more.length + 1;
-    const sum = (i: 0 | 1 | 2) => more.reduce((sum, one) => sum + one.middle[i], first.middle[i]);
-    const middle: Point = [sum(0) / many, sum(1) / many, sum(2) / many];
-    const top = more.reduce((top, one) => Math.max(top, one.top), first.top);
-    return { middle, top, all: precise };
-  }
-
-  /** What the rings at what is chosen turn, when they are not at a point of a path. */
-  function spinsAt(arrows: ReturnType<typeof arrowsAt>): Spins | undefined {
-    if (!arrows || (seenOn?.points.length ?? 0) > 0) return undefined;
-    const only = itsAngles && "axes" in itsAngles ? itsAngles : undefined;
-    // Around its own axes, which are not known yet.
-    if (every.length === 1 && !only) return undefined;
-    return {
-      ...{ axes: only?.axes, angles: only?.e, why: only?.why ?? undefined },
-      sizes: every.some(({ entity }) => hasSize(byId(outline?.entities ?? [], entity))),
-      about: every.length > 1 && asOne ? arrows.middle : undefined,
-    };
-  }
-
-  function touchAt(spot: Spot, aspect: number, { again, ...how }: Presses, eye?: Eye) {
-    const [turn, now, engine] = [newTurn(), moment(atOnce(), eye), running.current];
-    const touched = turn.before.then(() => {
-      // Neither may be what it was when the hand came: something can still have been on its way.
-      const chosen = () => {
-        const ids = newest.current.picked.map(({ id }) => id);
-        return placementsOf(engine?.watch("project.outline").value, ids);
-      };
-      const its = () => newest.current.bent;
-      const isHere = here !== undefined;
-      const as = { ...how, again: again ? taken.current : undefined };
-      return engine && now && touch(engine, now, chosen, spot, aspect, isHere, its, as, layer);
-    });
-    return { turn, touched };
-  }
-
-  /** A hand that takes hold of the camera which is on screen. */
-  const aimHands: Hands = {
-    now: useSteady(() => moment(atOnce())),
-    begin: useSteady(() => {
-      const [now, engine] = [moment(atOnce()), running.current];
-      if (!now || !engine || !through) return undefined;
-      if (placementsOf(outline, [through])[0]?.pinned) {
-        refuse("It is pinned");
-        return undefined;
-      }
-      standStill(now);
-      return { camera: through, now, engine, turn: newTurn() };
-    }),
-    drag: useSteady((shot, turn) => startDrag("camera.aim", shot, turn)),
-    ask: useSteady((why, { camera, now: { when, shot } }) => {
-      const ids = { take: newId("tk"), layer: newId("ly"), point: newId("pt"), start: newId("pt") };
-      choose(camera);
-      const args = { placement: camera, ...when, by: 0, axis: "y" as const, byHand: true, ...ids };
-      setByHand({ why, args, shot });
-    }),
-  };
-
-  /** What plays stops at the moment in which a hand took something. */
-  function standStill({ when }: Moment) {
-    if (!playing || !("T" in when)) return;
-    go({ moment: when.T });
-    stop();
-  }
-
   /** Carries something from the library, until the button that is down is let go of. */
   const carry = useSteady((entity: string, from?: PointerEvent) => {
     setDown.current?.();
     if (!later) return;
-    setDown.current = later.carry(window, { ...hands, entity }, from);
+    setDown.current = later.carry(window, { ...carrier, entity }, from);
     if (!from) setCarrying(true);
   });
-  const hands: Omit<Carried, "entity"> = {
+  const carrier: Omit<Carried, "entity"> = {
     engine: () => running.current,
     scene: useSteady(() => inView),
     moment: useSteady((isPlan) => moment(atOnce(), isPlan ? plan.eye : undefined)),
@@ -1391,263 +866,6 @@ export function Editor() {
     const sight = isPlan ? plan.sight : look.camera;
     return { ...(now && { now }), ...(sight && { sight }) };
   };
-  /** Sends how far something goes with a hand, which can be exactly to something. */
-  function goingWith(
-    touched: Touched,
-    started: Drag,
-    { by, args, only, ids, from }: Going,
-  ): Pick<Moving, "to" | "commit" | "cancel"> {
-    let went = false;
-    let over = false;
-    const end = (how: () => Promise<void>) => () => {
-      return how().finally(() => {
-        over = true;
-        setMet(NO_MET);
-      });
-    };
-    return {
-      to: (spot, other) => {
-        const way = by(spot);
-        if (!way) return;
-        const snaps = snapping.on !== other;
-        started.update(async () => {
-          let is = way;
-          if (snaps && later) {
-            const isBody = !touched.handle;
-            const what = { ids, from, way, spot, only, isBody };
-            const said = await later.snapped(running.current, touched, snapping, what);
-            is = said.way;
-            if (!over) setMet(said.met);
-          } else setMet(NO_MET);
-          went = is.some((x) => x !== 0);
-          return args(is);
-        });
-      },
-      commit: end(() => started.commit(() => went)),
-      cancel: end(started.cancel),
-    };
-  }
-
-  /** Begins to move what is chosen, when that is the first thing that was touched. */
-  function grab(touched: Touched, { whole, alone }: Keys, turn: Turn): Moving | undefined {
-    const { spin, moment } = touched;
-    if (spin && later) {
-      const { is, why } = spin;
-      const nothing = async () => turn.done();
-      const [one] = touched.placements;
-      if (is.is === "turn" && why && one && !whole) {
-        const ids = {
-          take: newId("tk"),
-          layer: newId("ly"),
-          point: newId("pt"),
-          start: newId("pt"),
-        };
-        const args = { placement: one.id, ...moment.when, by: 0, axis: is.name, byHand: true };
-        const commit = async () => {
-          turn.done();
-          setByHand({ why, args: { ...args, ...ids }, shot: moment.shot });
-        };
-        return { says: why, to: () => {}, commit, cancel: nothing };
-      }
-      standStill(moment);
-      const start = () => startDrag("batch", moment.shot, turn);
-      const moving = later.spinning(
-        { ...touched, spin },
-        { whole, alone },
-        start,
-        () => newest.current.snaps,
-      );
-      return moving ?? { says: "", to: () => {}, commit: nothing, cancel: nothing };
-    }
-    const held = touched.handle ? pointOf(touched) : heldOf(touched);
-    if (held) {
-      const id = newId("pt");
-      const path = touched.paths?.[held.placement];
-      const { name, args, says } = bending(held, path, newest.current.on, id, alone);
-      const { at } = held;
-      const foot = touched.foot && ([at[0], touched.foot[1], at[2]] as const);
-      const { drag, only } = pull(touched, at, foot && [...foot]);
-      standStill(touched.moment);
-      const started = startDrag(name, touched.moment.shot, turn);
-      const is = touched.where[touched.placements.findIndex(({ id }) => id === held.placement)];
-      let last = false;
-      const goes = goingWith(touched, started, {
-        ...{ ids: [], from: at, by: drag, only },
-        args: (way) => {
-          last = way.some((x) => x !== 0);
-          return args(wayInside(is && "in" in is ? is.in : null, way) ?? [0, 0, 0]);
-        },
-      });
-      const commit = async () => {
-        await goes.commit();
-        if (last && held.is === "line") setPoints({ placement: held.placement, points: [id] });
-      };
-      return { ...goes, says, commit };
-    }
-    const { first, handle } = touched;
-    const at = touched.placements.findIndex(({ id }) => id === first?.placement);
-    const one = touched.placements[handle ? 0 : at];
-    const place = handle?.at ?? first?.at;
-    if (!place || !one) return undefined;
-    // Then these stay where they are, and new ones go.
-    const isWhole = whole || alone;
-    const { goes, stays, by, only } = hold(touched, isWhole ? "whole" : "drag", place);
-    const tell = () => stays[0] !== undefined && refuse(`Not everything moves: ${stays[0]}`);
-    tell();
-    if (goes.length === 0) {
-      const nothing = async () => turn.done();
-      return { says: "", to: () => {}, commit: nothing, cancel: nothing };
-    }
-    standStill(touched.moment);
-    const stands =
-      "still" in look && look.still
-        ? " · time stands still here, so it is one and the same moment"
-        : "";
-    const says = one.moves ? `Here at ${touched.moment.says}${stands}` : "Stands here all the time";
-    const started = startDrag(alone ? "placement.duplicate" : "batch", moment.shot, turn);
-    const ids = goes.map(({ args }) => args.placement);
-    const is = touched.where[touched.placements.findIndex(({ id }) => id === ids[0])];
-    const from = is && "p" in is ? is.p : place;
-    const its = { placements: ids, ...moment.when, seed: newId("sd") };
-    const args = (way: Point) =>
-      alone ? { ...its, by: way } : together(whole ? "Move the whole path" : "Move", goes, way);
-    const goesOn = goingWith(touched, started, { ids, from, by, only, args });
-    return {
-      ...goesOn,
-      says: alone ? "Once more, here" : whole ? "Moves the whole path" : says,
-      commit: async () => {
-        changed.current = [];
-        await goesOn.commit();
-        if (alone) chooseNew(ids);
-        tell();
-      },
-    };
-  }
-
-  /** Chooses what there is once more now. `from` is what it is a copy of. */
-  function chooseNew(from: string[] | undefined) {
-    const rows = changed.current.flatMap((one) => (one.list === "placements" ? [one.row] : []));
-    const is = new Set(rows.map((row) => row?.id));
-    // What goes along with another new one is only a part of that.
-    const made = rows.flatMap((row) => (row && !is.has(row.parent?.placement) ? [row.id] : []));
-    if (made.length === 0) return;
-    copied.current = from && { from, made };
-    chooseAll(made);
-  }
-
-  /** Where the middle of some of these is now. Nothing when nobody knows it of each. */
-  async function middleOf(placements: string[]): Promise<Point | undefined> {
-    const said = await engine?.ask("where", { placements, t: overTime.t ?? 0 });
-    if (!said || !("all" in said)) return undefined;
-    const all = said.all.flatMap((is) => ("p" in is ? [is.p] : []));
-    if (all.length < placements.length || all.length === 0) return undefined;
-    const sum = (i: 0 | 1 | 2) => all.reduce((sum, p) => sum + p[i], 0) / all.length;
-    return [sum(0), sum(1), sum(2)];
-  }
-
-  /**
-   * Puts these there once more. While what this made last is still chosen, it goes as far again
-   * as that is away by now.
-   */
-  function duplicate(given: Partial<Args["placement.duplicate"]>) {
-    // Whoever presses again before it is there means the one that comes.
-    const next = copying.current.then((made) => copyOf(given, made));
-    const made = next.then((done) => (done ? copied.current?.made : undefined));
-    copying.current = made;
-    made.then(() => {
-      if (copying.current === made) copying.current = Promise.resolve(undefined);
-    });
-    return next;
-  }
-  async function copyOf(given: Partial<Args["placement.duplicate"]>, made: string[] | undefined) {
-    const those = made ?? leading(picked, (id) => parentOf(id)).map(({ id }) => id);
-    const placements = given.placements ?? those;
-    const last = copied.current;
-    const same = last && String([...last.made].sort()) === String([...placements].sort());
-    let by = given.by;
-    if (same && !by && (given.times ?? 1) === 1) {
-      await idle();
-      const [was, is] = await Promise.all([middleOf(last.from), middleOf(last.made)]);
-      if (was && is) by = was.map((x, i) => Math.round(((is[i] ?? 0) - x) * 1e6) / 1e6) as Point;
-    }
-    const seed = given.seed ?? newId("sd");
-    const done = await command("placement.duplicate", { ...given, placements, by, seed });
-    if (done) chooseNew((given.times ?? 1) === 1 ? placements : undefined);
-    return done;
-  }
-  const parentOf = (id: string) => outline && byId(outline.placements, id)?.parent?.placement;
-
-  /** The chosen point of a path, when the arrows are at that. */
-  function pointOf({ handle }: Touched): Held | undefined {
-    const { on } = newest.current;
-    const [id] = on?.points ?? [];
-    if (!handle || !on || !id) return undefined;
-    return { is: "point", placement: on.placement, points: [id], at: handle.at };
-  }
-
-  /** Something was pressed: it is chosen, or this is where what is chosen has to be now. */
-  function pressAt(touched: Touched | undefined, { more, twice, again }: Pressed) {
-    // Who only presses an arrow means nothing by that.
-    if (!touched || touched.handle || touched.spin) return;
-    if (!here) {
-      const held = heldOf(touched);
-      if (held?.is === "point") return setPoints((on) => choosing(on, held, more));
-      if (held?.is === "line" && twice) {
-        const { placement, after, u } = held;
-        const id = newId("pt");
-        // Nobody waits for it here, because it waits until this turn is over.
-        run({ name: "motion.insertPoint", args: { placement, after, u, point: id } }).then(
-          (done) => done && setPoints({ placement, points: [id] }),
-        );
-      }
-      // One press on a line could be the first of two, and must not choose something else.
-      if (held) return;
-      // The first of two already chose something.
-      if (twice) return;
-      const ids = [...new Set(touched.hits.map(({ placement }) => placement))];
-      // Another press at the same place takes what is behind, and after the last the first. When
-      // something else is in front by now it is a first press again.
-      const { current: last } = taken;
-      const before = again && !more && last ? ids.indexOf(last) : -1;
-      const isSame = ids.slice(0, before + 1).join() === over.current;
-      const id = ids[((isSame ? before : -1) + 1) % ids.length];
-      over.current = ids.slice(0, id ? ids.indexOf(id) + 1 : 0).join();
-      taken.current = id;
-      if (id || !more) choose(id ?? "", more);
-      return;
-    }
-    setHere(undefined);
-    putHere(touched);
-  }
-
-  /** What is chosen has to be where this was touched. */
-  async function putHere(touched: Touched) {
-    const [first] = touched.where;
-    if (!first || "refused" in first) return refuse(first?.refused.say ?? "it is not there");
-    const { goes, by } = hold(touched, "here", touched.foot ?? first.p);
-    const way = (await wayOnto(touched, first.p)) ?? by(touched.spot);
-    const name = `Be here at ${touched.moment.says}`;
-    if (!way) return refuse("It is behind the camera, so nothing says how far away it has to be");
-    run({ name: "batch", args: together(name, goes, way), seenShot: touched.moment.shot });
-  }
-
-  /**
-   * How far the first of these goes to stand on what is seen there. Nothing when nothing is, and
-   * for what has no body and floats anyway.
-   */
-  async function wayOnto({ moment, sight, spot, placements }: Touched, from: Point) {
-    const [first] = placements;
-    const stands = first && hasSize(chosenIn(outline, first.id).entity);
-    if (!stands) return undefined;
-    const aspect = Math.hypot(...sight.right) / Math.hypot(...sight.up);
-    const ask = { ...moment.ask, placement: first.id, point: spot, aspect };
-    const said = await running.current?.ask("view.step", ask);
-    // Those that go along with it are no place for it.
-    if (!said || "refused" in said || !said.on) return undefined;
-    if (placements.some(({ id }) => id === said.on)) return undefined;
-    return said.at.map((x, i) => Math.round((x - (from[i] ?? 0)) * 1e6) / 1e6) as Point;
-  }
-
   /** Chooses all that is in a part of the picture and not pinned. */
   async function chooseIn(
     { box, more = false, covered = false }: Args["view.chooseIn"],
@@ -1731,114 +949,6 @@ export function Editor() {
     setGroup(is.of && is.of !== "project" ? { of: is.of, path: [] } : undefined);
   }
 
-  /** The frame somebody sees who does something right now. */
-  const atOnce = () => went.current ?? (playing ? heard.current : n);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another frame is when
-  useLayoutEffect(() => {
-    went.current = undefined;
-  }, [n]);
-
-  /** Stops there. */
-  function stopAt(to: number) {
-    const { frames } = seen;
-    if (!frames) return refused("badValue", "No film is seen now");
-    if (playing) stop();
-    const there = Math.min(Math.max(to, 0), frames.frames - 1);
-    // Nothing is drawn anew when it is there already.
-    if (there !== n) went.current = there;
-    go({ moment: startOf(there, frames.fps) });
-  }
-
-  /** The points of what is chosen, as frames of the shot that is on screen. */
-  async function toPoint(by: number) {
-    const at = atOnce();
-    const engine = running.current;
-    if (!engine || !filmId) return;
-    const placements = picked.map(({ id }) => id);
-    const its = await engine.ask("motion.path", { placements });
-    if ("refused" in its) return its;
-    const paths = its.paths.flatMap((path) => ("points" in path ? path.points : []));
-    const moments = paths.flatMap(({ t }) => t ?? []);
-    const said = await engine.ask("film.framesAt", { film: filmId, at, moments });
-    if ("refused" in said) return said;
-    const to = nextOf(said.frames, at, by);
-    if (to !== undefined) stopAt(to);
-  }
-
-  /** What J, K and L do, by themselves and while K is held down. */
-  function shuttle(way: 1 | 0 | -1, held: boolean) {
-    const is = slowly.current;
-    if (way === 0) {
-      is.k = true;
-      if (!held) act("play.stop");
-    } else if (!is.k) {
-      if (!held) act("play.shuttle", { rate: faster(wants.current.rate, way) });
-    } else if (!held) {
-      act("play.step", { frames: way });
-    } else if (!is.goes) {
-      is.goes = true;
-      act("play.shuttle", { rate: way / 2 });
-    }
-  }
-
-  /** Lets somebody choose a sound, which begins at the frame somebody sees who does it. */
-  async function addSound({ track }: Args["sound.add"]) {
-    if (!engine || !settings) return;
-    const [film, fps] = [settings.id, settings.fps];
-    const at = seen.film ? atOnce() : nearestFrame(time.moment, fps);
-    const file = await chooseFile("sound");
-    if (!file) return refused("badValue", "no sound was chosen");
-    // One that comes right after another goes onto the track that this one has to make first.
-    const before = adding.current;
-    const { promise, resolve: done } = Promise.withResolvers<void>();
-    adding.current = promise;
-    try {
-      await before;
-      const is = await engine.addSound(file);
-      if ("refused" in is) return is;
-      const { putSound } = panels.here ?? (await panels.get());
-      const [all, shots] = await Promise.all([
-        engine.ask("film.sounds", { film }),
-        engine.ask("film.frames", { film }),
-      ]);
-      if ("refused" in all) return all;
-      const id = newId("au");
-      const its = all.sounds.find((one) => one.sound === sound)?.track;
-      const more = { tracks: all.tracks, track: track ?? its };
-      const isShot = "frames" in shots && at < shots.frames;
-      const t = startOf(at, fps);
-      if (!(await run(putSound({ id, film, file: is, t, isShot, ...more })))) return;
-      chooseSound(id);
-      setAdded({ sound: id, silence: is.silence });
-    } catch (error) {
-      return refused("badValue", error instanceof Error ? error.message : String(error));
-    } finally {
-      done();
-    }
-  }
-
-  /** Cuts right before a frame. From there on the shot has this camera, when one is meant. */
-  function cut(at: number, camera?: string, id = newId("sh")) {
-    if (!settings) return;
-    const args = { id, film: settings.id, t: startOf(at, settings.fps) };
-    if (camera) return run({ name: "shot.cutTo", args: { ...args, camera } });
-    return run({ name: "shot.split", args });
-  }
-
-  /** Adds a shot of what is seen. The next one goes after this one, and so on. */
-  async function addShot({ id }: { id: string }) {
-    if (!outline || !settings) return;
-    const seeing = { outline, film: settings, seen, look, time, chosen };
-    const args = { id, film: settings.id, ...whatIsSeen(seeing) };
-    if (!(await run({ name: "shot.add", args }))) return false;
-    choose(id);
-    const row = outline.shots.filter(({ film }) => film === settings.id);
-    const before = args.after ? row.findIndex(({ id }) => id === args.after) + 1 : row.length;
-    // The first one that is on is also the first that can be seen of the film.
-    if (filmId === settings.id || lengthOf(row) === 0)
-      goInFilm(nearestFrame(lengthOf(row.slice(0, before)), settings.fps));
-  }
-
   /** Whether the two shots of the joint still stand side by side. */
   function isJoined() {
     const on = outline?.shots.filter((shot) => shot.film === settings?.id && !shot.off) ?? [];
@@ -1847,87 +957,15 @@ export function Editor() {
     return at >= 0 && on[at + 1]?.id === joint?.back;
   }
 
-  /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
-  function keyOf(event: KeyboardEvent) {
-    const pressed = shortcut(event);
-    const deletes = pressed?.does === "shot.delete" && on !== undefined;
-    const always =
-      deletes || /^(history|motion|placement|plan|find|help|view\.swap)/.test(pressed?.does ?? "");
-    return always || (ready && filmId) ? pressed : undefined;
-  }
-
   /** The next press on the picture puts there what is chosen, or that is called off. */
   function placeHere() {
     setHere(here || picked.length === 0 ? undefined : all);
   }
 
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    if (held.current) {
-      if (event.key !== "Escape") return;
-      held.current.cancel();
-      return;
-    }
-    if (event.key === "Escape") {
-      if (isFull(front.current)) return act("view.full", { on: false });
-      setTool(false);
-      setHere(undefined);
-      // Not when it called off what a hand did with them, nor as long as it is held down then.
-      if (!event.defaultPrevented && !event.repeat) setPoints(undefined);
-    }
-    const pressed = keyOf(event);
-    if (!pressed) return;
-    // Right now, or the browser does something else with it.
-    event.preventDefault();
-    const { does, camera, way = 0, far, end } = pressed;
-    if (/^history/.test(does)) return act(does);
-    if (does === "play.shuttle") return shuttle(way, event.repeat);
-    if (does === "play.step") return act(does, { frames: far ? way * 10 : way });
-    if (does === "play.toShot" || does === "play.toPoint") return act(does, { by: way });
-    // The others do nothing more as long as they are held down.
-    if (event.repeat) return;
-    if (does === "help.show") return explain(event);
-    if (does === "play.setRange") {
-      const { frames } = seen;
-      if (!frames) return;
-      const { from, to } = end ? partWith(wants.current.part, end, atOnce(), frames) : ALL;
-      return act(does, { ...(from !== null && { from }), ...(to !== null && { to }) });
-    }
-    if (does === "shot.delete" && on) return act("motion.deletePoints");
-    if (does === "plan.fit") return act(does, { what: "chosen" });
-    if (does === "view.nextLens") return act(does, { back: way < 0 });
-    if (does === "shot.delete" && joint) return act("shot.join");
-    if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
-    if (!camera) return act(does);
-    const shot = outline && film && shotAt(outline, film, atOnce());
-    const wanted = outline && camerasIn(outline, shot?.scene)[camera - 1]?.id;
-    if (wanted) act(does, { camera: wanted });
-  });
-  /** Tells about what the mouse is over, or about where somebody writes. */
-  function explain({ target }: KeyboardEvent) {
-    // A button that is off hears nothing of the mouse, but this finds it too.
-    const over = [...front.current.querySelectorAll("[data-do]:hover")].at(-1);
-    const its = (target as Partial<Element> | null)?.closest?.("[data-do]");
-    const one = (takesText(target) ? undefined : over) ?? its;
-    const name = about(one?.getAttribute("data-do") ?? "")?.name;
-    if (name) act("help.show", { name });
-    else act("find.open");
-  }
-  const release = useEffectEvent((event: KeyboardEvent) => {
-    // This is when a button would be pressed.
-    const { does, way } = keyOf(event) ?? {};
-    if (does === "play.toggle") event.preventDefault();
-    if (does !== "play.shuttle") return;
-    const is = slowly.current;
-    if (way === 0) is.k = false;
-    if (is.goes) act("play.stop");
-    is.goes = false;
-  });
   const hide = useEffectEvent(() => {
     // A hidden page gets no pictures, and all of them would count as missed.
     if (document.hidden) stop();
   });
-  const isTyping = () =>
-    [document, second?.window.document].some((page) => page?.querySelector(UNSENT));
   const leave = useEffectEvent((event: BeforeUnloadEvent) => {
     const is = store.saving.value?.state;
     const saves = is === "saving" || is === "failed" || onWay.current > 0;
@@ -1942,31 +980,14 @@ export function Editor() {
   });
   useEffect(() => {
     const leaving = (event: BeforeUnloadEvent) => leave(event);
-    const down = (event: KeyboardEvent) => press(event);
-    const up = (event: KeyboardEvent) => release(event);
     const hidden = () => hide();
-    const there = ({ currentTarget }: Event) => {
-      front.current = (currentTarget as Window).document;
-    };
-    const windows = [window, second?.window];
     window.addEventListener("beforeunload", leaving);
-    for (const one of windows) {
-      // Before anything else hears of it.
-      for (const press of ["keydown", "click"]) one?.addEventListener(press, there, true);
-      one?.addEventListener("keydown", down);
-      one?.addEventListener("keyup", up);
-    }
     document.addEventListener("visibilitychange", hidden);
     return () => {
       window.removeEventListener("beforeunload", leaving);
-      for (const one of windows) {
-        for (const press of ["keydown", "click"]) one?.removeEventListener(press, there, true);
-        one?.removeEventListener("keydown", down);
-        one?.removeEventListener("keyup", up);
-      }
       document.removeEventListener("visibilitychange", hidden);
     };
-  }, [second?.window]);
+  }, []);
 
   // Things in another scene than that of the shot are nowhere at this moment.
   const near = ([id]: [string, unknown]) =>
@@ -2003,14 +1024,6 @@ export function Editor() {
   const on = every.some(({ id }) => id === points?.placement) ? chosenOn(points, paths) : undefined;
   const seenOn = seenPaths.some(([id]) => id === on?.placement) ? on : undefined;
   const bent = seenOn?.one?.shape === "free" ? seenOn.one.id : undefined;
-  const newest = useRef({ picked, on, bent, snaps: snapping.on });
-  /** What the last press on the picture took. */
-  const taken = useRef<string>(undefined);
-  /** What was in front of that then, and itself. */
-  const over = useRef("");
-  useLayoutEffect(() => {
-    newest.current = { picked, on, bent, snaps: snapping.on };
-  });
   // Once something else is chosen, or it is gone, nobody expects that a press still moves it.
   if (here && (here !== all || picked.length === 0)) setHere(undefined);
   const seenNow = moment(n);
@@ -2043,7 +1056,35 @@ export function Editor() {
     "placement.turning",
     into("placement.turning", itsTime, layer),
   );
-  const arrows = arrowsAt();
+  const hands = useHands({
+    ...{ running, outline, look, size: settings?.size, playing, drawing, later, through, layer },
+    ...{ looks, every, picked, paths, on, seenOn, bent, here, setHere, setPoints, itsAngles },
+    ...{ changed, t: overTime.t, moment, atOnce, standStill, newTurn, startDrag },
+    ...{ run, command, idle, refuse, choose, chooseAll, setByHand },
+  });
+  const adds = useAdding({
+    ...{ running, outline, film: settings, seen, look, eye, inView, time, plan, moment, atOnce },
+    ...{ tracked: sound, chosen, panels, later, run, choose, chooseSound, goInFilm },
+    // Who looked around in the film sees the same moment of it by the new camera.
+    same: isFree && free.shot !== undefined && flicks(time.seconds) === free.t,
+    came: (scene, camera, isSame) => {
+      if (isSame && isFree) lookBack(free);
+      if (isSame || filmId) return setPreview(camera);
+      setFree(undefined);
+      enterScene(scene, camera);
+    },
+  });
+  const isPoint = on !== undefined;
+  const front = useKeys(second?.window, {
+    ...{ held, outline, film, plays, joint, sound, isPoint, act: acts },
+    frames: seen.frames,
+    whole: ready && filmId !== undefined,
+    callOff: () => {
+      setTool(false);
+      setHere(undefined);
+    },
+    choosePoints: () => setPoints(undefined),
+  });
   const silent = quietCamera(outline, inView);
   const quiet = silent?.entity;
   const seeCamera = (camera: string) => {
@@ -2056,77 +1097,12 @@ export function Editor() {
     if (inView) enterScene(inView, camera);
   };
   const notYet = () => refused("badValue", "Not here yet");
-  /** What is not seen does not play. One that is not there or has no frame the engine refuses. */
-  const unseen = (id: string) =>
-    id !== filmId && byId(seen.films, id)
-      ? refused("badValue", "this film is not seen now", "view.scene shows it")
-      : undefined;
-  // When something went wrong, the top of the page says what.
-  const opened = async (how: Promise<Outline | undefined>) =>
-    (await how) ? undefined : refused("badValue", "no project was opened");
-  /** Says so when the other tab does not give the project away. */
-  const turning = async (coming: Promise<Refused | undefined>) => {
-    const no = await coming.catch(({ message }: Error) => refused("badValue", message));
-    if (no) refuse(no.refused.say, true, no.refused.fix);
-    return no;
-  };
-  /** Nobody else says why something with the projects of this browser cannot be done. */
-  const saying = async (does: () => Promise<Listed | Refused | undefined>) => {
-    const said = await does().catch(({ message }: Error) => refused("badValue", message));
-    if (said && "refused" in said) refuse(said.refused.say);
-    return said;
-  };
-  /** What was typed right before is on its way, and the engine answers in order. */
-  const typedFirst = async (does: () => unknown) => {
-    if (isTyping()) {
-      // A number is read before it is sent.
-      await idle();
-      // And one of a row waits for the others of it before that.
-      await allSent();
-      await running.current?.ask("engine.card");
-    }
-    return does();
-  };
   /** What the page does itself. The buttons call the same functions. */
   const app = {
-    "project.new": ({ kind, with: given }) => {
-      const { projects } = defaults.value;
-      const commands = Object.hasOwn(projects, kind) ? projects[kind] : undefined;
-      if (commands !== undefined) return opened(startNew(commands, given));
-      return refused("badValue", `there is no "${kind}", only ${Object.keys(projects).join(", ")}`);
-    },
-    "project.openExample": () => opened(openExample()),
+    ...project.does,
+    ...looks.does,
+    ...plays.does,
     "project.open": () => files.current?.click(),
-    "project.openFolder": () =>
-      picker()
-        ? opened(openToSave())
-        : refused("badValue", "this browser cannot write to a folder"),
-    "project.reopenFolder": reopenFolder,
-    "project.list": () =>
-      saying(async () => {
-        const all = await store.list();
-        setKept(true);
-        return { all };
-      }),
-    "project.openEarlier": ({ project }) => openEarlier(project),
-    "project.downloadEarlier": ({ project }) =>
-      saying(async () => {
-        const its = await store.raw(project);
-        if (!its) return unknownId(project);
-        const { parts, lost } = await zip(its.files);
-        const left = lost.map(({ path, why }) => `${path}: ${why}`);
-        saveZip(parts, its.name || project, left);
-      }),
-    "project.keepInBrowser": async () => {
-      stop();
-      const said = await running.current?.keepInBrowser();
-      if (!said || !("refused" in said)) return;
-      refuse(said.refused.say, true);
-      return said;
-    },
-    "project.editHere": () => turning(store.editHere()),
-    "project.followOther": () => turning(store.followOther()),
-    "project.download": download,
     "picture.add": async () => {
       const file = await chooseFile("picture");
       if (!file) return refused("badValue", "no picture was chosen");
@@ -2138,7 +1114,7 @@ export function Editor() {
     },
     "engine.restart": restart,
     "room.enter": ({ room }) => setRoom(room),
-    "sound.add": addSound,
+    "sound.add": adds.sound,
     "sound.listen": () =>
       typedFirst(() => settings && engine?.export({ film: settings.id, as: "listen" })),
     "view.choose": ({ id, more }) => {
@@ -2191,17 +1167,6 @@ export function Editor() {
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
     "placement.hold": ({ entity }) =>
       byId(outline?.entities ?? [], entity) ? carry(entity) : unknownId(entity),
-    "placement.vary": ({ turn, size }) => {
-      const now = { turn: turn ?? vary.turn, size: size ?? vary.size };
-      if (!(now.turn >= 0 && now.turn <= 180)) {
-        return refused("outOfRange", "it is turned by 0 to 180 degrees to either side");
-      }
-      if (!(now.size >= 0 && now.size <= 0.9)) {
-        return refused("outOfRange", "it is larger or smaller by 0 to 90% (0.9) of its size");
-      }
-      if (typeof turn === "number") differs({ turn });
-      if (typeof size === "number") differs({ size });
-    },
     "view.small": ({ what }) => beside(() => setSmall(what))(),
     "view.swap": () =>
       hasTwo
@@ -2221,33 +1186,6 @@ export function Editor() {
         : plan.tilt(tilt ?? undefined, turn ?? undefined),
     ),
     "plan.cut": planned(({ height }) => plan.setCut(height ?? undefined)),
-    "view.quality": setQuality,
-    "view.setOnion": ({ on, count, every }) => {
-      if ((count ?? 1) < 1 || (count ?? 1) > 10)
-        return refused("outOfRange", "there can be 1 to 10 before and after");
-      if ((every ?? 1) < 1 || (every ?? 1) > 240)
-        return refused("outOfRange", "from one to the next there can be 1 to 240 frames");
-      setOnion((is) => ({
-        on: on ?? (count || every ? true : !is.on),
-        count: count ?? is.count,
-        every: every ?? is.every,
-      }));
-    },
-    "view.setGuides": ({ on, thirds, middle, safe, frames }) => {
-      const wrong = frames?.find((one) => !later?.ratioOf(one));
-      if (wrong !== undefined || (frames?.length ?? 0) > 2)
-        return refused("badValue", `there can be two ratios like 16:9 or 2.39, not ${frames}`);
-      const isMore = [thirds, middle, safe, frames].some(
-        (one) => one !== undefined && one !== null,
-      );
-      setGuides((is) => ({
-        on: on ?? (isMore || !is.on),
-        thirds: thirds ?? is.thirds,
-        middle: middle ?? is.middle,
-        safe: safe ?? is.safe,
-        frames: frames ?? is.frames,
-      }));
-    },
     "view.nextLens": ({ back }) => {
       const now = moment(atOnce());
       if (!now || !through) return refused("badValue", "nobody looks through a camera now");
@@ -2269,27 +1207,6 @@ export function Editor() {
       });
       return said;
     },
-    "view.setTimeline": ({ from, to, times }) => {
-      if ((times ?? 1) <= 0 || (from ?? 0) >= (to ?? Number.POSITIVE_INFINITY))
-        return refused("outOfRange", "it ends after it begins, and `times` is above 0");
-      setStretch({ from, to, times });
-    },
-    "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
-    "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
-    "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
-    "view.setSnap": ({ on, grid, things, onto }) => {
-      if (!((grid ?? 0) >= 0 && (grid ?? 0) <= 100))
-        return refused("outOfRange", "a step is from 0 to 100 meters");
-      const isMore = [grid, things, onto].some((one) => typeof one !== "undefined" && one !== null);
-      setSnapping((is) => ({
-        on: on ?? (isMore || !is.on),
-        grid: grid ?? is.grid,
-        things: things ?? is.things,
-        onto: onto ?? is.onto,
-      }));
-    },
-    "view.onlyInShot": ({ on }) => setOnlyInShot((is) => on ?? !is),
-    "view.paths": ({ all }) => setAllPaths((is) => all ?? !is),
     "path.to": ({ point, nth, higher, aside }) => {
       const [width, height] = shapeOf(settings?.size);
       const at = { spot: point, aspect: width / height, isPlan: false };
@@ -2326,49 +1243,6 @@ export function Editor() {
       setExplained(is?.name);
     },
     "history.more": () => setSteps(steps + 200),
-    "play.toggle": (args) => unseen(args.film) ?? running.current?.play("play.toggle", args),
-    "play.seek": async (args) => {
-      const said = unseen(args.film) ?? (await running.current?.play("play.seek", args));
-      // One that stands does not say where it is, and the page would stay where it was.
-      if (said && "at" in said && rate) {
-        const moment = startOf(said.at, rate);
-        setTime((old) => ({ ...old, moment }));
-      }
-      return said;
-    },
-    "play.stop": () => {
-      wants.current.rate = 0;
-      return running.current?.play("play.stop");
-    },
-    "play.shuttle": async (args) => {
-      const no = unseen(args.film);
-      if (no) return no;
-      const is = wants.current;
-      is.rate = args.rate;
-      is.asks++;
-      const said = await running.current?.play("play.shuttle", args).catch(() => undefined);
-      is.asks--;
-      return said;
-    },
-    "play.setRange": async (args) => {
-      const no = unseen(args.film);
-      if (no) return no;
-      const is = wants.current;
-      is.part = { from: args.from ?? null, to: args.to ?? null };
-      is.asks++;
-      const said = await running.current?.play("play.setRange", args).catch(() => undefined);
-      is.asks--;
-      return said;
-    },
-    "play.loop": (args) => running.current?.play("play.loop", args),
-    "play.step": ({ frames }) => stopAt(atOnce() + frames),
-    "play.toShot": ({ by }) => {
-      const { frames } = seen;
-      return frames && stopAt(shotStart(frames, atOnce(), by));
-    },
-    "play.toPoint": ({ by }) => toPoint(by),
-    "play.toStart": () => stopAt(0),
-    "play.toEnd": () => stopAt(Number.MAX_SAFE_INTEGER),
     "view.full": async ({ on }) =>
       (await showFull(front.current, on ?? undefined))
         ? undefined
@@ -2492,7 +1366,7 @@ export function Editor() {
   };
   /** The commands that need more than their name and what is given. */
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
-    "camera.createFromView": placeCamera,
+    "camera.createFromView": adds.camera,
     "history.undoThis": undoThis,
     "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
@@ -2513,8 +1387,8 @@ export function Editor() {
       command("placement.align", { placements, ...more }),
     "placement.distribute": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.distribute", { placements, ...more }),
-    "placement.duplicate": duplicate,
-    "placement.drop": ({ id, entity }) => drop(id, byId(outline?.entities ?? [], entity)),
+    "placement.duplicate": hands.duplicate,
+    "placement.drop": ({ id, entity }) => adds.drop(id, byId(outline?.entities ?? [], entity)),
     "placement.setShow": ({ placements = every.map(({ id }) => id), picture, shadow }) =>
       command("placement.setShow", {
         placements,
@@ -2524,12 +1398,12 @@ export function Editor() {
     "placement.toGround": ({ placements = picked.map(({ id }) => id), ...more }) =>
       command("placement.toGround", { placements, ...more }),
     "scene.applySet": ({ scene, set, seed }) =>
-      outline && later && put(later.putIn(outline, scene, set as SetFile, seed)),
-    "shot.add": addShot,
-    "shot.cutTo": ({ id, camera }) => cut(atOnce(), camera, id),
+      outline && later && adds.put(later.putIn(outline, scene, set as SetFile, seed)),
+    "shot.add": adds.shot,
+    "shot.cutTo": ({ id, camera }) => adds.cut(atOnce(), camera, id),
     "shot.join": () => joint && command("shot.join", joint),
     "shot.roll": ({ by }) => joint && command("shot.roll", { ...joint, by }),
-    "shot.split": ({ id }) => cut(atOnce(), undefined, id),
+    "shot.split": ({ id }) => adds.cut(atOnce(), undefined, id),
   };
 
   /** Shows the field in which one finds things, or in which one is asked. */
@@ -2559,7 +1433,7 @@ export function Editor() {
     // What is on its way can be taken back too, and only the engine knows about that.
     if (no && !/^history\.(un|re)do$/.test(name)) return refused("badValue", no);
     // Until something is there, a second press waits.
-    if (putting && /^(placement\.drop|camera\.create|scene\.applySet)/.test(name)) return;
+    if (adds.putting && /^(placement\.drop|camera\.create|scene\.applySet)/.test(name)) return;
     const here = { ...now, shot: outline && film && shotAt(outline, film, atOnce()) };
     const its = panels.here;
     if (!its && !goesAlone(name, given, here)) {
@@ -2644,17 +1518,17 @@ export function Editor() {
     plan,
     below,
     lookAround,
-    touch: touchAt,
-    press: pressAt,
-    grab,
+    touch: hands.touch,
+    press: hands.press,
+    grab: hands.grab,
     box: (box, more, covered, eye) => {
       chooseIn({ box, more, covered }, eye).then((why) => why && refuse(why.refused.say));
     },
     size: settings?.size,
-    handles: arrows,
-    spins: spinsAt(arrows),
+    handles: hands.arrows,
+    spins: hands.spins,
     rings: later,
-    met,
+    met: hands.met,
     placing: here !== undefined,
     all: every.map(({ id }) => id),
     paths: seenPaths,
@@ -2671,7 +1545,7 @@ export function Editor() {
         camera={through}
         sight={look.camera}
         tool={aims}
-        hands={aimHands}
+        hands={hands.aim}
         run={run}
         end={() => setAims(undefined)}
       />
@@ -2684,7 +1558,7 @@ export function Editor() {
     return !no;
   };
   const library = outline && (
-    <Library {...{ engine, outline, quiet, chosen, carry }} disabled={putting}>
+    <Library {...{ engine, outline, quiet, chosen, carry }} disabled={adds.putting}>
       {later && <later.Vary vary={vary} change={varies} read={readAmount} />}
     </Library>
   );
@@ -2705,11 +1579,11 @@ export function Editor() {
       go={go}
       read={read}
       playing={playing}
-      missed={missed}
+      missed={plays.missed}
       silent={playing && counts === false}
-      rate={rates}
-      part={part}
-      again={loops}
+      rate={plays.rate}
+      part={plays.part}
+      again={plays.loops}
       disabled={!ready}
       strip={
         settings && (
@@ -2731,7 +1605,7 @@ export function Editor() {
                 setJoint(joint);
               }}
               tool={tool}
-              cut={cut}
+              cut={adds.cut}
               go={goInFilm}
               run={run}
               disabled={!ready}
@@ -2822,8 +1696,8 @@ export function Editor() {
               <later.Projects
                 store={store}
                 title={outline?.name}
-                open={kept}
-                close={() => setKept(false)}
+                open={project.kept}
+                close={project.close}
               />
             </Safe>
           ) : (
@@ -2844,7 +1718,9 @@ export function Editor() {
           </>
         }
         open={(files) =>
-          open(async (engine, lose) => engine.open(await readFolder(files), lose, assetsOf(files)))
+          project.open(async (engine, lose) =>
+            engine.open(await readFolder(files), lose, assetsOf(files)),
+          )
         }
         can={isSo.folder}
         disabled={!ready}
@@ -2931,7 +1807,7 @@ export function Editor() {
                             outline={outline}
                             scene={inView}
                             refuse={refuse}
-                            disabled={putting}
+                            disabled={adds.putting}
                           />
                         </Safe>
                       )}
@@ -2963,8 +1839,8 @@ export function Editor() {
                 when={
                   playing || dragging ? undefined : { t: "t" in look ? look.t : at, shot: shot?.id }
                 }
-                disabled={putting}
-                carry={carryCamera}
+                disabled={adds.putting}
+                carry={adds.carryCamera}
               />
             )}
             {/* At the top they would take a second line now and then, and the picture gets smaller. */}
@@ -2990,16 +1866,25 @@ export function Editor() {
               )
             }
             aims={aims !== undefined}
-            isLess={!hasOwn && isSlow === true}
-            {...{ quality, setQuality, allPaths, onion, engine, outline, seen, look }}
-            setOnion={(to) => setOnion((is) => ({ ...is, ...to }))}
+            isLess={!looks.hasOwn && isSlow === true}
+            {...{
+              quality,
+              setQuality: looks.setQuality,
+              allPaths,
+              onion,
+              engine,
+              outline,
+              seen,
+              look,
+            }}
+            setOnion={(to) => looks.setOnion((is) => ({ ...is, ...to }))}
             guides={guides}
             guideChoices={
               later && (
                 <Safe part="The guides" again={tries}>
                   <later.GuideChoices
                     {...guides}
-                    change={(to) => setGuides((is) => ({ ...is, ...to }))}
+                    change={(to) => looks.setGuides((is) => ({ ...is, ...to }))}
                   />
                 </Safe>
               )
@@ -3028,7 +1913,7 @@ export function Editor() {
                 </p>
               )
             }
-            setSnapping={(to) => setSnapping((is) => ({ ...is, ...to }))}
+            setSnapping={(to) => looks.setSnapping((is) => ({ ...is, ...to }))}
             show={chooseShow}
             free={isFree}
             carrying={carrying}
@@ -3080,7 +1965,7 @@ export function Editor() {
                   {...{ engine, run }}
                   film={settings}
                   chosen={sound}
-                  added={added}
+                  added={adds.added}
                   jobs={list}
                 />
               </Safe>

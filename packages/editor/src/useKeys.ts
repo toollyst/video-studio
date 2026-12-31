@@ -1,0 +1,131 @@
+import { type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { about } from "./all/app.ts";
+import type { Drag } from "./bridge/drag.ts";
+import type { FilmFrames, Outline } from "./bridge/messages.ts";
+import type { Doing } from "./Do.tsx";
+import { shortcut, takesText } from "./keys.ts";
+import { camerasIn, shotAt } from "./names.ts";
+import type { Joint } from "./timeline/Blocks.tsx";
+import { ALL, partWith } from "./timeline/play.ts";
+import type { usePlaying } from "./timeline/usePlaying.ts";
+import { isFull } from "./view/full.ts";
+
+type Needs = {
+  /** What a hand moves right now. */
+  held: RefObject<Drag | undefined>;
+  outline: Outline | undefined;
+  film: Outline["films"][number] | undefined;
+  frames: FilmFrames | undefined;
+  plays: ReturnType<typeof usePlaying>;
+  /** Whether there is something that all keys are for. */
+  whole: boolean;
+  /** Which of these is chosen says what is deleted. */
+  isPoint: boolean;
+  joint: Joint | undefined;
+  sound: string;
+  act: Doing["act"];
+  /** Calls off what the next press on the page was to do. */
+  callOff: () => void;
+  choosePoints: () => void;
+};
+
+/**
+ * Hears the keys of this window and of the other one. Gives the one in which something was
+ * pressed last.
+ */
+export function useKeys(other: Window | undefined, needs: Needs) {
+  const { held, outline, film, frames, plays, whole, isPoint, joint, sound, act } = needs;
+  const { callOff, choosePoints } = needs;
+  const { wants, atOnce, shuttle, letGo } = plays;
+  /** The window in which something was pressed last. What is typed next goes there. */
+  const front = useRef(document);
+
+  /** What a key does here. A film is there whatever was clicked last, but letters stay letters. */
+  function keyOf(event: KeyboardEvent) {
+    const pressed = shortcut(event);
+    const deletes = pressed?.does === "shot.delete" && isPoint;
+    const always =
+      deletes || /^(history|motion|placement|plan|find|help|view\.swap)/.test(pressed?.does ?? "");
+    return always || whole ? pressed : undefined;
+  }
+
+  const press = useEffectEvent((event: KeyboardEvent) => {
+    if (held.current) {
+      if (event.key !== "Escape") return;
+      held.current.cancel();
+      return;
+    }
+    if (event.key === "Escape") {
+      if (isFull(front.current)) return act("view.full", { on: false });
+      callOff();
+      // Not when it called off what a hand did with them, nor as long as it is held down then.
+      if (!event.defaultPrevented && !event.repeat) choosePoints();
+    }
+    const pressed = keyOf(event);
+    if (!pressed) return;
+    // Right now, or the browser does something else with it.
+    event.preventDefault();
+    const { does, camera, way = 0, far, end } = pressed;
+    if (/^history/.test(does)) return act(does);
+    if (does === "play.shuttle") return shuttle(way, event.repeat);
+    if (does === "play.step") return act(does, { frames: far ? way * 10 : way });
+    if (does === "play.toShot" || does === "play.toPoint") return act(does, { by: way });
+    // The others do nothing more as long as they are held down.
+    if (event.repeat) return;
+    if (does === "help.show") return explain(event);
+    if (does === "play.setRange") {
+      if (!frames) return;
+      const { from, to } = end ? partWith(wants.current.part, end, atOnce(), frames) : ALL;
+      return act(does, { ...(from !== null && { from }), ...(to !== null && { to }) });
+    }
+    if (does === "shot.delete" && isPoint) return act("motion.deletePoints");
+    if (does === "plan.fit") return act(does, { what: "chosen" });
+    if (does === "view.nextLens") return act(does, { back: way < 0 });
+    if (does === "shot.delete" && joint) return act("shot.join");
+    if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
+    if (!camera) return act(does);
+    const shot = outline && film && shotAt(outline, film, atOnce());
+    const wanted = outline && camerasIn(outline, shot?.scene)[camera - 1]?.id;
+    if (wanted) act(does, { camera: wanted });
+  });
+  /** Tells about what the mouse is over, or about where somebody writes. */
+  function explain({ target }: KeyboardEvent) {
+    // A button that is off hears nothing of the mouse, but this finds it too.
+    const over = [...front.current.querySelectorAll("[data-do]:hover")].at(-1);
+    const its = (target as Partial<Element> | null)?.closest?.("[data-do]");
+    const one = (takesText(target) ? undefined : over) ?? its;
+    const name = about(one?.getAttribute("data-do") ?? "")?.name;
+    if (name) act("help.show", { name });
+    else act("find.open");
+  }
+  const release = useEffectEvent((event: KeyboardEvent) => {
+    // This is when a button would be pressed.
+    const { does, way } = keyOf(event) ?? {};
+    if (does === "play.toggle") event.preventDefault();
+    if (does !== "play.shuttle") return;
+    letGo(way);
+  });
+
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => press(event);
+    const up = (event: KeyboardEvent) => release(event);
+    const there = ({ currentTarget }: Event) => {
+      front.current = (currentTarget as Window).document;
+    };
+    const windows = [window, other];
+    for (const one of windows) {
+      // Before anything else hears of it.
+      for (const press of ["keydown", "click"]) one?.addEventListener(press, there, true);
+      one?.addEventListener("keydown", down);
+      one?.addEventListener("keyup", up);
+    }
+    return () => {
+      for (const one of windows) {
+        for (const press of ["keydown", "click"]) one?.removeEventListener(press, there, true);
+        one?.removeEventListener("keydown", down);
+        one?.removeEventListener("keyup", up);
+      }
+    };
+  }, [other]);
+  return front;
+}
