@@ -231,3 +231,46 @@ fn an_edge_out_of_focus_does_not_know_how_far_away_the_wall_is() {
         assert!(near == "0" || off[0] > 5.0 * off[1], "{off:?}");
     }
 }
+
+/// Posts on a floor that a large light shines past, from behind them or from aside.
+const POSTS: &str = r#"seed 1767225600001
+film = film.create {"name":"F"}
+film.setGrade {"film":"$film","transform":"plain"}
+s = scene.create {"name":"S","newLocation":"lo_01kdvdna00e08881040g208104","locationName":"L","sky":{"kind":"color","color":{"space":"srgb","v":[0,0,0]}}}
+scene.setDaylight {"scene":"$s","daylight":0}
+w = entity.create {"name":"Floor","kind":"shape","body":{"shape":"box","params":{"size":[60,0.1,60]}}}
+entity.setMaterial {"entity":"$w","values":{"base_color":{"space":"srgb","v":[0.7,0.7,0.7]},"specular_weight":0}}
+placement.drop {"scene":"$s","entity":"$w","p":[0,-0.05,-6]}
+a = entity.create {"name":"Post","kind":"shape","body":{"shape":"box","params":{"size":[0.2,1.6,0.2]}}}
+entity.setMaterial {"entity":"$a","values":{"base_weight":0,"specular_weight":0}}
+placement.drop {"scene":"$s","entity":"$a","p":[-1.5,0.8,-6]}
+placement.drop {"scene":"$s","entity":"$a","p":[-0.5,0.8,-5.5]}
+placement.drop {"scene":"$s","entity":"$a","p":[0.5,0.8,-6]}
+placement.drop {"scene":"$s","entity":"$a","p":[1.5,0.8,-5.5]}
+l = entity.create {"name":"Light","kind":"light","body":LIGHT}
+placement.drop {"scene":"$s","entity":"$l",AT}
+e = entity.create {"name":"C","kind":"camera","body":{"lens":35}}
+c = placement.drop {"scene":"$s","entity":"$e","p":[0,3,1],"q":[-0.241922,0,0,0.970296]}
+shot.add {"film":"$film","scene":"$s","camera":"$c","length":705600000,"t":0}
+"#;
+
+#[test]
+fn a_large_light_shines_past_what_stands_before_it() {
+    let Some(mut engine) = engine() else { return };
+    let bulb = |size: f64| {
+        let is = format!(r#"{{"shape":"point","params":{{"power":20000000,"size":{size}}}}}"#);
+        (is, r#""p":[1.5,3.4,-7.5]"#)
+    };
+    let sun = r#"{"shape":"sun","params":{"power":100000,"size":20}}"#.to_string();
+    let aside = r#""p":[0,5,0],"q":[-0.403,0.287,0.133,0.858]"#;
+    for (light, at) in [bulb(1.0), bulb(0.3), (sun, aside)] {
+        let film = POSTS.replace("LIGHT", &light).replace("AT", at);
+        let truth = shot(&mut engine, &film, 256, SIZE);
+        let off = [1, 16, 64].map(|many| apart(&shot(&mut engine, &film, many, SIZE), &truth));
+        assert!(off[0] > 2.5 * off[1] && off[1] > off[2], "{light}: {off:?}");
+        // All of it together is as bright.
+        let sum = |all: &[f64]| all.iter().sum::<f64>();
+        let one = sum(&shot(&mut engine, &film, 16, SIZE)) / sum(&truth);
+        assert!((one - 1.0).abs() < 0.01, "{light}: {one}");
+    }
+}

@@ -39,7 +39,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That every frame of a file can be the mean of many moments took 8.
 // That each picture of a frame is seen through another place of the lens, and that every picture that
 // is not used is told, took 4.
-const FIRST_KB: usize = 1915;
+// That each of them is lit from another place of every light took 1.
+const FIRST_KB: usize = 1916;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -276,7 +277,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That every frame of a file can be the mean of many moments took 6.
 // That each picture of a frame is seen through another place of the lens, and that every picture that
 // is not used is told, took 6.
-const EVERYTHING_KB: usize = 2527;
+// That each of them is lit from another place of every light took 1, and to tell of it 1.
+const EVERYTHING_KB: usize = 2529;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

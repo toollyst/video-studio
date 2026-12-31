@@ -581,7 +581,7 @@ fn add_lamps(
             }
             // In steps, so that it stays when something moves a little.
             let nearest = pow(2.0, (log2(nearest.max(1e-9)) * 2.0).floor() / 2.0);
-            let radius = f64::from(lamp.size).clamp(1e-3, 1e6);
+            let size = f64::from(lamp.size).clamp(1e-3, 1e6);
             looks.push(Look {
                 axes,
                 turn,
@@ -589,8 +589,8 @@ fn add_lamps(
                 half: wide,
                 // The nearer what it sees begins, the further beside a place something can be that
                 // is in front of a part of the lamp there.
-                near: nearest.clamp(radius.min(NEAR), reach.max(NEAR)),
-                radius,
+                near: nearest.clamp(size.min(NEAR), reach.max(NEAR)),
+                radius: size * f64::from(lamp.blurs),
                 wanted,
                 size: 0,
                 from: lamp.at,

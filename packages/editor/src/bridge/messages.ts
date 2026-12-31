@@ -209,7 +209,8 @@ export type View = {
 export type Level = Draws & { points: number; pictures: number };
 /**
  * The same for the frames of a file. Each is the mean of so many `pictures`, of which every one
- * shows another part of the time in which the shutter is open, through another place of the lens.
+ * shows another part of the time in which the shutter is open, through another place of the lens
+ * and lit from another place of every lamp and sun.
  */
 export type ForFiles = Draws & { pictures?: number };
 /** The same for a picture that is not on screen. */

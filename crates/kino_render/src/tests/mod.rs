@@ -1046,6 +1046,7 @@ const LAMP: Lamp = Lamp {
     candela: 100.0,
     color: [1.0; 3],
     size: 0.05,
+    blurs: 1.0,
     reach: None,
     cone: None,
     shadows: true,

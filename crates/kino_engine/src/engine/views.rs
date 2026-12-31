@@ -71,7 +71,8 @@ impl Default for Level {
 pub(super) struct Stack {
     pub(super) how: Quality,
     /// It is the mean of so many pictures, of which each shows its own part of the time in which
-    /// the shutter is open, through its own place of the lens.
+    /// the shutter is open, through its own place of the lens, lit from its own place of each
+    /// light.
     pub(super) pictures: u32,
 }
 

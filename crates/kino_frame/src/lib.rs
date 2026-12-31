@@ -318,6 +318,9 @@ pub struct Lamp {
     pub color: [f32; 3],
     /// The radius of what shines. It is no brighter inside of that.
     pub size: f32,
+    /// Which part of that is blurred at the edges of shadows. It is less than 1 when a picture is one
+    /// of several, each lit from another place of what shines.
+    pub blurs: f32,
     /// Beyond this it lights nothing. Without one that is where nobody sees it any more.
     pub reach: Option<f32>,
     /// Where it shines when that is not all around.

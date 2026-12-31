@@ -239,6 +239,7 @@ fn a_light_loses_what_lies_on_its_way() {
             candela: 1000.0,
             color: [1.0; 3],
             size: 0.01,
+            blurs: 1.0,
             reach: Some(1000.0),
             cone: None,
             shadows: false,

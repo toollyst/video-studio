@@ -361,6 +361,7 @@ fn lamp(at: [f64; 3], candela: f64, size: f64) -> Lamp {
         candela: candela as f32,
         color: [1.0; 3],
         size: size as f32,
+        blurs: 1.0,
         reach: None,
         cone: None,
         shadows: true,

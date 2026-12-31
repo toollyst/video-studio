@@ -120,6 +120,7 @@ impl Lit {
             candela: candela as f32,
             color,
             size: bulb.size as f32,
+            blurs: 1.0,
             reach: bulb.reach.map(|x| x as f32),
             cone,
             shadows: self.shadows,
