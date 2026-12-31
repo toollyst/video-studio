@@ -24,9 +24,10 @@ type Needs = {
   joint: Joint | undefined;
   sound: string;
   act: Doing["act"];
-  /** Calls off what the next press on the page was to do. */
-  callOff: () => void;
-  choosePoints: () => void;
+  /** Calls off what the next press on the page was to do. Gives whether that was anything. */
+  callOff: () => boolean;
+  /** Lets go of the points that are chosen, or else of all that is. */
+  chooseLess: () => void;
 };
 
 /**
@@ -35,7 +36,7 @@ type Needs = {
  */
 export function useKeys(other: Window | undefined, needs: Needs) {
   const { held, outline, film, frames, plays, whole, isPoint, joint, sound, act } = needs;
-  const { callOff, choosePoints } = needs;
+  const { callOff, chooseLess } = needs;
   const { wants, atOnce, shuttle, letGo } = plays;
   /** The window in which something was pressed last. What is typed next goes there. */
   const front = useRef(document);
@@ -57,9 +58,12 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     }
     if (event.key === "Escape") {
       if (isFull(front.current)) return act("view.full", { on: false });
-      callOff();
-      // Not when it called off what a hand did with them, nor as long as it is held down then.
-      if (!event.defaultPrevented && !event.repeat) choosePoints();
+      const wasAny = callOff();
+      // Not when it called off what a hand did, nor as long as it is held down then. In a field it
+      // takes back what was typed.
+      const { tagName = "" } = (event.target ?? {}) as Partial<Element>;
+      const isField = takesText(event.target) || /^(INPUT|SELECT)$/.test(tagName);
+      if (!wasAny && !isField && !event.defaultPrevented && !event.repeat) chooseLess();
     }
     const pressed = keyOf(event);
     if (!pressed) return;

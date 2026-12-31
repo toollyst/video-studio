@@ -339,7 +339,7 @@ test("a zip has all pictures that can be read and names the others", async ({ pa
 
 test("a project whose picture is gone is opened without it, and it can come back", async ({
   page,
-}) => {
+}, info) => {
   await page.goto("/");
   await project(page);
   const add = () => choose(page, page.getByLabel("Picture for base_color").first(), BRICKS);
@@ -355,7 +355,14 @@ test("a project whose picture is gone is opened without it, and it can come back
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   await expect(page.getByText("Preparing")).toHaveCount(0);
   const whole = await screen(page);
-  const same = () => expect.poll(async () => (await screen(page)).equals(whole)).toBe(true);
+  writeFileSync(info.outputPath("whole.png"), whole);
+  const same = () =>
+    expect(async () => {
+      const now = await screen(page);
+      // Whoever reads that they differ wants to see it.
+      writeFileSync(info.outputPath("now.png"), now);
+      expect(now.equals(whole)).toBe(true);
+    }).toPass({ timeout: 15_000 });
   const opens = async () => {
     await page.reload();
     await expect(page.locator("strong[role=status]")).toHaveText("Two shots");

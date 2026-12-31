@@ -1082,8 +1082,9 @@ export function Editor() {
     callOff: () => {
       setTool(false);
       setHere(undefined);
+      return tool || here !== undefined;
     },
-    choosePoints: () => setPoints(undefined),
+    chooseLess: () => (isPoint ? setPoints(undefined) : choose("")),
   });
   const silent = quietCamera(outline, inView);
   const quiet = silent?.entity;
@@ -1992,6 +1993,9 @@ export function Editor() {
                   run={run}
                 >
                   <Undo />{" "}
+                  <Do name="view.choose" given={{ id: "" }} off={chosen ? undefined : "Nothing is"}>
+                    Choose nothing (Esc)
+                  </Do>{" "}
                   <Do name="motion.setPointAt" aria-pressed={here !== undefined}>
                     Be here at {says}
                   </Do>{" "}

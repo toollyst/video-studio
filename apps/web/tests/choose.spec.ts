@@ -221,3 +221,41 @@ test("what is pinned is in nobody's way, and a point can be pressed", async ({ p
   await expect(mark.locator("[data-chosen]")).toBeVisible();
   await expect(page.locator("[data-below]")).toContainText(/Goal · 18\.0 m/);
 });
+
+test("Esc lets go of what is chosen, after what it calls off first, and so does a button", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const choose = page.getByLabel("Open a project folder");
+  await expect(choose).toBeEnabled();
+  await choose.setInputFiles("tests/projects/two-shots");
+  await expect(page.getByRole("status").first()).toHaveText("Two shots");
+  const none = page.getByText("Nothing is chosen").first();
+  const less = page.getByRole("button", { name: "Choose nothing (Esc)" });
+  const box = page.locator('[aria-label="Entities"] [aria-pressed]').nth(1);
+  await expect(none).toBeVisible();
+  await expect(less).toBeDisabled();
+
+  await box.click();
+  await expect(none).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(none).toBeVisible();
+  await box.click();
+  await less.click();
+  await expect(none).toBeVisible();
+
+  // What was typed is taken back first, and so is what the next press was to do.
+  await box.click();
+  const name = page.getByRole("textbox", { name: "Name", exact: true }).first();
+  await name.fill("Crate");
+  await name.press("Escape");
+  await expect(none).toHaveCount(0);
+  const cut = page.getByRole("button", { name: "Cut tool" });
+  await cut.click();
+  await expect(cut).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(cut).toHaveAttribute("aria-pressed", "false");
+  await expect(none).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(none).toBeVisible();
+});
