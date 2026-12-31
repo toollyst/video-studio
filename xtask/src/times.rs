@@ -1,6 +1,7 @@
 //! How long each test took, from the files that tell it. The slow ones that nobody expects are
 //! named. Nothing fails because of this: whether the tests passed was said before.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -13,6 +14,8 @@ use crate::run::{Outcome, read, root};
 /// A test that takes so many seconds is named, unless it stands in this list.
 const SLOW: f64 = 10.0;
 const EXPECTED: &str = "tests/slow.txt";
+/// By this `playwright.config.ts` gives every machine as much to do as the others.
+const SHARES: &str = "tests/browser-times.json";
 /// Where no test began, the file that is there was written by the run before.
 const OLD: Duration = Duration::from_secs(3600);
 
@@ -36,6 +39,32 @@ pub fn tell(path: &str) -> Outcome {
         Err(why) => println!("Nobody knows how long the tests took. {why}"),
     }
     Ok(())
+}
+
+/// Notes how many seconds each file of browser tests takes. The paths are those of what
+/// Playwright wrote on every machine.
+pub fn keep(paths: &[&str]) -> Outcome {
+    let mut all = Vec::new();
+    for path in paths {
+        let text = fs::read_to_string(path).map_err(|why| format!("{path}: {why}"))?;
+        // A machine can have had nothing to do.
+        all.extend(tests(path, &text).unwrap_or_default());
+    }
+    let shares = shares(&all);
+    fs::write(root().join(SHARES), shares).map_err(|why| format!("{SHARES}: {why}"))
+}
+
+/// One line for each file.
+fn shares(tests: &[Test]) -> String {
+    let mut files = BTreeMap::<_, f64>::new();
+    for (name, seconds) in tests {
+        let file = name.split_once(" › ").map_or(&**name, |(file, _)| file);
+        *files.entry(file).or_default() += seconds;
+    }
+    let lines = files
+        .iter()
+        .map(|(file, s)| format!("  \"{file}\": {s:.0}"));
+    format!("{{\n{}\n}}\n", lines.collect::<Vec<_>>().join(",\n"))
 }
 
 fn recent(path: &str) -> Outcome {
@@ -161,6 +190,15 @@ mod unit {
             );
             assert_eq!(table.matches("quick").count(), 2);
         }
+    }
+
+    #[test]
+    fn the_time_of_a_file_is_that_of_all_its_tests() {
+        let mut tests = tests("times.json", JSON).unwrap();
+        tests.push(("b.spec.ts › one".into(), 3.4));
+        let said = shares(&tests);
+        assert_eq!(said, "{\n  \"a.spec.ts\": 12,\n  \"b.spec.ts\": 3\n}\n");
+        serde_json::from_str::<Value>(&said).unwrap();
     }
 
     #[test]

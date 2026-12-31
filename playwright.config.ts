@@ -1,4 +1,31 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
+
+const testDir = "apps/web/tests";
+/** These look at a browser that has no WebGPU. */
+const NO_CARD = ["no-webgpu.spec.ts", "video.spec.ts"];
+/** How many seconds each file took, see `cargo xtask shares`. */
+const took: Record<string, number> = JSON.parse(readFileSync("tests/browser-times.json", "utf8"));
+/** What counts for a file that nobody measured yet. */
+const USUAL = 60;
+
+/**
+ * What one of several machines tests: `KINO_PART=2/6` is the second of six. Playwright would give
+ * each the same number of tests. This gives them about the same to do: whoever has the least so
+ * far gets the next file, the longest first.
+ */
+function share(files: string[], [part = 1, of = 1]: number[]): string[] {
+  const parts = Array.from({ length: of }, () => ({ files: [] as string[], seconds: 0 }));
+  const long = (file: string) => took[file] ?? USUAL;
+  for (const file of files.toSorted((a, b) => long(b) - long(a) || (a < b ? -1 : 1))) {
+    const least = parts.reduce((least, one) => (one.seconds < least.seconds ? one : least));
+    least.files.push(file);
+    least.seconds += long(file);
+  }
+  return parts[part - 1]?.files ?? [];
+}
+const all = readdirSync(testDir).filter((file) => file.endsWith(".spec.ts"));
+const mine = share(all, process.env.KINO_PART?.split("/").map(Number) ?? []);
 
 const chromium = process.env.KINO_CHROMIUM;
 const launch = chromium ? { executablePath: chromium } : {};
@@ -9,7 +36,7 @@ const address = `http://localhost:${port}`;
 const seen = { origin: address, localStorage: [{ name: "kopfkino.example", value: "seen" }] };
 
 export default defineConfig({
-  testDir: "apps/web/tests",
+  testDir,
   snapshotPathTemplate: "tests/images/{arg}{ext}",
   updateSnapshots: "none",
   forbidOnly: !!process.env.CI,
@@ -37,91 +64,7 @@ export default defineConfig({
   projects: [
     {
       name: "webgpu",
-      testMatch: [
-        "axes",
-        "quality",
-        "covered",
-        "numbers",
-        "scene",
-        "draw",
-        "blocked",
-        "browser-store",
-        "card",
-        "cells",
-        "choose",
-        "clock",
-        "color",
-        "copies",
-        "cut",
-        "attach",
-        "defaults",
-        "drop",
-        "engine",
-        "entity",
-        "example",
-        "export",
-        "export-part",
-        "export-size",
-        "facing",
-        "film-color",
-        "films",
-        "find",
-        "follow",
-        "formats",
-        "inside",
-        "jobs",
-        "keys",
-        "layers",
-        "leave",
-        "library",
-        "lens",
-        "exposure",
-        "focus",
-        "lamps",
-        "shadows",
-        "sky",
-        "sky-photo",
-        "fog",
-        "list",
-        "make",
-        "mesh",
-        "move",
-        "names",
-        "new-project",
-        "pace",
-        "parts",
-        "parent",
-        "paths",
-        "pin",
-        "snap",
-        "turn",
-        "shuttle",
-        "edges",
-        "rows",
-        "stretch",
-        "which",
-        "aim",
-        "preview",
-        "picture",
-        "plan",
-        "play",
-        "problems",
-        "projects",
-        "redraw",
-        "rig",
-        "saving",
-        "shapes",
-        "shell",
-        "sound",
-        "speed",
-        "updates",
-        "strip",
-        "surface",
-        "timecode",
-        "two-tabs",
-        "views",
-        "whole",
-      ].map((it) => `${it}.spec.ts`),
+      testMatch: mine.filter((file) => !NO_CARD.includes(file)),
       use: {
         launchOptions: {
           ...launch,
@@ -145,7 +88,7 @@ export default defineConfig({
     },
     {
       name: "no webgpu",
-      testMatch: ["no-webgpu.spec.ts", "video.spec.ts"],
+      testMatch: mine.filter((file) => NO_CARD.includes(file)),
       use: { launchOptions: { ...launch, args: ["--disable-features=WebGPUService,WebGPU"] } },
     },
   ],

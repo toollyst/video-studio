@@ -1,0 +1,27 @@
+name: Packages of Ubuntu
+description: Installs them from what was kept last time, or asks for them until they come.
+inputs:
+  packages:
+    description: Their names, with spaces between them.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Another image has other versions of what they need.
+    - id: image
+      shell: bash
+      run: echo "is=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      id: kept
+      with:
+        path: ~/debs
+        key: debs-${{ steps.image.outputs.is }}-${{ inputs.packages }}
+    - shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+      run: '"$GITHUB_ACTION_PATH/install.sh" $PACKAGES'
+    - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      if: github.ref == 'refs/heads/main' && steps.kept.outputs.cache-hit != 'true'
+      with:
+        path: ~/debs
+        key: debs-${{ steps.image.outputs.is }}-${{ inputs.packages }}

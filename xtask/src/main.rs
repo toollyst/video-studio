@@ -29,6 +29,7 @@ cargo xtask <command>
   wasm            build the engine for the browser
   sizes           what a visitor downloads, and whether it is within the budget
   times <file>    how long each test took, from what the tests wrote about themselves
+  shares <files>  keep how long each file of browser tests takes, so that CI can share them out
   layers          is every crate using only what it may
   numbers         has every number in the engine a reason to be there
   licenses        may we use everything we use, and is any of it known to be unsafe
@@ -54,6 +55,7 @@ fn main() -> ExitCode {
         ["wasm"] => wasm::build_with_checks(Build::Finished),
         ["sizes"] => sizes::check(),
         ["times", file] => times::tell(file),
+        ["shares", files @ ..] if !files.is_empty() => times::keep(files),
         ["layers"] => layers::check(),
         ["licenses"] => licenses::check(),
         ["numbers"] => numbers::check(),
