@@ -1,7 +1,7 @@
 //! Questions about the surfaces of entities.
 
-use kino_commands::Refusal;
 use kino_commands::others::{MaterialNotDrawn, MaterialValues};
+use kino_commands::{Refusal, slot_of};
 use kino_document::{
     Entity, EntityId, Field, Is, Json, Map, OPENPBR, Project, Property, Sort, Value,
 };
@@ -30,8 +30,8 @@ pub fn answer_values(
     around: &Around,
     args: MaterialValues,
 ) -> Result<Json, Refusal> {
-    let slot = args.slot.as_deref().unwrap_or("main");
     let entity = there(project, args.entity)?;
+    let slot = &*slot_of(entity, args.slot)?;
     let material = entity.materials.get(slot);
     let beyond = maps_not_drawn(entity);
     let all = OPENPBR.iter().map(|known| {

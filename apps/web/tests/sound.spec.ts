@@ -50,8 +50,15 @@ const undo = (page: Page) => page.keyboard.press("ControlOrMeta+z");
 
 /** Draws the pictures of the next files as quickly as possible, where only what is heard matters. */
 async function plain(page: Page) {
-  await page.getByRole("spinbutton", { name: "Edges" }).last().fill("1");
-  await page.getByRole("spinbutton", { name: "Corners" }).last().fill("0");
+  await page.getByLabel("Quality of the pictures").selectOption("own");
+  for (const [name, is] of [
+    ["Edges", "1"],
+    ["Corners", "0"],
+  ] as const) {
+    const field = page.locator('input[data-do="export.how"]').and(page.getByLabel(name));
+    await field.fill(is);
+    await field.press("Enter");
+  }
 }
 
 /** Puts a file where frame `n` of the film is. */

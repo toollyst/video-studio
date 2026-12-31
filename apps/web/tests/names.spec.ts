@@ -200,8 +200,9 @@ test("every name does something or says why not", async ({ page }) => {
   // Nobody is there to choose a folder, and the last three end what is tested here.
   const apart = ["project.openFolder", "project.new", "engine.restart", "all.show"];
   const all = [...NAMES.filter((name) => !apart.includes(name)), ...apart.slice(1)];
-  // A film that is being exported would keep the card busy for all that comes after it.
-  const order = all.flatMap((name) => (name === "export.video" ? [name, "export.stop"] : name));
+  // What is being made for a file would keep the card busy for all that comes after it.
+  const makes = ["export.look", "export.video"];
+  const order = all.flatMap((name) => (makes.includes(name) ? [name, "export.stop"] : name));
   for (const name of order) {
     // In the page itself: two hundred times by hand, most of it is waiting for the next picture.
     const said = await page.evaluate(async (name) => {

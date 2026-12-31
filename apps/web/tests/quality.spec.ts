@@ -16,6 +16,12 @@ async function rests(page: Page): Promise<number> {
   return last;
 }
 
+async function enter(page: Page, name: string, value: string) {
+  const field = page.getByRole("textbox", { name, exact: true });
+  await field.fill(value);
+  await field.press("Enter");
+}
+
 async function open(page: Page) {
   const folder = page.getByLabel("Open a project folder");
   // Before the engine is there nobody could.
@@ -50,15 +56,15 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   const half = Number((await main.getAttribute("data-size"))?.split("x")[0]);
   await quality.selectOption("My own");
   // They begin as they were.
-  await expect(page.getByRole("spinbutton", { name: "Points" })).toHaveValue("0.5");
-  await expect(page.getByRole("spinbutton", { name: "Corners" })).toHaveValue("0");
-  await page.getByRole("spinbutton", { name: "Points" }).fill("0.2");
+  await expect(page.getByRole("textbox", { name: "Points" })).toHaveValue("0.5");
+  await expect(page.getByRole("textbox", { name: "Corners" })).toHaveValue("0");
+  await enter(page, "Points", "0.2");
   await expect
     .poll(async () => Number((await main.getAttribute("data-size"))?.split("x")[0]))
     .toBeLessThan(half * 0.45);
-  await page.getByRole("spinbutton", { name: "Edges" }).fill("4");
+  await enter(page, "Edges", "4");
   const before = await rests(page);
-  await page.getByRole("spinbutton", { name: "Pictures when still" }).fill("6");
+  await enter(page, "Pictures when still", "6");
   // Six of them come after the first, and then nothing more is drawn.
   await expect.poll(() => stamp(page)).toBeGreaterThanOrEqual(before + 7);
   const after = await rests(page);
@@ -69,7 +75,7 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   await rests(page);
 
   await page.getByText("What is drawn").click();
-  await page.getByRole("spinbutton", { name: "Corners" }).fill("1");
+  await enter(page, "Corners", "1");
   const table = page.locator("details table");
   for (const name of ["depth", "corners", "things", "finish"])
     await expect(table.getByRole("rowheader", { name })).toBeVisible();
@@ -77,18 +83,17 @@ test("what stays gets better, and everybody can choose how much", async ({ page 
   for (const one of all) expect(one.ms === null || typeof one.ms === "number").toBe(true);
   expect(await call(page, "view.quality", { samples: 3 })).toContain("1 or 4");
   // The points of what lights see, and all else that the engine takes a number for.
-  await page.getByRole("spinbutton", { name: "Shadows", exact: true }).fill("2");
+  await enter(page, "Shadows", "2");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  const rim = page.getByRole("spinbutton", { name: "Softest rim" });
-  await rim.fill("1");
+  await enter(page, "Softest rim", "1");
   await expect(page.getByText('"Softest rim" goes from 2 to 64')).toBeVisible();
-  await rim.fill("4");
+  await enter(page, "Softest rim", "4");
   await expect(page.getByText("goes from 2 to 64")).toHaveCount(0);
   expect(await call(page, "view.quality", { shadows: 5 })).toContain("from 0.25 to 4");
   expect(await call(page, "view.quality", { soft: 8, lamps: 512, faint: 0.01, within: 0.2 })).toBe(
     "Done",
   );
-  await expect(page.getByRole("spinbutton", { name: "Softest rim" })).toHaveValue("8");
+  await expect(page.getByRole("textbox", { name: "Softest rim" })).toHaveValue("8");
 });
 
 test("the scene that is there without a project gets better too, and then rests", async ({
@@ -131,7 +136,9 @@ test("only numbers that something can be drawn with are taken", async ({ page })
     }
   }
   await edges.fill("1");
+  await edges.press("Enter");
   await expect(edges).toHaveValue("1");
   await many.fill("3");
+  await many.press("Enter");
   await expect(many).toHaveValue("3");
 });

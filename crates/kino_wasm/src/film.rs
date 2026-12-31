@@ -153,6 +153,13 @@ impl Engine {
             .draw_more(&export.0, n as i64, [width, height], many)
     }
 
+    /// See `kino_engine::Engine::part_drawn`.
+    #[wasm_bindgen(js_name = partDrawn)]
+    #[must_use]
+    pub fn part_drawn(&self) -> f64 {
+        self.engine.part_drawn()
+    }
+
     /// A frame of it. The engine can be called while this is on its way. It fails when the card
     /// does, or when there is no such frame.
     #[wasm_bindgen(js_name = pictureOf, unchecked_return_type = "Promise<Drawn>")]

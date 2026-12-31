@@ -54,7 +54,8 @@ export const FIXED: Mark = { sign: "●", says: "fixed" };
 export const KEYED: Mark = { sign: "◆", says: "over time" };
 export const CALCULATED: Mark = { sign: "ƒ", says: "calculated" };
 
-const TITLE = "3.2+50cm and (1+2)/4 can be typed. +12 is 12 more, -5 is below 0. Or drag it.";
+export const TITLE =
+  "3.2+50cm and (1+2)/4 can be typed. +12 is 12 more, -5 is below 0. Or drag it.";
 
 /** How it came: by which of them, and by a hand that drags or by typing. */
 export type How = {

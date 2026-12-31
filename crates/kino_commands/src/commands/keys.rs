@@ -322,6 +322,11 @@ impl Row {
         Some(its.unwrap_or_else(|| said.value().1))
     }
 
+    /// Whether it is one of those that something can also be without.
+    fn is_nothing(&self, work: &Work, t: Time) -> bool {
+        self.now(work, t).is_some_and(|is| is.is == Is::Nothing)
+    }
+
     /// What the layer has to say so that it is seen like this.
     fn says(&self, work: &Work, t: Time, v: &Json) -> Done<Json> {
         let Some((layer, _)) = self.layer.filter(|_| self.axis.is_none()) else {
@@ -509,6 +514,9 @@ fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
     let when = When::own(work, row.id, args.t, args.film_t)?;
     if let Some(v) = &args.v {
         row.check(v)?;
+    } else if row.key(&when).is_none() && row.keys.is_empty() && row.is_nothing(work, when.t) {
+        let why = format!("it has no \"{}\" that could change", row.field);
+        return Err(Refusal::bad(why).fix("say with \"v\" what it is at this moment"));
     }
     set_key(work, &row, &when, args.v, (args.take, args.layer))
 }

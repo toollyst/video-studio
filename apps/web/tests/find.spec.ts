@@ -726,6 +726,11 @@ test("F1 tells about the button below the mouse, or about the field one writes i
   await expect(help).toContainText("Change the number of a scene");
   await help.getByRole("button", { name: "Close" }).click();
   await expect(help).toHaveCount(0);
+  await undo.hover({ force: true });
+  await page.keyboard.press("F1");
+  await expect(help).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(help).toHaveCount(0);
 });
 
 test("what is typed into the finder is only text, also while a letter is put together", async ({

@@ -155,7 +155,10 @@ impl Play {
     fn repeats(&self, rate: FrameRate, last: i64) -> Option<(i64, i64)> {
         let Range { from, to } = self.range(self.film);
         let at = |t: Option<Time>, or| t.map_or(or, |t| rate.frame_at(t).clamp(0, last));
-        let (first, end) = (at(from, 0), at(to, last));
+        // The film can have become so short that nothing of the part is left. Then it is all of it.
+        let gone = from.is_some_and(|from| rate.frame_at(from) > last);
+        let first = if gone { 0 } else { at(from, 0) };
+        let end = if gone { last } else { at(to, last) };
         self.again.then_some((first.min(end), end))
     }
 

@@ -86,6 +86,12 @@ test("a dark room is lit by a lamp and a spotlight", async ({ page }, info) => {
   await field(page, "Lights only so far").click();
   await expect.poll(() => looks(page)).toBe(candles);
 
+  // One that ends nowhere begins to with what is usual.
+  await page.getByLabel("Ends after over time", { exact: true }).click();
+  await expect(field(page, "Ends after")).toHaveValue("10");
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => looks(page)).toBe(candles);
+
   // A light that is not seen is off.
   await field(page, "Visible").click();
   await expect.poll(() => looks(page)).toBe(dark);

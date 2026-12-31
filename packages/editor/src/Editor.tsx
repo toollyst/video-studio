@@ -348,8 +348,12 @@ export function Editor() {
       ? preview
       : undefined;
   useEffect(() => {
-    if (preview && !previewed && (playing || !filmId || shot)) setPreview("");
+    if (preview && !previewed && !playing && (!filmId || shot)) setPreview("");
   }, [preview, previewed, playing, filmId, shot]);
+  // Whoever chooses one while it plays wants to see it as soon as that has stopped.
+  useEffect(() => {
+    if (playing) setPreview("");
+  }, [playing]);
   // Whoever goes to another shot is asked again there.
   const place = `${shot?.id} ${sceneId}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when another one is on screen
@@ -890,6 +894,9 @@ export function Editor() {
   }
 
   async function chooseAt({ point, more, pinned = false }: Args["view.chooseAt"]) {
+    if (!point.every((is) => is >= 0 && is <= 1)) {
+      return refused("outOfRange", "a point of the picture goes from (0, 0) to (1, 1)");
+    }
     const [now, engine] = [moment(atOnce()), running.current];
     if (!now || !engine) return refused("badValue", "no scene is seen");
     const [width, height] = shapeOf(settings?.size);
@@ -1084,7 +1091,8 @@ export function Editor() {
       setHere(undefined);
       return tool || here !== undefined;
     },
-    chooseLess: () => (isPoint ? setPoints(undefined) : choose("")),
+    chooseLess: () =>
+      explained ? setExplained(undefined) : isPoint ? setPoints(undefined) : choose(""),
   });
   const silent = quietCamera(outline, inView);
   const quiet = silent?.entity;
@@ -1456,6 +1464,13 @@ export function Editor() {
     if (!steps) return void commands.current?.["all.choose"]({ name });
     if (steps.length > 0) return void ask({ text: "", way, given, step: steps[0] });
     const args = fill(name, { ...way.given, ...given }, here);
+    const all = picked.map(({ id }) => id);
+    if (name === "placement.delete" && !("placement" in given) && all.length > 1) {
+      const { when } = moment(atOnce()) ?? {};
+      const one = (placement: string) => ({ name, args: { placement, ...when } });
+      const commands = all.map(one);
+      return void run({ name: "batch", args: { name: "Take out of the scene", commands } });
+    }
     const is = about(name);
     // A field can be empty. The engine looks at its commands, but nobody else looks at these.
     const bad = is?.kind === "app" && wrong(is, args);

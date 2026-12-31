@@ -14,7 +14,7 @@ mod cut;
 mod data;
 mod draw;
 pub(crate) mod early;
-mod entity;
+pub mod entity;
 mod expose;
 pub(crate) mod facing;
 mod film;

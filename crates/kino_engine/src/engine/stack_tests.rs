@@ -246,8 +246,11 @@ fn a_frame_can_be_drawn_bit_by_bit() {
         pollster::block_on(drawn).unwrap().unwrap().0.rgba
     };
     // Also when only some are there.
+    assert_eq!(engine.part_drawn(), 0.0);
     assert!(!engine.draw_more(&export, 7, SIZE, 5));
+    assert_eq!(engine.part_drawn(), 5.0 / 16.0);
     assert!(rest(&mut engine) == whole);
+    assert_eq!(engine.part_drawn(), 0.0);
     // Something else comes in between, and it begins again.
     let small = Small::Shot(*engine.project.shots.keys().next().unwrap());
     let between: [&dyn Fn(&mut Engine); 4] = [

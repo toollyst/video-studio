@@ -340,6 +340,22 @@ function upToDate(above: string, one: Json): Json {
   return { ...Object.fromEntries(anew), ...one };
 }
 
+/**
+ * What a file says, with everything that is there today and that it says nothing of. It can come
+ * from a time when the app had less.
+ */
+export function asToday(path: string, is: Json): Json {
+  if (!isGroup(is) || isAny(path)) return is;
+  const all = Object.entries(is).map(([name, one]): [string, Json] => {
+    return [name, asToday(partOf(path, name), upToDate(path, one))];
+  });
+  const like = isOpen(path) ? undefined : likeOthers(path);
+  const more = Object.entries(isGroup(like) ? like : {}).filter(
+    ([name]) => !Object.hasOwn(is, name) && !canMiss(partOf(path, name)),
+  );
+  return Object.fromEntries([...all, ...more]);
+}
+
 /** As much of these differences as can be. What cannot be any more takes nothing else with it. */
 function fitting(all: Group, own: Group, above: string[] = []): Group {
   let is = all;
@@ -359,7 +375,7 @@ function fitting(all: Group, own: Group, above: string[] = []): Group {
 }
 
 /** Files had one quality without a name once. Whoever had an own one still makes files with it. */
-function withNames(own: Group): Group {
+export function withNames(own: Group): Group {
   const { quality } = own;
   if (!isGroup(quality) || !isGroup(quality.files)) return own;
   const { files, ...rest } = quality;

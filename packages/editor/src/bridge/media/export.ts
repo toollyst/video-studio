@@ -61,6 +61,8 @@ const WAITING = 4;
 /** So many frames are made to find out how long all take, or fewer when it took so many ms. */
 const TRIED = 10;
 const ENOUGH = 20_000;
+/** After so many ms it is said from what there is, also when that is only a part of a frame. */
+const LONGEST = 30_000;
 /** So many rows are turned before it looks at the clock again. */
 const ROWS = 8;
 /** For so many seconds an encoder may say nothing while it is tried, and while it works. */
@@ -475,12 +477,21 @@ export class MeasureWork implements Work {
   #work: Work;
   #done = 0;
   #took = 0;
+  /** With the first frame, which does not count otherwise. */
+  #all = 0;
+  /** How much there is of the frame that is being drawn, from 0 to 1. */
+  #part: () => number;
 
-  constructor(frames: number, count: number, says: Says, make: (says: Says) => Work) {
-    [this.#frames, this.#count, this.#says] = [frames, count, says];
+  constructor(
+    [frames, count]: [frames: number, count: number],
+    says: Says,
+    make: (says: Says) => Work,
+    part: () => number,
+  ) {
+    [this.#frames, this.#count, this.#says, this.#part] = [frames, count, says, part];
     const done = (n: number) => {
       // It begins once more after the graphics card went away.
-      if (n < this.#done) this.#took = 0;
+      if (n < this.#done) [this.#took, this.#all] = [0, 0];
       this.#done = n;
       says.done(n, count);
     };
@@ -491,12 +502,20 @@ export class MeasureWork implements Work {
     const first = this.#count > 1 ? 1 : 0;
     const [since, before] = [performance.now(), this.#done];
     const is = await this.#work.step(until, rested);
-    if (before >= first) this.#took += performance.now() - since;
+    const took = performance.now() - since;
+    this.#all += took;
+    if (before >= first) this.#took += took;
     const measured = this.#done - first;
     const enough = this.#done > before && measured >= 2 && this.#took > ENOUGH;
-    if (is !== "done" && !enough) return "more";
-    const seconds = ((this.#took / measured) * this.#frames) / 1000;
-    this.#says.found({ seconds, frames: this.#frames, measured });
+    let one = this.#took / measured;
+    if (is !== "done" && !enough) {
+      const drawn = measured + (this.#done > before ? 0 : this.#part());
+      if (this.#all < LONGEST || drawn + first <= 0) return "more";
+      // With too little after the first one, that has to count as well.
+      one = drawn >= 0.25 ? this.#took / drawn : this.#all / (drawn + first);
+    }
+    const seconds = (one * this.#frames) / 1000;
+    this.#says.found({ seconds, frames: this.#frames, measured: Math.max(measured, 0) });
     return "done";
   }
 

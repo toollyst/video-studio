@@ -544,7 +544,7 @@ export class Engine {
     const question = JSON.stringify({ name, args });
     const said = JSON.parse(await this.#ask({ do: askOf(name), question }));
     // The engine says only once which views are gone.
-    if (name === "engine.views") this.#shown(said);
+    if (name === "engine.views" && !("refused" in said)) this.#shown(said);
     return said;
   }
 

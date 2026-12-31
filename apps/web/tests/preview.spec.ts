@@ -111,6 +111,14 @@ test("looking through cameras changes nothing, and what plays is always the film
     return wrong;
   });
   expect(wrong).toBe(0);
+  // Pressed while it plays, one press is enough: it stops, and that camera is seen.
+  for (const n of [1, 2, 3]) {
+    await page.locator('[data-do="play.toggle"]').first().click();
+    await expect(line(page)).toHaveText(/^Film/);
+    const other = (await line(page).textContent())?.includes("Camera A") ? B : A;
+    await camera(page, other).click();
+    await expect(line(page), `${n}`).toHaveText(/^Preview/);
+  }
   await expect(history(page)).toHaveCount(steps);
 });
 

@@ -289,6 +289,12 @@ fn it_comes_into_the_part_from_wherever_it_begins() {
         assert!(shown.len() > 20 && way.starts_with(&shown), "{shown:?}");
     }
 
+    // The film got so short that nothing of the part is left. Then it is all of it again.
+    play.set_range(id(1), range(300, 320));
+    assert_eq!(shuttles(&mut play, 238, 1.0, 0.2), [238, 239, 0, 1, 2]);
+    play.set_range(id(1), range(230, 320));
+    assert_eq!(shuttles(&mut play, 239, 1.0, 0.1), [239, 230, 231]);
+
     // Without a part it is all of the film, and with only one end the rest of it.
     play.set_range(id(1), Range::default());
     assert_eq!(shuttles(&mut play, 238, 1.0, 0.2), [238, 239, 0, 1, 2]);
@@ -312,11 +318,12 @@ fn a_part_can_change_while_it_plays() {
     play.toggle(id(1), rate(FILM_24), 240);
     let mut frames = 240;
     let mut shown = Vec::new();
-    for n in 0..=480 {
+    for n in 0..=560 {
         match n {
             60 => play.set_range(id(1), range(100, 129)),
             150 => play.set_range(id(1), range(90, 129)),
-            // The film becomes shorter than where the part ends, and than where it begins.
+            // The film becomes shorter than where the part ends, and than where it begins. Then
+            // all of it comes again and again.
             240 => frames = 120,
             360 => frames = 50,
             420 => play.set_again(false),

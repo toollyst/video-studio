@@ -34,6 +34,10 @@ fn read<T>(name: &str, own: &str, read: impl Fn(&str) -> Result<T, String>) -> R
     let theirs = path.as_ref().map(std::fs::read_to_string);
     let text = match theirs {
         Some(Err(why)) if why.kind() != ErrorKind::NotFound => Err(why.to_string()),
+        // A world says only what is different of it.
+        Some(Ok(text)) if name != "worlds.json" => {
+            as_today(&text, own).and_then(|text| read(&text))
+        }
         Some(Ok(text)) => read(&text),
         _ => read(own),
     };
@@ -45,6 +49,31 @@ fn read<T>(name: &str, own: &str, read: impl Fn(&str) -> Result<T, String>) -> R
             format!("take \"defaults/{name}\" of the app as an example"),
         )
     })
+}
+
+/// Groups in which everybody can have more of their own, or fewer.
+const OPEN: [&str; 4] = ["films", "sets", "sizes", "speeds"];
+
+/// Their file with everything that is in the one of the app today and that it says nothing of. It
+/// can come from a time when the app had less.
+fn as_today(theirs: &str, own: &str) -> Result<String, String> {
+    fn more(theirs: &mut Json, own: &Json, is_open: bool) {
+        let (Is::Object(theirs), Is::Object(own)) = (&mut theirs.is, &own.is) else {
+            return;
+        };
+        for (name, own) in own {
+            match theirs.iter_mut().find(|(is, _)| is == name) {
+                Some((_, theirs)) => more(theirs, own, OPEN.contains(&name.as_str())),
+                None if is_open => {}
+                None => theirs.push((name.clone(), own.clone())),
+            }
+        }
+    }
+    let parse = |text| Json::read(text, 1).map_err(|why| why.to_string());
+    let (mut all, mut text) = (parse(theirs)?, String::new());
+    more(&mut all, &parse(own)?, false);
+    all.write_file(&mut text);
+    Ok(text)
 }
 
 fn number(json: &Json, path: &[&str]) -> Result<f64, String> {
@@ -84,13 +113,16 @@ pub fn draws(name: Option<&str>, has_card: impl Fn() -> bool) -> Result<Vec<(Str
             };
             json.get(which)?.clone().to().ok()
         };
-        let Some(name) = name.map(str::to_owned).or_else(usual) else {
-            return Err("there is no text at \"film\" or \"filmWithoutCard\"".into());
-        };
         let Some(Is::Object(sets)) = json.get("films").map(|all| &all.is) else {
             return Err("there is no group at \"films\"".into());
         };
-        let Some((_, set)) = sets.iter().find(|(is, _)| *is == name) else {
+        // Files had one quality without a name once.
+        let old = json.get("files").filter(|_| name.is_none());
+        let Some(name) = name.map(str::to_owned).or_else(usual) else {
+            return Err("there is no text at \"film\" or \"filmWithoutCard\"".into());
+        };
+        let named = sets.iter().find(|(is, _)| *is == name).map(|(_, set)| set);
+        let Some(set) = old.or(named) else {
             let all: Vec<_> = sets.iter().map(|(name, _)| name.as_str()).collect();
             return Ok(Err((name, all.join(", "))));
         };

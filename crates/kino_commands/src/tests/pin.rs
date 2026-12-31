@@ -197,7 +197,10 @@ fn it_goes_away_with_what_it_is() {
         "placement.delete",
         &format!(r#"{{"placement":"{}"}}"#, ids[1]),
     );
-    assert_eq!(why.unwrap_err().code, Code::Pinned);
+    let why = why.unwrap_err();
+    let name = world.project.entities[&entity].name.clone();
+    let says = format!("\"{name}\" ({}) is pinned", ids[1]);
+    assert_eq!((why.code, why.say), (Code::Pinned, says));
     world
         .run("entity.delete", &format!(r#"{{"entity":"{entity}"}}"#))
         .unwrap();

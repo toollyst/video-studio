@@ -55,8 +55,13 @@ fn a_command_takes_the_numbers_of_whoever_gives_their_own() {
     let before = scene(&project);
     let (number, said) = with(&run);
     assert_eq!(number, 2, "{said}");
-    assert!(said.contains("new.json") && said.contains("eyes"), "{said}");
+    assert!(said.contains("new.json") && said.contains("ears"), "{said}");
     assert!(scene(&project) == before);
+    // One from a time when there was less is as the app has it there.
+    fs::write(own.join("new.json"), "{\"fog\":{\"density\":0.25}}").unwrap();
+    assert_eq!(with(&run).0, 0);
+    let now = scene(&project);
+    assert!(now.contains("0.25") && now != before, "{now}");
 
     // Another name for the size of a file.
     let files = fs::read_to_string(app.join("files.json")).unwrap();
@@ -83,4 +88,13 @@ fn a_command_takes_the_numbers_of_whoever_gives_their_own() {
         video("small")
     );
     assert!(!video("tiny").contains("--quality"), "{}", video("tiny"));
+    // The one quality without a name that files had once.
+    fs::write(own.join("quality.json"), "{\"files\":{\"pictures\":0}}").unwrap();
+    let picture = folder.join("a.png");
+    let [at, first, to] = ["--frame", "0", "-o"].map(Path::new);
+    let said = with(&[Path::new("picture"), &project, at, first, to, &picture]).1;
+    assert!(
+        said.contains("quality.json") && said.contains("1024"),
+        "{said}"
+    );
 }

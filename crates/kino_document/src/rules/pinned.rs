@@ -65,10 +65,26 @@ pub fn look(project: &Project, changed: &[Was], out: &mut Vec<Broken>) {
             _ => {}
         }
         if other {
-            let say = format!("{} is pinned", project.call(at));
+            let say = format!("{} is pinned", called(project, at, changed));
             let fix = "it stays like that until somebody lets it go";
             out.push(Broken::new(Rule::Pinned, at, Vec::new(), say, fix));
         }
+    }
+}
+
+/// What it is called. Of what is gone only what was there before says that.
+fn called(project: &Project, at: Place, changed: &[Was]) -> String {
+    if project.has(at) {
+        return project.call(at);
+    }
+    let its = changed.iter().find(|(one, _)| *one == at);
+    let before = its.and_then(|(_, before)| before.as_ref());
+    let text = |name| before?.get(name)?.is.text().map(str::to_string);
+    let entity = text("entity").and_then(|id| EntityId::parse(&id));
+    let own = || Some(project.entities.get(&entity?)?.name.clone());
+    match text("label").filter(|label| !label.is_empty()).or_else(own) {
+        Some(name) => format!("\"{name}\" ({})", at.id()),
+        None => project.call(at),
     }
 }
 

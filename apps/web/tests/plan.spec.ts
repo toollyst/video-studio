@@ -193,8 +193,10 @@ test("what moves is seen some frames before and after", async ({ page }) => {
   await expect.poll(() => after()).toBeGreaterThan(none + 60);
   const three = await after();
   await page.getByLabel("Times").fill("8");
+  await page.getByLabel("Times").press("Enter");
   await expect.poll(() => after()).toBeGreaterThan(three + 60);
   await page.getByLabel("Every so many frames").fill("10");
+  await page.getByLabel("Every so many frames").press("Enter");
   await expect.poll(() => after(big)).not.toBe(filmed);
   // The ball stands, so of it there is nothing.
   await rows(page).filter({ hasText: "Ball" }).click();
@@ -213,8 +215,7 @@ test("a number beside a button can be typed anew, and says why it cannot be one"
 }) => {
   await open(page);
   await page.getByRole("button", { name: "Before and after" }).click();
-  const view = page.locator("[data-panel=view]");
-  const says = view.getByRole("status");
+  const says = page.getByRole("alert");
   for (const [name, was, typed, is] of [
     ["Times", "3", "5", "5"],
     ["Every so many frames", "6", "12", "12"],
@@ -229,10 +230,25 @@ test("a number beside a button can be typed anew, and says why it cannot be one"
     await page.keyboard.press("Enter");
     await expect(field).toHaveValue(is);
     await expect(says).toHaveCount(0);
-    await field.fill("999");
-    await expect(says).toContainText(`"${name}" is a whole number from 1 to`);
-    await field.blur();
-    await expect(field).toHaveValue(is);
+    // None of these leaves its first digits there.
+    for (const wrong of ["999", "2.5", "1e9"]) {
+      await field.fill(wrong);
+      await expect(says).toHaveCount(0);
+      await page.keyboard.press("Enter");
+      await expect(says).toContainText(`"${name}" is a whole number from 1 to`);
+      await expect(field).toHaveValue(is);
+      await field.fill(is);
+      await field.fill("7");
+      await page.keyboard.press("Escape");
+      await expect(field).toHaveValue(is);
+      await field.fill("2*4");
+      await page.keyboard.press("Enter");
+      await expect(field).toHaveValue("8");
+      await expect(says).toHaveCount(0);
+      await field.fill(is);
+      await page.keyboard.press("Enter");
+      await expect(field).toHaveValue(is);
+    }
     await field.fill(typed);
     await expect(says).toHaveCount(0);
   }

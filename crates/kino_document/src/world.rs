@@ -137,7 +137,8 @@ impl PlainDay {
         }
         let goes = self.toward.iter().all(|x| x.abs() <= 1e6);
         if !goes || !self.toward.iter().any(|x| x.abs() >= 1e-6) {
-            let why = "\"toward\" is the way to the sun: how far to the right, up and back";
+            let why = "\"toward\" is the way to the sun: how far to the right, up and back, none more \
+                       than 1000000";
             let bad = self.toward.iter().map(f64::to_string).collect();
             let fix = "write three numbers that are not all 0, such as [0,1,0] for straight up";
             say("toward", limit("sky.toward", "", 0, bad, why, fix));

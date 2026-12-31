@@ -23,6 +23,7 @@ mod work;
 pub use about::{About, Cost, Kind, Permission};
 pub use args::Args;
 pub use commands::early::early_of;
+pub use commands::entity::{part_of, slot_of};
 pub use commands::facing::looking_at;
 pub use commands::merge::try_as;
 pub use commands::part::bodies;

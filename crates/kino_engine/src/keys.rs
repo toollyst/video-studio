@@ -3,7 +3,8 @@
 use kino_commands::others::{Explain, Gimbal, OverTime};
 use kino_commands::{Refusal, order_named, too_far};
 use kino_document::{
-    ANGLES, Clock, Field, Is, Json, Layer, Own, PLACES, Project, Property, Turn, TurnAxes,
+    ANGLES, Body, Clock, Entity, Field, Is, Json, Layer, Own, PLACES, Part, Project, Property,
+    Turn, TurnAxes,
 };
 use kino_evaluate::{
     LAYERS, Picture, Said, TIME, Turning, angles_of, apart_at_most, fit, layer_of, maps_not_drawn,
@@ -157,7 +158,10 @@ pub fn over_time(project: &Project, around: &Around, args: OverTime) -> Result<J
         });
         Some(object([
             ("kind", text(said.keyed.name())),
-            ("unit", text(unit(&field))),
+            (
+                "unit",
+                text(entity.map_or("", |entity| unit(entity, &field))),
+            ),
             ("value", value),
             ("from", text(from)),
             ("keys", keys(&said, clock)),
@@ -176,12 +180,30 @@ pub fn over_time(project: &Project, around: &Around, args: OverTime) -> Result<J
 }
 
 /// What stands behind its numbers.
-fn unit(field: &str) -> &'static str {
-    match field {
+fn unit<'a>(entity: &'a Entity, field: &str) -> &'a str {
+    let (part, its) = match field
+        .strip_prefix("parts.")
+        .and_then(|is| is.split_once('.'))
+    {
+        Some((part, its)) => (part, its),
+        None => (Part::MAIN, field),
+    };
+    let body = || Some(&entity.bodies().find(|(name, _)| *name == part)?.1.body);
+    match its {
         "body.lens" | "body.sensor" => "mm",
         _ if is_angle(field) => "°",
-        "body.params.power" => "lux",
-        _ if field.starts_with("body.params.") || field.starts_with("place.") => "m",
+        // The power of a sun is what arrives.
+        "body.params.power" => body()
+            .and_then(Body::unit)
+            .map_or("lux", |unit| match unit {
+                "lumen" => "lumens",
+                unit => unit,
+            }),
+        "body.params.temperature" => "K",
+        "body.params.cone" => "°",
+        "body.params.size" if matches!(body(), Some(Body::Sun(_))) => "°",
+        "body.params.color" | "body.params.soft" | "body.params.shadows" => "",
+        _ if its.starts_with("body.params.") || field.starts_with("place.") => "m",
         _ => {
             let name = field.rsplit('.').next().unwrap_or(field);
             Property::named(name).map_or("", |known| known.unit)

@@ -6,6 +6,7 @@ import type { Color, Command, Name, ValueKey } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND } from "../bridge/time.ts";
 import { ColorField } from "../ColorField.tsx";
 import { Do } from "../Do.tsx";
+import { defaults } from "../defaults/defaults.ts";
 import type { Moment } from "../move/hand.ts";
 import { type Chosen, into } from "../move/layer.ts";
 import { useWatch, useWatchEach } from "../use.ts";
@@ -81,7 +82,7 @@ const LABELS: Record<string, string> = {
   "body.exposure.filter": "Filter in stops",
   "body.exposure.brighter": "Brighter in stops",
   "body.params.power": "Power",
-  "body.params.temperature": "Temperature K",
+  "body.params.temperature": "Temperature",
   "body.params.color": "Color of the light",
   "body.params.reach": "Ends after",
   "body.params.cone": "Cone",
@@ -224,7 +225,10 @@ const Value = memo(function Value(props: ValueProps) {
   const tell = (name: Name, { own }: ValueKey, more: object = {}) =>
     run({ name, args: { of, field, own, ...more }, seenShot } as Command);
   const newIds = () => ({ take: newId("tk"), layer: newId("ly") });
-  const set = (v?: unknown) => ask("motion.setValueKey", { v, ...newIds() });
+  // What has none yet begins with what is usual.
+  const first = value === null && field.endsWith("body.params.reach");
+  const usual = first ? defaults.value.editor.lampEnds : undefined;
+  const set = (v: unknown = usual) => ask("motion.setValueKey", { v, ...newIds() });
   const does: Name = keys ? "motion.deleteKeys" : "motion.setValueKey";
   const t = now.t ?? 0;
   // As far apart as two moments of the scene are in two frames, half of that is the same one.

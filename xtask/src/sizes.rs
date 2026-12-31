@@ -42,7 +42,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That each of them is lit from another place of every light took 1.
 // To make something its own mirror image, whatever its size is by then, took 1.
 // Files with four qualities, how long they take, a look before, and a frame bit by bit took 2.
-const FIRST_KB: usize = 1919;
+// That refusals and values over time say more exactly what and in which unit took 1.
+const FIRST_KB: usize = 1920;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -281,8 +282,9 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // is not used is told, took 6.
 // That each of them is lit from another place of every light took 1, and to tell of it 1.
 // To make something its own mirror image, whatever its size is by then, took 1.
-// Files with four qualities, how long they take, a look before, and a frame bit by bit took 4.
-const EVERYTHING_KB: usize = 2534;
+// Files with four qualities, how long they take, a look before, and a frame bit by bit took 5.
+// That refusals and values over time say more exactly what and in which unit took 1.
+const EVERYTHING_KB: usize = 2536;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

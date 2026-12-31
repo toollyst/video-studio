@@ -202,6 +202,13 @@ impl Engine {
         is_whole
     }
 
+    /// How much of the frame that is drawn bit by bit is there, from 0 to 1.
+    #[must_use]
+    pub fn part_drawn(&self) -> f64 {
+        let part = |one: &Begun| f64::from(one.done) / f64::from(one.stack.pictures.max(1));
+        self.begun.as_ref().map_or(0.0, part)
+    }
+
     /// The frame `n` of the file, as [`Engine::picture_of_film`] makes it. What was drawn of it by
     /// [`Engine::draw_more`] is not drawn again.
     pub fn picture_of_export(

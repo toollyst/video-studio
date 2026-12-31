@@ -1,5 +1,5 @@
-import { NumberField } from "@kopfkino/ui";
 import type { Level } from "../bridge/messages.ts";
+import { Amount } from "../values/Amount.tsx";
 import { RANGES, wrongIn } from "./levels.ts";
 
 const LEVELS: [keyof Level, string][] = [
@@ -24,17 +24,17 @@ type LevelsProps<Of> = {
   does?: "view.quality" | "export.how";
 };
 
-/** How much one step is. Only 1 and 4 are possible for `samples`, and the step from 1 is 4. */
+/** How much one pixel is. Only 1 and 4 are possible for `samples`, and the step from 1 is 4. */
 const STEPS: Partial<Record<keyof Level, number>> = {
   ...{
-    points: 0.1,
+    points: 0.01,
     samples: 3,
-    within: 0.1,
-    shadows: 0.25,
+    within: 0.01,
+    shadows: 0.05,
     lamps: 64,
     faint: 0.0001,
-    widest: 0.01,
-    longest: 0.01,
+    widest: 0.001,
+    longest: 0.001,
   },
 };
 
@@ -47,7 +47,7 @@ export function Levels<Of extends Partial<Level>>(props: LevelsProps<Of>) {
     const [min, max] = RANGES[name];
     const called = name === "pictures" && does === "export.how" ? "Pictures in a frame" : label;
     return (
-      <NumberField
+      <Amount
         key={name}
         label={called}
         {...{ does, min, max, step: STEPS[name] ?? 1, value }}

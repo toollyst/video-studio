@@ -1,4 +1,4 @@
-import { Choice, NumberField } from "@kopfkino/ui";
+import { Choice } from "@kopfkino/ui";
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Args, Look, Onion, Outline } from "../bridge/messages.ts";
@@ -8,6 +8,7 @@ import { numbered, placementName, quietCamera, titled } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen, Show } from "../seen.ts";
 import { useValue } from "../use.ts";
+import { Amount } from "../values/Amount.tsx";
 import type { useBelow } from "./below.ts";
 import type { Guiding } from "./guiding.ts";
 import { Levels } from "./Levels.tsx";
@@ -193,7 +194,7 @@ type OnionsProps = Onion & { change: (to: Partial<Onion>) => void };
 /** How many are seen before and after, and how many frames are from one to the next. */
 function Onions({ count, every, change }: OnionsProps) {
   const field = (label: string, name: keyof Onion, value: number, max: number) => (
-    <NumberField
+    <Amount
       {...{ label, min: 1, max, value }}
       does="view.setOnion"
       set={(is) => {

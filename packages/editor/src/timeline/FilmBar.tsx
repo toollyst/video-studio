@@ -1,8 +1,9 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
+import { CellsContext } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { ALL, faster, type Part, partWith } from "./play.ts";
 import { Ruler, Widths } from "./Ruler.tsx";
@@ -42,6 +43,7 @@ export function FilmBar(props: FilmBarProps) {
   const [typed, setTyped] = useState<{ text: string; n: number }>();
   // A film that plays does not write over it. One that stands does when it goes elsewhere.
   const kept = typed && (playing || typed.n === n) ? typed.text : undefined;
+  const cells = use(CellsContext);
   const box = useRef<HTMLInputElement>(null);
   // Another number loses what was selected, and what is typed next would be added to it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the other number is when
@@ -57,6 +59,12 @@ export function FilmBar(props: FilmBarProps) {
   }, [last]);
   /** The nearest frame that there is. */
   const within = (n: number) => Math.min(Math.max(n, 0), end.current);
+  /** What is no number by itself can be a sum, and is only read when it is all there. */
+  async function calculated(text: string) {
+    if (!text.trim() || Number.isFinite(Number(text))) return;
+    const is = await cells?.read({ text, as: "number", now: n });
+    if (is !== undefined) go(within(Math.round(is)));
+  }
   const now = "shot" in look ? byId(outline.shots, look.shot) : undefined;
   return (
     <fieldset disabled={disabled}>
@@ -105,20 +113,31 @@ export function FilmBar(props: FilmBarProps) {
       Frame{" "}
       <input
         ref={box}
-        type="number"
+        inputMode="numeric"
+        role="spinbutton"
         aria-label="Frame"
+        aria-valuenow={n}
         data-do="view.frame"
         value={kept ?? n}
         // Unlike a change, this also comes when the number that just ran by is typed.
-        onInput={({ currentTarget: { value, valueAsNumber } }) => {
-          const wanted = Math.round(valueAsNumber);
+        onInput={({ currentTarget: { value } }) => {
+          const wanted = value.trim() ? Math.round(Number(value)) : Number.NaN;
           const to = Number.isFinite(wanted) ? within(wanted) : n;
           setTyped({ text: value, n: to });
           if (Number.isFinite(wanted)) go(to);
         }}
         // There is no place for the caret in a number that runs.
         onClick={({ currentTarget }) => playing && kept === undefined && currentTarget.select()}
-        onKeyDown={({ key }) => key === "Enter" && setTyped(undefined)}
+        onKeyDown={(event) => {
+          const { key, currentTarget } = event;
+          const by = { ArrowUp: 1, ArrowDown: -1 }[key];
+          if (by) {
+            event.preventDefault();
+            go(within(n + by));
+          }
+          if (by || key === "Enter") setTyped(undefined);
+          if (key === "Enter") calculated(currentTarget.value);
+        }}
         onBlur={() => setTyped(undefined)}
       />
       {now && "shot" in look && (

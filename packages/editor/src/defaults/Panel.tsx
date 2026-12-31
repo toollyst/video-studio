@@ -12,6 +12,7 @@ import { useDefaults } from "../use.ts";
 import {
   type Defaults as All,
   APP,
+  asToday,
   at,
   canMiss,
   defaults,
@@ -23,6 +24,7 @@ import {
   keepDefaults,
   likeOthers,
   withDefault,
+  withNames,
   wrongDefaults,
 } from "./defaults.ts";
 import { titleOf } from "./projects.ts";
@@ -100,7 +102,8 @@ async function withFiles(files: File[]): Promise<All | Refused> {
       return refused("badValue", `nobody knows here what "${file.name}" is`, fix);
     } else {
       try {
-        Object.assign(all, { [name]: JSON.parse(text) });
+        const is = withNames({ [name]: JSON.parse(text) });
+        Object.assign(all, { [name]: asToday(name, is[name] ?? null) });
       } catch (error) {
         return refused("badValue", `${file.name}: ${(error as Error).message}`);
       }

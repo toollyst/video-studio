@@ -891,7 +891,9 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     jobs.add({ id, kind: "export", title, total: count }, make);
   if (as === "look") return void add((says) => new PicturesWork(about, source, says, true));
   const measures = (make: (says: Says) => Work) => (says: Says) =>
-    as === "measure" ? new MeasureWork(frames, count, says, make) : make(says);
+    as === "measure"
+      ? new MeasureWork([frames, count], says, make, () => engine.partDrawn())
+      : make(says);
   if (as === "pictures" || ask.of === "pictures") {
     return void add(measures((says) => new PicturesWork(about, source, says)));
   }

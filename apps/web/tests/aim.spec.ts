@@ -149,6 +149,8 @@ test("the keys of the view work for a scene alone as they do for the film", asyn
       ["c", "Aim"],
     ] as const) {
       const button = pressed(name);
+      // Not before there is something to look at.
+      await expect(button).toBeEnabled();
       const was = await button.getAttribute("aria-pressed");
       await page.keyboard.press(key);
       await expect(button).not.toHaveAttribute("aria-pressed", was ?? "");

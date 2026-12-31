@@ -1,6 +1,6 @@
 //! What a shape is made of.
 
-use kino_commands::{Refusal, bodies, tidy};
+use kino_commands::{Refusal, bodies, part_of, tidy};
 use kino_document::{EntityId, Field, Is, Json, Project};
 use kino_evaluate::Shape;
 use kino_mesh::Model;
@@ -14,7 +14,7 @@ pub fn answer_mesh(project: &Project, id: EntityId, part: Option<&str>) -> Resul
     let entity = entity.ok_or_else(|| Refusal::unknown(format!("there is no entity {id}")))?;
     let mut all = entity.bodies();
     let found = match part {
-        Some(name) => all.find(|(is, _)| *is == name),
+        Some(name) => Some(part_of(entity, Some(name))?),
         None => all.find(|(_, part)| part.body.origin().is_some()),
     };
     let shape = found.and_then(|(_, part)| Shape::written(&part.body));

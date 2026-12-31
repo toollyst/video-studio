@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Says } from "../src/bridge/jobs.ts";
 import { Jobs } from "../src/bridge/jobs.ts";
 import {
   askCodecs,
@@ -766,18 +767,19 @@ test("some frames from all over a film say how long all of them take", async () 
   const found: Found[] = [];
   const [done, free] = [vi.fn(), vi.fn()];
   /** The first one takes ten seconds, and every other one `ms` in two steps. */
-  const measure = async (frames: number, count: number, ms: number) => {
+  const measure = async (frames: number, count: number, ms: number, first = 10_000) => {
     let [n, half] = [0, false];
     const says = { done, made: () => {}, found: (is: Found) => found.push(is) };
-    const work = new MeasureWork(frames, count, says, (says) => ({
+    const make = (says: Says) => ({
       step: async () => {
-        clock += n === 0 ? 5000 : ms / 2;
+        clock += (n === 0 ? first : ms) / 2;
         half = !half;
         if (!half) says.done(++n, count);
         return n === count ? "done" : "more";
       },
       free,
-    }));
+    });
+    const work = new MeasureWork([frames, count], says, make, () => (half ? 0.5 : 0));
     while ((await work.step(0, false)) === "more") clock += 777;
     work.free();
     return found.pop();
@@ -785,8 +787,13 @@ test("some frames from all over a film say how long all of them take", async () 
   expect(await measure(100, 11, 300)).toEqual({ seconds: 30, frames: 100, measured: 10 });
   expect(done).toHaveBeenLastCalledWith(11, 11);
   // Nobody waits for minutes to hear that it takes hours.
-  expect(await measure(1000, 11, 9000)).toEqual({ seconds: 9000, frames: 1000, measured: 3 });
+  expect(await measure(1000, 11, 9000)).toEqual({ seconds: 9000, frames: 1000, measured: 2 });
   expect(await measure(1, 1, 0)).toEqual({ seconds: 10, frames: 1, measured: 1 });
-  expect(free).toHaveBeenCalledTimes(3);
+  // And nobody waits for whole frames when a single one takes minutes.
+  expect(await measure(100, 11, 40_000)).toEqual({ seconds: 4000, frames: 100, measured: 0 });
+  expect(await measure(100, 11, 9000, 80_000)).toEqual({
+    ...{ seconds: 8000, frames: 100, measured: 0 },
+  });
+  expect(free).toHaveBeenCalledTimes(5);
   vi.restoreAllMocks();
 });

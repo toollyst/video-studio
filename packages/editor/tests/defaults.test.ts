@@ -70,6 +70,28 @@ test("what was kept and cannot be used any more does not stop the page", async (
   }
 });
 
+test("a file from a time when the app had less is taken with what is new", async () => {
+  const { APP, asToday, withNames, wrongDefaults } = await opened();
+  const { films, film, filmWithoutCard, ...old } = APP.quality;
+  const { pictures, ...draft } = films.draft as Level;
+  const was = withNames({ quality: { ...old, files: { ...draft, ways: 7 } } } as unknown as {
+    quality: Json;
+  });
+  const quality = asToday("quality", was.quality as Json);
+  expect(quality).toMatchObject({ film: "Mine", films: { Mine: { ways: 7, pictures } } });
+  const { hand, ...marks } = APP.marks;
+  const { stands, ...less } = hand;
+  const now = asToday("marks", { ...marks, hand: { ...less, reach: 0.5 } } as unknown as Json);
+  expect(now).toEqual({ ...APP.marks, hand: { ...hand, reach: 0.5 } });
+  // Whoever has only one size has no others by that.
+  const { small, ...sizes } = APP.files.sizes;
+  const files = asToday("files", { ...APP.files, sizes } as unknown as Json);
+  expect(files).toEqual({ ...APP.files, sizes });
+  const all = { ...APP, quality, marks: now, files };
+  expect(wrongDefaults({ ...all, files: APP.files } as unknown as typeof APP)).toBeUndefined();
+  expect([film, filmWithoutCard, stands, small]).not.toContain(undefined);
+});
+
 test("one that cannot be used any more takes no other one with it", async () => {
   const draft = { points: 0.25, samples: 1, ways: 0, pictures: 1 };
   const own = {

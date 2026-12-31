@@ -289,7 +289,7 @@ export type PartOfFilm = {
 };
 export type Export = Seen | Sounded;
 
-/** How many seconds so many frames would take, and of how many that was measured. */
+/** How many seconds so many frames would take, and of how many whole ones that was measured. */
 export type Found = { seconds: number; frames: number; measured: number };
 
 /** Something that takes long. The first one that does not rest is done first. */

@@ -1,4 +1,4 @@
-import { NumberField, Choice as Which } from "@kopfkino/ui";
+import { Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -31,6 +31,7 @@ import { type Defaults, defaults } from "../defaults/defaults.ts";
 import { layerNames, layersIn } from "../move/layer.ts";
 import { byId, titled } from "../names.ts";
 import { useDefaults, useValue, useWatch, useWatchEach } from "../use.ts";
+import { Amount } from "../values/Amount.tsx";
 import type { Cells } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { Levels } from "../view/Levels.tsx";
@@ -381,7 +382,7 @@ export function Export(props: Props) {
               ] as const)
             : []
           ).map(([name, label]) => (
-            <NumberField
+            <Amount
               key={name}
               label={label}
               does="export.how"

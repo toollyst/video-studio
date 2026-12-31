@@ -172,7 +172,8 @@ export function Library({ engine, outline, quiet, chosen, disabled, carry, child
       {goes && (
         <div role="alertdialog" aria-label={`Delete ${goes.name}?`}>
           <p>
-            {goes.name} stands in {many(its.length, "place")}. It goes from there too.
+            {goes.name} stands in {many(its.length, "place")}. It goes from there too
+            {its.some(({ pinned }) => pinned) && ", also where it is pinned"}.
             {shots.length > 0 &&
               ` ${many(shots.length, "shot")} ${shots.length === 1 ? "loses its" : "lose their"} camera.`}
           </p>

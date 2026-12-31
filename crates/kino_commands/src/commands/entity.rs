@@ -284,7 +284,7 @@ pub(super) fn has_eyes(kind: &str) -> bool {
 }
 
 /// The part that somebody means: the one with this name, or else `main` or the only one there is.
-pub(super) fn part_of<'a>(entity: &'a Entity, name: Option<&'a str>) -> Done<(&'a str, &'a Part)> {
+pub fn part_of<'a>(entity: &'a Entity, name: Option<&'a str>) -> Done<(&'a str, &'a Part)> {
     let mut all = entity.bodies();
     let found = match name {
         Some(name) => entity.parts.get(name).map(|part| (name, part)),
@@ -613,14 +613,9 @@ fn reset_material(work: &mut Work, args: ResetMaterial) -> Done {
     })
 }
 
-/// Lets `change` change the material of one part. One that says nothing is not written.
-fn change_material(
-    work: &mut Work,
-    id: EntityId,
-    slot: Option<String>,
-    change: impl FnOnce(&mut Material) -> Done,
-) -> Done {
-    let entity = work.entity(id)?;
+/// The material that somebody means: the one with this name, or else `main` or the only one that
+/// a shape in there looks like.
+pub fn slot_of(entity: &Entity, slot: Option<String>) -> Done<String> {
     let shapes = entity.bodies().map(|(_, part)| part);
     let shapes = shapes.filter(|part| part.body.origin().is_some());
     let mut names: Vec<&str> = shapes.map(|part| &*part.material).collect();
@@ -638,6 +633,18 @@ fn change_material(
         let why = format!("no shape in it looks like a material \"{slot}\"");
         return Err(Refusal::bad(why).fix(format!("they look like {}", names.join(", "))));
     }
+    Ok(slot)
+}
+
+/// Lets `change` change the material of one part. One that says nothing is not written.
+fn change_material(
+    work: &mut Work,
+    id: EntityId,
+    slot: Option<String>,
+    change: impl FnOnce(&mut Material) -> Done,
+) -> Done {
+    let entity = work.entity(id)?;
+    let slot = slot_of(entity, slot)?;
     let mut materials = entity.materials.clone();
     let mut material = materials.get(&slot).cloned().unwrap_or_default();
     let nothing = material == Material::default();

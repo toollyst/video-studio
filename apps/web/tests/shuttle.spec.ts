@@ -170,6 +170,23 @@ test("a part comes again and again, and is no part of the project", async ({ pag
   await expect(steps(page)).toHaveCount(before);
 });
 
+test("a frame can be a sum, and shows as a plain number", async ({ page }) => {
+  await open(page);
+  for (const [typed, is] of [
+    ["10+5", "15"],
+    ["1e2", `${LAST}`],
+    ["-5", "0"],
+    ["2*(3+4)", "14"],
+    ["abc", "14"],
+  ] as const) {
+    await frame(page).fill(typed);
+    await frame(page).press("Enter");
+    await expect(frame(page), typed).toHaveValue(is);
+  }
+  await frame(page).press("ArrowUp");
+  await expect(frame(page)).toHaveValue("15");
+});
+
 test("letters and arrows stay with whoever uses them", async ({ page }) => {
   await open(page);
   await frame(page).fill("20");

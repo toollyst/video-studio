@@ -221,7 +221,8 @@ define! {
         camera: Option<PlacementId>,
         /// Or from where it is seen.
         view: Option<View>,
-        /// From (0, 0) at the top left to (1, 1).
+        /// From (0, 0) at the top left to (1, 1). A hand can go on beside the picture, and there
+        /// it is what would be seen if that were wider.
         point: [f64; 2] => ["[0.5,0.5]"],
         /// The width of the picture divided by its height.
         aspect: f64 => ["1.7778"],

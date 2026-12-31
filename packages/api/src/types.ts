@@ -3094,7 +3094,7 @@ export type Args = {
       /** What is higher than this is not seen in a plan. */
       cut?: number | undefined;
     } | null | undefined;
-    /** From (0, 0) at the top left to (1, 1). */
+    /** From (0, 0) at the top left to (1, 1). A hand can go on beside the picture, and there it is what would be seen if that were wider. */
     point: [number, number];
     /** The width of the picture divided by its height. */
     aspect: number;
@@ -4445,7 +4445,7 @@ export type Measured = {
   seconds: number;
   /** How many frames that are. */
   frames: number;
-  /** Of how many of them this was measured. */
+  /** Of how many of them this was measured. 0 when not even one was whole after half a minute. */
   measured: number;
 };
 

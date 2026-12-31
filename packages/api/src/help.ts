@@ -2311,7 +2311,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       shot: "The shot in which that is, because something can be different there alone.",
       camera: "The camera in the scene that it is seen through.",
       view: "Or from where it is seen.",
-      point: "From (0, 0) at the top left to (1, 1).",
+      point: "From (0, 0) at the top left to (1, 1). A hand can go on beside the picture, and there it is what would be seen if that were wider.",
       aspect: "The width of the picture divided by its height.",
       paths: "What moves along the paths on which a hand could take something here.",
       open: "The point of these paths whose handles are seen.",

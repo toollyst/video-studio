@@ -51,6 +51,33 @@ test("all others are pinned with one press, and let go with the next", async ({ 
   await expect(set(page)).toHaveCount(0);
 });
 
+test("all that is chosen is taken out in one step, or nothing of it", async ({ page }) => {
+  await open(page);
+  const steps = await howMany(history(page));
+  const all = rows(inScene(page));
+  await all.filter({ hasText: "Ball" }).click();
+  await all.filter({ hasText: "Box" }).click({ modifiers: ["Control"] });
+  const takeOut = async () => {
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("take out of the scene");
+    await page.keyboard.press("Enter");
+  };
+  await takeOut();
+  await expect(all).toHaveCount(3);
+  await expect(history(page)).toHaveCount(steps + 1);
+  await page.keyboard.press("Control+z");
+  await expect(all).toHaveCount(5);
+
+  await call(page, "placement.pin", { placements: [BOX] });
+  await set(page).click();
+  await all.filter({ hasText: "Ball" }).click();
+  await all.filter({ hasText: "Box" }).click({ modifiers: ["Control"] });
+  await takeOut();
+  await expect(alert(page)).toContainText('"Box" (');
+  await expect(alert(page)).toContainText("is pinned");
+  await expect(all).toHaveCount(5);
+});
+
 test("what is pinned cannot be changed by a number either, and says so", async ({ page }) => {
   await open(page);
   await rows(inScene(page)).filter({ hasText: "Box" }).click();

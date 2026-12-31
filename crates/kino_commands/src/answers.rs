@@ -1139,7 +1139,7 @@ pub(crate) const MEASURED: Shape = Either(&[
         seconds: Number,
         /// How many frames that are.
         frames: Whole,
-        /// Of how many of them this was measured.
+        /// Of how many of them this was measured. 0 when not even one was whole after half a minute.
         measured: Whole,
     ],
     REFUSED,

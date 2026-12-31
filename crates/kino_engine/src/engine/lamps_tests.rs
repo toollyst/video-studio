@@ -238,3 +238,68 @@ fn lamps_that_change_over_time_are_the_same_wherever_one_comes_from() {
         assert!(stage.picture(n) == played[n as usize], "frame {n}");
     }
 }
+
+/// Each value has the unit it is typed in, and what is not there says so.
+#[test]
+fn what_changes_of_a_light_says_in_which_unit() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let id = stage.named("spot").1;
+    let ask = |stage: &mut Stage, name: &str, args: &str| {
+        (stage.engine).ask(&format!(r#"{{"name":"{name}","args":{{{args}}}}}"#))
+    };
+    let units = |stage: &mut Stage| {
+        let said = ask(stage, "value.overTime", &format!(r#""of":"{id}","t":0"#));
+        let said = Json::read(&said, 1).unwrap();
+        let all = said.get("all").and_then(|all| all.is.list()).unwrap();
+        let text = |one: &Json, name| one.get(name).unwrap().is.text().unwrap().to_string();
+        let all = (all.iter()).map(|one| (text(one, "field"), text(one, "unit")));
+        let mut all: Vec<_> = (all.filter_map(|(field, unit)| {
+            Some((field.strip_prefix("body.params.")?.to_string(), unit))
+        }))
+        .collect();
+        all.sort();
+        all.iter()
+            .map(|(field, unit)| format!("{field} {unit}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let lamp = "color , cone °, power lumens, reach m, shadows , size m, soft , temperature K";
+    let is = units(&mut stage);
+    assert!(is.contains(lamp), "{is}");
+    stage.body("spot", r#"{"params":{"unit":"candela"}}"#);
+    let is = units(&mut stage);
+    assert!(is.contains("power candela"), "{is}");
+
+    // Without an end there is nothing to begin with.
+    let key = format!(r#""of":"{id}","field":"body.params.reach","t":0"#);
+    let said = stage.try_to("motion.setValueKey", &key);
+    assert!(said.contains("that could change"), "{said}");
+    stage.key("spot", "reach", 0, "4");
+    assert_eq!(lamps(&stage.moment(0))[1].reach, Some(4.0));
+
+    stage.body("spot", r#"{"shape":"sun"}"#);
+    let is = units(&mut stage);
+    assert!(
+        is.contains("power lux") && is.contains("size °") && is.contains("temperature K"),
+        "{is}"
+    );
+
+    // A part and a material that nobody has are not those that everybody has.
+    let mut shapes = stage.engine.project.entities.values();
+    let floor = shapes.find(|is| is.is_seen_as("main")).unwrap().id;
+    for (name, args, why) in [
+        ("entity.mesh", r#""part":"nope""#, "has no part"),
+        (
+            "material.values",
+            r#""slot":"nope""#,
+            "looks like a material",
+        ),
+    ] {
+        let said = ask(&mut stage, name, &format!(r#""entity":"{floor}",{args}"#));
+        assert!(said.contains(why), "{said}");
+        let said = ask(&mut stage, name, &format!(r#""entity":"{floor}""#));
+        assert!(!said.contains("refused"), "{said}");
+    }
+}

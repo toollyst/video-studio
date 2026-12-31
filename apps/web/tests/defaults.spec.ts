@@ -174,6 +174,18 @@ test("all of them can be downloaded, changed and opened", async ({ page }, info)
   await open(zip);
   await expect(page.getByLabel("editor/lenses", { exact: true })).not.toHaveValue("[21,40]");
   await expect(page.locator("[data-panel=defaults] [role=alert]")).toHaveCount(0);
+  // One from a time when there was less, with the one quality that files had then.
+  const { films, film, filmWithoutCard, ...old } = JSON.parse(
+    readFileSync("defaults/quality.json", "utf8"),
+  );
+  const { pictures, ...files } = films.draft;
+  expect([film, filmWithoutCard, pictures]).not.toContain(undefined);
+  const before = info.outputPath("quality.json");
+  writeFileSync(before, JSON.stringify({ ...old, files: { ...files, ways: 7 } }));
+  await open(before);
+  await group(page, "quality");
+  await expect(page.getByLabel("quality/film", { exact: true })).toHaveValue("Mine");
+  await expect(page.locator("[data-panel=defaults] [role=alert]")).toHaveCount(0);
 });
 
 test("what no command would take is refused when it is set", async ({ page }) => {
