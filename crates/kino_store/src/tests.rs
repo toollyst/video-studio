@@ -684,7 +684,7 @@ fn a_disk_that_does_not_take_it_is_never_called_saved() {
         let disk = Memory::new(two_shots());
         let mut life = Life::new(Full { disk, left });
         let (mut saved, mut failed) = (0, None);
-        for _ in 0..90 {
+        for _ in 0..120 {
             let done = life.anything(&mut dice);
             match &failed {
                 None if done.is_ok() => saved = life.states.len() - 1,

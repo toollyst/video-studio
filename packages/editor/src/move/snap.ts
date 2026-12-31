@@ -14,6 +14,8 @@ export type Snapping = {
   things: boolean;
   /** Onto what is under the hand. */
   onto: boolean;
+  /** Whether a moment in the timeline goes to another one, whether the rest is on or not. */
+  moments: boolean;
 };
 export type Met = Extract<Answers["view.snap"], { met: unknown }>["met"];
 

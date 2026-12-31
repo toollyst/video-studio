@@ -1188,6 +1188,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
       own: "Instead of both the moment of its own time, as `motion.legs` has it.",
       keepRest: "Whether all other points keep their moments.",
+      nearest: "Whether it comes there as near to that moment as it can when another point is in the way, instead of not at all.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
@@ -1214,7 +1215,10 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       placement: "What moves along the path.",
       point: "The point.",
       stay: "How long.",
+      t: "Instead of `stay` the moment of the scene at which it leaves.",
+      T: "The same as a moment of the film, as the shot on screen shows it.",
       keepRest: "Whether all other points keep their moments.",
+      nearest: "Whether it stays as nearly so long as it can when another point is in the way, instead of as before.",
       into: "The layer that says so. Without it the uppermost that was made by hand.",
     },
   },
@@ -1235,14 +1239,21 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Lets something do all that it does later or earlier.",
     args: {
       placement: "What moves.",
-      by: "How much later. Below 0 it is earlier.",
+      by: "How much later in its own time. Below 0 it is earlier.",
+      from: "Instead of `by` a moment of the scene, and `t` or `T` says when what it does there comes from now on.",
+      t: "The moment of the scene to which that comes.",
+      T: "The same as a moment of the film, as the shot on screen shows it.",
     },
   },
   "motion.stretch": {
-    help: "Lets something take more or less time for all that it does. It begins when it did.",
+    help: "Lets something take more or less time for all that it does. It begins when it did, or is at another moment that stays where it is.",
     args: {
       placement: "What moves.",
       rate: "How many times as long it takes: 2 is twice as long, and so half as fast.",
+      from: "Instead of `rate` a moment of the scene, and `t` or `T` says when what it does there comes from now on.",
+      t: "The moment of the scene to which that comes.",
+      T: "The same as a moment of the film, as the shot on screen shows it.",
+      fixed: "The moment of the scene that stays where it is. Without it that is its beginning.",
     },
   },
   "motion.toAxes": {
@@ -2382,12 +2393,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "view.setSnap": {
-    help: "What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off.",
+    help: "What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was. With nothing at all that is turned on or off, and `moments` with it.",
     args: {
       on: "Without it the other way round, or on when something else is said.",
       grid: "So many meters are a step, up to 100, or 0 for no steps. At first 0.",
       things: "Sides and middles go to those of others. At first they do.",
       onto: "It goes onto what is under the hand, when it is only one. At first it does not.",
+      moments: "In the timeline a moment goes to another one that is near, whatever `on` says. With Alt and Shift it goes anywhere, also between two frames. At first it does that.",
     },
   },
   "view.setStripes": {

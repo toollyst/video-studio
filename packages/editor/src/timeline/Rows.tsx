@@ -1,25 +1,24 @@
-import { useHand, useSteady } from "@kopfkino/ui";
+import { useSteady } from "@kopfkino/ui";
 import { memo, use, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Answers, Command, Outline, Refused } from "../bridge/messages.ts";
-import { countOf, FLICKS_PER_SECOND, nearestFrame, startOf, timeText } from "../bridge/time.ts";
+import { countOf, FLICKS_PER_SECOND, nearestFrame, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
+import { defaults } from "../defaults/defaults.ts";
 import type { chosenOn } from "../move/path.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
+import { type Hands, HIGH, Line, type Row, type Taking } from "./Line.tsx";
+import { meet, othersIn } from "./meet.ts";
 import { Ruler, Widths } from "./Ruler.tsx";
 import { type Shown, Stretching, useStretch, Wide } from "./Stretching.tsx";
+import { useBox } from "./useBox.ts";
 
 type Said = Exclude<Answers["timeline.rows"], Refused>;
-type Row = Said["rows"][number];
-type Mark = Row["marks"][number];
 
-/** How high a row is, in CSS pixels, and how many of them there is room for. */
-const HIGH = 18;
+/** How many rows there is room for. */
 const SEEN = 11;
-/** So far a hand may tremble before a press takes a row along, in CSS pixels. */
-const TREMBLE = 4;
 
 type Props = {
   engine: Engine | undefined;
@@ -36,7 +35,14 @@ type Props = {
   at: number;
   /** Which part of a scene alone somebody asked to see. */
   shown: Shown | undefined;
-  choose: (placement: string, point: string | null) => void;
+  /** With `more` it comes to what is chosen already, or is taken away from that. */
+  choose: (placement: string, point: string | null, more?: boolean) => void;
+  /** The same for several at once, which only come to it. */
+  chooseAll: (placements: string[], more: boolean) => void;
+  /** When the shots of the film begin. */
+  cuts: number[];
+  /** Whether what a hand moves meets other moments. */
+  snaps: boolean;
   go: (t: number) => void;
   run: (command: Command) => Promise<boolean>;
 };
@@ -87,8 +93,9 @@ function Ends({ engine, film, scene, setEnd }: EndsProps) {
 }
 
 /** What is seen of the rows, in a time that is as wide as everything beside it. */
-function Inside({ at, choose, go, run, shown: _, ...more }: Props) {
-  const { engine, film, scene, chosen } = more;
+function Inside(props: Props) {
+  const { at, choose, chooseAll, go, run, cuts, snaps, shown: _, ...more } = props;
+  const { engine, film, scene, chosen, outline } = more;
   const near = useStretch()?.near;
   /** The first row that is seen, and only every other one, so that less is asked for. */
   const [top, setTop] = useState(0);
@@ -106,14 +113,70 @@ function Inside({ at, choose, go, run, shown: _, ...more }: Props) {
   if (said && "rows" in said && said !== last) setLast(said);
   const [held, hold] = useState<number>();
   const whole = held ?? more.whole;
+  /** The moment that is met right now. */
+  const [met, setMet] = useState<number>();
+  const drag = use(CellsContext)?.drag;
+  const grab = useSteady((is: Taking, width: number) => {
+    if (!drag || !last || width <= 0) return undefined;
+    const its = drag(is.name, is.shot ?? undefined);
+    hold(whole);
+    const others = snaps ? othersIn(last, at, cuts, is.along) : [];
+    const reach = (defaults.value.editor.hand.time / width) * whole;
+    const end = (how: "commit" | "cancel") => () => {
+      setMet(undefined);
+      its[how]().finally(() => {
+        is.shows(undefined);
+        hold(undefined);
+      });
+    };
+    return {
+      update: (x: number, { altKey, shiftKey } = { altKey: false, shiftKey: false }) => {
+        const by = (x / width) * whole;
+        const free = { ref: 0, at: Math.round((is.its[0] ?? 0) + by), met: false };
+        const come = altKey && shiftKey ? free : meet(by, is.its, others, reach, film.fps);
+        if (!come) return;
+        is.shows(come.at);
+        setMet(come.met ? come.at : undefined);
+        const when = is.shot ? { T: come.at } : { t: come.at };
+        its.update(is.args(come.ref, when, altKey && !shiftKey));
+      },
+      commit: end("commit"),
+      cancel: end("cancel"),
+    };
+  });
+  /** What the film shows at a moment, or what a scene does then. */
+  const find = useSteady(async (moment: number) => {
+    const at = startOf(Math.max(nearestFrame(moment, film.fps), 0), film.fps);
+    if (scene) return { at, t: at, shot: null, camera: null };
+    const said = await engine?.ask("film.at", { film: film.id, T: at });
+    if (!said || "refused" in said || said.t === null) return undefined;
+    const shot = outline.shots.find(({ id }) => id === said.shot);
+    return { at, t: said.t, shot: said.shot, camera: shot?.camera ?? null };
+  });
+  /** All that moves of what is chosen, when this is one of them, wherever its row is. */
+  const along = useSteady(async (id: string) => {
+    const ids = chosen.map(({ id }) => id);
+    if (!ids.includes(id) || ids.length === 1) return [id];
+    const args = { film: film.id, ...(scene && { scene }), chosen: ids, rows: 0 };
+    const said = await engine?.ask("timeline.rows", args);
+    const rows = said && "rows" in said ? said.rows.filter(({ of }) => of > 0) : [];
+    const moves = rows.map(({ placement }) => placement).filter((id) => ids.includes(id));
+    return moves.includes(id) ? moves : [id];
+  });
   const steady = {
     choose: useSteady(choose),
+    chooseAll: useSteady(chooseAll),
     go: useSteady(go),
     run: useSteady(run),
-    hold: useSteady((is: boolean) => hold(is ? whole : undefined)),
+    ...{ grab, find, along },
   };
   if (!last || whole <= 0) return null;
-  const now = <i data-moment-now style={{ left: `${Math.min(at / whole, 1) * 100}%` }} />;
+  const now = (
+    <>
+      <i data-moment-now style={{ left: `${Math.min(at / whole, 1) * 100}%` }} />
+      {met !== undefined && <i data-met style={{ left: `${(met / whole) * 100}%` }} />}
+    </>
+  );
   return (
     <div className="rows" data-moving={last.all}>
       {(scene || last.cameras) && (
@@ -140,7 +203,10 @@ function Inside({ at, choose, go, run, shown: _, ...more }: Props) {
         />
         {now}
       </Wide>
-      <Whole {...{ scene, film }} first={last.rows[0]?.scene} />
+      <Whole {...{ scene, film }} first={last.rows[0]?.scene} />{" "}
+      <Do name="view.setSnap" given={{ moments: !snaps }} aria-pressed={snaps}>
+        Meet other moments
+      </Do>
     </div>
   );
 }
@@ -184,26 +250,40 @@ function Used({ used, whole }: { used: Said["used"]; whole: number }) {
   );
 }
 
-type AllProps = Omit<Props, "at" | "engine" | "shown"> & {
-  rows: Row[];
-  /** The how manieth of all the first one is, and how many there are. */
-  first: number;
-  all: number;
-  hold: (is: boolean) => void;
-  /** What the film shows of a scene that is seen alone. */
-  used: Said["used"];
-};
+type AllProps = Omit<Props, "at" | "engine" | "shown" | "cuts" | "snaps"> &
+  Hands & {
+    rows: Row[];
+    /** The how manieth of all the first one is, and how many there are. */
+    first: number;
+    all: number;
+    /** What the film shows of a scene that is seen alone. */
+    used: Said["used"];
+  };
 
 /** Not drawn again only because a film plays. */
 const All = memo(function All(props: AllProps) {
-  const { rows, first, all, outline, chosen, on, run, used, ...more } = props;
+  const { rows, first, all, outline, chosen, chooseAll, on, run, used, ...more } = props;
   const isOn = new Set(chosen.map(({ id }) => id));
-  const box = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const { box, ...hand } = useBox(({ left, right, top, bottom, width }, isMore) => {
+    const [from, to] = [left, right].map((x) => (x / width) * props.whole) as [number, number];
+    const touched = rows.filter(({ bars, marks }, at) => {
+      const y = (first + at) * HIGH;
+      const isAt = marks.some(({ at, until }) => at <= to && (until ?? at) >= from);
+      return (
+        y < bottom && y + HIGH > top && (isAt || bars.some((is) => is[0] <= to && is[1] >= from))
+      );
+    });
+    chooseAll(
+      touched.map(({ placement }) => placement),
+      isMore,
+    );
+  });
   /** Which row a hand holds, and how many stand before the place where it would go. */
   const [put, setPut] = useState<{ placement: string; to: number }>();
   const carry = (row: Row) => ({
     move: (y: number) => {
-      const above = box.current?.getBoundingClientRect().top ?? 0;
+      const above = list.current?.getBoundingClientRect().top ?? 0;
       const to = Math.min(Math.max(Math.round((y - above) / HIGH), 0), all);
       setPut({ placement: row.placement, to });
     },
@@ -220,7 +300,13 @@ const All = memo(function All(props: AllProps) {
     },
   });
   return (
-    <ul ref={box} aria-label="What moves" style={{ height: all * HIGH }}>
+    <ul
+      ref={list}
+      aria-label="What moves"
+      data-do="view.choose"
+      style={{ height: all * HIGH }}
+      {...hand}
+    >
       {rows.map((row, at) => (
         <Line
           key={row.placement}
@@ -235,17 +321,19 @@ const All = memo(function All(props: AllProps) {
         />
       ))}
       {put && <i data-drop={put.to} style={{ top: put.to * HIGH }} />}
+      {box && <i data-box style={box} />}
     </ul>
   );
 });
 const NONE: string[] = [];
 
-type CamerasProps = Omit<AllProps, "rows" | "first" | "all" | "used"> & {
+type CamerasProps = Omit<AllProps, "rows" | "first" | "all" | "used" | "chooseAll"> & {
   is: NonNullable<Said["cameras"]>;
 };
 
 /** What the camera of each shot does, in one row, whichever of them it is. */
-const Cameras = memo(function Cameras({ is, on, outline, chosen, run, ...more }: CamerasProps) {
+const Cameras = memo(function Cameras(props: CamerasProps) {
+  const { is, on, outline: _, chosen: __, run: ___, ...more } = props;
   return (
     <ul aria-label="Cameras" style={{ height: HIGH }}>
       <Line
@@ -259,177 +347,3 @@ const Cameras = memo(function Cameras({ is, on, outline, chosen, run, ...more }:
     </ul>
   );
 });
-
-type LineProps = Pick<AllProps, "film" | "scene" | "whole" | "choose" | "go" | "hold"> & {
-  /** `placement` is missing where it is about several. */
-  row: Pick<Row, "bars" | "marks" | "of"> & { placement?: string };
-  /** How far down it is. */
-  top: number;
-  name: string;
-  isChosen: boolean;
-  /** Which points of a path are chosen. */
-  points: string[];
-  used?: Said["used"];
-  /** What a hand does that takes it up or down by its name. */
-  carry?: { move: (y: number) => void; end: (is: boolean) => void };
-};
-
-/** One that moves: from when to when, and where somebody said something about it. */
-function Line({ row, top, name, isChosen, points, used = [], carry, ...more }: LineProps) {
-  const { film, whole, choose } = more;
-  const { placement } = row;
-  /** The mark that a hand holds, and where it is then: what the shots show there does not count. */
-  const [held, setHeld] = useState<{ key: string; is: Mark; at: number }>();
-  const times = new Map<string, number>();
-  const marks = row.marks.map((is): [string, Mark] => {
-    const what = `${is.placement} ${is.shot ?? ""} ${is.point ?? is.t}`;
-    const n = (times.get(what) ?? 0) + 1;
-    times.set(what, n);
-    return [`${what} ${n}`, is];
-  });
-  if (held && !marks.some(([key]) => key === held.key)) marks.push([held.key, held.is]);
-  // Always in the same order: one that is moved in the page would slip out of the hand.
-  marks.sort(([a], [b]) => (a < b ? -1 : 1));
-  return (
-    <li data-moves={placement} data-chosen={isChosen || undefined} style={{ top }}>
-      {placement && carry ? (
-        <Name {...{ name, carry }} choose={() => choose(placement, null)} />
-      ) : (
-        <b>{name}</b>
-      )}
-      {row.bars.map(([from, to]) => (
-        <i
-          key={from}
-          style={{ left: `${(from / whole) * 100}%`, width: `${((to - from) / whole) * 100}%` }}
-        />
-      ))}
-      {marks.map(([key, is]) => (
-        <One
-          key={key}
-          {...more}
-          is={is}
-          // As long as the film shows something of the scene, the rest of that is pale.
-          isOut={used.length > 0 && !used.some(({ from, to }) => from <= is.t && is.t <= to)}
-          at={held?.key === key ? held.at : is.at}
-          isChosen={is.point !== null && points.includes(is.point)}
-          held={(at) => setHeld(at === undefined ? undefined : { key, is, at })}
-          says={timeText(is.at, {
-            ...countOf(film),
-            ...(is.shot && { zero: film.startTimecode }),
-          })}
-        />
-      ))}
-      {row.marks.length === 0 && row.of > 0 && row.bars.length > 0 && (
-        <small data-count>{row.of} keys</small>
-      )}
-    </li>
-  );
-}
-
-type NameProps = { name: string; choose: () => void; carry: NonNullable<LineProps["carry"]> };
-
-/** Chooses what moves in a row, and takes the row to another place. */
-function Name({ name, choose, carry }: NameProps) {
-  const from = useRef<{ y: number; moves: boolean }>(undefined);
-  /** Whether the last press took it somewhere. Then the click at its end is none. */
-  const moved = useRef(false);
-  const end = (is: boolean) => {
-    if (from.current?.moves) carry.end(is);
-    from.current = undefined;
-  };
-  return (
-    <Do
-      name="view.choose"
-      aria-label={`Choose what moves in this row, ${name}`}
-      onClick={() => {
-        if (!moved.current) choose();
-        moved.current = false;
-      }}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        moved.current = false;
-        from.current = { y: event.clientY, moves: false };
-      }}
-      onPointerMove={({ clientY }) => {
-        const is = from.current;
-        if (!is || (!is.moves && Math.abs(clientY - is.y) <= TREMBLE)) return;
-        is.moves = true;
-        moved.current = true;
-        carry.move(clientY);
-      }}
-      onPointerUp={() => end(true)}
-      onPointerCancel={() => end(false)}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || !from.current) return;
-        event.stopPropagation();
-        end(false);
-      }}
-    >
-      {name}
-    </Do>
-  );
-}
-
-type OneProps = Omit<LineProps, "row" | "name" | "points" | "top" | "carry" | "used"> & {
-  is: Mark;
-  at: number;
-  isOut: boolean;
-  says: string;
-  held: (at: number | undefined) => void;
-};
-
-/** A moment that somebody set. One at which it comes to a point can be dragged. */
-function One({ film, whole, is, at, isChosen, isOut, says, ...more }: OneProps) {
-  const { choose, go, hold, held } = more;
-  const { placement } = is;
-  const box = useRef<HTMLButtonElement>(null);
-  const drag = use(CellsContext)?.drag;
-  const slide = useSteady(() => {
-    const { point, shot } = is;
-    const width = box.current?.parentElement?.getBoundingClientRect().width || 1;
-    if (!point || !drag) return undefined;
-    // Its shot counts until the end, whatever is shown where the hand comes to.
-    const its = drag("motion.setPointTime", shot ?? undefined);
-    hold(true);
-    choose(placement, point);
-    const end = (how: "commit" | "cancel") => () => {
-      its[how]().finally(() => {
-        held(undefined);
-        hold(false);
-      });
-    };
-    return Promise.resolve({
-      update: (by: number) => {
-        const n = nearestFrame(is.at + (by / width) * whole, film.fps);
-        const to = startOf(Math.max(n, 0), film.fps);
-        held(to);
-        its.update({ placement, point, ...(shot ? { T: to } : { t: to }) });
-      },
-      commit: end("commit"),
-      cancel: end("cancel"),
-    });
-  });
-  const press = () => {
-    choose(placement, is.point);
-    go(is.at);
-  };
-  const hand = useHand(slide, press);
-  return (
-    <Do
-      name="view.choose"
-      ref={box}
-      data-moment={is.point ?? ""}
-      data-passes={is.passes || undefined}
-      data-out={isOut || undefined}
-      aria-label={`${is.point ? (is.passes ? "Passes" : "Is there") : "Key"} at ${says}`}
-      aria-pressed={isChosen}
-      style={{ left: `${(at / whole) * 100}%` }}
-      {...hand}
-      // A press comes by way of the hand, and only a key of the keyboard is left for this.
-      onClick={({ detail }) => detail === 0 && press()}
-    >
-      {!is.passes && is.n}
-    </Do>
-  );
-}

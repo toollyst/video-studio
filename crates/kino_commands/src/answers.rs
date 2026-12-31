@@ -1002,6 +1002,9 @@ const MARKS: Shape = List(&Group(group![
     n: OrNull(&Whole),
     /// Whether nobody said when it comes to that point, and it only passes it then.
     passes: Yes,
+    /// When it leaves the point again, or when nobody sees it there any more. The same kind of
+    /// moment as `at`. `null` when it does not stay there.
+    until: OrNull(&Whole),
 ]));
 
 pub(crate) const ROWS: Shape = named!["Rows":
@@ -1012,6 +1015,8 @@ pub(crate) const ROWS: Shape = named!["Rows":
         scene: Text,
         /// From when to when it moves. In a film these are several when it is seen again.
         bars: List(&PAIR),
+        /// The first and the last moment of the scene at which somebody said something about it.
+        ends: OrNull(&PAIR),
         /// Where somebody said something about it. Empty when there are too many of them.
         marks: MARKS,
         /// How many of them there are, each counted once.

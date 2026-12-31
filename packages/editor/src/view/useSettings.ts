@@ -78,11 +78,14 @@ export function useSettings(
     "view.setStripes": ({ on }) => setStripes((is) => on ?? !is),
     "view.setArrows": ({ on }) => setPrecise((is) => on ?? !is),
     "view.setTogether": ({ on }) => setAsOne((is) => on ?? !is),
-    "view.setSnap": ({ on, grid, things, onto }) => {
+    "view.setSnap": ({ on, grid, things, onto, moments }) => {
       if (!((grid ?? 0) >= 0 && (grid ?? 0) <= 100))
         return refused("outOfRange", "a step is from 0 to 100 meters");
+      // With nothing at all everything is on then, or off when it was.
+      const turns = !given(on, grid, things, onto, moments);
       setSnapping((is) => ({
-        on: on ?? (given(grid, things, onto) || !is.on),
+        on: on ?? (given(grid, things, onto) || (turns ? !(is.on && is.moments) : is.on)),
+        moments: moments ?? (turns ? !(is.on && is.moments) : is.moments),
         grid: grid ?? is.grid,
         things: things ?? is.things,
         onto: onto ?? is.onto,

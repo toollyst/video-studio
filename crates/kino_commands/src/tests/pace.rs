@@ -715,3 +715,94 @@ fn it_can_be_somewhere_else_while_it_stays() {
         }
     }
 }
+
+/// Whatever a hand does in the time of it, nothing is refused, and the way stays as it is.
+#[test]
+fn wherever_a_hand_lets_go_it_comes_as_near_as_it_can() {
+    let (mut dice, mut exact) = (Dice(88), 0);
+    for _ in 0..1000 {
+        let (mut moving, points) = (Moving::new(), some_pace(&mut dice));
+        moving.put(&points);
+        let before = bits(&points);
+        for _ in 0..10 {
+            let was = moving.points();
+            let keep = dice.below(2) == 0;
+            let mut anywhere = || (dice.below(30 * SECOND as usize) as i64) - 10 * SECOND;
+            let (to, from) = (anywhere(), anywhere());
+            let timed = dice.below(2) == 0;
+            let at = some(&mut dice, &was, timed);
+            let what = dice.below(4);
+            let more = format!(r#""t":{to},"keepRest":{keep},"nearest":true"#);
+            match what {
+                0 => {
+                    moving.did(&format!(r#"setPointTime "point":"{}",{more}"#, was[at].id));
+                    exact += usize::from(moving.points()[at].t.map(Time::flicks) == Some(to));
+                }
+                1 if was[at].t.is_some() => {
+                    moving.did(&format!(r#"setStay "point":"{}",{more}"#, was[at].id));
+                    let is = &moving.points()[at];
+                    assert_eq!(is.t, was[at].t);
+                    exact += usize::from(is.leaves().map(Time::flicks) == Some(to));
+                }
+                2 => {
+                    moving.did(&format!(r#"shift "from":{from},"t":{to}"#));
+                    for (is, was) in moving.points().iter().zip(&was) {
+                        let later = was.t.map(|t| t.flicks() + to - from);
+                        assert_eq!((is.t.map(Time::flicks), is.stay), (later, was.stay));
+                    }
+                }
+                _ => {
+                    // The last moment comes elsewhere, and any other one stays.
+                    let timed: Vec<_> = was.iter().filter_map(|point| point.t).collect();
+                    let [first, last] = [timed[0], timed[timed.len() - 1]].map(Time::flicks);
+                    let fixed = first - SECOND - dice.below(SECOND as usize) as i64;
+                    let to = last + dice.below(2 * SECOND as usize) as i64;
+                    moving.did(&format!(
+                        r#"stretch "from":{last},"t":{to},"fixed":{fixed}"#
+                    ));
+                    let now = moving.points();
+                    let now = now.iter().rev().find_map(|point| point.t);
+                    assert_eq!(now.map(Time::flicks), Some(to));
+                }
+            }
+            let now = moving.points();
+            assert!(bits(&now) == before, "{what} {was:?}");
+            let timed: Vec<_> = now.iter().filter(|point| point.t.is_some()).collect();
+            for two in timed.windows(2) {
+                let apart = t(two[1]) - two[0].leaves().unwrap().flicks();
+                assert!(apart >= MOMENT, "{what} {keep} {apart} {was:?}");
+            }
+        }
+    }
+    println!("{exact} came exactly there");
+    assert!(exact > 1000);
+}
+
+#[test]
+fn how_long_and_until_when_are_not_said_both() {
+    let (mut moving, points, before) = five();
+    let id = points[1].id;
+    moving.did(&format!(
+        r#"setStay "point":"{id}","t":{}"#,
+        before[1] + SECOND / 2
+    ));
+    assert_eq!(moving.points()[1].stay.flicks(), SECOND / 2);
+    assert_eq!(t(&moving.points()[2]), before[2] + SECOND / 2);
+    for what in [
+        format!(r#"setStay "point":"{id}","stay":1,"t":1"#),
+        format!(r#"setStay "point":"{id}","keepRest":true"#),
+        r#"shift "by":1,"from":1,"t":2"#.into(),
+        r#"shift "from":1"#.into(),
+        r#"shift "t":1"#.into(),
+        r#"stretch "rate":2,"from":1,"t":2"#.into(),
+        r#"stretch "from":5,"fixed":5,"t":7"#.into(),
+        // It would go the other way around.
+        format!(r#"stretch "from":{SECOND},"t":{}"#, -SECOND),
+    ] {
+        let was = moving.points();
+        let (code, why) = said(moving.does(&what));
+        let codes = [Code::BadValue, Code::OutOfRange];
+        assert!(codes.contains(&code), "{what}: {why}");
+        assert!(moving.points() == was);
+    }
+}

@@ -1,18 +1,22 @@
 import { type PointerEvent, useEffect, useRef } from "react";
 
-/** What a hand changes while it moves. `by` is how many pixels to the right it is. */
+/**
+ * What a hand changes while it moves. `by` is how many pixels to the right it is, and then come
+ * the keys that are down.
+ */
 export type Slide = {
-  update: (by: number) => void;
+  update: (by: number, keys?: Keys) => void;
   commit: () => unknown;
   cancel: () => unknown;
 };
+type Keys = Pick<PointerEvent, "altKey" | "shiftKey">;
 type Held = { from: number; slide?: Promise<Slide | undefined>; stop?: () => void };
 
 /** A press that goes no further than this is a click. */
 const NEAR = 4;
 
 /** Drags to the side. It begins when that is clear, and counts from there. */
-export function useHand(begin: () => Promise<Slide> | undefined, click: () => void) {
+export function useHand(begin: () => Promise<Slide | undefined> | undefined, click: () => void) {
   const held = useRef<Held>(undefined);
   const end = (how: "commit" | "cancel") => {
     const mine = held.current;
@@ -31,7 +35,7 @@ export function useHand(begin: () => Promise<Slide> | undefined, click: () => vo
       event.currentTarget.setPointerCapture(event.pointerId);
       held.current = { from: event.clientX };
     },
-    onPointerMove: ({ clientX, currentTarget }: PointerEvent) => {
+    onPointerMove: ({ clientX, currentTarget, altKey, shiftKey }: PointerEvent) => {
       const mine = held.current;
       if (!mine) return;
       const far = clientX - mine.from;
@@ -50,7 +54,7 @@ export function useHand(begin: () => Promise<Slide> | undefined, click: () => vo
         mine.stop = () => page.removeEventListener("keydown", press, true);
       }
       const by = clientX - mine.from;
-      mine.slide.then((slide) => slide?.update(by));
+      mine.slide.then((slide) => slide?.update(by, { altKey, shiftKey }));
     },
     onPointerUp: () => {
       const mine = end("commit");

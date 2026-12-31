@@ -1784,6 +1784,8 @@ export type Args = {
     own?: number | null | undefined;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
+    /** Whether it comes there as near to that moment as it can when another point is in the way, instead of not at all. */
+    nearest?: boolean | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
@@ -1814,9 +1816,15 @@ export type Args = {
     /** The point. */
     point: string;
     /** How long. */
-    stay: number;
+    stay?: number | null | undefined;
+    /** Instead of `stay` the moment of the scene at which it leaves. */
+    t?: number | null | undefined;
+    /** The same as a moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
     /** Whether all other points keep their moments. */
     keepRest?: boolean | null | undefined;
+    /** Whether it stays as nearly so long as it can when another point is in the way, instead of as before. */
+    nearest?: boolean | null | undefined;
     /** The layer that says so. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
@@ -1843,15 +1851,29 @@ export type Args = {
   "motion.shift": {
     /** What moves. */
     placement: string;
-    /** How much later. Below 0 it is earlier. */
-    by: number;
+    /** How much later in its own time. Below 0 it is earlier. */
+    by?: number | null | undefined;
+    /** Instead of `by` a moment of the scene, and `t` or `T` says when what it does there comes from now on. */
+    from?: number | null | undefined;
+    /** The moment of the scene to which that comes. */
+    t?: number | null | undefined;
+    /** The same as a moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
   };
-  /** Lets something take more or less time for all that it does. It begins when it did. */
+  /** Lets something take more or less time for all that it does. It begins when it did, or is at another moment that stays where it is. */
   "motion.stretch": {
     /** What moves. */
     placement: string;
     /** How many times as long it takes: 2 is twice as long, and so half as fast. */
-    rate: number;
+    rate?: number | null | undefined;
+    /** Instead of `rate` a moment of the scene, and `t` or `T` says when what it does there comes from now on. */
+    from?: number | null | undefined;
+    /** The moment of the scene to which that comes. */
+    t?: number | null | undefined;
+    /** The same as a moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The moment of the scene that stays where it is. Without it that is its beginning. */
+    fixed?: number | null | undefined;
   };
   /** Makes keys for each axis out of a path, so that something can go up and down in another way than to the side. All is seen as before at every picture. What looks where the path goes gets keys for its angles, too. */
   "motion.toAxes": {
@@ -3189,7 +3211,7 @@ export type Args = {
     /** How many frames from one to the next, from 1 to 240. */
     every?: number | null | undefined;
   };
-  /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was, and with nothing at all it is turned on or off. */
+  /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was. With nothing at all that is turned on or off, and `moments` with it. */
   "view.setSnap": {
     /** Without it the other way round, or on when something else is said. */
     on?: boolean | null | undefined;
@@ -3199,6 +3221,8 @@ export type Args = {
     things?: boolean | null | undefined;
     /** It goes onto what is under the hand, when it is only one. At first it does not. */
     onto?: boolean | null | undefined;
+    /** In the timeline a moment goes to another one that is near, whatever `on` says. With Alt and Shift it goes anywhere, also between two frames. At first it does that. */
+    moments?: boolean | null | undefined;
   };
   /** Puts stripes where so much light comes that all is white and nothing can be seen any more. They are in no film. */
   "view.setStripes": {
@@ -4854,6 +4878,8 @@ export type Rows = {
     scene: string;
     /** From when to when it moves. In a film these are several when it is seen again. */
     bars: [number, number][];
+    /** The first and the last moment of the scene at which somebody said something about it. */
+    ends: [number, number] | null;
     /** Where somebody said something about it. Empty when there are too many of them. */
     marks: {
       /** The moment of the film, or of the scene when that is seen alone. */
@@ -4869,6 +4895,8 @@ export type Rows = {
       n: number | null;
       /** Whether nobody said when it comes to that point, and it only passes it then. */
       passes: boolean;
+      /** When it leaves the point again, or when nobody sees it there any more. The same kind of moment as `at`. `null` when it does not stay there. */
+      until: number | null;
     }[];
     /** How many of them there are, each counted once. */
     of: number;
@@ -4890,6 +4918,8 @@ export type Rows = {
       n: number | null;
       /** Whether nobody said when it comes to that point, and it only passes it then. */
       passes: boolean;
+      /** When it leaves the point again, or when nobody sees it there any more. The same kind of moment as `at`. `null` when it does not stay there. */
+      until: number | null;
     }[];
     of: number;
   } | null;

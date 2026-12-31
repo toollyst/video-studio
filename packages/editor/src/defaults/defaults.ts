@@ -273,11 +273,12 @@ export function wrongDefaults(all: Defaults): string | undefined {
   ) {
     return 'lengths, sizes, lenses and sensors in "editor" are more than 0';
   }
-  const { ghosts, snap, aside } = all.editor;
+  const { ghosts, snap, aside, hand } = all.editor;
   const isWhole = (is: number, most: number) => Number.isInteger(is) && is >= 1 && is <= most;
   if (!isWhole(ghosts.count, 10)) return '"editor/ghosts/count" goes from 1 to 10';
   if (!isWhole(ghosts.every, 240)) return '"editor/ghosts/every" goes from 1 to 240';
   if (!(snap.grid >= 0 && snap.grid <= 100)) return '"editor/snap/grid" goes from 0 to 100';
+  if (!(hand.time >= 0 && hand.time <= 100)) return '"editor/hand/time" goes from 0 to 100';
   if (!(all.editor.fastest >= 1)) return '"editor/fastest" is 1 or more';
   if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';
   if (!ratios.every((is) => ratioOf(is))) return '"editor/ratios" has some like "16:9" or "2.39"';

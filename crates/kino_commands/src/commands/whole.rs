@@ -17,11 +17,12 @@ use kino_math::{AxisOrder, Time, add, length, subtract};
 use super::early::keeps_looking;
 use super::follow::says_where;
 use super::keys::fits;
-use super::motion::{BRIEF, Rounding, carried, points, says_something};
+use super::motion::{BRIEF, Rounding, When, carried, points, says_something};
 use super::parent::{carried_over, takes_for};
 use super::placement::{DIRECTION, POSITION, not_fixed};
 use super::set::{find_ids, put_ids};
 use crate::about::define;
+use crate::args::missing;
 use crate::envelope::{Code, Refusal};
 use crate::work::{Done, Work, tidy};
 
@@ -65,14 +66,24 @@ define! {
         axis: Option<String> where ["x", "y", "z"],
     }
 
-    /// Lets something take more or less time for all that it does. It begins when it did.
+    /// Lets something take more or less time for all that it does. It begins when it did, or is
+    /// at another moment that stays where it is.
     Command "motion.stretch" => stretch, Edit, Quick,
         ["움직임 늘이기", "Make it take longer"] when ["placement", "moves"],
     Stretch {
         /// What moves.
         placement: PlacementId,
         /// How many times as long it takes: 2 is twice as long, and so half as fast.
-        rate: f64 => ["2"],
+        rate: Option<f64> => ["2"],
+        /// Instead of `rate` a moment of the scene, and `t` or `T` says when what it does there
+        /// comes from now on.
+        from: Option<Time>,
+        /// The moment of the scene to which that comes.
+        t: Option<Time>,
+        /// The same as a moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// The moment of the scene that stays where it is. Without it that is its beginning.
+        fixed: Option<Time>,
     }
 
     /// Lets something do all that it does later or earlier.
@@ -81,8 +92,15 @@ define! {
     Shift {
         /// What moves.
         placement: PlacementId,
-        /// How much later. Below 0 it is earlier.
-        by: Time => ["705600000"],
+        /// How much later in its own time. Below 0 it is earlier.
+        by: Option<Time> => ["705600000"],
+        /// Instead of `by` a moment of the scene, and `t` or `T` says when what it does there
+        /// comes from now on.
+        from: Option<Time>,
+        /// The moment of the scene to which that comes.
+        t: Option<Time>,
+        /// The same as a moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
     }
 }
 
@@ -486,22 +504,78 @@ fn left_as_it_was(work: &mut Work, whole: &Whole) -> Done {
     Ok(())
 }
 
-fn stretch(work: &mut Work, Stretch { placement, rate }: Stretch) -> Done {
+/// The own time of something at one moment, and at another one to which that comes. Nothing when
+/// nobody asked for that.
+fn from_to(
+    work: &Work,
+    id: PlacementId,
+    from: Option<Time>,
+    [t, film_t]: [Option<Time>; 2],
+) -> Done<Option<[i64; 2]>> {
+    if (from, t, film_t) == (None, None, None) {
+        return Ok(None);
+    }
+    let own = |t, film_t| -> Done<i64> {
+        let when = When::own(work, id, t, film_t)?;
+        when.placed()?;
+        Ok(when.in_between().t.flicks())
+    };
+    let from = from.ok_or_else(|| missing("from"))?;
+    Ok(Some([own(Some(from), None)?, own(t, film_t)?]))
+}
+
+fn stretch(work: &mut Work, args: Stretch) -> Done {
+    let placement = args.placement;
     let mut whole = Whole::of(work, placement)?;
+    let fixed = args
+        .fixed
+        .map(|t| When::own(work, placement, Some(t), None));
+    let fixed = fixed.transpose()?.map(|when| when.in_between().t.flicks());
+    let fixed = fixed.unwrap_or_else(|| {
+        let ends = moments(whole.take(), true);
+        ends.map_or(0, |[first, _]| first.flicks())
+    });
+    let to = from_to(work, placement, args.from, [args.t, args.film_t])?;
+    let rate = match (args.rate, to) {
+        (Some(rate), None) => rate,
+        (None, None) => return Err(missing("rate")),
+        (Some(_), Some(_)) => {
+            let why = "either \"rate\" says how much longer, or \"from\" and \"t\" or \"T\"";
+            return Err(Refusal::bad(why));
+        }
+        (None, Some([from, to])) => {
+            let [was, is] = [from, to].map(|t| i128::from(t) - i128::from(fixed));
+            if was == 0 {
+                let why = "\"from\" is the moment that stays where it is";
+                return Err(Refusal::bad(why).fix("say another one"));
+            }
+            is as f64 / was as f64
+        }
+    };
     if !(rate > 0.0 && rate.is_finite()) {
         let why = "\"rate\" is how many times as long it takes, and more than 0";
         return Err(Refusal::range(why).fix("2 is twice as long, 0.5 half as long"));
     }
-    let first = moments(whole.take(), true).map_or(0, |[first, _]| first.flicks());
     keeps_looking(work, placement, |work| {
-        whole.retimed(work, Retime::Longer(first, rate))
+        whole.retimed(work, Retime::Longer(fixed, rate))
     })
 }
 
-fn shift(work: &mut Work, Shift { placement, by }: Shift) -> Done {
+fn shift(work: &mut Work, args: Shift) -> Done {
+    let placement = args.placement;
     let whole = Whole::of(work, placement)?;
+    let to = from_to(work, placement, args.from, [args.t, args.film_t])?;
+    let by = match (args.by, to) {
+        (Some(by), None) => by.flicks(),
+        (None, Some([from, to])) => to.saturating_sub(from),
+        (None, None) => return Err(missing("by")),
+        (Some(_), Some(_)) => {
+            let why = "either \"by\" says how much later, or \"from\" and \"t\" or \"T\"";
+            return Err(Refusal::bad(why));
+        }
+    };
     keeps_looking(work, placement, |work| {
-        whole.retimed(work, Retime::Later(by.flicks()))
+        whole.retimed(work, Retime::Later(by))
     })
 }
 

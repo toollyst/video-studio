@@ -118,7 +118,20 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
     } else {
         None
     };
+    // How much, or from when to when, and hardly anybody says both.
+    let ways = ["motion.shift", "motion.stretch", "motion.setStay"];
+    let is_much = dice.below(2) == 0;
+    let one_way = ways.contains(&of.name) && dice.below(8) > 0;
     for arg in of.args {
+        let needed = match arg.name {
+            "by" | "rate" | "stay" => one_way.then_some(is_much),
+            "from" | "t" => one_way.then_some(!is_much),
+            "T" => one_way.then_some(false),
+            _ => None,
+        };
+        if needed == Some(false) {
+            continue;
+        }
         if let Some(rig) = &rig {
             if let Some((_, value)) = rig.iter().find(|(name, _)| *name == arg.name) {
                 all.push(format!(r#""{}":{value}"#, arg.name));
@@ -167,7 +180,7 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         if key.is_some() && ["of", "field", "t", "T", "own"].contains(&arg.name) {
             continue;
         }
-        if !arg.needed && dice.below(2) == 0 {
+        if !arg.needed && needed.is_none() && dice.below(2) == 0 {
             continue;
         }
         let value = match dice.pick(arg.examples) {

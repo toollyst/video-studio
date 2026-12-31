@@ -647,11 +647,68 @@ main .rows li > [data-count] {
   white-space: nowrap;
   touch-action: none;
 }
+main .rows [data-met] {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  height: 100%;
+  border-left: 1px solid magenta;
+  pointer-events: none;
+}
+main .rows ul > [data-box] {
+  box-sizing: border-box;
+  z-index: 2;
+  width: auto;
+  background: rgb(80 120 255 / 20%);
+  border: 1px solid rgb(80 120 255);
+  pointer-events: none;
+}
 main .rows li > i {
   position: absolute;
   top: 7px;
   height: 4px;
   background: gray;
+  touch-action: none;
+}
+/* There is more to take of it than is seen. */
+main .rows li > [data-bar] {
+  top: 3px;
+  border-block: 4px solid transparent;
+  background-clip: padding-box;
+  cursor: grab;
+}
+main .rows li > [data-end] {
+  z-index: 1;
+  top: 10px;
+  width: 9px;
+  height: 7px;
+  margin-left: 9px;
+  background: rgb(80 120 255);
+  cursor: ew-resize;
+}
+main .rows li > [data-end="end"] {
+  margin-left: -18px;
+}
+main .rows li > [data-do="motion.setStay"] {
+  z-index: 1;
+  top: 2px;
+  width: 5px;
+  height: 12px;
+  margin-left: 2px;
+  background: orange;
+  cursor: ew-resize;
+}
+main .rows li > output {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  padding: 0 4px;
+  margin-left: 12px;
+  background: white;
+  color: black;
+  font-size: 11px;
+  line-height: 17px;
+  pointer-events: none;
 }
 main .rows li > button[data-moment] {
   position: absolute;
@@ -668,6 +725,10 @@ main .rows li > button[data-moment] {
   line-height: 1;
   translate: -50%;
   touch-action: none;
+}
+main .rows li > button[data-stays] {
+  translate: -7px;
+  background: moccasin;
 }
 main .rows li > button[data-moment=""] {
   top: 4px;

@@ -1,6 +1,6 @@
 //! All times on screen are those of the film, however often it shows a moment.
 
-use kino_document::{Field, Is, Json, Order, ShotId, Span};
+use kino_document::{Field, Is, Json, Order, ShotId, Span, Speed};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
 use crate::answer::line;
@@ -397,6 +397,120 @@ fn a_point_without_a_moment_is_where_the_way_passes_it() {
     assert_eq!(is, [(1, false), (2, true), (3, false)]);
     let at = whole(get(&marks[1], "at"));
     assert!(SECOND < at && at < 3 * SECOND, "{at}");
+}
+
+/// What a hand does in the time of the film is as far there, however fast the shot shows it, and
+/// however fast the own time of what moves goes.
+#[test]
+fn a_hand_takes_all_of_it_along_in_the_time_of_the_film() {
+    let mut world = with_path();
+    let ids = shots(&mut world, &[(0, 3 * SECOND), (0, 6 * SECOND)]);
+    let shot = &mut world.project.shots.get_mut(&ids[1]).unwrap().1;
+    shot.time[0].rate = Speed(2, 1);
+    let id = world.id(BOX);
+    let its = |world: &mut World, name: &str| {
+        let said = rows_of(world, "");
+        let row = &list(get(&said, "rows"))[0];
+        let marks = list(get(row, "marks")).iter();
+        let marks = marks.filter(|mark| get(mark, "shot").is.text() == Some(&*ids[1].to_string()));
+        let marks: Vec<_> = marks.map(|mark| get(mark, name).clone()).collect();
+        (marks, line(get(row, "ends")).trim_end().to_owned())
+    };
+    let at = |world: &mut World| its(world, "at").0.iter().map(whole).collect::<Vec<_>>();
+    assert_eq!(
+        at(&mut world),
+        [3 * SECOND, 4 * SECOND, 5 * SECOND + SECOND / 2]
+    );
+    assert_eq!(its(&mut world, "at").1, format!("[0,{}]", 5 * SECOND));
+    let hand = |world: &mut World, name: &str, more: String| {
+        let args = format!(r#"{{"placement":"{id}",{more}}}"#);
+        let said = world.run(name, &args);
+        assert!(said.get("refused").is_none(), "{}", line(&said));
+        at(world)
+    };
+    // A slow clock has no moment of its own for every one of the film.
+    let same = |is: &[i64], wanted: &[i64]| {
+        let near = |(is, wanted): (&i64, &i64)| (is - wanted).abs() <= 2;
+        let all = is.len() == wanted.len() && is.iter().zip(wanted).all(near);
+        assert!(all, "{is:?} {wanted:?}");
+    };
+    for rate in [Speed(1, 1), Speed(1, 2)] {
+        let clock = &mut world.project.placements.get_mut(&id).unwrap().1.clock;
+        clock.rate = rate;
+        world.project.check();
+        let was = at(&mut world);
+        // The second one is grabbed, and comes a second later on screen.
+        let marks = its(&mut world, "t").0;
+        let (from, to) = (whole(&marks[1]), was[1] + SECOND);
+        let is = hand(
+            &mut world,
+            "motion.shift",
+            format!(r#""from":{from},"T":{to}"#),
+        );
+        let later: Vec<_> = was.iter().map(|at| at + SECOND).collect();
+        same(&is[..2], &later[..2]);
+        hand(
+            &mut world,
+            "motion.shift",
+            format!(r#""from":{},"T":{}"#, from + 2 * SECOND, was[1]),
+        );
+        same(&at(&mut world), &was);
+        // The first one stays, and the second one comes when it is let go.
+        let first = whole(&marks[0]);
+        let more = format!(r#""from":{from},"T":{to},"fixed":{first}"#);
+        same(
+            &hand(&mut world, "motion.stretch", more)[..2],
+            &[was[0], to],
+        );
+        let from = whole(&its(&mut world, "t").0[1]);
+        let more = format!(r#""from":{from},"T":{},"fixed":{first}"#, was[1]);
+        same(&hand(&mut world, "motion.stretch", more), &was);
+        // It stays for half a second of the film, and what comes later goes along.
+        let point = world.points(BOX)[1].id;
+        let until = was[1] + SECOND / 2;
+        let is = hand(
+            &mut world,
+            "motion.setStay",
+            format!(r#""point":"{point}","T":{until}"#),
+        );
+        same(&[whole(&its(&mut world, "until").0[1])], &[until]);
+        assert!(matches!(its(&mut world, "until").0[0].is, Is::Nothing));
+        same(&is[..2], &was[..2]);
+        hand(
+            &mut world,
+            "motion.setStay",
+            format!(r#""point":"{point}","stay":0"#),
+        );
+        same(&at(&mut world), &was);
+    }
+}
+
+/// One that stays longer than a shot goes on is seen to stay until its end.
+#[test]
+fn it_is_seen_to_stay_as_long_as_the_shot_shows_that() {
+    let mut world = with_path();
+    shots(&mut world, &[(0, 3 * SECOND), (SECOND, 9 * SECOND)]);
+    let (id, point) = (world.id(BOX), world.points(BOX)[1].id);
+    let more = 3 * SECOND;
+    let args = format!(r#"{{"placement":"{id}","point":"{point}","stay":{more}}}"#);
+    world.run("motion.setStay", &args);
+    let said = rows_of(&mut world, "");
+    let marks = list(get(&list(get(&said, "rows"))[0], "marks")).iter();
+    let stays: Vec<_> = marks
+        .filter(|mark| whole(get(mark, "n")) == 2)
+        .map(|mark| [get(mark, "at"), get(mark, "until")].map(whole))
+        .collect();
+    assert_eq!(
+        stays,
+        [[2 * SECOND, 3 * SECOND - 1], [4 * SECOND, 7 * SECOND]]
+    );
+    // It is there as long as any of that is seen.
+    let said = rows_of(
+        &mut world,
+        &format!(r#","from":{},"to":{}"#, 5 * SECOND, 6 * SECOND),
+    );
+    let marks = get(&list(get(&said, "rows"))[0], "marks");
+    assert_eq!(list(marks).len(), 1);
 }
 
 /// The longest film that we know of, with as many rows as there can be. Only for looking.

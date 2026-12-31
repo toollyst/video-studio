@@ -8,7 +8,7 @@ use super::early::keeps_looking;
 use super::motion::{BRIEF, When, widen};
 use super::points::{Line, soon};
 use crate::about::define;
-use crate::args::within;
+use crate::args::{missing, within};
 use crate::envelope::Refusal;
 use crate::work::{Done, Work};
 
@@ -30,6 +30,9 @@ define! {
         own: Option<Time>,
         /// Whether all other points keep their moments.
         keep_rest as "keepRest": Option<bool>,
+        /// Whether it comes there as near to that moment as it can when another point is in the
+        /// way, instead of not at all.
+        nearest: Option<bool>,
         /// The layer that says so. Without it the uppermost that was made by hand.
         into: Option<LayerId>,
     }
@@ -114,9 +117,16 @@ define! {
         /// The point.
         point: PointId,
         /// How long.
-        stay: Time,
+        stay: Option<Time> => ["705600000"],
+        /// Instead of `stay` the moment of the scene at which it leaves.
+        t: Option<Time>,
+        /// The same as a moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
         /// Whether all other points keep their moments.
         keep_rest as "keepRest": Option<bool>,
+        /// Whether it stays as nearly so long as it can when another point is in the way, instead
+        /// of as before.
+        nearest: Option<bool>,
         /// The layer that says so. Without it the uppermost that was made by hand.
         into: Option<LayerId>,
     }
@@ -196,6 +206,17 @@ fn endless<T>(_: T) -> Refusal {
     Refusal::range("a point of its path would be endlessly late or early")
 }
 
+/// From when to when something can come to a point: after the one before it, and when the others
+/// keep their moments also before the next one.
+fn room(points: &[Point], index: usize, keep: bool) -> [Option<i64>; 2] {
+    let next = later(points, index).next().and_then(|at| points[at].t);
+    let stay = points[index].stay.flicks().max(0);
+    let low = left(points, index).map(|t| soon(t).flicks());
+    let high = next.filter(|_| keep);
+    let high = high.map(|t| t.flicks().saturating_sub(MOMENT).saturating_sub(stay));
+    [low, high]
+}
+
 /// Makes it come to a point at another moment. What comes later moves by `rest`, or if there is
 /// none, stays. `clock` is there when somebody asked with a moment of the scene, or if `film` of
 /// the film, and wants to hear one.
@@ -207,11 +228,8 @@ fn go(
     rest: Option<i128>,
     (clock, film): (Option<&Clock>, bool),
 ) -> Done {
-    let next = later(points, index).next().and_then(|at| points[at].t);
     let stay = points[index].stay.flicks().max(0);
-    let low = left(points, index).map(|t| soon(t).flicks());
-    let high = next.filter(|_| rest.is_none());
-    let high = high.map(|t| t.flicks().saturating_sub(MOMENT).saturating_sub(stay));
+    let [low, high] = room(points, index, rest.is_none());
     if low.is_some_and(|low| to < low.into()) || high.is_some_and(|high| to > high.into()) {
         let [low, high] = clock.map_or([low, high], |clock| in_scene(clock, [low, high]));
         let mut why = between("it can be there", [low, high], "say a moment");
@@ -271,7 +289,16 @@ fn comes_at(work: &mut Work, args: SetPointTime) -> Done {
     let clock = args.own.is_none().then_some(clock);
     // Between two frames it does not move, but comes to a point all the same.
     let to = when.in_between().t;
-    let to = i128::from(to.flicks());
+    let keep = args.keep_rest == Some(true);
+    let mut to = i128::from(to.flicks());
+    if args.nearest == Some(true) {
+        let [low, high] = room(&line.points, index, keep).map(|is| is.map(i128::from));
+        let (low, high) = (low.unwrap_or(i128::MIN), high.unwrap_or(i128::MAX));
+        if low > high {
+            return Ok(());
+        }
+        to = to.clamp(low, high);
+    }
     let calc = &work.project.settings.calc;
     let point = &line.points[index];
     let rest = if let Some(t) = point.t {
@@ -285,7 +312,7 @@ fn comes_at(work: &mut Work, args: SetPointTime) -> Done {
         let least = to + i128::from(point.stay.flicks().max(0)) + i128::from(MOMENT);
         next.map_or(by, |t| by.max(least - i128::from(t.flicks())))
     };
-    let rest = (args.keep_rest != Some(true)).then_some(rest);
+    let rest = (!keep).then_some(rest);
     go(
         work,
         &mut line.points,
@@ -478,24 +505,53 @@ fn set_leave(work: &mut Work, args: SetLeave) -> Done {
 
 fn set_stay(work: &mut Work, args: SetStay) -> Done {
     let (mut line, index) = timed(work, args.placement, args.point, args.into)?;
-    let handles = handles_of(&line.points);
-    let point = &mut line.points[index];
+    let (handles, keep) = (handles_of(&line.points), args.keep_rest == Some(true));
+    let point = &line.points[index];
     let (t, was) = (point.t.unwrap_or_default(), point.stay.flicks().max(0));
-    point.stay = args.stay;
+    let next = later(&line.points, index).next();
+    let next = next.and_then(|at| line.points[at].t).filter(|_| keep);
+    let most = next.map(|next| next.flicks().saturating_sub(MOMENT));
+    let mut stay = match args {
+        SetStay {
+            stay: Some(stay),
+            t: None,
+            film_t: None,
+            ..
+        } => stay.flicks(),
+        SetStay { stay: Some(_), .. } => {
+            let why = "either \"stay\" says how long, or \"t\" or \"T\" says until when";
+            return Err(Refusal::bad(why));
+        }
+        SetStay {
+            t: None,
+            film_t: None,
+            ..
+        } => return Err(missing("stay")),
+        SetStay {
+            t: until, film_t, ..
+        } => {
+            let when = When::own(work, args.placement, until, film_t)?;
+            when.placed()?;
+            let until = when.in_between().t.flicks();
+            until.saturating_sub(t.flicks())
+        }
+    };
+    if args.nearest == Some(true) {
+        let most = most.map_or(i64::MAX, |most| most.saturating_sub(t.flicks()));
+        stay = stay.min(most).max(0);
+    }
+    let point = &mut line.points[index];
+    point.stay = Time::from_flicks(stay);
     within(range::stay(point))?;
-    let (stay, left) = (args.stay.flicks(), t.flicks() + args.stay.flicks());
-    if args.keep_rest != Some(true) {
+    let left = t.flicks().saturating_add(stay);
+    if !keep {
         push(
             &mut line.points[index + 1..],
             i128::from(stay) - i128::from(was),
         )?;
-    } else if let Some(next) = later(&line.points, index).next() {
-        let next = line.points[next].t.unwrap_or_default().flicks();
-        let most = next.saturating_sub(MOMENT);
-        if left > most {
-            let most = Some(most.saturating_sub(t.flicks()));
-            return Err(between("it can stay", [Some(0), most], "say how long"));
-        }
+    } else if let Some(most) = most.filter(|most| left > *most) {
+        let most = Some(most.saturating_sub(t.flicks()));
+        return Err(between("it can stay", [Some(0), most], "say how long"));
     }
     done(work, line, &handles)
 }

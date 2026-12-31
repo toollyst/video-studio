@@ -1585,6 +1585,9 @@ export function Editor() {
     </Library>
   );
   const whole = lengthOf(outline?.shots.filter(({ film }) => film === settings?.id) ?? []);
+  /** When its shots begin, and when the last one ends. */
+  const cutsOf = (is: typeof seen.frames) =>
+    is ? [...is.shots.map(({ first }) => first), is.frames].map((n) => startOf(n, is.fps)) : [];
   /** Stands where a panel comes. */
   const soon = coming !== "failed" && <p>Getting this part…</p>;
   const timeline = outline && (
@@ -1665,10 +1668,15 @@ export function Editor() {
             at={seen.film ? startOf(n, settings.fps) : flicks(time.seconds)}
             shown={stretch}
             run={run}
-            choose={(placement, point) => {
-              choose(placement);
+            cuts={cutsOf(seen.frames)}
+            snaps={snapping.moments}
+            choose={(placement, point, more) => {
+              choose(placement, more);
               setPoints(point ? { placement, points: [point] } : undefined);
             }}
+            chooseAll={(ids, more) =>
+              chooseAll(more ? [...all, ...ids.filter((id) => !all.includes(id))] : ids)
+            }
             go={(t) => {
               if (seen.film) goInFilm(nearestFrame(t, settings.fps));
               else go({ seconds: t / FLICKS_PER_SECOND });

@@ -98,6 +98,18 @@ struct Mark {
     n: Option<i64>,
     /// Whether it only comes by there, and nobody said when.
     passes: bool,
+    /// The moment of the scene at which it goes on, when it stays there.
+    leaves: Option<Time>,
+}
+
+/// One of them as somebody sees it.
+struct Seen {
+    at: Time,
+    shot: Option<ShotId>,
+    id: PlacementId,
+    mark: Mark,
+    /// Until when it is seen to stay there.
+    until: Option<Time>,
 }
 
 /// All of one that moves, one after another, and from when to when.
@@ -111,11 +123,16 @@ fn marks_in(project: &Project, scene: SceneId, id: PlacementId) -> (Vec<Mark>, O
         let at = points.iter().position(|point| point.id == id)?;
         i64::try_from(at + 1).ok()
     };
+    let leaves = |id| {
+        let point = points.iter().find(|point| point.id == id)?;
+        point.leaves().filter(|_| point.stay > Time::default())
+    };
     let said = marks_of(motion).into_iter().map(|(own, point)| Mark {
         t: own,
         point,
         n: point.and_then(nth),
         passes: false,
+        leaves: point.and_then(leaves),
     });
     let mut all: Vec<Mark> = said.collect();
     let [first, last] = [all.first(), all.last()].map(|is| is.map(|mark| mark.t));
@@ -128,6 +145,7 @@ fn marks_in(project: &Project, scene: SceneId, id: PlacementId) -> (Vec<Mark>, O
                 point: Some(point.id),
                 n: nth(point.id),
                 passes: true,
+                leaves: None,
             })
         });
         all.extend(passed);
@@ -137,6 +155,8 @@ fn marks_in(project: &Project, scene: SceneId, id: PlacementId) -> (Vec<Mark>, O
     all.retain_mut(|mark| match seen(mark.t) {
         Some(t) => {
             mark.t = t;
+            // Backwards it would come to the point last.
+            mark.leaves = mark.leaves.and_then(seen).filter(|leaves| *leaves > t);
             true
         }
         None => false,
@@ -156,10 +176,6 @@ struct Wanted {
 }
 
 impl Wanted {
-    fn has(&self, t: Time) -> bool {
-        (self.within[0]..=self.within[1]).contains(&t)
-    }
-
     /// Those that go on over a cut are one.
     fn bars(&self, all: impl Iterator<Item = [Time; 2]>) -> Json {
         let mut bars: Vec<[Time; 2]> = Vec::new();
@@ -173,13 +189,23 @@ impl Wanted {
     }
 
     /// Nothing when there are too many of them.
-    fn marks(&self, all: impl Iterator<Item = (Time, Option<ShotId>, PlacementId, Mark)>) -> Json {
-        let all = all.filter(|(at, ..)| self.has(*at));
+    fn marks(&self, all: impl Iterator<Item = Seen>) -> Json {
+        let all = all.filter(|is| {
+            let until = is.until.unwrap_or(is.at);
+            is.at <= self.within[1] && until >= self.within[0]
+        });
         let mut all: Vec<_> = all.take(self.most.saturating_add(1)).collect();
         if all.len() > self.most {
             all.clear();
         }
-        let all = all.into_iter().map(|(at, shot, id, mark)| {
+        let all = all.into_iter().map(|is| {
+            let Seen {
+                at,
+                shot,
+                id,
+                mark,
+                until,
+            } = is;
             object([
                 ("at", at.write()),
                 ("shot", or_nothing(shot)),
@@ -188,10 +214,31 @@ impl Wanted {
                 ("point", or_nothing(mark.point)),
                 ("n", mark.n.write()),
                 ("passes", mark.passes.write()),
+                ("until", until.write()),
             ])
         });
         Is::List(all.collect()).into()
     }
+}
+
+/// Where the film shows this mark, once in every shot that does.
+fn seen_in(shows: &Shows, id: PlacementId, mark: Mark) -> Vec<Seen> {
+    let all = shows.at(mark.t).into_iter().map(|one| {
+        let until = mark.leaves.and_then(|leaves| {
+            let its = |is: &Shown| is.shot == one.shot;
+            let leaves_there = shows.at(leaves).into_iter().find(its);
+            let ends = || shows.during([mark.t, leaves]).into_iter().find(its);
+            leaves_there.map(|is| is.from).or_else(|| Some(ends()?.to))
+        });
+        Seen {
+            at: one.from,
+            shot: Some(one.shot),
+            id,
+            mark,
+            until,
+        }
+    });
+    all.collect()
 }
 
 /// The scenes of a film as it comes to them, or the one that is seen alone.
@@ -236,13 +283,12 @@ fn cameras_in(
         let during = during.filter(|one| through(one.shot, *id));
         bars.extend(during.map(|one| [one.from, one.to]));
         for mark in its {
-            let seen = shows.at(mark.t).into_iter();
-            let seen = seen.filter(|one| through(one.shot, *id));
-            marks.extend(seen.map(|one| (one.from, Some(one.shot), *id, mark)));
+            let seen = seen_in(shows, *id, mark).into_iter();
+            marks.extend(seen.filter(|one| one.shot.is_some_and(|shot| through(shot, *id))));
         }
     }
     kino_math::sort_by(&mut bars, |a, b| a.cmp(b));
-    kino_math::sort_by(&mut marks, |a, b| a.0.cmp(&b.0));
+    kino_math::sort_by(&mut marks, |a, b| a.at.cmp(&b.at));
     object([
         ("bars", wanted.bars(bars.into_iter())),
         ("marks", wanted.marks(marks.into_iter())),
@@ -310,16 +356,23 @@ pub fn answer_rows(project: &Project, args: TimelineRows) -> Result<Json, Refusa
             }
         };
         let marks = match alone {
-            Some(_) => wanted.marks(marks.into_iter().map(|mark| (mark.t, None, id, mark))),
-            None => wanted.marks(marks.into_iter().flat_map(|mark| {
-                let seen = shows.at(mark.t).into_iter();
-                seen.map(move |one| (one.from, Some(one.shot), id, mark))
+            Some(_) => wanted.marks(marks.into_iter().map(|mark| Seen {
+                at: mark.t,
+                shot: None,
+                id,
+                mark,
+                until: mark.leaves,
             })),
+            None => {
+                let all = marks.into_iter();
+                wanted.marks(all.flat_map(|mark| seen_in(shows, id, mark)))
+            }
         };
         object([
             ("placement", text(id)),
             ("scene", text(scene)),
             ("bars", bars),
+            ("ends", ends.write()),
             ("marks", marks),
             ("of", of.write()),
         ])

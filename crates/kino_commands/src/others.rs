@@ -1226,8 +1226,8 @@ define! {
     }
 
     /// What a hand moves goes to something exact that is near. Ctrl turns that round as long as it
-    /// is down. Everything that is not said stays as it was, and with nothing at all it is turned
-    /// on or off.
+    /// is down. Everything that is not said stays as it was. With nothing at all that is turned on
+    /// or off, and `moments` with it.
     App "view.setSnap" -> NOTHING, See, Quick, ["붙기", "Snap to something exact"],
     SetSnap {
         /// Without it the other way round, or on when something else is said.
@@ -1238,6 +1238,9 @@ define! {
         things: Option<bool>,
         /// It goes onto what is under the hand, when it is only one. At first it does not.
         onto: Option<bool>,
+        /// In the timeline a moment goes to another one that is near, whatever `on` says. With Alt
+        /// and Shift it goes anywhere, also between two frames. At first it does that.
+        moments: Option<bool>,
     }
 
     /// Lists only what the shot on screen shows of its scene: what is seen in any of its frames,
