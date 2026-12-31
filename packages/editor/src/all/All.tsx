@@ -99,7 +99,12 @@ export function All({
     const bad = wrong(is, args);
     if (bad) return bad;
     const why = off(name, args as object);
-    return why ? refused("badValue", why) : all[name as keyof App](args as never);
+    const said = Promise.resolve(all[name as keyof App](args as never));
+    // What does nothing now may not say so itself.
+    return said.then((is) => {
+      const isSaid = typeof is === "object" && is && "refused" in is;
+      return why && !isSaid ? refused("badValue", why) : is;
+    });
   }
 
   async function run() {

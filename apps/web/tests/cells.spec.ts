@@ -166,7 +166,6 @@ test("a number is dragged as one step, and a short press is a click", async ({ p
   await page.mouse.up();
   await expect(x).toBeFocused();
   await expect(x).toHaveValue("3");
-  await x.press("Escape");
   // One that was undone can still be done again, so nothing new was done.
   await expect(history(page)).toHaveCount(count + 1);
   await expect(page.locator('[data-do="history.redo"]').first()).toBeEnabled();
