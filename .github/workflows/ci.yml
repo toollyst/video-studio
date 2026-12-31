@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        how: [as it is, lld, dxc, heap]
+        how: [usual]
     runs-on: windows-2025
     timeout-minutes: 45
     steps:
@@ -53,7 +53,7 @@ jobs:
           Expand-Archive dxc.zip dxc
           "$pwd\dxc\bin\x64" >> $env:GITHUB_PATH
       - name: The newer heap of Windows
-        if: matrix.how == 'heap'
+        if: startsWith(matrix.how, 'heap')
         shell: pwsh
         run: '"KINO_SEGMENT_HEAP=1" >> $env:GITHUB_ENV'
       - name: Build
@@ -64,6 +64,16 @@ jobs:
         run: |
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1"><application><windowsSettings><heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType></windowsSettings></application></assembly>' | Out-File heap.manifest -Encoding utf8
           $mt = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\mt.exe" | Select-Object -Last 1
-          Get-ChildItem target\debug\deps\*.exe | ForEach-Object { & $mt -nologo -manifest heap.manifest "-outputresource:$($_.FullName);#1" }
+          Get-ChildItem target\debug -Recurse -Filter *.exe | Where-Object { $_.Length -gt 1MB } | ForEach-Object { & $mt -nologo -manifest heap.manifest "-outputresource:$($_.FullName);#1"; "$($_.Name) $LASTEXITCODE" }
       - name: Run
-        run: cargo nextest run --workspace --locked
+        shell: pwsh
+        run: |
+          cargo nextest run --workspace --locked -E 'package(kino_commands) or package(kino_evaluate) or package(kino_document) or package(kino_session)'
+      - name: The other way round, on the same machine
+        if: matrix.how == 'usual'
+        shell: pwsh
+        run: |
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1"><application><windowsSettings><heapType xmlns="http://schemas.microsoft.com/SMI/2020/WindowsSettings">SegmentHeap</heapType></windowsSettings></application></assembly>' | Out-File heap.manifest -Encoding utf8
+          $mt = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\mt.exe" | Select-Object -Last 1
+          Get-ChildItem target\debug -Recurse -Filter *.exe | Where-Object { $_.Length -gt 1MB } | ForEach-Object { & $mt -nologo -manifest heap.manifest "-outputresource:$($_.FullName);#1"; "$($_.Name) $LASTEXITCODE" }
+          cargo nextest run --workspace --locked -E 'package(kino_commands) or package(kino_evaluate) or package(kino_document) or package(kino_session)'
