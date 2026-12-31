@@ -46,8 +46,12 @@ fn stacked(engine: &mut Engine, pictures: u32) {
 }
 
 fn frame(engine: &mut Engine, film: FilmId, n: i64) -> Vec<u8> {
+    frame_of(engine, film, n, SIZE)
+}
+
+fn frame_of(engine: &mut Engine, film: FilmId, n: i64, [wide, high]: [u32; 2]) -> Vec<u8> {
     let export = engine.export(film, &Part::default()).unwrap();
-    let drawn = engine.picture_of_export(&export, n, SIZE[0], SIZE[1]);
+    let drawn = engine.picture_of_export(&export, n, wide, high);
     pollster::block_on(drawn).unwrap().unwrap().0.rgba
 }
 
@@ -145,4 +149,85 @@ fn as_many_as_somebody_says() {
         assert!(engine.set_quality(&how).is_err(), "{wrong}");
     }
     assert!(engine.set_quality(r#"{"small":{"pictures":2}}"#).is_err());
+}
+
+/// Something that shines or not, 4 m away, with an edge in the middle of the picture. So many
+/// bars stand behind it, `far` away, and it is sharp at `at`.
+fn out_of_focus(near: &str, wall: &str, far: f64, at: f64, bars: i32) -> String {
+    let glows = |name: &str, light: &str| {
+        format!(
+            r#"entity.setMaterial {{"entity":"${name}","values":{{"base_weight":0,"specular_weight":0,"emission_luminance":{light},"emission_color":{{"space":"srgb","v":[1,1,1]}}}}}}"#
+        )
+    };
+    let (near, wall) = (glows("a", near), glows("w", wall));
+    let mut film = format!(
+        r#"seed 1767225600001
+film = film.create {{"name":"F"}}
+film.setGrade {{"film":"$film","transform":"plain"}}
+s = scene.create {{"name":"S","newLocation":"lo_01kdvdna00e08881040g208104","locationName":"L","sky":{{"kind":"color","color":{{"space":"srgb","v":[0,0,0]}}}}}}
+a = entity.create {{"name":"A","kind":"shape","body":{{"shape":"box","params":{{"size":[100,100,0.01]}}}}}}
+{near}
+placement.drop {{"scene":"$s","entity":"$a","p":[50,0,-4.005]}}
+w = entity.create {{"name":"W","kind":"shape","body":{{"shape":"box","params":{{"size":[0.03,900,0.01]}}}}}}
+{wall}
+e = entity.create {{"name":"C","kind":"camera","body":{{"lens":85}}}}
+c = placement.drop {{"scene":"$s","entity":"$e","p":[0,0,0]}}
+camera.setExposure {{"camera":"$c","aperture":1.4}}
+camera.setFocus {{"camera":"$c","distance":{at}}}
+shot.add {{"film":"$film","scene":"$s","camera":"$c","length":705600000,"t":0}}
+"#
+    );
+    // Fine bars.
+    for n in -bars / 2..=bars / 2 {
+        let x = f64::from(n) * 0.03 * far / 4.0;
+        film += &format!(
+            "placement.drop {{\"scene\":\"$s\",\"entity\":\"$w\",\"p\":[{x},0,{}]}}\n",
+            -far
+        );
+    }
+    film
+}
+
+fn shot(engine: &mut Engine, text: &str, pictures: u32, size: [u32; 2]) -> Vec<f64> {
+    let files = run_file(&Files::new(), text).unwrap();
+    engine.open(&files.files).unwrap();
+    let film = *engine.project.films.keys().next().unwrap();
+    let how =
+        format!(r#"{{"files":{{"samples":4,"blur":96,"widest":0.5,"pictures":{pictures}}}}}"#);
+    engine.set_quality(&how).unwrap();
+    light(&frame_of(engine, film, 0, size))
+}
+
+#[test]
+fn a_lens_sees_what_is_behind_the_edge_of_something_near() {
+    let Some(mut engine) = engine() else { return };
+    // It is sharp on the bars, and what is before them is dark or bright.
+    for near in ["0", "12000"] {
+        let film = out_of_focus(near, "9000", 12.0, 12.0, 60);
+        let truth = shot(&mut engine, &film, 512, SIZE);
+        let off = [1, 16, 64].map(|many| apart(&shot(&mut engine, &film, many, SIZE), &truth));
+        assert!(off[0] > 3.0 * off[1] && off[1] > off[2], "{near}: {off:?}");
+    }
+}
+
+#[test]
+fn an_edge_out_of_focus_does_not_know_how_far_away_the_wall_is() {
+    let Some(mut engine) = engine() else { return };
+    for near in ["0", "400000"] {
+        let off = [1, 16].map(|many| {
+            let all = [4.1, 9.0, 40.0].map(|far| {
+                let wall = if near == "0" { "9000" } else { "0" };
+                let film = out_of_focus(near, wall, far, 2.0, 1).replace("0.03,900", "900,900");
+                // Large enough for the circles to be.
+                shot(&mut engine, &film, many, [480, 270])
+            });
+            let most = |other: &[f64]| {
+                let all = all[0].iter().zip(other).map(|(a, b)| (a - b).abs());
+                all.fold(0.0, f64::max)
+            };
+            most(&all[1]).max(most(&all[2]))
+        });
+        assert!(off[1] < 0.02, "{near}: {off:?}");
+        assert!(near == "0" || off[0] > 5.0 * off[1], "{off:?}");
+    }
 }

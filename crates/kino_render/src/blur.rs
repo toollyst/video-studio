@@ -68,6 +68,7 @@ impl How {
         let aspect = f64::from(size.width) / f64::from(size.height);
         let circle = camera.circles(aspect).filter(|_| places > 0)?;
         let points = f64::from(size.width) / 2.0;
+        let points = points * camera.blurs;
         let circle = [circle[0] * points, circle[1] * points / camera.near];
         let most = widest * f64::from(size.height);
         let largest = circle[0].abs().max((circle[0] + circle[1]).abs());

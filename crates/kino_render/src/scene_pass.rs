@@ -451,6 +451,7 @@ impl ScenePass {
             );
             if let Some((lens, ..)) = looks {
                 let how = (self.quality.ways, self.quality.within, self.n);
+                let lens = (lens, moment.camera.shift);
                 (self.open).draw(gpu, &mut work, there, lens, moment.corners, how);
             }
         }
@@ -694,6 +695,7 @@ impl ScenePass {
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
+        let axes = moment.camera.along(axes);
         let format = (texture.format(), self.quality.samples);
         if let Behind::Photo(photo) = &moment.background {
             let (_, picture) = pictures.alone(photo.picture)?;
@@ -723,6 +725,7 @@ impl ScenePass {
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let (lens, _, axes) = lens(&moment.camera, aspect)?;
+        let axes = moment.camera.along(axes);
         let (much, turn) = self.lit;
         let lit = fog::Lit {
             sky: self.around.as_ref(),
@@ -857,6 +860,7 @@ impl ScenePass {
                 axes: &axes,
                 from: moment.camera.place.at,
                 lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
+                shift: moment.camera.shift,
                 size: [size.width, size.height],
                 white,
                 faint: self.quality.faint,
@@ -883,7 +887,11 @@ impl ScenePass {
             let turned = f64::from(self.n) * 0.618_033_988_749_894_8 % 1.0;
             let turned = (turned * std::f64::consts::TAU) as f32;
             self.moved = moved;
-            let moved = [moved[0], moved[1], turned, 0.0];
+            let beside = [0, 1].map(|i| match moment.camera.flat.is_some() {
+                true => moved[i],
+                false => moved[i] - lens[i] * moment.camera.shift[i] as f32,
+            });
+            let moved = [beside[0], beside[1], turned, 0.0];
             let [thick, color, suns, ahead] = fog;
             let input = [
                 lens, deep, around, lit.cells, right, up, back, turn, moved, thick, color, suns,

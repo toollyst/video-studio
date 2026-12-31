@@ -9,7 +9,7 @@ use kino_gpu::{Gpu, wgpu};
 use crate::paints::shader;
 use crate::scene_pass::{bytes, kept};
 
-const INPUT: u64 = 48;
+const INPUT: u64 = 64;
 
 /// Few numbers for every fourth point: how open, and how deep. Then how open each one is.
 const FEW: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
@@ -72,7 +72,7 @@ impl Drawn {
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
-        lens: [f32; 3],
+        (lens, shift): ([f32; 3], [f64; 2]),
         corners: Corners,
         (ways, within, n): (u32, f64, u32),
     ) {
@@ -106,6 +106,7 @@ impl Drawn {
                 .map(u32::to_le_bytes)
                 .as_flattened(),
         );
+        numbers.extend(bytes(&[shift[0] as f32, shift[1] as f32, 0.0, 0.0]));
         gpu.queue.write_buffer(input, 0, &numbers);
         let open = open.create_view(&Default::default());
         // The first does not need what it draws itself.

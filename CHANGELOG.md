@@ -4,6 +4,8 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2026-12-31
 
+- **What is out of focus lets one see behind it, as a real lens does.** With "Pictures in a frame" above 1 every picture of a frame looks through another place of the lens. So at the soft edge of something near one sees what is really behind it, and not what is beside it, and how soft an edge is no longer depends on the wall behind. With 16 pictures a frame is about seven times closer to the truth there. *Try:* a thin thing 1 m away, small bright things far behind it, "Aperture" 1.4, sharp on them, and "Pictures in a frame" 16 under "Export".
+  **초점 밖의 것 뒤가 진짜 렌즈처럼 비칩니다.** "Pictures in a frame"이 1보다 크면 한 프레임의 그림마다 렌즈의 다른 자리로 봅니다. 그래서 가까운 것의 흐린 가장자리로 그 옆이 아니라 정말 뒤에 있는 것이 보이고, 가장자리의 부드러움이 뒤의 벽에 따라 달라지지 않습니다. 16장이면 그런 자리가 진짜에 일곱 배쯤 가까워집니다. *해 보기:* 1m 앞에 가는 것을 두고 그 뒤 멀리 작고 밝은 것들을 놓은 다음, "Aperture"를 1.4로 하고 초점을 그것들에 맞추고, "Export"에서 "Pictures in a frame"을 16으로 합니다.
 - **"Only what this shot shows" no longer fills the memory.** Every change drew the frames of the shot anew to see what is in them, and the browser kept all of them, hundreds of megabytes each time, until the page or the graphics card gave up. They are given back at once now. *Try:* "Only what this shot shows" beside the list of a scene, then move something a few times.
   **"Only what this shot shows"가 메모리를 채우지 않습니다.** 무언가를 바꿀 때마다 그 샷의 프레임을 다시 그려서 무엇이 보이는지 살피는데, 브라우저가 그 그림을 모두 쥐고 있어서 한 번에 수백 MB씩 쌓이다가 페이지나 그래픽카드가 멈췄습니다. 이제 바로 돌려줍니다. *해 보기:* 장면 목록 옆의 "Only what this shot shows"를 켜고 무언가를 몇 번 움직입니다.
 

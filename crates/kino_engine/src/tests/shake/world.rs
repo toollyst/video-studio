@@ -605,6 +605,8 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
         near,
         all_across: _,
         focus_m,
+        shift,
+        blurs,
         flat: None,
         exposure: _,
         ev: _,
@@ -614,7 +616,7 @@ fn all_finite(at: &SceneMoment) -> Result<(), String> {
     };
     all("the place of the camera", &place.at)?;
     all("the turn of the camera", place.turn.0.as_flattened())?;
-    all("the lens", &[focal, w, h, near])?;
+    all("the lens", &[focal, w, h, near, shift[0], shift[1], blurs])?;
     all("the focus", focus_m.as_slice())?;
     match &is.background {
         Behind::Light(color) | Behind::Screen(color) => all("the background", color)?,

@@ -50,6 +50,32 @@ impl Camera {
         Some([widest, -widest * at])
     }
 
+    /// The same through one place of its lens, of which the middle is (0, 0) and the edge 1 away
+    /// from that. What lies where it is sharp stays where it is in the picture, and `blurs` is
+    /// what is left for each picture to blur. `None` when all is sharp.
+    #[must_use]
+    pub fn through(&self, at: [f64; 2], blurs: f64) -> Option<Self> {
+        let sharp = self.sharp_at().filter(|_| self.flat.is_none())?;
+        let [right, up, _] = self.axes()?;
+        // Half of the widest circle, one metre behind the lens, and how wide a lens makes it.
+        let (wide, shift) = if sharp.is_finite() {
+            let shift = self.widest_mm() / (2.0 * self.focal_mm);
+            (shift * sharp, shift)
+        } else {
+            let wide = self.focal_mm / (2.0 * self.exposure.some().aperture);
+            (wide / 1000.0, 0.0)
+        };
+        let mut is = *self;
+        is.blurs = blurs;
+        for i in 0..3 {
+            is.place.at[i] += (right[i] * at[0] + up[i] * at[1]) * wide;
+        }
+        for (to, at) in is.shift.iter_mut().zip(at) {
+            *to -= at * shift;
+        }
+        Some(is)
+    }
+
     /// From where to where nobody sees that it is not sharp, when a circle that is `limit_mm` wide
     /// on the sensor still looks like a point.
     #[must_use]
@@ -167,5 +193,29 @@ mod tests {
             (is.near - 2.0).abs() < 1e-9 && (is.far - 6.0).abs() < 1e-9,
             "{is:?}"
         );
+    }
+
+    /// What a point becomes in the picture when it is seen from the edge of the lens is as far away
+    /// from where it is seen from the middle as its circle reaches.
+    #[test]
+    fn through_its_edge_a_point_is_where_its_circle_ends() {
+        for at in [0.7, 3.0, 40.0, f64::INFINITY] {
+            let mut camera = camera(50.0, 1.4, at);
+            camera.shift = [0.1, -0.2];
+            for far in [0.5, 1.0, 3.0, 25.0, 9000.0] {
+                let place = [0.03 * far, 0.08 * far, -far];
+                let [all, one] = camera.circles(1.5).unwrap();
+                let seen = |camera: Camera| camera.point(place, 1.5).unwrap();
+                let middle = seen(camera);
+                for [x, y] in [[1.0, 0.0], [0.0, 1.0], [-0.6, 0.8]] {
+                    let is = seen(camera.through([x, y], 0.25).unwrap());
+                    let half = (all + one / far) / 2.0;
+                    let wanted = [middle[0] + half * x, middle[1] - half * y * 1.5];
+                    let off = [0, 1].map(|i| (is[i] - wanted[i]).abs());
+                    assert!(off[0] < 1e-9 && off[1] < 1e-9, "{at} {far}: {off:?} {half}");
+                }
+            }
+        }
+        assert_eq!(Camera::default().through([1.0, 0.0], 0.25), None);
     }
 }

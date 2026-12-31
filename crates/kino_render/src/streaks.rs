@@ -94,13 +94,15 @@ impl How {
         let mut numbers = vec![size.width as f32, size.height as f32];
         numbers.extend([longest as f32, places as f32, x, y, near, wide as f32]);
         numbers.extend([moved[0], moved[1], turned as f32, 0.0]);
-        let mut cameras = [(camera, axes); 3];
+        let mut cameras = [(camera, camera.across(axes)); 3];
+        let along = camera.along(axes);
         let mut views = Vec::new();
         for (is, to) in opened.cameras.iter().zip(&mut cameras[1..]) {
             let ([x, y, _], _, its) = lens(is, aspect)?;
+            let its = is.across(its);
             numbers.extend([x, y]);
             // How the axes of now look then, and where its place is.
-            let columns = axes.map(|axis| its.map(|own| dot(own, axis) as f32));
+            let columns = along.map(|axis| its.map(|own| dot(own, axis) as f32));
             let at = seen_from(&its, subtract(camera.place.at, is.place.at));
             for [x, y, z] in columns.into_iter().chain([at]) {
                 views.extend([x, y, z, 0.0]);

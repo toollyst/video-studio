@@ -26,6 +26,7 @@ use crate::film::{seen, shown};
 use crate::problems::Lines;
 use crate::sample::{SkyIs, daylight};
 use crate::whole::Looked;
+use lens_places::LensPlaces;
 
 #[cfg(test)]
 pub(crate) mod answer_tests;
@@ -46,6 +47,7 @@ mod lamps;
 mod lamps_tests;
 #[cfg(test)]
 mod landing_tests;
+mod lens_places;
 mod onion;
 mod shown;
 #[cfg(test)]
@@ -727,6 +729,7 @@ impl Engine {
             let seen = self.levels_seen(who, &frame.is.at.moment, size);
             let gpu = Rc::clone(&self.gpu);
             let many = stack.pictures;
+            let places = LensPlaces::new(many);
             let coming = gpu.picture(size[0], size[1], |view| {
                 for n in 0..many {
                     let nth = (many > 1).then_some(Nth {
@@ -738,8 +741,11 @@ impl Engine {
                         self.ready_too(at, is_scene);
                     }
                     self.album.get_mut().on_card.see(seen.clone());
-                    let moment = &at.as_ref().unwrap_or(&frame.is.at).moment;
-                    let is = (moment, Marked::default(), nth);
+                    let mut moment = at.map_or_else(|| frame.is.at.moment.clone(), |at| at.moment);
+                    if stack.how.blur > 0 {
+                        places.look_through(&mut moment, n);
+                    }
+                    let is = (&moment, Marked::default(), nth);
                     self.draw_away(stack.how, view, is);
                 }
             });

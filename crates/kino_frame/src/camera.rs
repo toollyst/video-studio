@@ -22,6 +22,13 @@ pub struct Camera {
     pub near: f64,
     /// How many metres from its sensor all is sharp, when somebody said that.
     pub focus_m: Option<f64>,
+    /// How far beside what is straight ahead the middle of the picture lies, to the right and up,
+    /// one metre ahead. It still looks the same way, so what is parallel stays so. That means
+    /// nothing in a flat picture.
+    pub shift: [f64; 2],
+    /// Which part of the circles is made by blurring the picture, from 0 to 1. The rest of them
+    /// comes from several pictures through other places of the lens.
+    pub blurs: f64,
     /// What it is set to.
     pub exposure: Exposure,
     /// The exposure value of the picture, at ISO 100. See [`Exposure::ev`].
@@ -62,6 +69,8 @@ impl Default for Camera {
             all_across: false,
             near: 0.1,
             focus_m: None,
+            shift: [0.0; 2],
+            blurs: 1.0,
             exposure: Exposure::default(),
             ev: Self::SUNNY,
             flat: None,
@@ -181,11 +190,41 @@ impl Camera {
         Some([right, cross(back, right), back])
     }
 
+    /// How far to the right of the middle of the picture something is, how far up and back, are
+    /// its places along these three. They are at right angles only without a shift.
+    #[must_use]
+    pub fn across(&self, [right, up, back]: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+        let [x, y] = self.shifted();
+        let along = |axis: [f64; 3], by: f64| [0, 1, 2].map(|i| axis[i] + back[i] * by);
+        [along(right, x), along(up, y), back]
+    }
+
+    /// The other way round: what is so far to the right of the middle, up and back is so many
+    /// times each of these away from the camera.
+    #[must_use]
+    pub fn along(&self, [right, up, back]: [[f64; 3]; 3]) -> [[f64; 3]; 3] {
+        let [x, y] = self.shifted();
+        let back = [0, 1, 2].map(|i| back[i] - right[i] * x - up[i] * y);
+        [right, up, back]
+    }
+
+    fn shifted(&self) -> [f64; 2] {
+        self.flat.map_or(self.shift, |_| [0.0; 2])
+    }
+
+    /// How far away a corner of the picture is, one metre ahead: the farthest of the four.
+    #[must_use]
+    pub fn corner(&self, aspect: f64) -> f64 {
+        let ([sx, sy], [x, y]) = (self.scale(aspect), self.shifted());
+        let (x, y) = (1.0 / sx + x.abs(), 1.0 / sy + y.abs());
+        sqrt(1.0 + x * x + y * y)
+    }
+
     /// From where a point of the picture is seen, and the direction in which that lies, with
     /// length 1. `None` when the camera cannot take a picture.
     #[must_use]
     pub fn ray(&self, point: [f64; 2], aspect: f64) -> Option<([f64; 3], [f64; 3])> {
-        let [right, up, back] = self.axes()?;
+        let [right, up, back] = self.along(self.axes()?);
         let [sx, sy] = self.scale(aspect);
         let (x, y) = ((2.0 * point[0] - 1.0) / sx, (1.0 - 2.0 * point[1]) / sy);
         let beside = [0, 1, 2].map(|i| right[i] * x + up[i] * y);
@@ -224,7 +263,7 @@ impl Camera {
     /// is from the middle to the edges.
     #[must_use]
     pub fn sides(&self, aspect: f64) -> Option<[[f64; 3]; 3]> {
-        let [right, up, back] = self.axes()?;
+        let [right, up, back] = self.along(self.axes()?);
         let [sx, sy] = self.scale(aspect);
         Some([right.map(|x| x / sx), up.map(|x| x / sy), back])
     }
@@ -233,7 +272,7 @@ impl Camera {
     /// when `at` is behind the camera or too near.
     #[must_use]
     pub fn point(&self, at: [f64; 3], aspect: f64) -> Option<[f64; 2]> {
-        let [right, up, back] = self.axes()?;
+        let [right, up, back] = self.across(self.axes()?);
         let [sx, sy] = self.scale(aspect);
         let way = subtract(at, self.place.at);
         let ahead = match self.flat {
@@ -372,11 +411,12 @@ mod tests {
             width in 5.0_f64..60.0,
             point in prop::array::uniform2(0.0_f64..1.0),
             far in 1.0_f64..1000.0,
+            shift in prop::array::uniform2(-1.0_f64..1.0),
         ) {
             let turn = Quat::about(axis, angle).and_then(Quat::to_mat3);
             prop_assume!(turn.is_some());
             let place = Place { at, turn: turn.unwrap() };
-            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01, ..Camera::default() };
+            let camera = Camera { place, focal_mm, sensor_mm: [width, 20.0], near: 0.01, shift, ..Camera::default() };
             for aspect in [16.0 / 9.0, 1.0] {
                 let way = camera.ray(point, aspect).unwrap().1.map(|x| x * far);
                 let back = camera.point(add(at, way), aspect).unwrap();

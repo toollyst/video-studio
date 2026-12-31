@@ -75,6 +75,7 @@ impl Plan {
             return None;
         }
         let size = [size.width, size.height].map(f64::from);
+        let across = camera.across(*axes);
         let mut things = Vec::with_capacity(list.len());
         let mut runs = Vec::with_capacity(list.runs.len());
         // How many points each one covers for each of its triangles.
@@ -85,7 +86,7 @@ impl Plan {
             for at in run.all.clone() {
                 let one = list.get(at as usize);
                 let corners = list.cast(list.shown()[at as usize]);
-                let corners = corners.seen(camera.place.at, axes);
+                let corners = corners.seen(camera.place.at, &across);
                 let corners = corners.filter(|_| !one.is_pushed());
                 let place = corners.map(|all| place(&all, camera, (lens, deep), size));
                 if let Some(Place { ends, .. }) = place.as_ref().filter(|_| can) {

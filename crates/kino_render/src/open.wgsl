@@ -13,6 +13,8 @@ struct kino_Input {
     beside: vec2u,
     // Which part of what is taken is missing in the end.
     amount: f32,
+    // How far beside what is straight ahead the middle of the picture lies, one metre ahead.
+    shift: vec2f,
 }
 
 @group(0) @binding(0) var<uniform> kino_input: kino_Input;
@@ -38,8 +40,8 @@ fn kino_deep(at: vec2i) -> f32 {
 fn kino_place(at: vec2i, deep: f32) -> vec3f {
     let part = (vec2f(at) + 0.5) / vec2f(textureDimensions(kino_depth));
     let far = kino_input.lens.z / max(deep, 1e-30);
-    return vec3f((part.x * 2.0 - 1.0) / kino_input.lens.x, (1.0 - part.y * 2.0) / kino_input.lens.y, -1.0)
-        * far;
+    let aside = vec2f(part.x * 2.0 - 1.0, 1.0 - part.y * 2.0) / kino_input.lens.xy;
+    return vec3f(aside + kino_input.shift, -1.0) * far;
 }
 
 // By how much the depth changes from one point to the next along `way`. On a plane that is the
@@ -116,7 +118,8 @@ fn kino_look(@builtin(position) position: vec4f) -> @location(0) vec4f {
     let across = slope * 0.5 * size * vec2f(1.0, -1.0);
     let part = (vec2f(at) + 0.5) / size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
     let c = deep - dot(across, part);
-    var normal = normalize(vec3f(-across * kino_input.lens.xy, c));
+    let tilt = across * kino_input.lens.xy;
+    var normal = normalize(vec3f(-tilt, c - dot(tilt, kino_input.shift)));
     let view = normalize(-here);
     normal = select(-normal, normal, dot(normal, view) >= 0.0);
 

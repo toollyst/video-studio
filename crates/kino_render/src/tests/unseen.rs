@@ -84,6 +84,9 @@ fn a_picture_is_the_same_without_what_it_does_not_show() {
                 last: -40.0,
                 across: 12.0,
             });
+            // Every third looks past what is straight ahead.
+            let aside = if look % 3 == 2 { 1.0 } else { 0.0 };
+            camera.shift = [0; 2].map(|_| dice.between(-1.0, 1.0) * aside);
             scene.2.set_nth(look % 3);
             scene.2.leaves_out = false;
             let whole = scene.draw(&moment);

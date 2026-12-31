@@ -51,6 +51,8 @@ pub(crate) struct Seen<'a> {
     pub(crate) axes: &'a Axes,
     pub(crate) from: [f64; 3],
     pub(crate) lens: Option<[f32; 3]>,
+    /// See [`kino_frame::Camera::shift`].
+    pub(crate) shift: [f64; 2],
     pub(crate) size: [u32; 2],
     /// The light that is white.
     pub(crate) white: f64,
@@ -126,7 +128,7 @@ pub(crate) fn lamps(lights: &[Light], seen: &Seen<'_>) -> (Lamps, u32) {
     let slices = seen.shadows.slices.iter().flat_map(|slice| slice.rows);
     all.rows.extend(slices);
     match seen.lens.filter(|_| !balls.is_empty()) {
-        Some(lens) => cut(&mut all, &suns, &balls, lens, seen.size),
+        Some(lens) => cut(&mut all, &suns, &balls, (lens, seen.shift), seen.size),
         // One cell for all of it.
         None => {
             all.bits = vec![0; all.words];
@@ -210,7 +212,13 @@ fn row(lamp: &Lamp, seen: &Seen<'_>, faint: f64) -> Option<([f32; 12], [f64; 3],
 }
 
 /// Finds the cells that each ball touches.
-fn cut(all: &mut Lamps, suns: &[usize], balls: &[Ball], lens: [f32; 3], size: [u32; 2]) {
+fn cut(
+    all: &mut Lamps,
+    suns: &[usize],
+    balls: &[Ball],
+    (lens, shift): ([f32; 3], [f64; 2]),
+    size: [u32; 2],
+) {
     let [sx, sy, near] = lens.map(f64::from);
     let words = all.words;
     let far = |ball: &Ball| -ball.middle[2] + ball.radius;
@@ -249,11 +257,11 @@ fn cut(all: &mut Lamps, suns: &[usize], balls: &[Ball], lens: [f32; 3], size: [u
             }
             let beside = deep - deep.clamp(nearest.min(farthest), farthest.max(nearest));
             let wide = sqrt((radius * radius - beside * beside).max(0.0));
-            let span = |at: f64, scale: f64, count: usize| {
+            let span = |at: f64, (scale, shift): (f64, f64), count: usize| {
                 let over = |x: f64, by: [f64; 2]| x * scale / if x < 0.0 { by[0] } else { by[1] };
                 let low = over(at - wide, [nearest, farthest]);
                 let high = over(at + wide, [farthest, nearest]);
-                let cells = |x: f64| (x + 1.0) / 2.0 * count as f64;
+                let cells = |x: f64| (x - scale * shift + 1.0) / 2.0 * count as f64;
                 let [low, high] = [cells(low) - BESIDE, cells(high) + BESIDE];
                 let last = count as f64;
                 (low < last && high >= 0.0).then(|| {
@@ -261,8 +269,8 @@ fn cut(all: &mut Lamps, suns: &[usize], balls: &[Ball], lens: [f32; 3], size: [u
                     low.max(0.0) as usize..=to
                 })
             };
-            let across = span(x, sx, ACROSS);
-            let down = span(-y, sy, DOWN);
+            let across = span(x, (sx, shift[0]), ACROSS);
+            let down = span(-y, (sy, -shift[1]), DOWN);
             let Some((across, down)) = across.zip(down) else {
                 continue;
             };
@@ -296,6 +304,7 @@ mod tests {
             axes: &AXES,
             from: [0.0; 3],
             lens: Some(lens),
+            shift: [0.0; 2],
             size,
             white: 100.0,
             faint: 0.0005,
@@ -357,6 +366,7 @@ mod tests {
             axes: &AXES,
             from: [0.0; 3],
             lens: Some([2.0, 3.5, 0.1]),
+            shift: [0.0; 2],
             size: [1920, 1080],
             white: 100.0,
             faint: 0.0005,

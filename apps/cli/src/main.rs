@@ -78,9 +78,10 @@ kino <command>
         --samples is how often the edges in every point are looked at, 1 or 4, and --ways along
         how many lines every point looks for what makes a corner dark, from 0 to 16. With
         --stack every picture is the mean of so many, from 1 to 1024, and each of them shows
-        another part of the time in which the shutter is open. What moves is blurred as it is by
-        a camera then, whatever stands behind it, and it takes so many times as long. Without
-        them, all are as in the app. All pictures and films can be made with them.
+        another part of the time in which the shutter is open, through another place of the lens.
+        What moves and what is out of focus is blurred as it is by a camera then, whatever
+        stands behind it, and it takes so many times as long. Without them, all are as in the
+        app. All pictures and films can be made with them.
 
   pictures <project folder> [--shots <which>] [--from <number>] [--to <number>]
            [--size <width>x<height>] [--samples 1|4] [--ways <number>] [--stack <number>] [--again] [--progress] [--report] -o <folder>

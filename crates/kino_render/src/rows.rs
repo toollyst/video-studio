@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use kino_frame::{Camera, Maps, MeshKey, PaintKey, PictureKey, Place, Repeat, Slot, Thing};
 use kino_gpu::{Gpu, wgpu};
-use kino_math::{dot, length, sqrt, subtract};
+use kino_math::{dot, length, subtract};
 
 use crate::meshes::Back;
 use crate::paints::{Looks, Paints, Sides};
@@ -172,9 +172,8 @@ impl Eye {
         if let Some(flat) = &camera.flat {
             return Self::Flat(flat.toward, flat.first);
         }
-        let [x, y] = camera.scale(aspect).map(|s| 1.0 / (s * s));
         // Its corners are further away than its middle.
-        Self::At(camera.place.at, camera.near * sqrt(1.0 + x + y))
+        Self::At(camera.place.at, camera.near * camera.corner(aspect))
     }
 
     /// Whether something in there can be so near that it is cut off.
@@ -199,6 +198,7 @@ pub(crate) struct View(Vec<[f64; 4]>);
 impl View {
     /// `lens` is as the shader has it, and `axes` are those of the camera.
     pub(crate) fn of(camera: &Camera, lens: [f32; 3], axes: &Axes, size: [u32; 2]) -> Self {
+        let axes = camera.across(*axes);
         // Several pictures of one moment lie up to a point beside each other.
         let more = |side: u32| 1.0 + 2.0 / f64::from(side.max(1));
         let [sx, sy, near] = lens.map(f64::from);

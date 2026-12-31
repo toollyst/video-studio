@@ -15,7 +15,7 @@ const SHAPE: PictureShape = PictureShape {
 };
 
 /// Ahead and to its right it is bright, above it is so for a part, and below it is dark.
-fn field([x, y, z]: [f64; 3]) -> f64 {
+pub(crate) fn field([x, y, z]: [f64; 3]) -> f64 {
     let near = (x * 0.6 + y * 0.48 - z * 0.64 - 1.0) * 8.0;
     0.2 + 0.1 * y + 3.0 * exp(near)
 }
@@ -31,7 +31,7 @@ fn kept(light: f64) -> [u8; 4] {
 }
 
 /// Puts one on the card where this comes from each way in it.
-fn put(scene: &mut Scene, key: PictureKey, light: impl Fn([f64; 3]) -> f64) {
+pub(crate) fn put(scene: &mut Scene, key: PictureKey, light: impl Fn([f64; 3]) -> f64) {
     let [width, height] = SHAPE.size.map(|side| side as usize);
     let way = |at: usize| {
         let turn = ((at % width) as f64 + 0.5) / width as f64 * 2.0 * PI - PI;

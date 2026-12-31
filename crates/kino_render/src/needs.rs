@@ -82,6 +82,7 @@ pub struct Needs(BTreeMap<PictureKey, Vec<Lies>>);
 /// From where something is seen.
 struct Eye<'a> {
     camera: &'a Camera,
+    /// See [`Camera::across`].
     axes: [[f64; 3]; 3],
     /// See [`Camera::scale`].
     scale: [f64; 2],
@@ -109,13 +110,13 @@ impl Needs {
             return;
         };
         let scale = camera.scale(aspect);
-        let [x, y] = scale.map(|s| 1.0 / (s * s));
+        let corner = camera.corner(aspect);
         let eye = Eye {
             camera,
-            axes,
+            axes: camera.across(axes),
             scale,
             step: 2.0 / (scale[0] * f64::from(width.max(1))),
-            edge: 1.0 / (1.0 + x + y),
+            edge: 1.0 / (corner * corner),
         };
         for thing in moment.things.iter().chain(&*moment.still) {
             if let Some(maps) = thing.maps.as_ref().filter(|_| thing.seen) {

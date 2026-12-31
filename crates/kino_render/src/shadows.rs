@@ -298,11 +298,12 @@ pub(crate) fn plan(lights: &[Light], seen: &Seen<'_>, list: &List) -> Plan {
     }
 
     let [sx, sy, near] = seen.lens.map(f64::from);
+    let [x, y] = [sx * seen.camera.shift[0], sy * seen.camera.shift[1]];
     let planes = [
-        [-sx, 0.0, -1.0, 0.0],
-        [sx, 0.0, -1.0, 0.0],
-        [0.0, -sy, -1.0, 0.0],
-        [0.0, sy, -1.0, 0.0],
+        [-sx, 0.0, -1.0 - x, 0.0],
+        [sx, 0.0, -1.0 + x, 0.0],
+        [0.0, -sy, -1.0 - y, 0.0],
+        [0.0, sy, -1.0 + y, 0.0],
         [0.0, 0.0, -1.0, -near],
     ];
     let there = list.shown().iter().filter_map(|which| {

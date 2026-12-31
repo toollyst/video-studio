@@ -6,6 +6,7 @@ mod open;
 mod photo;
 mod rows;
 mod shadow;
+mod shift;
 mod streaks;
 mod unseen;
 use std::cell::Cell;
@@ -1211,6 +1212,7 @@ fn cells_leave_out_no_light() {
             }));
         }
         moment.camera.ev = 9.0;
+        moment.camera.shift = [0.2, -0.3];
         let (cells, skipped) = scene.draw(&moment);
         assert_eq!(skipped.lights, 0);
         scene.2.in_cells = false;
