@@ -1,16 +1,10 @@
 import { expect, type Page, test } from "@playwright/test";
-import { allPanels } from "./film.ts";
+import { allPanels, listen } from "./film.ts";
 import { call } from "./kept.ts";
 
 test.use({ viewport: { width: 1601, height: 1600 } });
 
-let errors: string[] = [];
-test.beforeEach(({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-});
-test.afterEach(() => expect(errors).toEqual([]));
+listen();
 
 const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";

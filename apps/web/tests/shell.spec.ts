@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again, cardBack } from "./again.ts";
-import { allPanels } from "./film.ts";
+import { allPanels, errors, listen } from "./film.ts";
 import { plainly } from "./looks.ts";
 import { film, still } from "./still.ts";
 
@@ -12,14 +12,8 @@ const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 /** What the entities are called. Beside each name is a button that puts it into the scene. */
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
 
-let errors: string[] = [];
+listen();
 test.beforeEach(({ context }) => plainly(context));
-test.beforeEach(({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-});
-test.afterEach(() => expect(errors).toEqual([]));
 
 async function open(page: Page, project = "tests/projects/two-shots") {
   await page.goto("/");
@@ -483,7 +477,7 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   await page.getByRole("button", { name: "Redo" }).click();
   await expect(page.locator(BOX)).toContainText("now: 2.03,");
   // The browser itself writes down that the card and the file were gone.
-  errors = [];
+  errors.length = 0;
 });
 
 /** The browser still has the page of before, and the server only the files of the new one. */
@@ -509,7 +503,7 @@ for (const file of [/\/index-.*\.js$/, /\/worker-.*\.js$/, /\/kino.*\.wasm$/, /\
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(is.pages).toBe(2);
     // The browser itself writes down that the file was gone.
-    errors = [];
+    errors.length = 0;
   });
 }
 
@@ -522,7 +516,7 @@ test("a page in use only says that there is a newer version", async ({ page }) =
     ?.evaluate(() => self.postMessage({ broken: "a test" }));
   await expect(page.getByRole("alert")).toContainText("There is a newer version of this page");
   expect(is.pages).toBe(0);
-  errors = [];
+  errors.length = 0;
 });
 
 test("an engine that never came says nothing about saving", async ({ page }) => {
@@ -537,7 +531,7 @@ test("an engine that never came says nothing about saving", async ({ page }) => 
   await page.unroute(worker);
   await page.getByRole("button", { name: "Restart" }).click();
   await expect(page.locator("[data-saved=saved]")).toBeVisible();
-  errors = [];
+  errors.length = 0;
 });
 
 test("the graphics card can go away again and again", async ({ page }) => {
@@ -590,7 +584,7 @@ test("the graphics card can go away again and again", async ({ page }) => {
   await expect(name).toHaveValue("Crate");
   await page.screenshot({ path: test.info().outputPath("after-five.png") });
   // The browser itself writes down that it was not saved.
-  errors = [];
+  errors.length = 0;
 });
 
 test("an engine that breaks down starts again too", async ({ page }) => {

@@ -1,16 +1,15 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
+import { errors, hear } from "./film.ts";
 import { call } from "./kept.ts";
 import { still } from "./still.ts";
 
 const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";
 
-let errors: string[] = [];
 /** Opens the page, and hears all that goes wrong there. */
 async function begin(page: Page) {
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+  hear(page);
   page.on("dialog", (dialog) => dialog.accept());
   // Everything the engine is asked to do is kept.
   await page.addInitScript(() => {
@@ -33,7 +32,7 @@ const test = base.extend({
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
 test.beforeEach(() => {
-  errors = [];
+  errors.length = 0;
 });
 test.afterEach(() => expect(errors).toEqual([]));
 

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
+import { listen } from "./film.ts";
 import { inFull, looksLike } from "./looks.ts";
 import { settled } from "./saver.ts";
 import { still } from "./still.ts";
@@ -9,15 +10,11 @@ test.beforeEach(({ context }) => inFull(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 test.setTimeout(120_000);
 
-let errors: string[] = [];
+listen();
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await open(page, "tests/projects/colors");
   await matches(page, "aces2");
 });
-test.afterEach(() => expect(errors).toEqual([]));
 
 async function open(page: Page, project: string) {
   await page.goto("/");

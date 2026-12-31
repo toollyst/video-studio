@@ -49,7 +49,13 @@ export function near(is: Buffer | undefined, expected: Buffer): number {
   return 10 * Math.log10(255 ** 2 / (sum / expected.length));
 }
 
-const errors: string[] = [];
+/** What went wrong in any page of the test that runs. */
+export const errors: string[] = [];
+/** Hears from now on what goes wrong in this page. */
+export function hear(page: Page) {
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+}
 export const downloads: Download[] = [];
 /**
  * Every file with tests calls this itself, because what is imported runs only for the first. The
@@ -58,8 +64,7 @@ export const downloads: Download[] = [];
 export function listen(but?: RegExp) {
   test.beforeEach(({ page }) => {
     [errors.length, downloads.length] = [0, 0];
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
+    hear(page);
     page.on("download", (file) => downloads.push(file));
   });
   test.afterEach(() => expect(errors.filter((error) => !but?.test(error))).toEqual([]));

@@ -1,15 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
-import { howMany } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 import { settled } from "./saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
 
-let errors: string[] = [];
+listen();
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   // Everything the engine is asked to do is kept.
   await page.addInitScript(() => {
     const asked: string[] = [];
@@ -21,7 +18,6 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
-test.afterEach(() => expect(errors).toEqual([]));
 
 async function open(page: Page, project = "tests/projects/two-shots") {
   await page.goto("/");

@@ -2,18 +2,15 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { howMany } from "./film.ts";
+import { howMany, listen } from "./film.ts";
 import { plainly } from "./looks.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => plainly(context));
 test.use({ viewport: { width: 1601, height: 1200 } });
 
-let errors: string[] = [];
+listen();
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   // The same ids every time, and no two alike. Everything the engine is asked for is kept.
   await page.addInitScript(() => {
     Date.now = () => 1_767_225_600_000;
@@ -31,7 +28,6 @@ test.beforeEach(async ({ page }) => {
     };
   });
 });
-test.afterEach(() => expect(errors).toEqual([]));
 
 async function start(page: Page, project?: string) {
   await page.goto("/");

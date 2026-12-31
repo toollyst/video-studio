@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
 import { again, cardBack } from "./again.ts";
+import { errors, hear } from "./film.ts";
 import { plainly } from "./looks.ts";
 
 const PROJECT = "tests/projects/two-shots";
@@ -13,11 +14,6 @@ const [BOX, BALL] = ["en_01kdvdna05e008000000000005", "en_01kdvdna06e00800000000
 /** How often one picture gets another size. */
 const SIZES = process.env.KINO_LONG ? 1000 : 100;
 
-let errors: string[] = [];
-const listen = (page: Page) => {
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-};
 // Which pictures are drawn, and when. How good they are belongs to other tests.
 test.beforeEach(({ context }) => plainly(context));
 test.use({
@@ -33,8 +29,8 @@ test.use({
   ],
 });
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  listen(page);
+  errors.length = 0;
+  hear(page);
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles(PROJECT);
@@ -120,7 +116,7 @@ async function second(page: Page, shows: "Picture" | "Timeline" | "Library") {
   await page.getByText("Second window", { exact: true }).click();
   await press(page, shows);
   const there = await opened;
-  listen(there);
+  hear(there);
   return there;
 }
 
@@ -547,5 +543,5 @@ test("a lost graphics card comes back with every picture", async ({ page, browse
   await cardBack(page, () => crash(browser));
   await same();
   // The browser itself writes down that the card was gone.
-  errors = [];
+  errors.length = 0;
 });

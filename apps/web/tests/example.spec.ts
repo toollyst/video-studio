@@ -2,17 +2,12 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { preview } from "vite";
+import { errors, listen } from "./film.ts";
 
 // Somebody who was never here before.
 test.use({ storageState: { cookies: [], origins: [] } });
 
-let errors: string[] = [];
-test.beforeEach(({ page }) => {
-  errors = [];
-  page.on("pageerror", ({ message }) => errors.push(message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-});
-test.afterEach(() => expect(errors).toEqual([]));
+listen();
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const car = (page: Page) =>
@@ -124,7 +119,8 @@ test("without the example the page can be used all the same", async ({ page }) =
   await expect(page.getByRole("alert")).toContainText("The example could not be loaded");
   await button(page, "New: 3D").click();
   await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
-  errors = errors.filter((why) => !why.includes("ERR_FAILED"));
+  const others = errors.filter((why) => !why.includes("ERR_FAILED"));
+  errors.splice(0, errors.length, ...others);
 });
 
 test("the example can be taken along whole, with its sound", async ({ page }, info) => {

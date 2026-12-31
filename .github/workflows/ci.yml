@@ -111,9 +111,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025]
+        # Windows takes more than twice as long as Linux, so two machines share it.
+        include:
+          - { os: ubuntu-24.04, part: 1/1 }
+          - { os: windows-2025, part: 1/2 }
+          - { os: windows-2025, part: 2/2 }
     runs-on: ${{ matrix.os }}
-    # Windows takes 11 to 20 of them, by how fast the machine is that it gets.
+    # Windows takes 8 to 15 of them, by how fast the machine is that it gets.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,7 +134,7 @@ jobs:
         uses: $/.github/actions/apt
         with:
           packages: mesa-vulkan-drivers ffmpeg
-      - run: cargo nextest run --workspace --locked
+      - run: cargo nextest run --workspace --locked --partition slice:${{ matrix.part }}
         env:
           KINO_FFMPEG: ${{ runner.os == 'Linux' && 'required' || '' }}
       - run: cargo xtask times target/nextest/default/junit.xml
@@ -139,7 +143,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pictures-${{ matrix.os }}
+          name: pictures-${{ matrix.os }}-${{ strategy.job-index }}
           path: target/pictures
           if-no-files-found: ignore
 

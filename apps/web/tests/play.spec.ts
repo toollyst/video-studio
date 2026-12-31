@@ -1,18 +1,15 @@
 import { expect, type Page, test } from "@playwright/test";
+import { listen } from "./film.ts";
 import { settled } from "./saver.ts";
 import { still } from "./still.ts";
 
-let errors: string[] = [];
+listen();
 test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
   await expect(on(page).button).toHaveText("Play");
 });
-test.afterEach(() => expect(errors).toEqual([]));
 
 const on = (page: Page) => ({
   button: page.locator('[data-do="play.toggle"]'),
