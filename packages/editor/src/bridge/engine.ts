@@ -1,7 +1,11 @@
-import { Device } from "./device.ts";
 import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
 import { type JobArgs, JobList, type JobName } from "./job-list.ts";
+import { Past } from "./keep/past.ts";
+import type { Store } from "./keep/store.ts";
+import { Device } from "./media/device.ts";
+import { Reader } from "./media/pictures.ts";
+import { type Small, SmallPictures } from "./media/small-pictures.ts";
 import type {
   Alone,
   Answer,
@@ -37,10 +41,6 @@ import type {
 } from "./messages.ts";
 import { apply } from "./outline.ts";
 import { Parts, UNFETCHED } from "./parts.ts";
-import { Past } from "./past.ts";
-import { Reader } from "./pictures.ts";
-import { type Small, SmallPictures } from "./small-pictures.ts";
-import type { Store } from "./store.ts";
 import { Answered, Together, Value, type Watched } from "./watch.ts";
 
 type Said = Extract<Answer, { ok: true }>;

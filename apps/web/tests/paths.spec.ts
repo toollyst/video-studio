@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { howMany, listen } from "./film.ts";
+import { howMany, listen } from "./help/film.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });

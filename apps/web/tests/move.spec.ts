@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { howMany, listen } from "./film.ts";
-import { settled } from "./saver.ts";
+import { howMany, listen } from "./help/film.ts";
+import { settled } from "./help/saver.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });

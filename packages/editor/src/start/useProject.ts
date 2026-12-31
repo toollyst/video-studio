@@ -1,9 +1,9 @@
 import { type RefObject, useRef, useState } from "react";
 import { type App, refused, unknownId } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
+import type { Store } from "../bridge/keep/store.ts";
+import { pack, zip } from "../bridge/keep/zip.ts";
 import type { InTheWay, Outline, Projects, Refused } from "../bridge/messages.ts";
-import type { Store } from "../bridge/store.ts";
-import { pack, zip } from "../bridge/zip.ts";
 import { defaults } from "../defaults/defaults.ts";
 import { WHY } from "../does.ts";
 import { untitled } from "../names.ts";

@@ -1,5 +1,5 @@
 // Reads one picture, or mixes the sounds of a film, apart from the engine and from the page.
-import init, { Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../wasm/media.js";
+import init, { Levels, pictureFile, pictureSum, Sounds, soundFile } from "../../../wasm/media.js";
 import type { Mixed, ReaderSays, ToReader } from "./pictures.ts";
 
 let levels: Levels | undefined;

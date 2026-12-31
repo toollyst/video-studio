@@ -1,4 +1,4 @@
-import type { Packed, ProjectFile } from "./messages.ts";
+import type { Packed, ProjectFile } from "../messages.ts";
 
 /** The files that can be records of a project: all others are not read. */
 export const OURS = /\.jsonl?$|^entities\/.*\.wgsl$/;

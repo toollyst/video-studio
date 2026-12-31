@@ -15,10 +15,10 @@ import type {
   Views,
   Where,
 } from "@kopfkino/api";
-import type { How } from "./codec.ts";
-import type { Write } from "./disk.ts";
 import type { JobAsk } from "./jobs.ts";
-import type { Wanted } from "./small.ts";
+import type { Write } from "./keep/disk.ts";
+import type { How } from "./media/codec.ts";
+import type { Wanted } from "./media/small.ts";
 
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
 export type ProjectFile = { path: string; bytes: Uint8Array };

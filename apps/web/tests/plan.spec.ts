@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { hash, howMany, listen } from "./film.ts";
-import { call } from "./kept.ts";
-import { still } from "./still.ts";
+import { hash, howMany, listen } from "./help/film.ts";
+import { call } from "./help/kept.ts";
+import { still } from "./help/still.ts";
 
 test.use({ viewport: { width: 1601, height: 1200 } });
 listen();

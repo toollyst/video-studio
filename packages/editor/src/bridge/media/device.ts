@@ -1,5 +1,5 @@
-import type { Heard } from "./messages.ts";
-import { Value } from "./watch.ts";
+import type { Heard } from "../messages.ts";
+import { Value } from "../watch.ts";
 
 /** So often the engine hears what the sound device counts. */
 const TELLS = 100;

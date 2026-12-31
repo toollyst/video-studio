@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { Project } from "../../../packages/api/src/types.ts";
-import { howMany, wears } from "./film.ts";
-import { call, type Disk, disk, filesOf, tables, write } from "./kept.ts";
-import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
+import { howMany, wears } from "./help/film.ts";
+import { call, type Disk, disk, filesOf, tables, write } from "./help/kept.ts";
+import { flushed, flushSlowly, inSaver, worker } from "./help/saver.ts";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).first();

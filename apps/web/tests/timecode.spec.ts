@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { allPanels, listen } from "./film.ts";
+import { allPanels, listen } from "./help/film.ts";
 
 listen();
 test.beforeEach(({ page }) => open(page));

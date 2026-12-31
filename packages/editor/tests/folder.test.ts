@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { assetsOf, readFolder } from "../src/bridge/folder.ts";
+import { assetsOf, readFolder } from "../src/bridge/keep/folder.ts";
 
 test("only the project itself is read from a folder", async () => {
   const read: string[] = [];

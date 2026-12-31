@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { expect, type FileChooser, type Locator, type Page, test } from "@playwright/test";
-import { canLook, listen, made, on, pictures } from "./film.ts";
-import { call, disk } from "./kept.ts";
+import { canLook, listen, made, on, pictures } from "./help/film.ts";
+import { call, disk } from "./help/kept.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1100 } });

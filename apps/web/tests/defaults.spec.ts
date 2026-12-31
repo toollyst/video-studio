@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { call } from "./kept.ts";
-import { plainly } from "./looks.ts";
+import { call } from "./help/kept.ts";
+import { plainly } from "./help/looks.ts";
 
 test.use({ viewport: { width: 1601, height: 1200 } });
 test.beforeEach(({ context }) => plainly(context));

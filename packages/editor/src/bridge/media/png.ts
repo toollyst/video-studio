@@ -1,4 +1,4 @@
-import { crc32 } from "./zip.ts";
+import { crc32 } from "../keep/zip.ts";
 
 /** What to make a PNG of, with four bytes a point. */
 export type ToPng = { points: Uint8Array<ArrayBuffer>; width: number; height: number };

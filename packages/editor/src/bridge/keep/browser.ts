@@ -1,3 +1,4 @@
+import type { Packed, Project, ProjectFile } from "../messages.ts";
 import {
   CACHE,
   forEach,
@@ -11,7 +12,6 @@ import {
   sumOf,
   type Write,
 } from "./disk.ts";
-import type { Packed, Project, ProjectFile } from "./messages.ts";
 
 /** A file that only one can have open. The types of a page do not know what workers have. */
 export type OpenFile = {

@@ -1,8 +1,8 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
-import { errors, hear } from "./film.ts";
-import { call } from "./kept.ts";
-import { still } from "./still.ts";
+import { errors, hear } from "./help/film.ts";
+import { call } from "./help/kept.ts";
+import { still } from "./help/still.ts";
 
 const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";

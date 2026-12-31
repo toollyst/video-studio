@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { test as base, type CDPSession, chromium, expect, type Page } from "@playwright/test";
-import { said } from "./again.ts";
-import { on as film } from "./film.ts";
-import { call, disk, filesOf } from "./kept.ts";
-import { inSaver, worker } from "./saver.ts";
+import { said } from "./help/again.ts";
+import { on as film } from "./help/film.ts";
+import { call, disk, filesOf } from "./help/kept.ts";
+import { inSaver, worker } from "./help/saver.ts";
 
 /** How much of all this is done. Once in a while CI does everything. */
 const SHARE = Number(process.env.KINO_KILLS ?? 20) / 200;

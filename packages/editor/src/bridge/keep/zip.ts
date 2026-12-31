@@ -1,5 +1,5 @@
+import type { Assets, Packed, ProjectFile, Unread } from "../messages.ts";
 import { whatOf } from "./disk.ts";
-import type { Assets, Packed, ProjectFile, Unread } from "./messages.ts";
 
 /** How many files and bytes a zip can hold. Its numbers are not longer. */
 export const ZIP = { files: 0xffff, bytes: 0xffffffff };

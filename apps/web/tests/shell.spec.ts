@@ -2,10 +2,10 @@ import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
-import { again, cardBack } from "./again.ts";
-import { allPanels, errors, listen } from "./film.ts";
-import { plainly } from "./looks.ts";
-import { film, still } from "./still.ts";
+import { again, cardBack } from "./help/again.ts";
+import { allPanels, errors, listen } from "./help/film.ts";
+import { plainly } from "./help/looks.ts";
+import { film, still } from "./help/still.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 

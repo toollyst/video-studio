@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { hash, howMany, listen } from "./film.ts";
-import { film } from "./still.ts";
+import { hash, howMany, listen } from "./help/film.ts";
+import { film } from "./help/still.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1300 } });

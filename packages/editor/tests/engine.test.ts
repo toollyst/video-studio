@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { Engine, NoCard } from "../src/bridge/engine.ts";
+import type { Store } from "../src/bridge/keep/store.ts";
 import type { PlayState, Views } from "../src/bridge/messages.ts";
-import type { Store } from "../src/bridge/store.ts";
 import { startOf } from "../src/bridge/time.ts";
 import { line } from "./line.ts";
 

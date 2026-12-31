@@ -9,8 +9,8 @@ import {
   withRoom,
   writeLast,
   writeLastFolder,
-} from "../src/bridge/browser.ts";
-import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/disk.ts";
+} from "../src/bridge/keep/browser.ts";
+import { assetsIn, JOURNAL, NEW, NO_FILE, type Write } from "../src/bridge/keep/disk.ts";
 
 /** The files inside a browser that is gone after so many more things were done to them. */
 class Inside {

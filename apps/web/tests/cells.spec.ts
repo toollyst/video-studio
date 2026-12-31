@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { howMany, listen } from "./film.ts";
-import { call } from "./kept.ts";
+import { howMany, listen } from "./help/film.ts";
+import { call } from "./help/kept.ts";
 
 // All of the values can be seen then.
 test.use({ viewport: { width: 1600, height: 1400 } });

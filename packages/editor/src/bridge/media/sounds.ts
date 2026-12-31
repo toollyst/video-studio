@@ -1,6 +1,6 @@
 // All sounds of a film as one file. The engine says once what is heard when. Then a worker of its
 // own mixes them, so that nobody waits for it.
-import type { Says, Work } from "./jobs.ts";
+import type { Says, Work } from "../jobs.ts";
 import type { Into, Mixed, Reader } from "./pictures.ts";
 
 /** What the engine says is heard, and the files for that by their hashes. */

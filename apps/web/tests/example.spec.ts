@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { preview } from "vite";
-import { errors, listen } from "./film.ts";
+import { errors, listen } from "./help/film.ts";
 
 // Somebody who was never here before.
 test.use({ storageState: { cookies: [], origins: [] } });

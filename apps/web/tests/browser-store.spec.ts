@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect, type Page } from "@playwright/test";
-import { again, said } from "./again.ts";
-import { flushed, flushSlowly, inSaver, worker } from "./saver.ts";
+import { again, said } from "./help/again.ts";
+import { flushed, flushSlowly, inSaver, worker } from "./help/saver.ts";
 
 /** How often the page is killed while it saves. Once in a while CI does it more often. */
 const KILLS = Number(process.env.KINO_KILLS ?? 20);

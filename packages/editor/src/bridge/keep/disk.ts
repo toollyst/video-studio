@@ -1,5 +1,5 @@
+import type { Assets, Packed, ProjectFile, Unread } from "../messages.ts";
 import { OURS } from "./folder.ts";
-import type { Assets, Packed, ProjectFile, Unread } from "./messages.ts";
 
 /**
  * What has to be done to a folder, see `kino_store::Disk`. The one who saves puts a `"files"`

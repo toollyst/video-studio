@@ -2,11 +2,11 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { BACK, WAITS } from "../bridge/card.ts";
 import { Engine, NoCard } from "../bridge/engine.ts";
 import { JobList } from "../bridge/job-list.ts";
+import type { Past } from "../bridge/keep/past.ts";
+import { Store } from "../bridge/keep/store.ts";
 import type { Refused } from "../bridge/messages.ts";
 import { isReplaced, wasReloaded } from "../bridge/page.ts";
 import { NO_PANELS, Parts, UNFETCHED } from "../bridge/parts.ts";
-import type { Past } from "../bridge/past.ts";
-import { Store } from "../bridge/store.ts";
 import { defaults } from "../defaults/defaults.ts";
 import { setShown, wasShown } from "../example/shown.ts";
 import { saveAs } from "../save-as.ts";

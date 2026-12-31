@@ -14,7 +14,7 @@ import {
   on,
   pictures,
   start,
-} from "./film.ts";
+} from "./help/film.ts";
 
 test.setTimeout(120_000);
 listen();

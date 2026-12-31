@@ -7,7 +7,7 @@ import nights from "../../../../defaults/nights.json";
 import quality from "../../../../defaults/quality.json";
 import work from "../../../../defaults/work.json";
 import worlds from "../../../../defaults/worlds.json";
-import { NAMES } from "../bridge/codec.ts";
+import { NAMES } from "../bridge/media/codec.ts";
 import type { Draws, Level } from "../bridge/messages.ts";
 import { Value } from "../bridge/watch.ts";
 import { MY_OWN, OWN, wrongIn } from "../view/levels.ts";

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { JobList } from "../src/bridge/job-list.ts";
-import type { Mixed, Reader, ReaderAsk } from "../src/bridge/pictures.ts";
-import { SoundWork } from "../src/bridge/sounds.ts";
+import type { Mixed, Reader, ReaderAsk } from "../src/bridge/media/pictures.ts";
+import { SoundWork } from "../src/bridge/media/sounds.ts";
 import { inRows, type Sound, type Track } from "../src/sound/Lanes.tsx";
 import { cutSilence, putSound } from "../src/sound/put.ts";
 

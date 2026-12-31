@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { hash, listen } from "./film.ts";
-import { shaded } from "./looks.ts";
+import { hash, listen } from "./help/film.ts";
+import { shaded } from "./help/looks.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1300 } });

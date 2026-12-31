@@ -1,13 +1,17 @@
 import init, { type Card, Engine, Files, Pace } from "../../wasm/kino.js";
 import initMedia, { Video } from "../../wasm/media.js";
-import { sumOfAll } from "./browser.ts";
 import { BACK, WAITS } from "./card.ts";
-import { type Codec, tooLarge } from "./codec.ts";
-import type { Write } from "./disk.ts";
 import { EMPTY } from "./empty.ts";
-import { type Film, PicturesWork, type Source, VideoWork } from "./export.ts";
 import { newId } from "./id.ts";
 import { Jobs, type Says, type Work } from "./jobs.ts";
+import { sumOfAll } from "./keep/browser.ts";
+import type { Write } from "./keep/disk.ts";
+import { ZIP } from "./keep/zip.ts";
+import { type Codec, tooLarge } from "./media/codec.ts";
+import { type Film, PicturesWork, type Source, VideoWork } from "./media/export.ts";
+import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
+import { SmallWork, type Wanted } from "./media/small.ts";
+import { Mixing, type SoundsOf, SoundWork } from "./media/sounds.ts";
 import type {
   Alone,
   Answer,
@@ -38,11 +42,7 @@ import type {
   Usual,
   Views,
 } from "./messages.ts";
-import { type Between, type Needed, PictureWork, Reader } from "./pictures.ts";
-import { SmallWork, type Wanted } from "./small.ts";
-import { Mixing, type SoundsOf, SoundWork } from "./sounds.ts";
 import { type Rate, startOf } from "./time.ts";
-import { ZIP } from "./zip.ts";
 
 /** How long a film waits before it looks again whether its pictures are read. */
 const SOON = 50;

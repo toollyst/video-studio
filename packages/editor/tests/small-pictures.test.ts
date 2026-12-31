@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Engine } from "../src/bridge/engine.ts";
+import { SmallPictures } from "../src/bridge/media/small-pictures.ts";
 import type { Ask, SmallPicture } from "../src/bridge/messages.ts";
-import { SmallPictures } from "../src/bridge/small-pictures.ts";
 import { Channel, line, named } from "./line.ts";
 
 /** What is wanted, and what is known of it already. */

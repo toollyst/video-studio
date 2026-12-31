@@ -1,7 +1,7 @@
 // The pictures on surfaces. The engine says which ones it needs. A worker of its own reads each
 // of them, so nobody waits for that, and all the memory it took is given back in the end. Sounds
 // are read and mixed in such a worker too.
-import type { Says, Work } from "./jobs.ts";
+import type { Says, Work } from "../jobs.ts";
 import PictureWorker from "./picture-worker.ts?worker&inline";
 
 /** So much is given to the engine at once. */

@@ -12,8 +12,8 @@ import {
   pictures,
   SMALL,
   start,
-} from "./film.ts";
-import { settled } from "./saver.ts";
+} from "./help/film.ts";
+import { settled } from "./help/saver.ts";
 
 const LONG = !!process.env.KINO_LONG;
 test.setTimeout(LONG ? 1_800_000 : 180_000);

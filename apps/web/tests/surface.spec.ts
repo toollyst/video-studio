@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { looksLike, plainly } from "./looks.ts";
-import { film } from "./still.ts";
+import { looksLike, plainly } from "./help/looks.ts";
+import { film } from "./help/still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => plainly(context));

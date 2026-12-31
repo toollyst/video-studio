@@ -1,6 +1,6 @@
-import type { SmallOf, SmallPicture } from "./messages.ts";
+import type { SmallOf, SmallPicture } from "../messages.ts";
+import { Value, type Watched } from "../watch.ts";
 import type { Wanted } from "./small.ts";
-import { Value, type Watched } from "./watch.ts";
 
 /** `drawn` is how often this picture was drawn. */
 export type Small = SmallPicture & { drawn: number };

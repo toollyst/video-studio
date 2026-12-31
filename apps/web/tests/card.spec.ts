@@ -1,10 +1,10 @@
 import { cpSync, readFileSync } from "node:fs";
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
-import { cardBack } from "./again.ts";
-import { downloads, FIVE_SECONDS, made, on, SMALL, start, wears } from "./film.ts";
-import { call } from "./kept.ts";
-import { plainly } from "./looks.ts";
-import { still } from "./still.ts";
+import { cardBack } from "./help/again.ts";
+import { downloads, FIVE_SECONDS, made, on, SMALL, start, wears } from "./help/film.ts";
+import { call } from "./help/kept.ts";
+import { plainly } from "./help/looks.ts";
+import { still } from "./help/still.ts";
 
 const BRICKS = "tests/pictures/bricks-color.png";
 const BOX = "en_01kdvdna05e008000000000005";

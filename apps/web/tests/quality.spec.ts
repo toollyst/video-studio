@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { call } from "./kept.ts";
+import { call } from "./help/kept.ts";
 
 /** How often something came on screen. */
 const stamp = async (page: Page) =>

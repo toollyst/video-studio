@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { howMany } from "./film.ts";
+import { howMany } from "./help/film.ts";
 
 const errors: string[] = [];
 // All of the values can be seen then.

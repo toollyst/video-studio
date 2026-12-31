@@ -1,9 +1,9 @@
+import type { Says, Work } from "../jobs.ts";
+import { Zip } from "../keep/zip.ts";
+import { keyFrames, type Rate, timestampOf } from "../time.ts";
 import { bytesOf, COLORS, type Codec, codecsFor, type How, type Trial, tryCodec } from "./codec.ts";
-import type { Says, Work } from "./jobs.ts";
 import type { FromPng, ToPng } from "./png.ts";
 import type { Mixing } from "./sounds.ts";
-import { keyFrames, type Rate, timestampOf } from "./time.ts";
-import { Zip } from "./zip.ts";
 
 /**
  * A film that is made into a file. `cuts` are the first frames of its shots, and `parts` says which

@@ -7,8 +7,8 @@ import type {
   SaverSays,
   Saving,
   Used,
-} from "./messages.ts";
-import { Value, type Watched } from "./watch.ts";
+} from "../messages.ts";
+import { Value, type Watched } from "../watch.ts";
 
 type Numbered = Extract<SaverSays, { n: number }>;
 const STOPPED = "the part that saves stopped";

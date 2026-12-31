@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { settled } from "./saver.ts";
+import { settled } from "./help/saver.ts";
 
 /** The color in the middle of the upper end of the picture, where only the sky is. */
 async function sky(page: Page): Promise<number[]> {

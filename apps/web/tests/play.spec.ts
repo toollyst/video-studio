@@ -1,7 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
-import { settled } from "./saver.ts";
-import { still } from "./still.ts";
+import { listen } from "./help/film.ts";
+import { settled } from "./help/saver.ts";
+import { still } from "./help/still.ts";
 
 listen();
 test.beforeEach(async ({ page }) => {

@@ -14,8 +14,8 @@ import type { Mine } from "./all/All.tsx";
 import { type App, about, refused, unknownId, wrong } from "./all/app.ts";
 import { type Drag, drag } from "./bridge/drag.ts";
 import { chooseFile } from "./bridge/engine.ts";
-import { assetsOf, readFolder } from "./bridge/folder.ts";
 import { newId } from "./bridge/id.ts";
+import { assetsOf, readFolder } from "./bridge/keep/folder.ts";
 import type {
   Answers,
   Args,

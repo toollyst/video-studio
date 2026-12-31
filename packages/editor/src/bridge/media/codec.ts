@@ -1,4 +1,4 @@
-import { type Rate, timestampOf } from "./time.ts";
+import { type Rate, timestampOf } from "../time.ts";
 
 /** The codecs there are, the one that opens in most places first. */
 export const NAMES = ["H.264", "VP9", "AV1"] as const;

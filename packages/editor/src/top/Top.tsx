@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
+import type { Store } from "../bridge/keep/store.ts";
 import type { Outline, Used } from "../bridge/messages.ts";
-import type { Store } from "../bridge/store.ts";
 import { Do } from "../Do.tsx";
 import { Panel } from "../Panel.tsx";
 import { ROOMS, type Room } from "../rooms.ts";

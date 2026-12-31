@@ -1,4 +1,4 @@
-import type { ProjectFile } from "./messages.ts";
+import type { ProjectFile } from "../messages.ts";
 
 /**
  * What an engine was given to get where it is: the files it opened and the commands it did

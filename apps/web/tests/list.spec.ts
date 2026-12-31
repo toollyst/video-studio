@@ -1,6 +1,6 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { allPanels, howMany, listen } from "./film.ts";
+import { allPanels, howMany, listen } from "./help/film.ts";
 
 listen();
 // The picture has room for exactly 960 × 540 then.

@@ -1,10 +1,10 @@
 import { cpSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { cardBack } from "./again.ts";
-import { call } from "./kept.ts";
-import { looksLike, plainly } from "./looks.ts";
-import { still } from "./still.ts";
+import { cardBack } from "./help/again.ts";
+import { call } from "./help/kept.ts";
+import { looksLike, plainly } from "./help/looks.ts";
+import { still } from "./help/still.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.beforeEach(({ context }) => plainly(context));

@@ -1,5 +1,5 @@
-import type { Says, Work } from "./jobs.ts";
-import type { SmallOf } from "./messages.ts";
+import type { Says, Work } from "../jobs.ts";
+import type { SmallOf } from "../messages.ts";
 
 /** A small picture that somebody wants, and the fingerprint of the one that is there. */
 export type Wanted = { of: SmallOf; known?: string | undefined };

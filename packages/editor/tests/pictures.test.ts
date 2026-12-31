@@ -1,5 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { Jobs } from "../src/bridge/jobs.ts";
+import { Store } from "../src/bridge/keep/store.ts";
 import {
   type Between,
   levelsOf,
@@ -7,8 +8,7 @@ import {
   Reader,
   type ReaderAsk,
   type ReaderSays,
-} from "../src/bridge/pictures.ts";
-import { Store } from "../src/bridge/store.ts";
+} from "../src/bridge/media/pictures.ts";
 import { Channel } from "./line.ts";
 
 afterEach(() => void vi.unstubAllGlobals());

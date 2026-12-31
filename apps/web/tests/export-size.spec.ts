@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { canLook, downloads, lightly, listen, made, on, start } from "./film.ts";
+import { canLook, downloads, lightly, listen, made, on, start } from "./help/film.ts";
 
 test.setTimeout(60_000);
 listen();

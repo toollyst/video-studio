@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Jobs } from "../src/bridge/jobs.ts";
 import {
   askCodecs,
   askEncoder,
@@ -9,7 +10,7 @@ import {
   sizesFor,
   videoSizes,
   whyNot,
-} from "../src/bridge/codec.ts";
+} from "../src/bridge/media/codec.ts";
 import {
   type Film,
   type Mp4,
@@ -17,11 +18,10 @@ import {
   PicturesWork,
   type Source,
   VideoWork,
-} from "../src/bridge/export.ts";
-import { Jobs } from "../src/bridge/jobs.ts";
+} from "../src/bridge/media/export.ts";
+import type { Mixed } from "../src/bridge/media/pictures.ts";
+import { Mixing } from "../src/bridge/media/sounds.ts";
 import type { Job } from "../src/bridge/messages.ts";
-import type { Mixed } from "../src/bridge/pictures.ts";
-import { Mixing } from "../src/bridge/sounds.ts";
 import { keyFrames, type Rate, timestampOf } from "../src/bridge/time.ts";
 import { APP, type FileSize } from "../src/defaults/defaults.ts";
 

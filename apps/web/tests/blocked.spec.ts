@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test as base, chromium, expect } from "@playwright/test";
-import { again } from "./again.ts";
-import { pathOf, wears } from "./film.ts";
+import { again } from "./help/again.ts";
+import { pathOf, wears } from "./help/film.ts";
 
 const BRICKS = "tests/pictures/bricks-color.png";
 

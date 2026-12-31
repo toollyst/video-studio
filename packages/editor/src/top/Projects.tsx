@@ -1,6 +1,6 @@
 import { useEffect } from "react";
+import type { Store } from "../bridge/keep/store.ts";
 import type { Project } from "../bridge/messages.ts";
-import type { Store } from "../bridge/store.ts";
 import { Do } from "../Do.tsx";
 import { useValue } from "../use.ts";
 import { size } from "./Saved.tsx";

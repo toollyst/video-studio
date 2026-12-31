@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { hash, howMany, listen, made, on, SMALL, start } from "./film.ts";
+import { hash, howMany, listen, made, on, SMALL, start } from "./help/film.ts";
 
 const FRAME = 29_400_000;
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { canLook, listen, made, on, SMALL, start } from "./film.ts";
+import { canLook, listen, made, on, SMALL, start } from "./help/film.ts";
 
 test.setTimeout(120_000);
 listen();

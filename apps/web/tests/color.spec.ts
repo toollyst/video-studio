@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
-import { inFull, looksLike } from "./looks.ts";
-import { settled } from "./saver.ts";
-import { still } from "./still.ts";
+import { listen } from "./help/film.ts";
+import { inFull, looksLike } from "./help/looks.ts";
+import { settled } from "./help/saver.ts";
+import { still } from "./help/still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => inFull(context));

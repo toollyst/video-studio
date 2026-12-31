@@ -1,8 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { said } from "./again.ts";
-import { call } from "./kept.ts";
+import { said } from "./help/again.ts";
+import { call } from "./help/kept.ts";
 
 /** What the entities are called. Beside each name is a button that puts it into the scene. */
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';

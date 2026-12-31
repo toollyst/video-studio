@@ -1,6 +1,7 @@
 import { Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
+import type { Engine } from "../bridge/engine.ts";
 import {
   askCodecs,
   askEncoder,
@@ -12,8 +13,7 @@ import {
   videoSizes,
   type Wanted,
   whyNot,
-} from "../bridge/codec.ts";
-import type { Engine } from "../bridge/engine.ts";
+} from "../bridge/media/codec.ts";
 import type { Args, Draws, Seen as File, Lists, PartOfFilm, Refused } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";

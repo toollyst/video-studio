@@ -2,9 +2,9 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import type { Views } from "../../../packages/api/src/types.ts";
-import { again, cardBack } from "./again.ts";
-import { errors, hear } from "./film.ts";
-import { plainly } from "./looks.ts";
+import { again, cardBack } from "./help/again.ts";
+import { errors, hear } from "./help/film.ts";
+import { plainly } from "./help/looks.ts";
 
 const PROJECT = "tests/projects/two-shots";
 const FILM = "fi_01kdvdna01e008000000000001";

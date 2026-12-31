@@ -1,6 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, test } from "vitest";
-import { crc32, unzip, zip } from "../src/bridge/zip.ts";
+import { crc32, unzip, zip } from "../src/bridge/keep/zip.ts";
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 const bytes = (text: string) => new TextEncoder().encode(text);

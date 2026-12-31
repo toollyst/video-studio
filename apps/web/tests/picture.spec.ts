@@ -3,10 +3,10 @@ import { randomBytes } from "node:crypto";
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { said } from "./again.ts";
-import { listen, made, on, pathOf, start, wears } from "./film.ts";
-import { plainly } from "./looks.ts";
-import { film } from "./still.ts";
+import { said } from "./help/again.ts";
+import { listen, made, on, pathOf, start, wears } from "./help/film.ts";
+import { plainly } from "./help/looks.ts";
+import { film } from "./help/still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => plainly(context));

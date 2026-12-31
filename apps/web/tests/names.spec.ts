@@ -2,8 +2,8 @@ import { expect, type Page, test } from "@playwright/test";
 import { HELP } from "../../../packages/api/src/help.ts";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { ROOMS } from "../../../packages/editor/src/rooms.ts";
-import { again, cardBack } from "./again.ts";
-import { allPanels } from "./film.ts";
+import { again, cardBack } from "./help/again.ts";
+import { allPanels } from "./help/film.ts";
 
 const NAMES = TABLE.map(({ name }) => name) as string[];
 /** The text of the box that is chosen in the tests below. */

@@ -1,7 +1,7 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, type TestInfo, test } from "@playwright/test";
-import { listen } from "./film.ts";
-import { call } from "./kept.ts";
+import { listen } from "./help/film.ts";
+import { call } from "./help/kept.ts";
 
 listen();
 
