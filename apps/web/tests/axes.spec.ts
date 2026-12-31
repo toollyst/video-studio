@@ -1,15 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { howMany, listen } from "./film.ts";
+import { film, LINES } from "./still.ts";
 
 test.use({ viewport: { width: 1601, height: 1400 } });
 listen();
 
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
-const picture = (page: Page) =>
-  page.locator("[data-panel=view] canvas").screenshot({
-    style: "[data-panel=view] svg { visibility: hidden }",
-  });
+const picture = (page: Page) => film(page, LINES);
 
 test("angles stay as typed, change with time, and turn it in any order", async ({ page }, info) => {
   test.setTimeout(60_000);

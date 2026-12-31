@@ -1,7 +1,8 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { listen } from "./film.ts";
+import { hash, listen } from "./film.ts";
 import { call } from "./kept.ts";
+import { film } from "./still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
@@ -47,15 +48,7 @@ async function drag(page: Page, from: Spot, to: Spot, button: "left" | "right" =
 }
 
 /** What is on screen without the lines of the page, once nothing changes there any more. */
-async function picture(page: Page): Promise<string> {
-  let last = "";
-  await expect(async () => {
-    const before = last;
-    last = (await page.locator("[data-panel=view] canvas").screenshot()).toString("base64");
-    expect(last === before).toBe(true);
-  }).toPass();
-  return last;
-}
+const picture = async (page: Page) => hash(await film(page));
 
 test("another press at the same place takes what is behind", async ({ page }) => {
   await open(page);

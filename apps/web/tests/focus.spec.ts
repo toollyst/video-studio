@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hash, howMany, listen } from "./film.ts";
+import { film, LINES } from "./still.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1400 } });
@@ -10,20 +11,8 @@ const button = (page: Page, name: string) => page.getByRole("button", { name, ex
 const says = (page: Page) => page.locator("[data-sharp]");
 const parts = (page: Page) => page.locator("[data-focus] [data-span]");
 const picture = (page: Page) => page.locator("[data-panel=view] canvas");
-const looks = async (page: Page) =>
-  hash(await picture(page).screenshot({ style: ".aiming, svg { visibility: hidden }" }));
 /** A picture that stays as it is. */
-async function still(page: Page) {
-  let last = "";
-  await expect
-    .poll(async () => {
-      const [before, now] = [last, await looks(page)];
-      last = now;
-      return before === now;
-    })
-    .toBe(true);
-  return last;
-}
+const still = async (page: Page) => hash(await film(page, LINES));
 const enter = async (page: Page, name: string, text: string) => {
   await field(page, name).fill(text);
   await page.keyboard.press("Enter");

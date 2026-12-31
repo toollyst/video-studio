@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { hash, howMany, listen } from "./film.ts";
+import { film } from "./still.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1300 } });
@@ -8,8 +9,6 @@ const history = (page: Page) => page.getByRole("list", { name: "History" }).getB
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const says = (page: Page) => page.locator("[data-exposure]");
 const keeps = (page: Page) => field(page, "Keep the brightness of the scene");
-const picture = (page: Page) => page.locator("[data-panel=view] canvas");
-const looks = async (page: Page) => hash(await picture(page).screenshot());
 
 async function open(page: Page) {
   await page.goto("/");
@@ -26,17 +25,7 @@ const enter = async (page: Page, name: string, text: string) => {
   await field(page, name).blur();
 };
 /** A picture that stays as it is. */
-async function still(page: Page) {
-  let last = "";
-  await expect
-    .poll(async () => {
-      const [before, now] = [last, await looks(page)];
-      last = now;
-      return before === now;
-    })
-    .toBe(true);
-  return last;
-}
+const still = async (page: Page) => hash(await film(page));
 const press = (is: Locator) => is.click();
 
 test("a camera is set like a real one, and stays as bright as its scene", async ({
@@ -81,13 +70,13 @@ test("a camera is set like a real one, and stays as bright as its scene", async 
   await page.screenshot({ path: info.outputPath("stripes.png") });
   await press(stripes);
   await expect(page.locator("[data-meter]")).toHaveCount(0);
-  await expect.poll(() => looks(page)).toBe(plain);
+  await expect.poll(() => still(page)).toBe(plain);
 
   // Back to what the scene says.
   await press(keeps(page));
   await enter(page, "Brighter by", "0");
   await expect(says(page)).not.toContainText("than the scene says");
-  await expect.poll(() => looks(page)).toBe(before);
+  await expect.poll(() => still(page)).toBe(before);
 });
 
 test("a scene says how bright it is for all of its cameras", async ({ page }) => {
@@ -96,9 +85,9 @@ test("a scene says how bright it is for all of its cameras", async ({ page }) =>
   const before = await still(page);
   await enter(page, "Exposure of the scene", "13");
   await expect(says(page)).toContainText("The filter takes 7.4 stops of light");
-  await expect.poll(() => looks(page)).not.toBe(before);
+  await expect.poll(() => still(page)).not.toBe(before);
   await enter(page, "Exposure of the scene", "15");
-  await expect.poll(() => looks(page)).toBe(before);
+  await expect.poll(() => still(page)).toBe(before);
 });
 
 test("the aperture can change over time", async ({ page }) => {
@@ -115,7 +104,7 @@ test("the aperture can change over time", async ({ page }) => {
   await expect(says(page)).toContainText(/The filter takes [5-7](\.\d)? stops/);
   await enter(page, "Frame", "0");
   await expect(says(page)).toContainText("The filter takes 9.4 stops");
-  await expect.poll(() => looks(page)).toBe(before);
+  await expect.poll(() => still(page)).toBe(before);
 });
 
 test("what moves while the shutter is open leaves a streak", async ({ page }, info) => {

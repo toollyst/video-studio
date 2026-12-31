@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { settled } from "./saver.ts";
+import { still } from "./still.ts";
 
 let errors: string[] = [];
 test.beforeEach(async ({ page }) => {
@@ -52,7 +53,7 @@ test("a film goes from shot to shot and stops at its end", async ({ page }) => {
   await frame.fill("95");
   await expect(line).toHaveText("Shot 001-0020 · Camera B");
   await settled(page);
-  const last = await canvas.screenshot();
+  const last = await still(canvas);
   await frame.fill("50");
   await expect(line).toHaveText("Shot 001-0010 · Camera A");
   await button.click();

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { cardBack } from "./again.ts";
 import { call } from "./kept.ts";
 import { looksLike, plainly } from "./looks.ts";
+import { still } from "./still.ts";
 
 // Here the canvas is exactly as big as the pictures it is checked against: 960 x 540.
 test.beforeEach(({ context }) => plainly(context));
@@ -23,7 +24,7 @@ test("a project goes in and the right picture comes out", async ({ page }) => {
   await expect(page.getByRole("status")).toHaveText("Untitled");
 
   const canvas = page.locator("[data-panel=view] canvas");
-  const first = await canvas.screenshot();
+  const first = await still(canvas);
   await page.getByRole("slider", { name: "Time" }).fill("5");
   await expect(async () => {
     expect((await canvas.screenshot()).equals(first)).toBe(false);
@@ -196,7 +197,7 @@ test("the scene moves with the time, and the numbers say the same", async ({ pag
   await page.goto("/");
   await expect(page.getByLabel("Open a project folder")).toBeEnabled();
   const canvas = page.locator("[data-panel=view] canvas");
-  const sample = await canvas.screenshot();
+  const sample = await still(canvas);
   const choice = (name: string) => page.getByRole("combobox", { name });
   const [scene, camera] = [choice("Show"), choice("Camera")];
   await expect(scene).toHaveCount(0);
@@ -354,7 +355,7 @@ test("what was done is a list to go through, and one thing can be taken back alo
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   const canvas = page.locator("[data-panel=view] canvas");
   await expect(now).toContainText("now: -10.00,");
-  const before = await canvas.screenshot();
+  const before = await still(canvas);
   await drag(304);
   await expect(x).toHaveValue("-7");
   await expect(now).toContainText("now: -7.00,");
@@ -440,13 +441,13 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
     all.map((one) => one.getBoundingClientRect().width),
   );
   expect(Math.abs((first ?? 0) / (second ?? 1) / (60 / 36) - 1)).toBeLessThan(0.02);
-  const before = await canvas.screenshot();
+  const before = await still(canvas);
   await slider.fill("60");
   await expect(line).toHaveText("Shot 001-0020 · Camera B");
   await expect(blocks.last()).toHaveAttribute("aria-current", "true");
   await expect(page.getByLabel("Timecode")).toHaveValue("00:00:02:12");
   await picture(before, false);
-  const begins = await canvas.screenshot();
+  const begins = await still(canvas);
 
   // The same moment of the scene, through the same camera.
   await show.selectOption("001 Scene 1");
@@ -468,7 +469,7 @@ test("a film goes from shot to shot, each seen by its camera", async ({ page }, 
   await page.getByRole("button", { name: "Box (prop)" }).click();
   // It has a line around it.
   await picture(begins, false);
-  const lined = await canvas.screenshot();
+  const lined = await still(canvas);
   const now = page.locator("[data-now=pl_01kdvdna0ae00800000000000a]");
   await expect(now).toContainText("now: 3.07, 0.70, 1.23 m");
   const x = page.getByLabel("x", { exact: true });

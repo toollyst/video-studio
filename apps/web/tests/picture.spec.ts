@@ -6,6 +6,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { said } from "./again.ts";
 import { listen, made, on, pathOf, start, wears } from "./film.ts";
 import { plainly } from "./looks.ts";
+import { film } from "./still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => plainly(context));
@@ -15,7 +16,7 @@ listen();
 
 const BRICKS = "tests/pictures/bricks-color.png";
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
-const screen = (page: Page) => page.locator("[data-panel=view] canvas").screenshot();
+const screen = (page: Page) => film(page);
 const box = (page: Page) => page.getByRole("button", { name: "Box (prop)", exact: true });
 
 async function choose(page: Page, button: Locator, file: Parameters<Locator["setInputFiles"]>[0]) {

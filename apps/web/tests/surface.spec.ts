@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { looksLike, plainly } from "./looks.ts";
+import { film } from "./still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => plainly(context));
@@ -18,7 +19,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]));
 
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
-const picture = (page: Page) => page.locator("[data-panel=view] canvas").screenshot();
+const picture = (page: Page) => film(page);
 
 test("the surface of a box is changed, kept and reset", async ({ page }, info) => {
   await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");

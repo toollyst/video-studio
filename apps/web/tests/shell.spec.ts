@@ -5,6 +5,7 @@ import { ROOMS } from "../../../packages/editor/src/rooms.ts";
 import { again, cardBack } from "./again.ts";
 import { allPanels } from "./film.ts";
 import { plainly } from "./looks.ts";
+import { film, still } from "./still.ts";
 
 const BOX = "[data-now=pl_01kdvdna0ae00800000000000a]";
 
@@ -149,7 +150,7 @@ test("the time can be dragged faster than pictures come, and the last one stays"
   await open(page);
   await chooseBox(page);
   await expect(page.locator(BOX)).toContainText("now: -10.00");
-  const begin = await canvas.screenshot();
+  const begin = await still(canvas);
   const before = await page.evaluate(() => (window as never as Counted).pictures);
   await page.getByRole("slider", { name: "Time" }).evaluate(async (slider: HTMLInputElement) => {
     // The page overwrites `value` on the element itself to notice what a program puts in.
@@ -168,7 +169,7 @@ test("the time can be dragged faster than pictures come, and the last one stays"
   const asked = (await page.evaluate(() => (window as never as Counted).pictures)) - before;
   expect(asked).toBeGreaterThan(1);
   expect(asked).toBeLessThan(200);
-  const dragged = await canvas.screenshot();
+  const dragged = await still(canvas);
 
   // The browser kept the project.
   await page.goto("/");
@@ -451,7 +452,7 @@ test("a stopped engine starts again with everything that was done", async ({ pag
   await expect(page.locator(BOX)).toContainText("now: 2.03,");
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(page.locator(BOX)).toContainText("now: 1.03,");
-  const before = await page.locator("[data-panel=view] canvas").screenshot();
+  const before = await film(page);
 
   const [main, restart] = [page.locator("main"), page.getByRole("button", { name: "Restart" })];
   const crash = async () => (await browser.newBrowserCDPSession()).send("Browser.crashGpuProcess");
@@ -565,7 +566,7 @@ test("the graphics card can go away again and again", async ({ page }) => {
   await page.getByRole("slider", { name: "Time" }).fill("40");
   await expect(page.locator(BOX)).toContainText("now: -1.97,");
   await page.evaluate(() => Object.assign(window, { same: true }));
-  const before = await page.locator("[data-panel=view] canvas").screenshot();
+  const before = await film(page);
   const said: string[] = [];
   for (let n = 0; n < 5; n++) {
     const engine = page.workers().findLast((worker) => worker.url().includes("/worker-"));

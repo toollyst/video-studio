@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, type Page, test } from "@playwright/test";
 import { inFull, looksLike } from "./looks.ts";
 import { settled } from "./saver.ts";
+import { still } from "./still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.beforeEach(({ context }) => inFull(context));
@@ -100,7 +101,7 @@ test("a hand sees what it does to the light, and takes it back in one step", asy
   const wrong = (is: HTMLCanvasElement) =>
     Math.abs(Number.parseInt(is.dataset.size ?? "", 10) - is.getBoundingClientRect().width);
   await expect.poll(() => canvas(page).evaluate(wrong)).toBeLessThanOrEqual(1);
-  let before = await canvas(page).screenshot();
+  let before = await still(canvas(page));
   for (const [name, usual] of [
     ["Brightness", "0"],
     ["Contrast", "1"],
@@ -245,7 +246,7 @@ test("what was taken back stays so, and two sliders can be held at once", async 
 test("a color stays in the space and with the numbers it was given", async ({ page }, info) => {
   await page.getByRole("button", { name: "One (prop)" }).click();
   await expect(field(page, "color")).toHaveValue("#cc331a");
-  const before = await canvas(page).screenshot();
+  const before = await still(canvas(page));
   const space = page.getByRole("combobox", { name: "color space" });
   await space.selectOption("P3");
   const red = field(page, "color red");

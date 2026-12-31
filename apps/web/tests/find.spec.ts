@@ -1,6 +1,7 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import { TABLE } from "../../../packages/api/src/table.ts";
 import { call } from "./kept.ts";
+import { still } from "./still.ts";
 
 const CAMERA = "pl_01kdvdna0ce00800000000000c";
 const BOX = "pl_01kdvdna0ae00800000000000a";
@@ -612,7 +613,7 @@ test("what does not fit is said where it was typed, and does nothing", async ({ 
   for (let n = 0; n < 3; n++) await page.keyboard.press("Escape");
   const back = page.locator('[data-panel=view] [data-do="view.back"]');
   await expect(back).toHaveCount(0);
-  const before = await canvas(page).screenshot();
+  const before = await still(canvas(page));
   await through(page, "Look around", "x", "40");
   await expect(back).toBeEnabled();
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
@@ -695,13 +696,13 @@ test("with the finder alone a box is made, put there, and seen by another camera
   await open(page);
   const now = page.locator("[data-now-shot]");
   await expect(now).toContainText("Camera A");
-  const before = await canvas(page).screenshot();
+  const before = await still(canvas(page));
   await through(page, "make box", "Crate");
   await expect(page.getByRole("button", { name: "Crate (prop)" })).toBeVisible();
   await through(page, "씬에 떨구기");
   await expect(page.getByRole("tree", { name: "In this scene" })).toContainText("Crate");
   await expect.poll(async () => (await canvas(page).screenshot()).equals(before)).toBe(false);
-  const crate = await canvas(page).screenshot();
+  const crate = await still(canvas(page));
   await through(page, "camera of a shot", "2");
   await expect(now).toContainText("Camera B");
   await expect.poll(async () => (await canvas(page).screenshot()).equals(crate)).toBe(false);

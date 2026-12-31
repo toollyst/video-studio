@@ -4,6 +4,7 @@ import { cardBack } from "./again.ts";
 import { downloads, FIVE_SECONDS, made, on, SMALL, start, wears } from "./film.ts";
 import { call } from "./kept.ts";
 import { plainly } from "./looks.ts";
+import { still } from "./still.ts";
 
 const BRICKS = "tests/pictures/bricks-color.png";
 const BOX = "en_01kdvdna05e008000000000005";
@@ -75,11 +76,7 @@ test("the picture is there again within 5 seconds, time after time, and nothing 
   wears(project, BOX, "bricks.png", readFileSync(BRICKS));
   await open(page, MEMORY + LATER, project);
   await expect(page.getByText("Preparing")).toHaveCount(0);
-  await expect(async () => {
-    const [one, two] = [await canvas(page).screenshot(), await canvas(page).screenshot()];
-    expect(one.equals(two)).toBe(true);
-  }).toPass();
-  const before = await canvas(page).screenshot();
+  const before = await still(canvas(page));
   const same = () =>
     expect(async () => expect((await canvas(page).screenshot()).equals(before)).toBe(true)).toPass({
       timeout: 5000,

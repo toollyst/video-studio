@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hash, howMany, listen } from "./film.ts";
 import { call, disk } from "./kept.ts";
+import { film, LINES } from "./still.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1200 } });
@@ -13,13 +14,6 @@ const says = (page: Page) => page.locator("[data-aimed]");
 const history = (page: Page) => page.getByRole("list", { name: "History" }).getByRole("listitem");
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
-/** What the big picture shows, without what lies on it. */
-const seen = async (page: Page) =>
-  hash(
-    await picture(page).screenshot({
-      style: "[data-panel=view] svg, .aiming, [data-panel=small] { visibility: hidden }",
-    }),
-  );
 /** What it is once it does not change any more. */
 async function still<T>(page: Page, what: () => Promise<T>): Promise<T> {
   let now = await what();
@@ -32,7 +26,8 @@ async function still<T>(page: Page, what: () => Promise<T>): Promise<T> {
   await expect.poll(isStill).toBe(true);
   return now;
 }
-const settled = (page: Page) => still(page, () => seen(page));
+/** What the big picture shows, without what lies on it. */
+const settled = async (page: Page) => hash(await film(page, LINES));
 const stepsOf = (page: Page) => still(page, () => howMany(history(page)));
 /** So many turns of the wheel over one place at once, however slow the machine is. */
 const wheel = (page: Page, turns: number, ctrlKey: boolean, altKey = false) =>
@@ -90,18 +85,18 @@ test("a hand on the picture moves the camera, one step each time", async ({ page
   await drag(page, [0.5, 0.5], [120, 60]);
   await expect(history(page)).toHaveCount(steps + 1);
   await expect(says(page)).not.toHaveText(first);
-  await expect.poll(() => seen(page)).not.toBe(before);
+  await expect.poll(() => settled(page)).not.toBe(before);
   await page.screenshot({ path: info.outputPath("turned.png") });
   await press(page, "Undo");
-  await expect.poll(() => seen(page)).toBe(before);
+  await expect.poll(() => settled(page)).toBe(before);
 
   // With Escape in between it is as if nothing had been, and the next one ends it.
   const now = await stepsOf(page);
   await drag(page, [0.4, 0.5], [90, 20], false);
-  await expect.poll(() => seen(page)).not.toBe(before);
+  await expect.poll(() => settled(page)).not.toBe(before);
   await page.keyboard.press("Escape");
   await page.mouse.up();
-  await expect.poll(() => seen(page)).toBe(before);
+  await expect.poll(() => settled(page)).toBe(before);
   await expect(history(page)).toHaveCount(now);
   await expect(layer(page)).toBeVisible();
 
@@ -109,7 +104,7 @@ test("a hand on the picture moves the camera, one step each time", async ({ page
   await page.keyboard.down("Shift");
   await drag(page, [0.5, 0.6], [80, -40]);
   await page.keyboard.up("Shift");
-  await expect.poll(() => seen(page)).not.toBe(before);
+  await expect.poll(() => settled(page)).not.toBe(before);
   const moved = await says(page).innerText();
   await page.keyboard.down("Alt");
   await drag(page, [0.5, 0.5], [60, 30]);
@@ -168,7 +163,7 @@ test("a dolly zoom changes the lens and the place together, in one step", async 
   await settled(page);
   await page.screenshot({ path: info.outputPath("after.png") });
   await press(page, "Undo");
-  await expect.poll(() => seen(page)).toBe(before);
+  await expect.poll(() => settled(page)).toBe(before);
   // The same with the button and a hand.
   await press(page, "Dolly zoom");
   await drag(page, [0.5, 0.5], [0, 80]);
@@ -222,11 +217,11 @@ test("on a path only this moment is another one", async ({ page }) => {
   const middle = await settled(page);
   await drag(page, [0.5, 0.5], [0, 90]);
   await page.keyboard.up("Shift");
-  await expect.poll(() => seen(page)).not.toBe(middle);
+  await expect.poll(() => settled(page)).not.toBe(middle);
   await goTo(page, 0);
-  await expect.poll(() => seen(page)).toBe(begin);
+  await expect.poll(() => settled(page)).toBe(begin);
   await goTo(page, 48);
-  await expect.poll(() => seen(page)).toBe(end);
+  await expect.poll(() => settled(page)).toBe(end);
 });
 
 test("one that looks at something says so, and a pinned one stays", async ({ page }) => {
@@ -241,9 +236,9 @@ test("one that looks at something says so, and a pinned one stays", async ({ pag
   await drag(page, [0.5, 0.5], [90, 0]);
   await press(page, "Turn it by hand from now on");
   await expect(page.getByText("so turning it does not show")).toHaveCount(0);
-  await expect.poll(() => seen(page)).toBe(before);
+  await expect.poll(() => settled(page)).toBe(before);
   await drag(page, [0.5, 0.5], [90, 0]);
-  await expect.poll(() => seen(page)).not.toBe(before);
+  await expect.poll(() => settled(page)).not.toBe(before);
   await call(page, "placement.pin", { placements: [CAMERA] });
   await page.locator('button[data-do="all.show"]').click();
   const steps = await stepsOf(page);
@@ -301,15 +296,15 @@ test("a camera of several shots is asked about when the hand lets go", async ({ 
   await page.keyboard.press("c");
   await drag(page, [0.5, 0.5], [90, 0]);
   await expect(page.locator("[data-which-shots]")).toContainText("Shot 2");
-  await expect.poll(() => seen(page)).toBe(before);
+  await expect.poll(() => settled(page)).toBe(before);
   await press(page, "Only this shot");
-  await expect.poll(() => seen(page)).not.toBe(before);
+  await expect.poll(() => settled(page)).not.toBe(before);
   await expect(layer(page)).toBeVisible();
   // The new camera belongs to this shot alone, so nobody asks again.
   const now = await settled(page);
   await drag(page, [0.5, 0.5], [40, 0]);
-  await expect.poll(() => seen(page)).not.toBe(now);
+  await expect.poll(() => settled(page)).not.toBe(now);
   await expect(page.locator("[data-which-shots]")).toHaveCount(0);
   await goTo(page, 70);
-  await expect.poll(() => seen(page)).toBe(other);
+  await expect.poll(() => settled(page)).toBe(other);
 });

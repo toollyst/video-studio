@@ -1,5 +1,6 @@
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { film, still } from "./still.ts";
 
 /** What the entities are called. Beside each name is a button that puts it into the scene. */
 const ENTITIES = '[aria-label="Entities"] [aria-pressed]';
@@ -17,12 +18,11 @@ async function start(page: Page) {
 const rows = (page: Page) => page.locator("table tbody tr");
 
 async function other(page: Page, than: Buffer, wanted = true) {
-  let is = than;
   await expect(async () => {
-    is = await page.locator("[data-panel=view] canvas").screenshot();
+    const is = await page.locator("[data-panel=view] canvas").screenshot();
     expect(is.equals(than)).toBe(!wanted);
   }).toPass({ timeout: 10_000 });
-  return is;
+  return film(page);
 }
 
 test("a new project is ready to be filmed, and its film can change", async ({ page }, info) => {
@@ -32,7 +32,7 @@ test("a new project is ready to be filmed, and its film can change", async ({ pa
     asked.push(dialog.message());
     return dialog.dismiss();
   });
-  const sample = await page.locator("[data-panel=view] canvas").screenshot();
+  const sample = await film(page);
   const make = page.getByRole("button", { name: "New: 3D" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await make.click();
@@ -100,7 +100,7 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
     await expect(page.getByLabel("Timecode")).toHaveValue(timecode);
     await expect(page.locator("[data-now-shot]")).toContainText(shot);
   };
-  const first = await canvas.screenshot();
+  const first = await still(canvas);
   await bar.fill("72");
   await on(72, "00:00:03:00", "Shot 001-0020");
   const picture = await other(page, first);
@@ -117,7 +117,7 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
   await rate.selectOption("60");
   await frame.fill("151");
   await on(151, "00:00:02:31", "Shot 001-0020");
-  const between = await canvas.screenshot();
+  const between = await still(canvas);
   await frame.press("Control+z");
   await on(60, "00:00:02:12", "Shot 001-0020");
   await frame.press("Control+Shift+z");
@@ -136,7 +136,7 @@ test("another frame rate shows the same moment of the film", async ({ page }) =>
 
 test("a set goes into the new scene, and one undo takes it out", async ({ page }, info) => {
   const errors = await start(page);
-  const sample = await page.locator("[data-panel=view] canvas").screenshot();
+  const sample = await film(page);
   await page.getByRole("button", { name: "New: 3D" }).click();
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010 · Camera A");
   const before = await other(page, sample);
@@ -200,7 +200,7 @@ test("a set goes into the new scene, and one undo takes it out", async ({ page }
 test("photos and text begin with one color and no word of a camera", async ({ page }, info) => {
   const errors = await start(page);
   const canvas = page.locator("[data-panel=view] canvas");
-  const sample = await canvas.screenshot();
+  const sample = await still(canvas);
   await page.getByLabel("New: Photos and text, color").fill("#336699");
   await page.getByRole("button", { name: "New: Photos and text" }).click();
   await expect(page.locator("[data-now-shot]")).toHaveText("Shot 001-0010");

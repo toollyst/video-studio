@@ -1,15 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
+import { hash, listen } from "./film.ts";
+import { film } from "./still.ts";
 
 // The picture has room for exactly 960 × 540 then.
 test.use({ viewport: { width: 1601, height: 1200 } });
 
-let errors: string[] = [];
-test.beforeEach(({ page }) => {
-  errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  page.on("console", (message) => message.type() === "error" && errors.push(message.text()));
-});
-test.afterEach(() => expect(errors).toEqual([]));
+listen();
 
 const rows = (page: Page) =>
   page.getByRole("tree", { name: "In this scene" }).locator("[aria-selected]");
@@ -19,15 +15,7 @@ const canvas = (page: Page) => page.locator("[data-panel=view] canvas");
 const depth = (page: Page, name: string) => row(page, name).getAttribute("aria-level");
 
 /** What is on screen, once nothing changes there any more. */
-async function picture(page: Page): Promise<string> {
-  let last = "";
-  await expect(async () => {
-    const before = last;
-    last = (await canvas(page).screenshot()).toString("base64");
-    expect(last === before).toBe(true);
-  }).toPass();
-  return last;
-}
+const picture = async (page: Page) => hash(await film(page));
 
 /** The same without the way of the ball, which is seen as long as it is chosen. */
 async function without(page: Page): Promise<string> {

@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hash, howMany, listen } from "./film.ts";
 import { call } from "./kept.ts";
+import { still } from "./still.ts";
 
 test.use({ viewport: { width: 1601, height: 1200 } });
 listen();
@@ -29,15 +30,7 @@ async function open(page: Page) {
 }
 
 /** Once nothing changes there any more. */
-async function picture(page: Page, of = plan): Promise<string> {
-  let last = "";
-  await expect(async () => {
-    const before = last;
-    last = hash(await of(page).screenshot());
-    expect(last === before).toBe(true);
-  }).toPass();
-  return last;
-}
+const picture = async (page: Page, of = plan) => hash(await still(of(page)));
 
 /** Everything that the plan shows from the start, as the engine says it. */
 async function whole(page: Page): Promise<{ p: Point; across: number }> {

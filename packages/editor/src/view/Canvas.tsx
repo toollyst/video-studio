@@ -69,10 +69,13 @@ export function Canvas(props: Props) {
     const seen = () => tell();
     page.addEventListener("visibilitychange", seen);
     const quiet = engine.views.subscribe(() => {
-      const is = engine.views.value?.views.find((view) => view.id === id);
-      if (!is) return;
+      const all = engine.views.value;
+      const is = all?.views.find((view) => view.id === id);
+      if (!all || !is) return;
       canvas.dataset.size = is.size.join("x");
       canvas.dataset.stamp = `${is.stamp}`;
+      // How many times it is still drawn without anybody doing anything.
+      canvas.dataset.coming = `${all.waiting + all.better}`;
     });
     return () => {
       gone = true;
