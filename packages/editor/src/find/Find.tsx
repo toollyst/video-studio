@@ -74,6 +74,9 @@ export function Find({ first, close, here, engine, act, facts }: Props) {
     setSaid(no ?? "");
     if (no) return;
     const [step] = stepsOf(way, here, given, which) ?? [];
+    if (step && "options" in step && step.options.length === 0) {
+      return setSaid(`${step.label}? There is none yet`);
+    }
     if (step) return setAt({ ...to, step });
     const finish = (given: Given) => {
       const said = act(way.name, given, way);
@@ -294,8 +297,13 @@ function Value({ name, step, label, engine, enter, back }: ValueProps) {
     turn: () => ({ ...cells.turn(), run }),
   };
   const surface = name === "entity.setMaterial";
+  const all = useRef<HTMLFieldSetElement>(null);
+  // A color has a field of its own, and it is as ready as the others.
+  useLayoutEffect(() => {
+    if (type === "color") all.current?.querySelector("input")?.focus();
+  }, [type]);
   return (
-    <fieldset data-do={name} onKeyDown={press}>
+    <fieldset ref={all} data-do={name} onKeyDown={press}>
       {type === "color" ? (
         <CellsContext value={keeps}>
           <ColorField {...{ engine, label, color, surface }} does={name} args={(color) => color} />

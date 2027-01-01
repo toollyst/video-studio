@@ -15,7 +15,9 @@ export function Vary({ vary, change, read }: Props) {
       return is !== undefined && change(to(is));
     });
   const turned = typing(turn, "angle", (turn) => ({ turn }));
-  const sized = typing(size * 100, "percent", (percent) => ({ size: percent / 100 }));
+  const sized = typing(Number((size * 100).toFixed(6)), "percent", (percent) => ({
+    size: percent / 100,
+  }));
   return (
     <p>
       Each one differs:{" "}

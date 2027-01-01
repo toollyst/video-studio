@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use kino_commands::others::{FilmAt, FilmWhere, SceneEnd, TimelineRows};
 use kino_commands::{Envelope, Refusal};
-use kino_document::{Field, Is, Json, PlacementId, PointId, Project, SceneId, ShotId};
+use kino_document::{Field, Is, Json, Path, PlacementId, PointId, Project, SceneId, ShotId};
 use kino_evaluate::{
     Beside, FilmFrames, Shown, Shows, goes_until, legs_of, marks_of, says_a_moment, scene_of,
     seen_at, seen_by, way_of,
@@ -135,7 +135,16 @@ fn marks_in(project: &Project, scene: SceneId, id: PlacementId) -> (Vec<Mark>, O
         leaves: point.and_then(leaves),
     });
     let mut all: Vec<Mark> = said.collect();
-    let [first, last] = [all.first(), all.last()].map(|is| is.map(|mark| mark.t));
+    // It looks there from a moment of the scene on, which stays when all that it does is moved.
+    let layers = motion.takes.iter().flat_map(|take| &take.layers);
+    let paths = layers.filter_map(|layer| layer.position.as_ref()?.path.as_ref());
+    let looks: Vec<Time> = paths.filter_map(Path::early_at).collect();
+    let mut does = all
+        .iter()
+        .filter(|mark| mark.point.is_some() || !looks.contains(&mark.t))
+        .map(|mark| mark.t);
+    let first = does.next();
+    let last = does.next_back().or(first);
     if points.iter().any(|point| point.t.is_none()) {
         let passed = legs_of(&project.settings.calc, &points).points;
         let passed = points.iter().zip(&passed).filter_map(|(point, is)| {

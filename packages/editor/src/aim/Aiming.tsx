@@ -30,6 +30,8 @@ type Props = {
   sight: Sight;
   tool: Tool;
   hands: Hands;
+  /** How high the ground below the camera is, as soon as that is known. */
+  ground: () => number | undefined;
   run: (command: Command) => Promise<boolean>;
   end: () => void;
 };
@@ -66,7 +68,7 @@ type Hand = { gesture: Gesture; by: string; from: Spot; way: [number, number]; p
  * Lies over what the camera sees as long as somebody aims it, and takes everything that a hand
  * does there. Without it nothing of that reaches a camera.
  */
-export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) {
+export function Aiming({ engine, camera, sight, tool, hands, ground, run, end }: Props) {
   const place = useRef<HTMLDivElement>(null);
   const hand = useRef<Hand>(undefined);
   const rests = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -145,7 +147,7 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
       const { kind } = now.gesture;
       if (kind === "around") return around(start, right, low);
       if (kind === "shift") return shifted(start, at);
-      if (kind === "nearer") return nearer(start, -low * PULL);
+      if (kind === "nearer") return nearer(start, -low * PULL, false, ground());
       if (kind === "dolly") return dollied(start, low * PULL);
       return kind === "lean" ? leaned(start, right) : turned(start, at);
     });
@@ -170,7 +172,7 @@ export function Aiming({ engine, camera, sight, tool, hands, run, end }: Props) 
     const [so] = now.way;
     now.gesture.to((start) => {
       if (isBoth) return dollied(start, so);
-      return isLens ? zoomed(start, so) : nearer(start, so, by === "through");
+      return isLens ? zoomed(start, so) : nearer(start, so, by === "through", ground());
     });
     restSoon();
   });

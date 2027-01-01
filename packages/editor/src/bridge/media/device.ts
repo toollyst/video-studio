@@ -15,16 +15,19 @@ const RESTS = 10_000;
 const AGAIN = 1000;
 /** Under this name the browser keeps how much later somebody hears than the device says. */
 const KEPT = "kopfkino-late";
+/** And under this one that nothing is to be heard. */
+const SILENT = "kopfkino-silent";
 /** Nobody hears that much later or earlier, in milliseconds. */
 export const MOST_LATE = 300;
 
 /** What somebody said about what they hear: whether, and how many milliseconds later. */
-export const ears = new Value({ on: true, late: kept() });
+export const ears = new Value({ on: kept(SILENT) === 0, late: kept(KEPT) });
 
 export function setEars({ on = ears.value.on, late = ears.value.late }): void {
   ears.value = { on, late: Math.round(late) };
   try {
     localStorage.setItem(KEPT, `${ears.value.late}`);
+    localStorage.setItem(SILENT, on ? "0" : "1");
   } catch {
     // Then it counts as long as the page is open.
   }
@@ -213,10 +216,10 @@ export class Device {
   }
 }
 
-function kept(): number {
+function kept(name: string): number {
   try {
-    const late = Number(localStorage.getItem(KEPT));
-    return Math.abs(late) <= MOST_LATE ? late : 0;
+    const is = Number(localStorage.getItem(name));
+    return Math.abs(is) <= MOST_LATE ? is : 0;
   } catch {
     return 0;
   }

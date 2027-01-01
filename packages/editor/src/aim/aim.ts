@@ -119,12 +119,14 @@ function besideOf({ right, up, back }: Sight, way: Point, normal: Point): number
 
 /**
  * Goes towards what is under the hand, or away from it, by a part of how far that is. `by` below
- * 0 is nearer, as with a wheel. It stops before it, unless it may go `through`.
+ * 0 is nearer, as with a wheel. It stops before it and above the `ground`, unless it may go
+ * `through`.
  */
 export function nearer(
   { sight, is, spot, hit, normal }: Start,
   by: number,
   through = false,
+  ground?: number,
 ): Aimed {
   const plane = { through: ahead(is, forwardOf(sight.q), NOTHING), normal: sight.back };
   const to = hit ?? meets(sight, plane, spot, Number.POSITIVE_INFINITY);
@@ -138,7 +140,12 @@ export function nearer(
   const before = Math.max(STOPS / Math.max(depth, 0.1), normal ? besideOf(sight, unit, normal) : 0);
   const least = Math.min(far, before);
   const left = through ? far - (1 - Math.exp(by * 0.001)) * Math.max(far, 1) : far * 1.001 ** by;
-  return { ...is, p: ahead(is, unit, far - (through ? left : Math.max(left, least))) };
+  const goes = far - (through ? left : Math.max(left, least));
+  // Away from something that is higher it comes down, and nobody sees the ground coming.
+  const room = is.p[1] - (ground ?? Number.NEGATIVE_INFINITY) - STOPS;
+  const down = -goes * (unit[1] ?? 0);
+  const part = !through && room >= 0 && down > room ? room / down : 1;
+  return { ...is, p: ahead(is, unit, goes * part) };
 }
 
 /** Goes around what is in the middle of the picture, and keeps looking at it. */

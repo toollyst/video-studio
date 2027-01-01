@@ -32,6 +32,16 @@ async function open(page: Page) {
   await expect(page.locator('[data-now-shot^="sh_"]')).toBeVisible();
   await expect.poll(() => says(page)).toEqual(["00:00:00:00", "00:00:02:00", "00:00:04:00"]);
 }
+test("the first point of a path is pressed beside the arrow that unfolds its row", async ({
+  page,
+}) => {
+  await open(page);
+  const first = marks(page).first();
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page).locator("[aria-expanded]")).toHaveAttribute("aria-expanded", "false");
+});
+
 /** The film shows the beginning of the scene twice then. */
 async function twice(page: Page) {
   await call(page, "shot.again", { id: AGAIN, shot: FIRST, camera: CAMERA });

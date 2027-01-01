@@ -111,6 +111,7 @@ import {
   fitted,
   type Limits,
   nearer,
+  notBelow,
   slid,
   turned,
 } from "./view/around.ts";
@@ -626,13 +627,20 @@ export function Editor() {
     const t = "t" in look ? look.t : at;
     const shot = "shot" in look ? look.shot : undefined;
     const some = isAll ? { seen: true } : { t, shot, placements };
-    const ask = { scene: inView, ...some, q: sight.q, aspect: width / height };
-    const said = await engine.ask("view.plan", ask);
+    const ask = { scene: inView, ...some, aspect: width / height };
+    const from = (q: Eye["q"]) => engine.ask("view.plan", { ...ask, q });
+    let { q } = sight;
+    let said = await from(q);
     if ("refused" in said) return said;
-    const { p, across } = said;
-    if (across !== null) {
-      lookAround((from, limits) => fitted(from, p, farFrom(across, sight), limits));
+    const above = said.across && notBelow(q, said.p, farFrom(said.across, sight), limits.current);
+    if (above && above !== q) {
+      // From there it is as wide as it is from there.
+      q = above;
+      said = await from(q);
+      if ("refused" in said) return said;
     }
+    const { p, across } = said;
+    if (across !== null) lookAround((is) => fitted(is, p, farFrom(across, sight), q));
   }
 
   /** With `through` it can go through the ground. */
@@ -1136,7 +1144,7 @@ export function Editor() {
   const limits = useLimits(
     engine,
     inView,
-    isFree ? free.at.eye : (isNear && seenFrom) || undefined,
+    isFree ? free.at.eye : ((isNear || (aims && !playing)) && seenFrom) || undefined,
     (from) => moment(n, from),
     { sight: look.camera, aspect: wide / high },
   );
@@ -1717,6 +1725,7 @@ export function Editor() {
         sight={look.camera}
         tool={aims}
         hands={hands.aim}
+        ground={() => limits.current.ground}
         run={run}
         end={() => setAims(undefined)}
       />
@@ -2165,7 +2174,7 @@ export function Editor() {
             {has("sounds") && later && (
               <Safe part="The sounds" again={tries}>
                 <later.Sounds
-                  {...{ engine, run }}
+                  {...{ engine, run, playing, stop }}
                   film={settings}
                   chosen={sound}
                   at={seen.film && startOf(n, seen.film.fps)}

@@ -187,6 +187,19 @@ test("a shot has as many frames everywhere as the engine gives it", async ({ pag
   expect(new Set(await counts(959))).toEqual(new Set([47, 48]));
 });
 
+test("Escape takes back a frame that was typed while the film plays", async ({ page }) => {
+  await page.getByRole("button", { name: "Play", exact: true }).click();
+  const frame = page.getByRole("spinbutton", { name: "Frame", exact: true });
+  const now = async () => Number(await frame.getAttribute("aria-valuenow"));
+  await expect.poll(now).toBeGreaterThan(20);
+  const was = await now();
+  await frame.fill("2");
+  await frame.press("Escape");
+  await expect.poll(now).toBeGreaterThanOrEqual(was);
+  // It did not come there by itself: that would take a second.
+  expect(await now()).toBeLessThan(was + 24);
+});
+
 test("while a film plays its timecode is always that of its frame", async ({ page }) => {
   await longer(page);
   const { time, frame } = on(page);

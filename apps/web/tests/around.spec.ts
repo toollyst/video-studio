@@ -103,7 +103,20 @@ test("all of a scene is seen from above its ground, and as large as it can be", 
   await drag("right", [0, -height * 0.2]);
   await page.keyboard.up("Shift");
   await press(page, "See all");
-  expect((await eye(page))[1]).toBeGreaterThan(0.5);
+  const once = await eye(page);
+  expect(once[1]).toBeGreaterThan(0.5);
+  // That is from another side, and it is as far away as it has to be there: from that camera on
+  // nothing changes.
+  const last = page.getByRole("list", { name: "Cameras" }).getByRole("button").last();
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await film(page);
+  await page.mouse.move(...at(0.5, 0.5));
+  await page.mouse.wheel(0, 1);
+  await expect(page.getByText("Free view")).toBeVisible();
+  await press(page, "See all");
+  const twice = await eye(page);
+  expect(twice).toEqual(once.map((x) => expect.closeTo(x, 1)));
 });
 
 test("a hand stays above the ground, moves along, and finds the way back", async ({ page }) => {

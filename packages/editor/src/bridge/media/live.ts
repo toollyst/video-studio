@@ -2,6 +2,7 @@
 // neither the page nor the engine can keep the sounds waiting.
 import type { Live } from "../../../wasm/media.js";
 import { type Course, isSame, RATE, stretches } from "./course.ts";
+import { SOFT } from "./queue.ts";
 import type { FromSpeaker, ToSpeaker } from "./speaker.worklet.ts";
 
 /** What the engine says. Whatever is not in it stays as it was. */
@@ -145,7 +146,10 @@ export class Playing {
     const mixer = this.#mixer;
     if (!mixer) return undefined;
     const all = stretches(course, after, many);
-    for (const { first, step, many } of all) {
+    const over = all.flatMap(({ leapt, step, many }) =>
+      leapt ? [{ first: leapt.first, step, many: Math.min(many, SOFT) }] : [],
+    );
+    for (const { first, step, many } of [...all, ...over]) {
       const needed = mixer.needed(first, first + step * many);
       const came = needed.map(async (hash) => {
         // One that cannot be read any more is as good as gone.
@@ -157,8 +161,17 @@ export class Playing {
     }
     const samples = new Float32Array(many * 2);
     let at = 0;
-    for (const { first, step, many } of all) {
+    for (const { first, step, many, leapt } of all) {
       samples.set(mixer.mix(first, step, many), at);
+      if (leapt) {
+        // What was heard before goes on for a moment while it fades out, or it would click.
+        const before = mixer.mix(leapt.first, step, Math.min(many, SOFT));
+        for (let n = 0; n < before.length; n++) {
+          const share = Math.min(1, (leapt.since + (n >> 1) + 1) / (SOFT + 1));
+          const is = samples[at + n] ?? 0;
+          samples[at + n] = is * share + (before[n] ?? 0) * (1 - share);
+        }
+      }
       at += many * 2;
     }
     return samples;

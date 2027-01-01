@@ -1,4 +1,5 @@
 import { Choice, Texts } from "@kopfkino/ui";
+import { useEffect, useRef } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { JobList } from "../bridge/job-list.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
@@ -22,10 +23,14 @@ type Props = {
   /** The moment of the film that is on screen. */
   at: number | undefined;
   run: (command: Command) => Promise<boolean>;
+  /** Whether a film plays, and how to stop it. */
+  playing: boolean;
+  stop: () => void;
 };
 
 /** Brings sounds into the film, says everything about the chosen one, and lets all be heard. */
-export function Sounds({ engine, film, chosen, added, jobs, at, run }: Props) {
+export function Sounds(props: Props) {
+  const { engine, film, chosen, added, jobs, at, run, playing, stop } = props;
   return (
     <Panel is="sounds" label="Sounds">
       <Do name="sound.add">Add a sound file</Do>{" "}
@@ -34,7 +39,7 @@ export function Sounds({ engine, film, chosen, added, jobs, at, run }: Props) {
           + {name}
         </Do>
       ))}
-      <Listen jobs={jobs} />
+      <Listen {...{ jobs, playing, stop }} />
       <Speakers device={engine?.device} />
       {film && <Chosen key={film.id} {...{ engine, run, chosen, added, at }} film={film.id} />}
     </Panel>
@@ -42,7 +47,12 @@ export function Sounds({ engine, film, chosen, added, jobs, at, run }: Props) {
 }
 
 /** All of the film as it was at the last press. */
-function Listen({ jobs }: Pick<Props, "jobs">) {
+function Listen({ jobs, playing, stop }: Pick<Props, "jobs" | "playing" | "stop">) {
+  const player = useRef<HTMLAudioElement>(null);
+  // Nobody wants to hear both at once, so what begins later is heard.
+  useEffect(() => {
+    if (playing) player.current?.pause();
+  }, [playing]);
   const all = useValue(jobs) ?? [];
   const mine = all.filter(({ id }) => jobs.asked(id)?.as === "listen");
   const last = mine.find(({ state }) => state === "done");
@@ -57,7 +67,15 @@ function Listen({ jobs }: Pick<Props, "jobs">) {
       {file && (
         <>
           {/* biome-ignore lint/a11y/useMediaCaption: whoever made these sounds hears them */}
-          <audio key={file.url} controls autoPlay src={file.url} aria-label="The film" />{" "}
+          <audio
+            key={file.url}
+            ref={player}
+            onPlay={stop}
+            controls
+            autoPlay
+            src={file.url}
+            aria-label="The film"
+          />{" "}
           <output>{last.made}</output>
         </>
       )}
@@ -65,7 +83,7 @@ function Listen({ jobs }: Pick<Props, "jobs">) {
   );
 }
 
-type ChosenProps = Omit<Props, "film" | "jobs"> & { film: string };
+type ChosenProps = Omit<Props, "film" | "jobs" | "playing" | "stop"> & { film: string };
 
 function Chosen({ engine, film, chosen, added, at, run }: ChosenProps) {
   const all = useSounds(engine, film);

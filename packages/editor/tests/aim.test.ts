@@ -233,3 +233,16 @@ describe("aiming", () => {
     }
   });
 });
+test("away from something high it stops above the ground, and not when it may go through", () => {
+  const up: Point = [0, 6, 0];
+  for (const by of [200, 1000, 5000]) {
+    const is = nearer(start(AT, [0.5, 0.1], up), by, false, 0);
+    expect(is.p[1]).toBeGreaterThan(0.1);
+    expect(is.p[2]).toBeGreaterThan(5);
+    expect(nearer(start(AT, [0.5, 0.1], up), by, true, 0).p[1]).toBeLessThan(is.p[1] + 1e-6);
+  }
+  expect(nearer(start(AT, [0.5, 0.1], up), 5000, false, 0).p[1]).toBeCloseTo(0.11, 4);
+  // One that is below it already can come and go.
+  const low: Aimed = { ...AT, p: [0, -1, 5] };
+  expect(nearer(start(low, [0.5, 0.1], up), 500, false, 0).p[1]).toBeLessThan(-1);
+});

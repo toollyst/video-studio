@@ -9,6 +9,7 @@ import {
   farFrom,
   fitted,
   nearer,
+  notBelow,
   pivotOf,
   slid,
   turned,
@@ -128,14 +129,13 @@ test("nobody turns around what is far behind everything", () => {
 
 test("whoever looks for all of it never ends below the ground", () => {
   const up = around(eye([0, 1.6, 6], 8, 30));
-  const is = fitted(up, [0, 2, 0], 40, { ground: 0 });
+  const is = fitted(up, [0, 2, 0], 40, notBelow(up.eye.q, [0, 2, 0], 40, { ground: 0 }));
   expect(is.eye.p[1]).toBeGreaterThan(2);
   const [x = 0, y = 0] = spotOf(sightOf(is.eye), [0, 2, 0]) ?? [];
   expect([x, y]).toEqual([expect.closeTo(0.5, 4), expect.closeTo(0.5, 4)]);
   // From above it is seen in the same direction as before.
-  expect(fitted(around(eye([0, 9, 6], -30, 30)), [0, 2, 0], 40, { ground: 0 }).eye.q).toEqual(
-    eye([0, 9, 6], -30, 30).q,
-  );
+  const { q } = eye([0, 9, 6], -30, 30);
+  expect(notBelow(q, [0, 2, 0], 40, { ground: 0 })).toBe(q);
 });
 
 test("the wheel stops where hardly anything is seen any more, and comes back from there", () => {

@@ -76,7 +76,9 @@ export function GuideChoices({ thirds, middle, safe, frames, change }: ChoicesPr
   const { ratios } = useDefaults().editor;
   const frame = (label: string, at: 0 | 1) => {
     const now = frames[at] ?? "";
-    const all = now === "" || ratios.includes(now) ? ratios : [...ratios, now];
+    // Nobody needs the same one twice.
+    const others = ratios.filter((is) => is !== frames[1 - at]);
+    const all = now === "" || others.includes(now) ? others : [...others, now];
     return (
       <Choice
         label={label}

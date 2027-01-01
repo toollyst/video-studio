@@ -174,6 +174,8 @@ test("it goes on again and again without a hole, also while the engine is busy",
   expect(is.samples.length).toBeGreaterThan(6 * RATE);
   const wrong = [];
   for (let n = SOFT; n < is.samples.length; n++) {
+    // Where it begins anew it comes softly, so that it does not click.
+    if (n % FILM < SOFT) continue;
     if (is.samples[n] !== (samples[n % FILM] ?? 0)) wrong.push(n);
   }
   expect(wrong.slice(0, 5)).toEqual([]);
@@ -251,4 +253,27 @@ test("what somebody does while it plays is heard at once", async ({ page }) => {
   await page.evaluate(() => (Reflect.get(window, "context") as AudioContext).close());
   await forget();
   await expect.poll(isLoud, { timeout: 5000 }).toBe(true);
+});
+
+test("the film and its player are never heard together, and silent stays silent", async ({
+  page,
+}) => {
+  await open(page, noise(3).file);
+  await page.getByRole("button", { name: "Listen" }).click();
+  const player = page.getByLabel("The film", { exact: true });
+  const isPaused = () => player.evaluate((is: HTMLAudioElement) => is.paused);
+  await expect.poll(isPaused).toBe(false);
+  await play(page, "Play");
+  await expect.poll(isPaused).toBe(true);
+  await player.evaluate((is: HTMLAudioElement) => is.play());
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  expect(await isPaused()).toBe(false);
+
+  const sound = page.locator('[data-do="play.setSound"][aria-pressed]');
+  const isOn = (is: string) => expect(sound).toHaveAttribute("aria-pressed", is);
+  await isOn("true");
+  await sound.click();
+  await isOn("false");
+  await page.reload();
+  await isOn("false");
 });

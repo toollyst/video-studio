@@ -253,7 +253,7 @@ function Inside(props: Props) {
         />
         {now}
       </Wide>
-      <Whole {...{ scene, film }} first={last.rows[0]?.scene} />{" "}
+      <Whole {...{ outline, scene, film }} first={last.rows[0]?.scene} />{" "}
       <Do name="view.setSnap" given={{ moments: !snaps }} aria-pressed={snaps}>
         Meet other moments
       </Do>
@@ -263,13 +263,16 @@ function Inside(props: Props) {
 
 /** Goes to all of a scene and back to the film. */
 function Whole({
+  outline,
   scene,
   film,
   first,
-}: Pick<Props, "scene" | "film"> & { first: string | undefined }) {
+}: Pick<Props, "outline" | "scene" | "film"> & { first: string | undefined }) {
   if (scene) {
+    const isEmpty = !outline.shots.some((shot) => shot.film === film.id && !shot.off);
+    const off = isEmpty ? "No shot of this film is shown yet" : undefined;
     return (
-      <Do name="view.scene" given={{ id: film.id }} data-whole>
+      <Do name="view.scene" given={{ id: film.id }} off={off} data-whole>
         Back to the film
       </Do>
     );

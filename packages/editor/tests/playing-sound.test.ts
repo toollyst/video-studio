@@ -50,6 +50,26 @@ test("what nobody hears is no change", () => {
   expect([isSame(plays, undefined), isSame(undefined, undefined)]).toEqual([false, true]);
 });
 
+test("where it begins anew, what was heard before goes on for a moment", () => {
+  const leaps = (is: Partial<Course>, many: number, after = 0) =>
+    stretches({ ...course, ...is }, after, many).map(({ leapt }) => leapt);
+  const again: [number, number] = [1000, 3000];
+  expect(leaps({ again, from: 1000 }, 5000)).toEqual([
+    undefined,
+    { first: 3000, since: 0 },
+    { first: 3000, since: 0 },
+  ]);
+  // Also when a piece begins in the middle of that, and not later.
+  expect(leaps({ again, from: 1000 }, 10, 2100)).toEqual([{ first: 3100, since: 100 }]);
+  expect(leaps({ again, from: 1000 }, 10, 2000 + SOFT)).toEqual([undefined]);
+  expect(leaps({ again, from: 3000, speed: -1 }, 2001)).toEqual([
+    undefined,
+    { first: 999, since: 0 },
+  ]);
+  // From behind the part it goes to the end of the film first.
+  expect(leaps({ again, from: 4000, end: 5000 }, 1001)[1]).toEqual({ first: 5000, since: 0 });
+});
+
 /** The same number on both sides, so many times. */
 const loud = (many: number, is = 1) => new Float32Array(many * 2).fill(is);
 function take(queue: Queue, now: number, many: number): number[] {
@@ -177,6 +197,16 @@ test("a film is ready before it begins, and nothing of its beginning is lost", a
     Array.from({ length: RATE - 480 - SOFT }, (_, n) => n + SOFT + 0.25),
   );
   expect(queue.missing).toBe(0);
+});
+
+test("a part that is heard again and again does not click", async () => {
+  const { playing: it, line, goes } = playing();
+  const again: [number, number] = [RATE, RATE * 1.5];
+  const plays = { ...course, from: RATE, again, end: RATE * 60 };
+  it.hear({ speaker: line, list: new Uint8Array([0]), course: plays });
+  const all = (await goes(RATE * 2)).slice(RATE / 10);
+  const steps = all.slice(1).map((is, n) => Math.abs(is - (all[n] ?? 0)));
+  expect(Math.max(...steps)).toBeLessThan((RATE / 2 / SOFT) * 1.02);
 });
 
 test("a change is heard at the next moment that is not mixed yet", async () => {

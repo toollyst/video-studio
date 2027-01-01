@@ -59,6 +59,40 @@ fn with_path() -> World {
     world
 }
 
+/// From when on it looks along its path is a moment of the scene, and pulling the bar leaves it.
+#[test]
+fn the_bar_does_not_promise_from_when_on_something_looks_along_its_path() {
+    let mut world = World::new();
+    let points = [(1, 0.0), (3, 4.0)].map(|(t, x)| (Some(t * SECOND), [x, 0.0, 0.0]));
+    world.path(BOX, &points);
+    let id = world.id(BOX);
+    let looks = format!(r#"{{"placement":"{id}","kind":"along","early":"here","t":0}}"#);
+    world.run("motion.setFacing", &looks);
+    let args = format!(r#"{{"film":"{}"}}"#, film(&world));
+    let seen = |world: &mut World| {
+        let said = world.ask("timeline.rows", &args);
+        let row = list(get(&said, "rows"))[0].clone();
+        let bars: Vec<i64> = list(&list(get(&row, "bars"))[0])
+            .iter()
+            .map(whole)
+            .collect();
+        let marks = list(get(&row, "marks"))
+            .iter()
+            .map(|is| whole(get(is, "at")));
+        (bars, marks.collect::<Vec<_>>())
+    };
+    let (bar, marks) = seen(&mut world);
+    assert_eq!(bar, [SECOND, 3 * SECOND]);
+    assert_eq!(marks, [0, SECOND, 3 * SECOND]);
+    world.run(
+        "motion.shift",
+        &format!(r#"{{"placement":"{id}","by":{}}}"#, SECOND / 2),
+    );
+    let (bar, marks) = seen(&mut world);
+    assert_eq!(bar, [3 * SECOND / 2, 7 * SECOND / 2]);
+    assert_eq!(marks, [0, 3 * SECOND / 2, 7 * SECOND / 2]);
+}
+
 fn set_time(world: &World, when: &str) -> String {
     let point = format!("pt_{:026}", 1);
     let id = world.id(BOX);

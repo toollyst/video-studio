@@ -646,6 +646,36 @@ test("what does not fit is said where it was typed, and does nothing", async ({ 
   await expect(page.getByRole("button", { name: "Restart" })).toHaveCount(0);
 });
 
+test("what only has things that can be left out asks for them too", async ({ page }) => {
+  await open(page);
+  const begins = async (name: string) => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await input(page).fill(name);
+    await page.keyboard.press("Enter");
+  };
+  await begins("Choose the part to repeat");
+  await answer(page, "1s", "2s");
+  await isGone(page);
+  await expect(page.getByRole("button", { name: "Whole film", exact: true })).toBeVisible();
+  await begins("Choose the quality on screen");
+  await answer(page, "fast");
+  await isGone(page);
+  await begins("Make each one differ");
+  await answer(page, "size", "0.07");
+  await isGone(page);
+  await page.locator("[data-room=place]").click();
+  await expect(page.locator('input[data-do="placement.vary"]').nth(1)).toHaveValue("7");
+
+  // A color is as ready as a text.
+  await row(page, "Box").click();
+  await begins("Change the material of an entity");
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await isGone(page);
+  await begins("Go along with a marker");
+  await expect(says(page)).toHaveText("Which marker? There is none yet");
+});
+
 test("a time that is none is asked for again, also when the next thing is asked", async ({
   page,
 }) => {

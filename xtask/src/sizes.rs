@@ -305,7 +305,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // What people found in the plan, the timeline and while looking around took 3.
 // The same took 3 here.
 // Photos took 35, of which the panel and what writes a JPG are fetched later.
-const EVERYTHING_KB: usize = 2669;
+const EVERYTHING_KB: usize = 2671;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

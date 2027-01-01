@@ -163,26 +163,24 @@ export function slid(
 /** From so far away all is seen that is in a plan of this width, in the same direction. */
 export const farFrom = (across: number, { right }: Sight) => across / (2 * Math.hypot(...right));
 
-/**
- * So that all of that is in the picture. What is nearer than its middle is larger. It is seen in
- * the same direction, or from a little above when that would be from below the ground.
- */
-export function fitted(
-  { eye }: Around,
+/** So that all of that is in the picture, in this direction. What is nearer is larger. */
+export function fitted({ eye }: Around, middle: Point, far: number, q = eye.q): Around {
+  const back = behind(far);
+  return { eye: { ...eye, q, p: ahead(middle, q, -back) }, middle, far: back };
+}
+
+const behind = (far: number) => far * 1.2 + NEAREST;
+
+/** In this direction, or from a little above when that would be from below the ground. */
+export function notBelow(
+  q: Eye["q"],
   middle: Point,
   far: number,
-  { ground = Number.NEGATIVE_INFINITY }: Limits = {},
-): Around {
-  const back = far * 1.2 + NEAREST;
-  const from = (q: Eye["q"]) => ({
-    eye: { ...eye, q, p: ahead(middle, q, -back) },
-    middle,
-    far: back,
-  });
-  const is = from(eye.q);
-  if (is.eye.p[1] >= ground + NEAREST) return is;
+  { ground = Number.NEGATIVE_INFINITY }: Limits,
+): Eye["q"] {
+  if (ahead(middle, q, -behind(far))[1] >= ground + NEAREST) return q;
   const [down = 0] = defaults.value.editor.start.turn;
-  return from(turnOf([down, anglesOf(eye.q)[1], 0]));
+  return turnOf([down, anglesOf(q)[1], 0]);
 }
 
 let begun: { of: Defaults["editor"]["start"]; eye: Eye } | undefined;

@@ -139,8 +139,8 @@ export function FilmBar(props: FilmBarProps) {
           if (key === "Escape" && typed && kept !== undefined) {
             event.preventDefault();
             setTyped(undefined);
-            // One that plays has left that place anyway.
-            if (!playing) go(within(typed.from));
+            // One that plays goes on from there.
+            go(within(typed.from));
           }
         }}
         onBlur={() => setTyped(undefined)}

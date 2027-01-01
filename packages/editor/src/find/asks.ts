@@ -207,6 +207,23 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   ...Object.fromEntries(Object.keys(BY_ITSELF).map((name) => [name, () => []])),
   "film.setGrade": which("film.setGrade"),
   "view.look": which("view.look"),
+  "export.how": which("export.how"),
+  "view.quality": ({ now }) => {
+    const sets = Object.keys(defaults.value.quality.sets);
+    return [pick("quality", "How well", words(sets), now["view.quality"])];
+  },
+  "view.unfold": (here) => {
+    const these = here.outline?.placements.filter(({ scene }) => scene === here.scene) ?? [];
+    const all = here.outline ? numbered(here.outline, these) : [];
+    const as = (id: string) => id || undefined;
+    const usual = meant(here).placement?.id ?? "";
+    return [pick("placement", "Whose row", [["", "The cameras"], ...all], usual, as)];
+  },
+  "placement.vary": which("placement.vary"),
+  "plan.pan": which("plan.pan"),
+  "plan.turn": which("plan.turn"),
+  "plan.cut": () => [{ arg: "height", label: "Above how many meters", type: "number" }],
+  "play.setRange": () => [inTime("from", "From when on"), inTime("to", "Until when")],
   "entity.setSourceInfo": which("entity.setSourceInfo"),
   "help.show": anyName,
   "all.choose": anyName,

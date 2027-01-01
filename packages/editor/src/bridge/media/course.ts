@@ -1,4 +1,5 @@
 // Which samples of a film are heard when, as long as it plays.
+import { SOFT } from "./queue.ts";
 
 /** So many samples are in a second, of every film and of the sound device. */
 export const RATE = 48_000;
@@ -18,8 +19,16 @@ export type Course = {
   end: number;
 };
 
-/** So `many` samples in a row: the first one, and how far each is from the one before. */
-export type Stretch = { first: number; step: number; many: number };
+/**
+ * So `many` samples in a row: the first one, and how far each is from the one before. Right after
+ * a leap also where it would have gone on without one, and how many were heard since.
+ */
+export type Stretch = {
+  first: number;
+  step: number;
+  many: number;
+  leapt?: { first: number; since: number };
+};
 
 /** What is heard from so many samples after the beginning on, in stretches without a leap. */
 export function stretches(course: Omit<Course, "device">, after: number, many: number): Stretch[] {
@@ -28,6 +37,7 @@ export function stretches(course: Omit<Course, "device">, after: number, many: n
   for (let left = many, at = after; left > 0; ) {
     const passed = at * step;
     let [first, until] = [from + passed, Number.POSITIVE_INFINITY * Math.sign(step)];
+    let leap: { since: number; back: number } | undefined;
     if (again) {
       const [a, b] = again;
       const long = b - a;
@@ -36,15 +46,21 @@ export function stretches(course: Omit<Course, "device">, after: number, many: n
       const over = (first - stop) * Math.sign(step);
       const turns = Math.floor(over / long);
       if (over < 0) until = stop;
-      else if (step > 0) [first, until] = [a + over - turns * long, b];
-      else [first, until] = [b - over + turns * long, a];
+      else {
+        const into = over - turns * long;
+        [first, until] = step > 0 ? [a + into, b] : [b - into, a];
+        const before = turns > 0 ? until : stop;
+        leap = { since: into / Math.abs(step), back: before - (step > 0 ? a : b) };
+      }
     }
     // At least one, whatever is lost behind the point.
     const fits = Math.max(1, Math.ceil((until - first) / step - 1e-6));
     const now = Math.min(left, fits);
     // With these there is nothing between two samples. Whoever goes back hears the one before.
     if (Math.abs(step) === 1) first = Math.round(first) - (step < 0 ? 1 : 0);
-    all.push({ first, step, many: now });
+    const leapt = leap &&
+      leap.since < SOFT && { first: first + Math.round(leap.back), since: leap.since };
+    all.push({ first, step, many: now, ...(leapt && { leapt }) });
     at += now;
     left -= now;
   }
