@@ -3,10 +3,14 @@
 use kino_document::{Body, Length};
 use kino_frame::MeshKey;
 use kino_math::Time;
-use kino_mesh::{Drawn, Model};
+use kino_mesh::{Drawn, Mesh, Model};
 
 use crate::layers::drawn::from_0;
 use crate::scene::now;
+
+/// How long a cell of a wide ground is, in metres, and how many there are to a side at most.
+const CELL: f64 = 100.0;
+const MOST_CELLS: f64 = 64.0;
 
 /// Which one it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +140,19 @@ impl Shape {
     pub fn drawn(self) -> Drawn {
         let size = self.size.map(|x| x.max(1e-9));
         Self { size, ..self }.model().draw(0)
+    }
+
+    /// The same as a graphics card gets it. A wide ground is cut into cells: in a triangle of
+    /// several kilometres a place right in front of the camera is told too far beside where it is,
+    /// and lies in its own shadow.
+    #[must_use]
+    pub fn mesh(self) -> Mesh {
+        let [wide, _, deep] = self.size;
+        let cells = [wide, deep].map(|x| (x / CELL).ceil().clamp(1.0, MOST_CELLS) as u32);
+        if self.form == Form::Plane && cells != [1; 2] {
+            return kino_mesh::plane_of([wide, deep].map(|x| x as f32), cells);
+        }
+        self.drawn().mesh
     }
 
     /// Where the middle of the box around it is, seen from its origin.

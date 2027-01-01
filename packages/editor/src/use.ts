@@ -74,6 +74,29 @@ export function useWatchEach<Name extends keyof Answers>(
   return useSyncExternalStore(all.subscribe, all.now);
 }
 
+type Of<Name extends keyof Answers> = Answers[Name] | undefined;
+
+/**
+ * What is in the project, and the frames of its films. When another one is opened, the one before
+ * stays until both are known, so that nothing on the page goes away for a moment and moves what
+ * is below it. The second says whether another one is on its way.
+ */
+export function useProjectSeen(
+  engine: Engine | undefined,
+): [[Of<"project.outline">, Of<"film.frames">[]], boolean] {
+  const outline = useWatch(engine, "project.outline");
+  const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
+  const frames = useWatchEach(engine, "film.frames", films);
+  const [last, setLast] = useState({ engine, outline, frames });
+  const had = (id: string) => last.outline?.films.some((film) => film.id === id);
+  const isOther = outline && last.outline && !outline.films.some(({ id }) => had(id));
+  const isComing = !!isOther && last.engine === engine && frames.includes(undefined);
+  if (!isComing && (last.outline !== outline || last.frames !== frames || last.engine !== engine)) {
+    setLast({ engine, outline, frames });
+  }
+  return [isComing ? [last.outline, last.frames] : [outline, frames], isComing];
+}
+
 const seen = new WeakMap<Element, (is: boolean) => void>();
 /** One for each window looks at everything in there. */
 const looking = new WeakMap<Window, IntersectionObserver>();

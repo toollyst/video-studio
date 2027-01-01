@@ -145,6 +145,8 @@ struct Stay {
     ends: [i64; 2],
     /// The moment of the scene with which it begins.
     begins: i64,
+    /// Whether its scene goes backwards there. What is heard never does.
+    is_back: bool,
     /// When the film goes on to another scene, and the end of the shot after that.
     leaves: [i64; 2],
 }
@@ -186,6 +188,7 @@ impl<'a> Hearing<'a> {
 
     fn visits(&self, scene: SceneId) -> Visits<'a> {
         let shots = self.frames.shots.iter().enumerate();
+        let soon = self.frames.rate.start_of(1);
         let stays = shots.filter_map(|(number, is)| {
             let (_, shot) = self.project.shots.get(&is.shot)?;
             let is_here = scene_of(self.project, shot) == Some(scene) && is.frames > 0;
@@ -194,6 +197,7 @@ impl<'a> Hearing<'a> {
                 number,
                 ends: self.ends(number),
                 begins: scene_time(shot, NO_TIME).flicks(),
+                is_back: scene_time(shot, soon) < scene_time(shot, NO_TIME),
                 leaves: [0; 2],
             })
         });
@@ -230,7 +234,8 @@ impl<'a> Hearing<'a> {
 
     /// A sound that goes along with the moment `t` of a scene. It begins wherever that is seen.
     /// When the next shot shows it once more it is the same sound, as long as that goes on. And
-    /// when a shot begins in the middle of it, the middle is what is heard.
+    /// when a shot begins in the middle of it, the middle is what is heard, unless that shot goes
+    /// back to where the sound begins: then it is heard from there on.
     fn in_scene(&self, sound: &Sound, scene: SceneId, t: Time) -> Vec<Ring> {
         let mut visits = self.visits.borrow_mut();
         let visits = visits.entry(scene).or_insert_with(|| self.visits(scene));
@@ -246,11 +251,12 @@ impl<'a> Hearing<'a> {
             let mut its = shown.iter().filter(|shown| shown.shot == shot).peekable();
             let is_first = its.peek().is_some_and(|is| is.from.flicks() <= ends[0]);
             let over = stay.begins.saturating_sub(t.flicks());
+            let is_to_come = stay.is_back && its.peek().is_some();
             let goes_on = |rings: &[Ring], at: i64| {
                 let last = rings.last();
                 last.is_some_and(|ring| ring.end.is_none_or(|end| end.flicks() > at))
             };
-            let is_in = over > 0 && sound.len.is_none_or(|len| over < len.flicks());
+            let is_in = over > 0 && !is_to_come && sound.len.is_none_or(|len| over < len.flicks());
             if is_in && !is_first && !goes_on(&rings, ends[0]) {
                 rings.push(Ring::from(sound, shot, ends[0], over, leaves));
                 from_its_moment = false;

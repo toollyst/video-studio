@@ -194,6 +194,13 @@ fn a_shot_that_is_slow_or_goes_back_changes_only_when_it_begins() {
     let all = [[6.0, 10.0, 0.0], [10.0, 11.0, 2.0], [11.0, 15.0, 0.0]];
     assert_eq!(heard(&world.project, 2)[..1], all[..1]);
     assert_eq!(heard(&world.project, 2)[1..], all[2..]);
+    // Going back to where it begins, the middle of it is not heard before. What began long
+    // before all that is seen is.
+    let mut back = film_of(&[(1, 0.0, 2.0, USUAL), (0, 5.0, 3.0, Speed(-1, 1))]);
+    put(&mut back, 1, "scene", &scene(0).to_string(), 3.0, 4.0);
+    assert_eq!(heard(&back.project, 1), [[4.0, 8.0, 0.0]]);
+    put(&mut back, 2, "scene", &scene(0).to_string(), -10.0, 60.0);
+    assert_eq!(heard(&back.project, 2), [[2.0, 47.0, 15.0]]);
     // Moved in the slow one it is under the hand all the same.
     let args = format!(r#"{{"clip":"{}","t":{}}}"#, id(1), t(5.0));
     run(&mut world, "audio.setClip", &args);

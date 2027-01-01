@@ -108,7 +108,7 @@ impl Engine {
         });
         let ghosts = all.into_iter().map(|(then, ghost)| {
             for (key, shape) in then.all_shapes() {
-                self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
+                self.meshes.need(&self.gpu, *key, || shape.mesh());
             }
             ghost
         });

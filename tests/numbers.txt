@@ -73,6 +73,7 @@ crates/kino_evaluate/src/layers/bake.rs | * | precision | how finely a movement 
 crates/kino_evaluate/src/look/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
 crates/kino_evaluate/src/look/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up
 crates/kino_evaluate/src/differs.rs | MOST | budget | how often a scene is looked at
+crates/kino_evaluate/src/look/shape.rs | CELL MOST_CELLS | precision | in triangles of several kilometres a place is told beside where it is
 crates/kino_evaluate/src/way/facing.rs | LEVEL AROUND | fact | not turned, and turned around
 crates/kino_evaluate/src/way/facing.rs | STEEP A_LITTLE STRAIGHT STEPS | precision | how the way ahead of something is found where its path turns
 crates/kino_evaluate/src/layers/fit.rs | * | precision | how near keys come to what was before

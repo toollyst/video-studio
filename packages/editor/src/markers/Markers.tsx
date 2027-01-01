@@ -44,7 +44,7 @@ function All({ engine, film, chosen, at, run }: AllProps) {
           <ul aria-label="Lost markers">{lost.map(row)}</ul>
         </>
       )}
-      {one && <One key={one.marker} {...{ engine, run, all, at }} is={one} />}
+      {one && <One key={one.marker} {...{ engine, run, all, at }} film={film.id} is={one} />}
     </>
   );
 }
@@ -81,7 +81,8 @@ function One({
   is,
   all,
   at: now,
-}: Omit<AllProps, "chosen" | "film"> & { is: Marker; all: Marker[] }) {
+  film,
+}: Omit<AllProps, "chosen" | "film"> & { film: string; is: Marker; all: Marker[] }) {
   const { marker, to, of, at, after, moves, lost } = is;
   const set = (args: object) => run({ name: "marker.set", args: { marker, ...args } });
   const goes: [string, string][] = [
@@ -90,7 +91,8 @@ function One({
       .filter((one) => one.marker !== marker)
       .map((one): [string, string] => [one.marker, `the marker ${nameOf(one)}`]),
   ];
-  const goesWith = to === "marker" ? (of ?? to) : to;
+  // What is gone is none of them, so that each can be chosen once more.
+  const goesWith = lost ? "gone" : to === "marker" ? (of ?? to) : to;
   const [first] = at;
   const isIn = first !== undefined;
   return (
@@ -120,7 +122,7 @@ function One({
           choose={(id) => {
             const to = id.startsWith("mk_") ? { to: "marker", of: id } : { to: id };
             // One that is nowhere in the film comes to where somebody is.
-            set(isIn || now === undefined ? to : { ...to, t: now });
+            set(isIn || now === undefined ? to : { ...to, t: now, film });
           }}
         />{" "}
         {isIn ? (
@@ -129,7 +131,7 @@ function One({
             labels={["Moment"]}
             values={[first]}
             does="marker.set"
-            args={([t = 0]) => ({ marker, t })}
+            args={([t = 0]) => ({ marker, t, film })}
           />
         ) : (
           <Numbers

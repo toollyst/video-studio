@@ -66,8 +66,8 @@ export function Flags(props: Props) {
         const come = altKey && shiftKey ? undefined : meet(by, [one.at], others, reach, film.fps);
         const to = Math.min(Math.max(come?.at ?? Math.round(one.at + by), 0), whole);
         setHeld({ ...one, at: to });
-        const when = scene ? { at: is.after + to - one.at } : { t: to };
-        its.update({ marker: is.marker, ...when });
+        const when = scene ? { at: is.after + to - one.at } : { t: to, film: film.id };
+        its.update({ marker: is.marker, ...when, nearest: true });
       },
       commit: end("commit"),
       cancel: end("cancel"),
@@ -77,7 +77,14 @@ export function Flags(props: Props) {
   // One that a hand has stays in it, also when the film shows it elsewhere for now.
   const rest = every.filter(({ id, at }) => id !== held?.id && at >= from && at <= to);
   const seen = held ? [...rest, held] : rest;
-  if (seen.length === 0 || whole <= 0) return null;
+  // Its place stays, so that nothing below moves away from a hand when the first one comes.
+  if (seen.length === 0 || whole <= 0) {
+    return (
+      <Wide>
+        <div className="flags" />
+      </Wide>
+    );
+  }
   return (
     <Wide>
       {/* biome-ignore lint/a11y/useSemanticElements: it is no list of fields */}

@@ -56,6 +56,8 @@ define! {
         name: Option<Called>,
         /// The moment of the film at which it is from now on.
         t: Option<Time> => ["705600000"],
+        /// Of which film `t` is a moment. Without it of the one in which the marker was made.
+        film: Option<FilmId>,
         /// What it goes along with from now on.
         to: Option<String> where ["film", "shot", "scene", "marker"],
         /// Which shot, scene or marker that is. Without it the shot, or the scene, that is seen
@@ -63,6 +65,9 @@ define! {
         of: Option<String> => ["\"sh_…\""],
         /// Instead of `t` how long after the beginning of that it is.
         at: Option<Time>,
+        /// Whether it goes as far as what goes along with it can when something is in the way,
+        /// instead of not at all.
+        nearest: Option<bool>,
         /// Its color, or `null` for the usual one.
         color: Option<OrNull<Json>> => [r#"{"space":"srgb","v":[1,0.6,0.2]}"#],
         /// What somebody has to say about it.
@@ -275,9 +280,10 @@ fn add_marker(work: &mut Work, args: AddMarker) -> Done {
 }
 
 fn set_marker(work: &mut Work, args: SetMarker) -> Done {
-    let (film, at, is) = marker(work, args.marker)?;
+    let (own, at, is) = marker(work, args.marker)?;
     no_two(args.t, args.at)?;
-    let was = in_scenes(work.project);
+    let film = args.film.unwrap_or(own);
+    work.film(film)?;
     let new = args.to.is_some() || args.of.is_some();
     // A shot or a scene that nobody named again is the one that is seen where it goes.
     let kept = is.anchor.of.as_deref().filter(|_| is.anchor.to == "marker");
@@ -298,6 +304,11 @@ fn set_marker(work: &mut Work, args: SetMarker) -> Done {
     } else if new || args.t.is_some() {
         let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
         let now = match args.t {
+            // At the end of the film nothing is seen any more.
+            Some(t) if args.nearest == Some(true) && to[0] != Some("film") => {
+                let last = frames.rate.start_of((frames.frames - 1).max(0));
+                at_moment(work, &frames, t.min(last))
+            }
             Some(t) => at_moment(work, &frames, t),
             None => {
                 let mut now = Anchors::of(work.project, film, &frames).at(&is.anchor, film);
@@ -308,6 +319,11 @@ fn set_marker(work: &mut Work, args: SetMarker) -> Done {
             }
         };
         let to = if new { to } else { [to[0], kept] };
+        if film != own && matches!(to[0], Some("film" | "shot")) {
+            let why = "it belongs to another film, and can only go along with that one's shots";
+            let fix = "let it go along with the scene, or change it in its own film";
+            return Err(Refusal::bad(why).fix(fix));
+        }
         Some(attached(work, film, &frames, to, &now)?)
     } else {
         None
@@ -321,11 +337,53 @@ fn set_marker(work: &mut Work, args: SetMarker) -> Done {
     if let Some(color) = a_color(args.color)? {
         work.set(at, &[Step::Field("color")], &color)?;
     }
-    if let Some(anchor) = anchor {
-        work.set(at, &[ANCHOR], &anchor)?;
-        carry(work, &was)?;
+    match anchor {
+        Some(anchor) if args.nearest == Some(true) => {
+            let anchor = as_far(work, at, &is.anchor, anchor);
+            take_to(work, at, &anchor)
+        }
+        Some(anchor) => take_to(work, at, &anchor),
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// Attaches a marker to this, and takes along what goes with it.
+fn take_to(work: &mut Work, at: Place, anchor: &Anchor) -> Done {
+    let was = in_scenes(work.project);
+    work.set(at, &[ANCHOR], anchor)?;
+    carry(work, &was)
+}
+
+/// What is nearest to `to` on the way there from where the marker `is`, so that all that goes
+/// along with it can come there too. It is the same whatever was tried before.
+fn as_far(work: &Work, at: Place, is: &Anchor, to: Anchor) -> Anchor {
+    let fits = |anchor: &Anchor| {
+        let mut project = work.project.clone();
+        let mut trial = Work::new(&mut project, work.seen);
+        let done = take_to(&mut trial, at, anchor).and_then(|()| settle(&mut trial));
+        done.and_then(|()| trial.check()).is_ok()
+    };
+    // On the way to something else there is nothing.
+    if (&is.to, &is.of) != (&to.to, &to.of) || fits(&to) {
+        return to;
+    }
+    let (mut near, mut far) = (is.offset.flicks(), to.offset.flicks());
+    while near.abs_diff(far) > BRIEF.unsigned_abs() {
+        let offset = near.midpoint(far);
+        let between = Anchor {
+            offset: Time::from_flicks(offset),
+            ..to.clone()
+        };
+        if fits(&between) {
+            near = offset;
+        } else {
+            far = offset;
+        }
+    }
+    Anchor {
+        offset: Time::from_flicks(near),
+        ..to
+    }
 }
 
 fn delete_marker(work: &mut Work, DeleteMarker { marker: id }: DeleteMarker) -> Done {

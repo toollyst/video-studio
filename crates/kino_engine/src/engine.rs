@@ -809,7 +809,7 @@ impl Engine {
         *done = first.saturating_add(many).min(all);
         // Others can have been drawn since.
         for (key, shape) in frame.is.at.all_shapes() {
-            self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
+            self.meshes.need(&self.gpu, *key, || shape.mesh());
         }
         gpu.go_on(picture, &mut |view| {
             for n in first..*done {
@@ -956,7 +956,7 @@ impl Engine {
     /// The same for one that is drawn together with the one before.
     fn ready_too(&mut self, all: &mut SceneMoment, is_scene: bool) {
         for (key, shape) in all.all_shapes() {
-            self.meshes.need(&self.gpu, *key, || shape.drawn().mesh);
+            self.meshes.need(&self.gpu, *key, || shape.mesh());
         }
         if is_scene {
             let shines = all.hour.as_ref().map(Hour::shines);

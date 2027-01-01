@@ -52,6 +52,11 @@ test("what somebody says is so from then on, also the next time", async ({ page 
   await page.getByRole("button", { name: "editor/shots/first as at first" }).click();
   await expect(page.getByLabel("editor/shots/first", { exact: true })).toHaveValue("10");
   await enter(page, "editor/shots/first", "4");
+  const all = page.getByRole("button", { name: "All as at first", exact: true });
+  await expect(all).toBeEnabled();
+  await enter(page, "editor/shots/first", "10");
+  await expect(all).toBeDisabled();
+  await enter(page, "editor/shots/first", "4");
   expect(await firstShot(page)).toBe(4);
 });
 

@@ -339,6 +339,17 @@ fn points_and_keys_go_along_with_a_marker_of_their_scene() {
     let why = world.run("marker.set", &to(&format!(r#""at":{}"#, 90 * SECOND)));
     assert_eq!(why.unwrap_err().code, Code::TimeOrder);
     assert!(world.project.to_files() == before);
+    // Or all of them as far as they can, which is the same from wherever it was pulled.
+    let far = |at: i64| format!(r#"{},"nearest":true"#, format_args!(r#""at":{at}"#));
+    run(&mut world, "marker.set", &to(&far(90 * SECOND)));
+    let once = moments(&world);
+    assert!(once[0].0 > now[0].0 && once.iter().all(|(t, there)| Some(*t) == *there));
+    run(&mut world, "marker.set", &to(&far(80 * SECOND)));
+    let again = moments(&world);
+    assert!((again[0].0 - once[0].0).abs() <= SECOND / 1000);
+    run(&mut world, "history.undo", "{}");
+    run(&mut world, "history.undo", "{}");
+    assert!(world.project.to_files() == before);
     // Another clock.
     let clock = format!(r#"{{"placement":"{ball}","rate":[2,1],"shift":{SECOND}}}"#);
     run(&mut world, "clock.set", &clock);
@@ -384,4 +395,40 @@ fn points_and_keys_go_along_with_a_marker_of_their_scene() {
     );
     run(&mut world, "motion.goWith", &none);
     assert_eq!(moments(&world).len(), 3);
+}
+
+/// Two films show one scene: what a hand does in one of them is about that one.
+#[test]
+fn a_moment_is_one_of_the_film_that_somebody_says() {
+    let mut world = World::new();
+    add(&mut world, 1, &format!(r#""t":{SECOND},"to":"scene""#));
+    let own = film(&world.project);
+    let at = found(&world.project, 1).scene.unwrap();
+    let other = FilmId::new(77, [7; 10]);
+    let mut again = world.project.films[&own].clone();
+    again.id = other;
+    world.project.films.insert(other, again);
+    // It shows the scene from the beginning on, after three seconds of it.
+    let shot = world.project.shots.values().next().unwrap().1.clone();
+    for n in 0..2 {
+        let mut is = shot.clone();
+        is.id = ShotId::new(700 + n, [7; 10]);
+        is.time = Vec::new();
+        is.length = t([3, 6][n as usize] * SECOND);
+        is.order = kino_document::Order::between(None, None).unwrap();
+        if n == 1 {
+            is.order = kino_document::Order::between(Some(&is.order), None).unwrap();
+        }
+        world.project.shots.insert(is.id, (other, is));
+    }
+    let to = |more: &str| format!(r#"{{"marker":"{}","film":"{other}",{more}}}"#, id(1));
+    run(
+        &mut world,
+        "marker.set",
+        &to(&format!(r#""t":{}"#, 5 * SECOND)),
+    );
+    let now = found(&world.project, 1).scene.unwrap();
+    assert_eq!(now, (at.0, t(2 * SECOND)));
+    let why = world.run("marker.set", &to(r#""to":"film","t":0"#));
+    assert!(why.unwrap_err().say.contains("another film"));
 }

@@ -21,6 +21,8 @@ export function entered(
   return event.key === key && !event.isComposing && event.keyCode !== 229;
 }
 
+/** Whether it was done, and whether that is what was there already. */
+export type Sent = boolean | "same";
 type Typing = HTMLInputElement | HTMLTextAreaElement;
 export type Typed = {
   text: string;
@@ -28,7 +30,7 @@ export type Typed = {
   over: (string | undefined)[];
   field: Typing;
   /** `alone` is whether Alt was held with Enter. */
-  send: (text: string, alone: boolean) => Promise<boolean>;
+  send: (text: string, alone: boolean) => Promise<Sent>;
   /** It was sent and done, and only stays until what is there is asked for again. */
   done?: boolean;
 };
@@ -36,7 +38,7 @@ export type Typed = {
 const ANSWERED = 1000;
 
 /** What was typed and is on its way, also when it still waits for what was typed before it. */
-const underway = new Set<Promise<boolean>>();
+const underway = new Set<Promise<Sent>>();
 /** When all that was typed until now is done, or was refused. */
 export const allSent = async (): Promise<void> => void (await Promise.allSettled(underway));
 
@@ -96,7 +98,7 @@ export function useTyped(is: string, send: Typed["send"], keeps = false) {
       const isDone = await sending.finally(() => underway.delete(sending));
       if (!isDone) going.current = undefined;
       if (!isDone && keeps) return;
-      if (!isDone || isThere(mine, newest.current)) return drop(mine);
+      if (!isDone || isDone === "same" || isThere(mine, newest.current)) return drop(mine);
       // Nobody sees the old one again before the new one is there.
       const waits = { ...mine, done: true };
       done.current = waits;

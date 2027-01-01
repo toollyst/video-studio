@@ -93,6 +93,54 @@ test("what is made while another project is on its way is in that one", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("another project takes the place of this one without moving what is below", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await plays(page);
+  await page.evaluate(() => {
+    const all = () => [...document.querySelectorAll("button")];
+    const it = (name: string) => all().find(({ textContent }) => textContent?.trim() === name);
+    const said = new Set<string>();
+    const look = () => {
+      // Where a hand is that wants to press it next.
+      said.add(`+ Shot ${Math.round(it("+ Shot")?.getBoundingClientRect().y ?? -1)}`);
+      for (const { textContent } of document.querySelectorAll("h2")) {
+        if (textContent?.startsWith("No scene")) said.add(textContent);
+      }
+      document.body.dataset.said = [...said].join();
+      requestAnimationFrame(look);
+    };
+    look();
+    it("New: 3D")?.click();
+  });
+  await expect(page.getByRole("status").first()).toHaveText(/^Untitled/);
+  await expect(page.getByRole("heading", { name: "In 001 Scene 1" })).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-said", /^\+ Shot \d+$/);
+});
+
+test("the project that was asked for last is open in the end", async ({ page }) => {
+  await page.goto("/");
+  await plays(page);
+  for (const wait of [0, 5, 40]) {
+    await page.evaluate(async (wait) => {
+      const press = (name: string) =>
+        [...document.querySelectorAll("button")]
+          .find(({ textContent }) => textContent?.trim() === name)
+          ?.click();
+      press("New: 3D");
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      // It is meant for the one that nobody will see.
+      press("+ Shot");
+      press("Open the example");
+    }, wait);
+    await expect(button(page, "Stop")).toBeVisible(SLOW);
+    await page.waitForTimeout(1500);
+    await expect(page.getByRole("status").first()).toHaveText("First light");
+    await expect(button(page, "Undo")).toBeDisabled();
+  }
+});
+
 // It is about to play by itself, and both buttons still say what they do when nothing plays.
 for (const [pressed, then] of [
   ["Play", "Stop"],

@@ -453,5 +453,6 @@ export function keepDefaults(all: Defaults): void {
   } catch {
     // Some browsers do not let a page keep anything. Then it is only so until it is closed.
   }
-  defaults.value = all;
+  // One that was typed back is as the app has it, and not another one that says the same.
+  defaults.value = Object.keys(own).length > 0 ? all : APP;
 }

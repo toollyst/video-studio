@@ -97,7 +97,7 @@ import { usePlaying } from "./timeline/usePlaying.ts";
 import type { Exporter } from "./top/Export.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top } from "./top/Top.tsx";
-import { useDefaults, useValue, useWatch, useWatchEach } from "./use.ts";
+import { useDefaults, useProjectSeen, useValue, useWatch } from "./use.ts";
 import { useKeys } from "./useKeys.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
@@ -289,7 +289,7 @@ export function Editor() {
   });
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
-  const outline = useWatch(engine, "project.outline");
+  const [[outline, frames], isComing] = useProjectSeen(engine);
   // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
   useDefaults();
@@ -309,8 +309,6 @@ export function Editor() {
   const layer = layers.some(({ id }) => id === wanted?.id) ? wanted : undefined;
   const layerId = layer?.id;
   const goesInto = intoOf(layers, layer)?.id;
-  const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
-  const frames = useWatchEach(engine, "film.frames", films);
   const hasFrames = (at: number) => {
     const count = frames[at];
     return count !== undefined && "frames" in count && count.frames > 0;
@@ -343,7 +341,9 @@ export function Editor() {
   const ready = state === "ready";
 
   // Whatever changes, the picture and the numbers follow together.
-  const { film, n, scene, camera, waiting } = seen;
+  const { film, n, scene, camera } = seen;
+  // What is still on the page may be gone already.
+  const waiting = seen.waiting || isComing;
   const [filmId, sceneId, cameraId] = [film?.id, scene?.id, camera?.id];
   /** Everything that can be done, also for what is made before that is known here. */
   const acts: Doing["act"] = (...how) => act(...how);
@@ -395,6 +395,11 @@ export function Editor() {
   const ends = useWatch(sceneId ? engine : undefined, "scene.end", { scene: sceneId });
   const until = ends && "t" in ends ? ends.t : 0;
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
+  // As long as the picture is still one of before, the shot there says which scene it is.
+  const ofPicture = "shot" in look ? look.shot : undefined;
+  const isOld = ofPicture && !byId(outline?.shots ?? [], ofPicture);
+  const listedShot = isOld && outline && film ? shotAt(outline, film, n) : shot;
+  const listedScene = film && listedShot ? (listedShot.scene ?? "") : sceneId;
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? beginning() : undefined;
   /** One room has a small picture, and two others have the plan, which can both be the big one. */
@@ -516,6 +521,8 @@ export function Editor() {
         setOpening(false);
       };
       const mine = it.then(over, over);
+      // What was pressed before this belongs to one that nobody will see.
+      setPressed([]);
       opening.current = mine;
       setOpening(true);
     },
@@ -1627,8 +1634,8 @@ export function Editor() {
     if (pressed.length > 0) setPressed([]);
   });
   useEffect(() => {
-    if (!isOpening) doPressed();
-  }, [isOpening]);
+    if (!isOpening && !isComing) doPressed();
+  }, [isOpening, isComing]);
   // By now the panels are on the page.
   useEffect(() => {
     if (coming === "here" || coming === "failed") doEarly();
@@ -1933,7 +1940,7 @@ export function Editor() {
               <Safe part="The scene" again={tries}>
                 <Scene
                   outline={outline}
-                  scene={shot && film ? (shot.scene ?? "") : sceneId}
+                  scene={listedScene}
                   quiet={quiet}
                   run={run}
                   all={all}
