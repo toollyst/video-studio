@@ -9,8 +9,8 @@ use kino_document::{
     Field, FilmId, Is, Json, PlacementId, PointId, Project, SceneId, ShotId, View,
 };
 use kino_evaluate::{
-    DOWN, Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, above, above_these,
-    camera_of, corner_of, side_of, unseen,
+    DOWN, Form, Ground, Hit, Kept, PIECES, SceneMoment, Through, Trace, above, above_seen,
+    above_these, camera_of, corner_of, side_of, unseen,
 };
 use kino_frame::Thing;
 use kino_math::{Time, add, dot, length, on_curve, subtract, unit};
@@ -170,6 +170,7 @@ pub fn answer_plan(project: &Project, kept: &RefCell<Kept>, args: PlanOf) -> Res
     }
     let q = args.q.unwrap_or(DOWN);
     let view = match args.placements {
+        None if args.seen == Some(true) => above_seen(kept, project, scene, q, aspect),
         None => above(kept, project, scene, q, aspect),
         Some(these) => {
             these.iter().try_for_each(|id| there(project, *id))?;

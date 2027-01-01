@@ -59,10 +59,8 @@ async function drag(page: Page, what: Locator, [x, y]: [number, number], hold?: 
   await page.mouse.move(x0, y0);
   await page.mouse.down();
   if (hold) await page.keyboard.down(hold);
-  // Each way begins after four pixels, and counts from there.
-  const [far, deep] = [x, y].map((by) => by + 4 * Math.sign(by)) as [number, number];
   await page.mouse.move(x0 + 5 * Math.sign(x), y0 + 5 * Math.sign(y));
-  await page.mouse.move(x0 + far, y0 + deep, { steps: 5 });
+  await page.mouse.move(x0 + x, y0 + y, { steps: 5 });
   await expect(page.locator("[data-lane] > output")).toBeVisible();
   await page.mouse.up();
   if (hold) await page.keyboard.up(hold);
@@ -155,6 +153,51 @@ test("a row unfolds into lines, and a hand moves what somebody said on them", as
       [1.5, 2],
       [2, 1],
     ]);
+});
+
+test("a handle is pulled as often as somebody wants, and a box takes keys of several lines", async ({
+  page,
+}) => {
+  await open(page);
+  await sized(page);
+  const turned = { of: BOX, field: "turn.y", t: FLICKS, v: 40, ...NEW };
+  await call(page, "motion.setValueKey", turned);
+  await fold(page, "Box").click();
+  const size = lane(page, "at.s");
+  await size.scrollIntoViewIfNeeded();
+  await size.locator("[data-key]").nth(1).click();
+  const grips = size.locator("[data-grip]");
+  await expect(grips).toHaveCount(2);
+  // Nothing that is written there is chosen by that, or the browser would drag it the next time.
+  for (const [nth, x, y] of [
+    [1, 30, 10],
+    [1, 10, -5],
+    [0, -15, 10],
+    [1, 8, 8],
+  ] as const) {
+    const was = await grips.nth(nth).boundingBox();
+    await drag(page, grips.nth(nth), [x, y]);
+    await expect
+      .poll(async () => {
+        const is = await grips.nth(nth).boundingBox();
+        return [is, was].every(Boolean) && Math.round((is?.x ?? 0) - (was?.x ?? 0));
+      })
+      .toBe(x);
+  }
+  expect(await page.evaluate(() => `${getSelection()}`)).toBe("");
+
+  const both = [size, lane(page, "turn.y")];
+  const boxes = await Promise.all(both.map((one) => one.boundingBox()));
+  const [a, b] = boxes.sort((a, b) => (a?.y ?? 0) - (b?.y ?? 0));
+  if (!a || !b) throw new Error("no lines");
+  const at = (seconds: number) => a.x + (a.width * seconds) / 4;
+  await page.mouse.move(at(1.4), a.y + 2);
+  await page.mouse.down();
+  await page.mouse.move(at(0.6), b.y + b.height - 2, { steps: 5 });
+  await page.mouse.up();
+  for (const one of both) {
+    await expect(one.locator("[data-key][aria-pressed=true]")).toHaveCount(1);
+  }
 });
 
 test("the speed of a path is pulled up and down where it comes to a point", async ({ page }) => {

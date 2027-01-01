@@ -621,6 +621,10 @@ main .ruler {
   touch-action: none;
   user-select: none;
 }
+/* Otherwise a hand that goes on selects what is written there, and then drags that. */
+main :is(.rows, .lanes, .strip, .flags) {
+  user-select: none;
+}
 main .ruler > span {
   position: absolute;
   padding-left: 2px;
@@ -815,6 +819,9 @@ main .rows li[data-lanes] {
   overflow: visible;
   outline: none;
 }
+main .rows li[data-lanes] > div {
+  position: relative;
+}
 /* The buttons stay where they can be seen. */
 main .rows [data-lanes] > div:first-child,
 main .rows [data-lanes] > span {
@@ -916,7 +923,7 @@ main .rows [data-lane] [data-key][data-grip] {
   border-radius: 4px;
   background: orange;
 }
-main .rows [data-lane] > [data-box] {
+main .rows [data-lanes] > div > [data-box] {
   position: absolute;
   z-index: 2;
   box-sizing: border-box;

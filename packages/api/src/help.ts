@@ -2442,6 +2442,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "From where a plan shows all of a scene, or all of some things: from above, and nothing gets smaller with the distance. It can be the `view` of `view.pick` and of the pictures.",
     args: {
       scene: "The scene.",
+      seen: "Whether only what can be in a picture counts, and no camera and no light. Without it they do.",
       placements: "These things as they are at `t`. Without them everything, at any time.",
       t: "The moment of the scene. Without it the first one.",
       shot: "The shot in which that is, because something can be different there alone.",

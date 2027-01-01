@@ -87,11 +87,11 @@ test("a moment is typed and dragged in the time of the film", async ({ page }, i
   const at = (seconds: number) => x + ((seconds - 2) / LENGTH) * wide;
   await page.mouse.move(x, y);
   await page.mouse.down();
-  // It begins after four pixels, and counts from there.
+  // It begins after four pixels.
   await page.mouse.move(x + 5, y);
   let before = 2;
   for (const seconds of [2.25, 2.5, 2.75, 3, 3.5, 4]) {
-    await page.mouse.move(at(seconds) + 4, y, { steps: 5 });
+    await page.mouse.move(at(seconds), y, { steps: 5 });
     const moment = async () =>
       Number.parseFloat((await arrives(page, 2).getAttribute("title")) ?? "");
     await expect.poll(moment).toBeGreaterThan(before);

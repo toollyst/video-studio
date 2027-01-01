@@ -2,8 +2,11 @@ import type { FilmFrames, Outline, Refused } from "./bridge/messages.ts";
 import { nearestFrame } from "./bridge/time.ts";
 import { camerasIn } from "./names.ts";
 
-/** What was chosen to look at: a film, or a scene and one of its cameras. */
-export type Show = { show: string; camera: string };
+/**
+ * What was chosen to look at: a film, or a scene and one of its cameras. `instead` is the film in
+ * which there was nothing to see yet.
+ */
+export type Show = { show: string; camera: string; instead?: string };
 export type Seen = ReturnType<typeof seen>;
 
 /**

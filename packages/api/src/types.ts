@@ -3316,6 +3316,8 @@ export type Args = {
   "view.plan": {
     /** The scene. */
     scene: string;
+    /** Whether only what can be in a picture counts, and no camera and no light. Without it they do. */
+    seen?: boolean | null | undefined;
     /** These things as they are at `t`. Without them everything, at any time. */
     placements?: string[] | null | undefined;
     /** The moment of the scene. Without it the first one. */

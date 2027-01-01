@@ -24,13 +24,14 @@ type Held = {
 const NEAR = 4;
 
 /**
- * Drags to the side. It begins when that is clear, and counts from there. With `both` it can also
- * go up and down.
+ * Drags to the side. It begins when that is clear, and what it has is below the hand then. With
+ * `both` it can also go up and down. A number that is no place does not leap: `soft` counts from
+ * where it was clear.
  */
 export function useHand(
   begin: () => Promise<Slide | undefined> | undefined,
   click: () => void,
-  both = false,
+  { both = false, soft = false } = {},
 ) {
   const held = useRef<Held>(undefined);
   const end = (how: "commit" | "cancel") => {
@@ -70,8 +71,7 @@ export function useHand(
         page.addEventListener("keydown", press, true);
         mine.stop = () => page.removeEventListener("keydown", press, true);
       }
-      if (aside && !mine.aside) mine.from += Math.sign(far) * NEAR;
-      if (upright && !mine.upright) mine.top += Math.sign(deep) * NEAR;
+      if (soft && aside && !mine.aside) mine.from += Math.sign(far) * NEAR;
       [mine.aside, mine.upright] = [aside, upright];
       const by = aside ? clientX - mine.from : 0;
       const down = upright ? clientY - mine.top : 0;

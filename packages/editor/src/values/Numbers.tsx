@@ -14,7 +14,8 @@ const TIMES = { moment: "scene", film: "moment", span: "length", shift: "shift" 
 type Timed = keyof typeof TIMES;
 type Kind = { unit: string; step: number; show: (x: number) => string };
 
-const KMH = 3.6;
+/** So many kilometers in an hour are one meter in a second. */
+export const KMH = 3.6;
 /** With so many places behind the point at most, and never -0. */
 export const short = (x: number, places = 3) => String(Number(x.toFixed(places)) + 0);
 /** The same for what somebody typed: what is not 0 does not look like it. */

@@ -30,7 +30,7 @@ test("where a page may keep nothing, a film can still be made and taken home", a
   const main = page.locator("main");
   await expect(main).toHaveAttribute("data-state", "ready");
   await page.locator('[data-do="project.new"]').first().click();
-  await expect(page.getByRole("status")).toHaveText("Untitled 1");
+  await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   await expect(page.locator("[data-saved]")).toHaveText(
     /^Not saved: this browser does not let this page keep anything \(.*denied.*\)\.$/,
   );

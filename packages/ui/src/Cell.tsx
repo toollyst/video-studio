@@ -102,7 +102,7 @@ export const Cell = memo(function Cell(props: CellProps) {
     input()?.focus();
     input()?.select();
   };
-  const hand = useHand(() => begin?.(at), come);
+  const hand = useHand(() => begin?.(at), come, { soft: true });
   // Another text loses what was selected.
   const again = useSteady(() => {
     if (fresh.current && isIn()) input()?.select();

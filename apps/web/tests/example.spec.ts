@@ -93,6 +93,37 @@ test("what is made while another project is on its way is in that one", async ({
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+// It is about to play by itself, and both buttons still say what they do when nothing plays.
+for (const [pressed, then] of [
+  ["Play", "Stop"],
+  ["First frame", "Play"],
+] as const) {
+  test(`"${pressed}" does what it says while the example opens`, async ({ page }) => {
+    await page.goto("/");
+    await plays(page);
+    await page.evaluate((pressed) => {
+      const press = (name: string) =>
+        [...document.querySelectorAll("button")]
+          .find(({ textContent }) => textContent?.trim() === name)
+          ?.click();
+      press("Stop");
+      press("Open the example");
+      const soon = new MutationObserver(() => {
+        const top = document.querySelector("[role=status]")?.textContent;
+        if (top !== "Opening…") return;
+        soon.disconnect();
+        setTimeout(() => press(pressed), 50);
+      });
+      soon.observe(document.body, { childList: true, characterData: true, subtree: true });
+    }, pressed);
+    if (then === "Stop") return plays(page);
+    await expect(page.getByRole("status").first()).toHaveText("First light");
+    await page.waitForTimeout(3000);
+    await expect(button(page, then)).toBeVisible();
+    expect(await frame(page)).toBe(0);
+  });
+}
+
 test("whoever comes back finds what was open last, and it stands", async ({ page }) => {
   await page.goto("/");
   await plays(page);

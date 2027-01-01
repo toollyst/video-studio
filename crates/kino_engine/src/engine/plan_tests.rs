@@ -304,3 +304,37 @@ fn a_plan_of_ten_thousand_is_ready_quickly() {
     }
     assert!(took[0][10] < 5.0 && took[1][10] < 3.0);
 }
+
+/// Something made of several parts is one thing, and nobody reads its name twice.
+#[test]
+fn nothing_has_its_name_twice_in_a_plan() {
+    let Some(mut engine) = engine() else { return };
+    let files = run_file(
+        &Files::new(),
+        include_str!("../../../../tests/commands/example.txt"),
+    );
+    engine.open(&files.unwrap().files).unwrap();
+    let scene = *engine.project.scenes.keys().next().unwrap();
+    let parts = |is: &kino_evaluate::SceneMoment| is.moment.all().filter(|one| one.seen).count();
+    for (across, turned) in [
+        (8.0, [0.0; 2]),
+        (30.0, [40.0, 20.0]),
+        (120.0, [0.0; 2]),
+        (600.0, [60.0, -70.0]),
+    ] {
+        for second in [0, 5, 12] {
+            let t = Time::from_flicks(second * 705_600_000);
+            let is = engine.moment(scene, Through::Camera(None), t);
+            assert!(parts(&is) > is.numbers.len());
+            let view = read(&eye([0.0; 3], across, turned, None));
+            let mut camera = camera_of(&Project::default(), &view).unwrap();
+            is.fit(&mut camera);
+            let marks = is.marks(&engine.project, Vec::new(), &[], (&camera, ASPECT));
+            let mut named: Vec<_> = marks.names.iter().map(|one| one.placement).collect();
+            let all = named.len();
+            named.sort();
+            named.dedup();
+            assert!(all > 0 && named.len() == all, "{across} {second}: {all}");
+        }
+    }
+}

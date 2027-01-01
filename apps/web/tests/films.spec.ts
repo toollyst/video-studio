@@ -61,6 +61,9 @@ test("the film that was made is gone when that is taken back", async ({ page }) 
   await undo(page).click();
   await expect(films(page).getByRole("option")).toHaveText(["Film"]);
   await expect(shots(page)).toHaveCount(2);
+  // The scene was only seen because there was nothing in the other one.
+  await expect(seen(show(page))).toHaveText("Film");
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeEnabled();
 
   // When it is there again, somebody has to choose it again.
   await shots(page).first().click();

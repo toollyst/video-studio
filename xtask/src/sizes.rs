@@ -51,7 +51,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // Markers, and what goes along with them, took 23.
 // That sounds go along with scenes and markers took 9, and a bell in the example 7.
 // That a film is heard while it plays took 7.
-const FIRST_KB: usize = 1993;
+// That the plan names everything once, and what people found in the timeline, took 1.
+const FIRST_KB: usize = 1994;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -299,7 +300,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Markers took 27.
 // Sounds that go along with scenes and markers took 10, and a bell 7.
 // That a film is heard while it plays took 11.
-const EVERYTHING_KB: usize = 2628;
+// What people found in the plan, the timeline and while looking around took 3.
+const EVERYTHING_KB: usize = 2631;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

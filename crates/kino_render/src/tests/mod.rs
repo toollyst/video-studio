@@ -1041,6 +1041,54 @@ fn every_point_says_which_thing_is_there() {
     assert!(scene.numbers(&moment).iter().all(|number| *number == 0));
 }
 
+/// On a ground without end the streak of light runs straight down from the sun, wherever the
+/// camera stands and looks. Where a processor draws, a place on such a ground is told a little
+/// beside where it is.
+#[test]
+fn the_sun_on_a_wide_ground_does_not_swing() {
+    let Some(mut scene) = Scene::new() else {
+        return;
+    };
+    scene.1.put(&scene.0, MeshKey(5), &block([1e6, 0.1, 1e6]));
+    let mut moment = plate();
+    moment.things[0].surface.specular_weight = 1.0;
+    moment.things[0].surface.roughness = 0.3;
+    moment.things[0].surface.base_color = [0.0; 3];
+    moment.things[0].surface.ior = 1.5;
+    moment.camera.ev = 9.0;
+    let mut dice = Dice(4);
+    let (mut rows, mut widest) = (0, 0.0_f64);
+    for _ in 0..20 {
+        let [x, high, z] = [(-300.0, 300.0), (0.3, 3.0), (-300.0, 300.0)]
+            .map(|(a, b)| f64::from(dice.between(a, b) as f32));
+        moment.camera.place.at = [x, high, z];
+        moment.things[0].place.at = [0.0, -0.05, 0.0];
+        moment.lights = vec![Light::Sun {
+            toward: [0.0, 0.2, -1.0],
+            lux: 10_000.0,
+            color: [1.0; 3],
+            size: 0.004_65,
+            shadows: false,
+        }];
+        let (picture, _) = scene.draw(&moment);
+        let size = SIZE as usize;
+        for y in size * 3 / 4..size - 2 {
+            let row = &picture[y * size..(y + 1) * size];
+            let light = |x: usize| f64::from(row[x][0]);
+            let all: f64 = (0..size).map(light).sum();
+            // Some processors see nothing at all of so large a thing from so near.
+            if all == 0.0 {
+                continue;
+            }
+            rows += 1;
+            assert!(all > 1000.0, "{all}");
+            let middle = (0..size).map(|x| (x as f64 + 0.5) * light(x)).sum::<f64>() / all;
+            widest = widest.max((middle / size as f64 - 0.5).abs());
+        }
+    }
+    assert!(rows > 20 && widest < 0.002, "{rows} {widest}");
+}
+
 const LAMP: Lamp = Lamp {
     at: [0.0; 3],
     candela: 100.0,

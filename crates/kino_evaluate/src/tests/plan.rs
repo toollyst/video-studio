@@ -2,7 +2,7 @@ use kino_document::{Files, Placement, PlacementId, Project, Value, View};
 use kino_math::{Quat, Time};
 
 use crate::tests::TWO_SHOTS;
-use crate::{DOWN, Kept, Through, above, above_these, camera_of, evaluate_scene};
+use crate::{DOWN, Kept, Through, above, above_seen, above_these, camera_of, evaluate_scene};
 
 fn two_shots() -> Project {
     let files = kino_commands::run_file(&Files::new(), TWO_SHOTS).unwrap();
@@ -142,4 +142,31 @@ fn some_things_fill_a_plan() {
     let view = above_these(kept, &project, (scene, t, &is), &[camera], DOWN, 1.5);
     let at = kept.whereabouts(&project, camera, t).unwrap().p;
     assert_eq!((view.p, view.across), (at, Some(4.0)));
+}
+
+/// A camera far away is a part of a plan. Of what can be in a picture it is none.
+#[test]
+fn cameras_count_only_where_they_are_seen() {
+    let mut project = two_shots();
+    let scene = *project.scenes.keys().next().unwrap();
+    let is_camera = |project: &Project, entity| &*project.entities[entity].category == "camera";
+    let camera = project.placements.iter();
+    let camera = camera.filter(|(_, (_, is))| is_camera(&project, &is.entity));
+    let camera = *camera.map(|(id, _)| id).next().unwrap();
+    project.motions.retain(|(_, id), _| *id != camera);
+    let wide = |project: &Project, seen: bool| {
+        let kept = &mut Kept::default();
+        match seen {
+            true => above_seen(kept, project, scene, DOWN, 1.0).across,
+            false => above(kept, project, scene, DOWN, 1.0).across,
+        }
+    };
+    let was = [false, true].map(|seen| wide(&project, seen));
+    assert!(was[1] <= was[0]);
+    project.placements.get_mut(&camera).unwrap().1.at.p = Value::Fixed([500.0, 2.0, 0.0]);
+    assert!(wide(&project, false) > Some(400.0));
+    assert_eq!(wide(&project, true), was[1]);
+    // When there is nothing else, it is all there is.
+    project.placements.retain(|id, _| *id == camera);
+    assert_eq!(wide(&project, true), wide(&project, false));
 }

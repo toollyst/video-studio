@@ -3,7 +3,16 @@ import { forwardOf, rotated, turnOf } from "../src/angles.ts";
 import type { Eye, Point, Sight } from "../src/bridge/messages.ts";
 import type { Spot } from "../src/move/plane.ts";
 import { spotOf } from "../src/move/plane.ts";
-import { type Around, around, farFrom, fitted, nearer, slid, turned } from "../src/view/around.ts";
+import {
+  type Around,
+  around,
+  farFrom,
+  fitted,
+  nearer,
+  pivotOf,
+  slid,
+  turned,
+} from "../src/view/around.ts";
 
 const [WIDE, HIGH] = [36 / 2 / 35, 20.25 / 2 / 35];
 const sightOf = ({ p, q }: Eye): Sight => ({
@@ -96,8 +105,41 @@ test("nobody gets through the ground without wanting it", () => {
   expect(turned(under, 0, 20, undefined, { ground: 0 }).eye.p).not.toEqual(under.eye.p);
 });
 
+test("nobody turns around what is far behind everything", () => {
+  const limits = { ground: 0, all: { middle: [0, 0.5, 0] as Point, near: 5, far: 50 } };
+  const from = around(eye([0, 1.6, 6], -10));
+  const far: Point = [-60, 0, -200];
+  const pivot = pivotOf(from.eye, far, limits);
+  // It is in the same direction, and below the hand all the same.
+  const spot = (at: Point, is = from) => spotOf(sightOf(is.eye), at) ?? [];
+  for (const i of [0, 1]) expect(spot(pivot)[i]).toBeCloseTo(spot(far)[i] ?? Number.NaN, 9);
+  const is = turned(from, 0, 120, pivot, limits);
+  for (const i of [0, 1]) expect(spot(pivot, is)[i]).toBeCloseTo(spot(far)[i] ?? Number.NaN, 4);
+  const [x = 0, y = 0] = spot([0, 0.5, 0], is);
+  expect(
+    [x, y].every((one) => one > 0 && one < 1),
+    `${x} ${y}`,
+  ).toBe(true);
+  // What is here stays what somebody holds.
+  const near: Point = [1, 0, 2];
+  expect(pivotOf(from.eye, near, limits)).toBe(near);
+  expect(pivotOf(from.eye, far, {})).toBe(far);
+});
+
+test("whoever looks for all of it never ends below the ground", () => {
+  const up = around(eye([0, 1.6, 6], 8, 30));
+  const is = fitted(up, [0, 2, 0], 40, { ground: 0 });
+  expect(is.eye.p[1]).toBeGreaterThan(2);
+  const [x = 0, y = 0] = spotOf(sightOf(is.eye), [0, 2, 0]) ?? [];
+  expect([x, y]).toEqual([expect.closeTo(0.5, 4), expect.closeTo(0.5, 4)]);
+  // From above it is seen in the same direction as before.
+  expect(fitted(around(eye([0, 9, 6], -30, 30)), [0, 2, 0], 40, { ground: 0 }).eye.q).toEqual(
+    eye([0, 9, 6], -30, 30).q,
+  );
+});
+
 test("the wheel stops where hardly anything is seen any more, and comes back from there", () => {
-  const all = { middle: [0, 0, 0] as Point, far: 100 };
+  const all = { middle: [0, 0, 0] as Point, near: 10, far: 100 };
   let is = around(eye([0, 1.6, 6], -10));
   for (let i = 0; i < 200; i++) is = nearer(is, 120, undefined, { all });
   const far = Math.hypot(...is.eye.p);

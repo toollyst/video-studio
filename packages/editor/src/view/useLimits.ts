@@ -35,7 +35,7 @@ export function useLimits(
       limits.current = {
         ...(ground && { ground: ground.at[1] }),
         ...(wide && sight && all && "p" in all
-          ? { all: { middle: all.p, far: away * farFrom(wide, sight) } }
+          ? { all: { middle: all.p, near: farFrom(wide, sight), far: away * farFrom(wide, sight) } }
           : {}),
       };
     }

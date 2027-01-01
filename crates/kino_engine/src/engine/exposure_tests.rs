@@ -118,6 +118,24 @@ fn as_long_as_it_keeps_the_brightness_nothing_else_changes_it() {
     assert!(apart(&first, &stage.picture(0)) > 40);
 }
 
+/// The filter that is shown is the one that it begins with, and nobody sees that it was not said.
+#[test]
+fn a_filter_changes_from_what_it_was() {
+    let Some(mut stage) = stage() else { return };
+    let first = stage.picture(0);
+    let filter = number(&stage.exposure(0), "filter");
+    assert!(filter > 1.0, "{filter}");
+    let camera = stage.camera;
+    let new = r#""take":"tk_01kdvdna1te00800000000000t","layer":"ly_01kdvdna1te00800000000000t""#;
+    let of = format!(r#""of":"{camera}","field":"body.exposure.filter",{new}"#);
+    stage.run("motion.setValueKey", &format!(r#"{of},"t":0"#));
+    assert!(apart(&first, &stage.picture(0)) <= 1);
+    stage.set(r#""filter":9,"t":705600000"#);
+    assert!((number(&stage.exposure(0), "filter") - filter).abs() < 1e-9);
+    assert!((number(&stage.exposure(705_600_000), "filter") - 9.0).abs() < 1e-9);
+    assert!(apart(&first, &stage.picture(0)) <= 1);
+}
+
 /// Every stop is twice the light, whatever takes it, and the meter says what is in the picture.
 #[test]
 fn a_stop_is_twice_the_light_and_the_meter_says_how_much_there_is() {

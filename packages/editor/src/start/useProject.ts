@@ -56,8 +56,14 @@ export function useProject(needs: Needs) {
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
 
-  /** Opens another project. Nothing that was done is lost before somebody said so. */
-  async function open(how: (engine: Engine, lose: boolean) => Promise<Outline | InTheWay>) {
+  /**
+   * Opens another project. Nothing that was done is lost before somebody said so. What was
+   * pressed meanwhile is done after `then`.
+   */
+  async function open(
+    how: (engine: Engine, lose: boolean) => Promise<Outline | InTheWay>,
+    then?: () => void,
+  ) {
     leaves();
     stop();
     const engine = running.current;
@@ -77,6 +83,7 @@ export function useProject(needs: Needs) {
         // The one before can have been called something else since it was opened.
         names.current.push(name ?? "", opened.name);
         came();
+        then?.();
         return opened;
       })(running.current);
       opens(coming);
@@ -97,14 +104,11 @@ export function useProject(needs: Needs) {
     return open(async (engine, lose) => engine.open(await make(engine), lose));
   }
 
-  async function openExample() {
-    const opened = await open(async (engine, lose) => {
+  const openExample = () =>
+    open(async (engine, lose) => {
       const { files, assets } = await example();
       return engine.open(files, lose, assets, true);
-    });
-    if (opened) shows();
-    return opened;
-  }
+    }, shows);
 
   /** Opens one that is kept in this browser, or says why not. */
   async function openEarlier(id: string) {

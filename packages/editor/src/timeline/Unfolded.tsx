@@ -116,6 +116,25 @@ export function Unfolded(props: Props) {
     grab: useSteady(more.grab),
   };
   const does = doing(picked, run, more, placement);
+  /** One box takes keys of all the lines that it goes over. */
+  const { box, ...draws } = useBox(({ left, right, top, bottom, width }, more) => {
+    const [from, to] = [left, right].map((x) => (x / width) * whole) as [number, number];
+    const isIn = ({ lane, key }: Picked) => {
+      const above = (lanes ?? []).indexOf(lane) * LANE;
+      const range = rooms[roomOf(id, nameOf(lane))] ?? rangeOf(lane);
+      return (
+        from <= key.at &&
+        key.at <= to &&
+        shownOf(lane, key.v)
+          .map((v) => above + (lane.kind === "color" ? LANE / 2 : downOf(range, v)))
+          .some((y) => top <= y && y <= bottom)
+      );
+    };
+    steady.pick(
+      all.filter(isIn).map(({ lane, key }) => idOf(lane, key)),
+      more,
+    );
+  }, "[data-lane]");
   return (
     <li
       data-lanes={id}
@@ -154,14 +173,17 @@ export function Unfolded(props: Props) {
         )}
       </Bar>
       {lanes?.length === 0 && <span>Nothing of it changes with time in this part</span>}
-      {lanes?.map((lane) => (
-        <OneLane
-          key={nameOf(lane)}
-          {...{ film, whole, lane, picks, picked: pickedNow, ...steady }}
-          placement={placement}
-          room={rooms[roomOf(id, nameOf(lane))]}
-        />
-      ))}
+      <div {...draws}>
+        {lanes?.map((lane) => (
+          <OneLane
+            key={nameOf(lane)}
+            {...{ film, whole, lane, picks, picked: pickedNow, ...steady }}
+            placement={placement}
+            room={rooms[roomOf(id, nameOf(lane))]}
+          />
+        ))}
+        {box && <i data-box style={box} />}
+      </div>
     </li>
   );
 }
@@ -371,22 +393,11 @@ const OneLane = memo(function OneLane(props: LaneProps) {
       choose(is.key.placement, null);
       go(is.key.at);
     },
-    true,
+    { both: true },
   );
-  const { box: drawn, ...draws } = useBox(({ left, right, top, bottom, width }, more) => {
-    const [from, to] = [left, right].map((x) => (x / width) * whole) as [number, number];
-    const isIn = ({ key }: { key: LaneKey }) =>
-      from <= key.at &&
-      key.at <= to &&
-      shownOf(lane, key.v).some((v) => top <= down(v) && down(v) <= bottom);
-    pick(
-      all.filter(isIn).map(({ id }) => id),
-      more,
-    );
-  });
   const press = (event: PointerEvent<HTMLElement>) => {
     const there = (event.target as Element).closest<HTMLElement>("[data-key]");
-    if (!there) return draws.onPointerDown(event);
+    if (!there) return;
     const { key: at = "", group = "", grip } = there.dataset;
     const is = all.find((one) => one.at === at);
     const its = is && groupsOf(lane, is.key)[Number(group)];
@@ -420,25 +431,7 @@ const OneLane = memo(function OneLane(props: LaneProps) {
   const timeOf = (at: number, shot: string | null) =>
     timeText(at, { ...count, ...(shot && { zero: film.startTimecode }) });
   return (
-    <div
-      ref={box}
-      data-lane={field}
-      data-do="motion.moveKeys"
-      {...hand}
-      onPointerDown={press}
-      onPointerMove={(event) => {
-        hand.onPointerMove(event);
-        draws.onPointerMove(event);
-      }}
-      onPointerUp={(event) => {
-        hand.onPointerUp();
-        draws.onPointerUp(event);
-      }}
-      onPointerCancel={() => {
-        hand.onPointerCancel();
-        draws.onPointerCancel();
-      }}
-    >
+    <div ref={box} data-lane={field} data-do="motion.moveKeys" {...hand} onPointerDown={press}>
       {lane.lines.map((line) => (
         <Drawn key={`${line.shot} ${line.from}`} {...{ lane, line, range, whole }} />
       ))}
@@ -515,7 +508,6 @@ const OneLane = memo(function OneLane(props: LaneProps) {
           {timeOf(heldKey.at, heldKey.shot)}
         </output>
       )}
-      {drawn && <i data-box style={drawn} />}
     </div>
   );
 });
