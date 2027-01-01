@@ -2249,7 +2249,7 @@ export type Args = {
     /** What it is called from now on. With nothing in it, it is called as before. */
     label: string;
   };
-  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says it of a camera or a light that so looks elsewhere. */
+  /** Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says so, and what goes along with it stays where it is. */
   "placement.setParent": {
     /** What goes along. */
     placement: string;

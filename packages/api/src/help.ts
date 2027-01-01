@@ -1533,7 +1533,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.setParent": {
-    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says it of a camera or a light that so looks elsewhere.",
+    help: "Lets something go along with something else in its scene, or by itself again. At the moment this is done nothing looks different: its place, its direction and its size, and its path, are said anew as seen from there. Only what looks where its path goes can be turned otherwise then, when it goes along with something that leans. The answer says so, and what goes along with it stays where it is.",
     args: {
       placement: "What goes along.",
       parent: "With what. `null`, or nothing at all, lets it go by itself.",

@@ -1,13 +1,14 @@
 //! One frame as a picture of any size. It is drawn in parts of which each fits on the card, and
 //! with as much around each as it takes for it to be the same as in one piece.
 
-use kino_evaluate::FilmMoment;
+use kino_evaluate::{FilmMoment, WholeFrame};
 use kino_frame::{Moment, Part};
 use kino_gpu::{GpuError, wgpu};
 use kino_render::ScenePass;
 
 use super::export::Export;
-use super::views::Stack;
+use super::places::Places;
+use super::views::{MOST_PICTURES, Stack};
 use super::{Begun, Engine};
 
 /// What somebody wants of a photo.
@@ -17,9 +18,11 @@ pub struct Wanted {
     pub size: [u32; 2],
     /// How many points each part has across and down at most, without what is around it.
     pub tile: u32,
-    /// How many points are drawn around a part at most. What would reach further is made smaller,
-    /// everywhere in the photo.
+    /// How many points are drawn around a part at most. What is blurred or moves further than that
+    /// takes more pictures, and dark corners are made smaller, everywhere in the photo.
     pub around: u32,
+    /// How many pictures it is the mean of then at least. Of fewer one sees each.
+    pub several: u32,
     /// How many points a part has across and down at most, with what is around it. This is what a
     /// card has to have room for.
     pub drawn: u32,
@@ -80,6 +83,13 @@ impl Photo {
         self.wanted.size.map(|side| side.div_ceil(self.tile))
     }
 
+    /// Of how many pictures it is the mean. These can be more than somebody asked for: what moves
+    /// far would not have enough room around a part else.
+    #[must_use]
+    pub fn pictures(&self) -> u32 {
+        self.stack.pictures
+    }
+
     /// Where that part begins, and how large it is. They go from left to right, row after row.
     fn inside(&self, which: u32) -> [[u32; 2]; 2] {
         let [across, _] = self.parts();
@@ -133,7 +143,8 @@ impl Export {
     #[must_use]
     pub fn wanted(&self, size: [u32; 2], is_open: bool, is_deep: bool) -> Wanted {
         let usual = &self.project.usual.work().photo;
-        let [tile, around, drawn] = [usual.tile, usual.around, usual.drawn].map(|x| x as u32);
+        let [tile, around, drawn, several] =
+            [usual.tile, usual.around, usual.drawn, usual.several].map(|x| x as u32);
         // What is no more than one of the parts is drawn in one piece, whatever its shape is.
         let points = size.map(u64::from).iter().product::<u64>();
         let longer = size[0].max(size[1]);
@@ -142,6 +153,7 @@ impl Export {
             size,
             tile: whole.unwrap_or(tile),
             around,
+            several,
             drawn: whole.map_or(drawn, |longer| longer.max(drawn)),
             is_open,
             is_deep,
@@ -171,22 +183,27 @@ impl Engine {
         let mut stack = export.quality;
         let most = self.largest_side().min(wanted.drawn);
         let step = ScenePass::STEP;
-        let all = stack.pictures;
         let is_scene = frame.is.scene.is_some();
         self.ready(&mut frame.is.at, is_scene);
-        let mut needed = self.around(&frame.is.at.moment, &stack, size);
-        // What moves is not as near all the time.
-        for part in [0, all / 2, all - 1].into_iter().filter(|_| all > 1) {
-            let Some(mut at) = export.part(&frame, [part, all]) else {
-                continue;
-            };
-            self.ready(&mut at, is_scene);
-            needed = needed.max(self.around(&at.moment, &stack, size));
-        }
         let fits = size.iter().all(|side| *side <= tile.min(most));
         // It begins at a whole step, and it can be a little larger, see [`Photo::drawn`].
         let room = most.saturating_sub(2 * step + 1) / 2;
-        let around = needed.min(wanted.around.max(step)).min(room);
+        let limit = wanted.around.max(step).min(room);
+        // Of more pictures each is spread less far, and their mean is the same.
+        while let Some(room) = limit.checked_sub(step).filter(|room| !fits && *room > 0) {
+            let mut without = stack;
+            without.how.ways = 0;
+            let far = self.far(export, &mut frame, &without, size) - step;
+            let all = stack.pictures;
+            if far <= room || all >= MOST_PICTURES {
+                break;
+            }
+            let more = f64::from(all) * f64::from(far) / f64::from(room);
+            let more = (more.ceil() as u32).max(all + 1).max(wanted.several);
+            stack.pictures = more.min(MOST_PICTURES);
+        }
+        let needed = self.far(export, &mut frame, &stack, size);
+        let around = needed.min(limit);
         if around < needed && !fits {
             let far = f64::from(around.saturating_sub(step)) / f64::from(size[1]);
             let how = &mut stack.how;
@@ -210,6 +227,35 @@ impl Engine {
             stack,
             is: frame.is,
         }))
+    }
+
+    /// How far something reaches in the pictures that the photo is the mean of.
+    fn far(
+        &mut self,
+        export: &Export,
+        frame: &mut WholeFrame,
+        stack: &Stack,
+        size: [u32; 2],
+    ) -> u32 {
+        let (all, is_scene) = (stack.pictures, frame.is.scene.is_some());
+        let blurs = Places::new(all).blurs;
+        let mut far = None;
+        // What moves is not as near all the time.
+        for part in [0, all / 2, all - 1].into_iter().filter(|_| all > 1) {
+            let Some(mut at) = export.part(frame, [part, all]) else {
+                break;
+            };
+            self.ready(&mut at, is_scene);
+            at.moment.camera.blurs = blurs;
+            far = far.max(Some(self.around(&at.moment, stack, size)));
+        }
+        far.unwrap_or_else(|| {
+            let moment = &mut frame.is.at.moment;
+            let was = std::mem::replace(&mut moment.camera.blurs, blurs);
+            let far = self.around(&frame.is.at.moment, stack, size);
+            frame.is.at.moment.camera.blurs = was;
+            far
+        })
     }
 
     /// See [`ScenePass::around`].

@@ -85,11 +85,16 @@ impl Default for Stack {
     }
 }
 
+/// Of so many pictures a picture is the mean at most.
+pub(super) const MOST_PICTURES: u32 = 1024;
+
 fn read_pictures(args: &mut Args) -> Result<u32, Refusal> {
     let is = args.maybe("pictures")?.unwrap_or(1);
-    match (1..=1024).contains(&is) {
+    match (1..=MOST_PICTURES).contains(&is) {
         true => Ok(is),
-        false => Err(Refusal::range("\"pictures\" goes from 1 to 1024")),
+        false => Err(Refusal::range(format!(
+            "\"pictures\" goes from 1 to {MOST_PICTURES}"
+        ))),
     }
 }
 

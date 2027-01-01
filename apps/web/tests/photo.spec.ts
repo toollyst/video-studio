@@ -111,6 +111,33 @@ test("numbers that come one right after the other all count", async ({ page }, i
   await expect(says(page)).toHaveText("Frame 0, 333 × 222");
 });
 
+test("what is chosen right after a sum was typed counts, because it came last", async ({
+  page,
+}, info) => {
+  await lightly(page);
+  await start(page, info, 0, 3 * FRAME);
+  await open(page);
+  const chosen = photo(page).getByRole("combobox", { name: "Size of the photo", exact: true });
+  // In one go: nobody has read the sum yet.
+  await page.evaluate(() => {
+    const set = (of: typeof HTMLElement, one: HTMLElement | null, value: string, kind: string) => {
+      Object.getOwnPropertyDescriptor(of.prototype, "value")?.set?.call(one, value);
+      one?.dispatchEvent(new Event(kind, { bubbles: true }));
+    };
+    const field = document.querySelector<HTMLInputElement>('[aria-label="Height"]');
+    field?.focus();
+    set(HTMLInputElement, field, "360*2", "input");
+    field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const sizes = document.querySelector<HTMLSelectElement>('select[data-do="picture.save"]');
+    set(HTMLSelectElement, sizes, "4K", "change");
+  });
+  await expect(chosen).toHaveValue("4K");
+  await expect(photo(page).getByLabel("Height")).toHaveValue("2160");
+  // What was typed is not on its way any more.
+  await page.waitForTimeout(500);
+  await expect(chosen).toHaveValue("4K");
+});
+
 test("what cannot be says why, and nothing is made", async ({ page }, info) => {
   await lightly(page);
   await start(page, info, 0, 3 * FRAME);

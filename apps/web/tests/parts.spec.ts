@@ -260,6 +260,7 @@ test.describe("what comes when it is needed", () => {
     await expect(coming(page)).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("no-panels.png") });
     await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(field(page, "Frame")).not.toHaveValue("0");
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await page.getByRole("button", { name: "Cut here", exact: true }).click();
     await expect(page.locator("[data-shot]")).toHaveCount(3);
@@ -294,6 +295,7 @@ test.describe("what comes when it is needed", () => {
     await expect.poll(() => held.length).toBe(1);
     await expect(find(page)).toHaveAttribute("title", /^.+ · Ctrl\+K$/);
     await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(field(page, "Frame")).not.toHaveValue("0");
     await page.getByRole("button", { name: "Stop", exact: true }).click();
     await page.getByRole("button", { name: "Cut here", exact: true }).click();
     await expect(page.locator("[data-shot]")).toHaveCount(3);

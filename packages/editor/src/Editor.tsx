@@ -490,8 +490,8 @@ export function Editor() {
     eye,
     at,
   ]);
-  // Once, when nobody waits for a picture any more, nor for a film that begins to play by itself.
-  const isBusy = !drawn || begins || (playing && n === 0);
+  // Once, when nobody waits for a picture any more.
+  const isBusy = !drawn;
   useEffect(() => {
     if (isBusy && state !== "failed") return;
     if (panels.value.state === "none") panels.get().catch(() => {});
@@ -515,6 +515,8 @@ export function Editor() {
   // After the two above: the picture has to be at the beginning, and somebody has to hear it play.
   useEffect(() => {
     if (begins !== "soon" || !ready || !engine || !filmId || !rate || waiting || playing) return;
+    // First the page is whole. What comes onto it would hold up the film on a slow computer.
+    if (!later && coming !== "failed") return;
     const play = () => {
       if (document.hidden || toBegin.current !== "soon") return;
       begin("told");
@@ -525,7 +527,7 @@ export function Editor() {
     play();
     document.addEventListener("visibilitychange", play);
     return () => document.removeEventListener("visibilitychange", play);
-  }, [begins, begin, ready, engine, filmId, rate, waiting, playing]);
+  }, [begins, begin, ready, engine, filmId, rate, waiting, playing, later, coming]);
 
   const read: ReadTime = useCallback(
     async (args) => understood(await running.current?.ask("time.read", args)),
@@ -1714,6 +1716,8 @@ export function Editor() {
    * Everything that can be done is done here, whoever wants it: a button, a key or the finder.
    * Returns why nothing was done, when that is clear at once.
    */
+  /** What was refused last, to take that back when it is done right. */
+  const lastNo = useRef<{ name: Name; say: string }>(undefined);
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
@@ -1771,8 +1775,16 @@ export function Editor() {
     const end = (said: unknown) => {
       if (typeof said === "object" && said && "refused" in said) {
         // Whoever opens a project hears of it already.
-        if (!name.startsWith("project.")) refuse((said as Refused).refused.say, true);
-      } else if (said !== false && !/^(find|help)/.test(name)) {
+        if (name.startsWith("project.")) return;
+        const { say } = (said as Refused).refused;
+        lastNo.current = { name, say };
+        refuse(say, true);
+        return;
+      }
+      // What was wrong before is right now, and nobody has to read of it any more.
+      if (said !== false && lastNo.current?.name === name && trouble?.why === lastNo.current.say)
+        rightAgain();
+      if (said !== false && !/^(find|help)/.test(name)) {
         panels.whenHere(({ idOf, wayOf }) => did(idOf(line ?? wayOf(name, given))));
       }
     };

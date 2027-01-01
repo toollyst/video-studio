@@ -750,8 +750,11 @@ function lookFilm(engine: Engine, view: FilmView, resized: boolean): string {
   near = placements;
   mark(engine, view);
   const plays = playing?.playing && playing.film === film;
-  // The first picture comes by itself, and would only come later after another one of the same.
-  if (plays && begins && !resized) return "null";
+  // The next picture comes by itself, and would only come later after another one of this.
+  if (plays && !resized) {
+    engine.showSoon();
+    return "null";
+  }
   // Whoever asks cannot know how far it has come.
   const at = plays && playing ? playing.at : n;
   return JSON.stringify(
@@ -787,12 +790,21 @@ function wait(): void {
 
 function playOn(now: number): void {
   if (!engine || !playing?.playing) return;
-  // Its first picture is there while its sounds are made ready.
-  if (finishing || (!begins && sounding.waits())) {
+  // Its first picture is there while the card and its sounds are made ready.
+  if (finishing) {
     wait();
     return;
   }
   try {
+    if (!begins && !engine.rehearsed(now)) {
+      sounding.waitsLonger();
+      wait();
+      return;
+    }
+    if (!begins && sounding.waits()) {
+      wait();
+      return;
+    }
     const text = engine.playOn(now);
     if (text) {
       begins = false;

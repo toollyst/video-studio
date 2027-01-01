@@ -41,6 +41,11 @@ const ANSWERED = 1000;
 const underway = new Set<Promise<Sent>>();
 /** When all that was typed until now is done, or was refused. */
 export const allSent = async (): Promise<void> => void (await Promise.allSettled(underway));
+/** Does something after all that was typed before it, or that would come after it and win. */
+export function afterSent(does: () => unknown): void {
+  if (underway.size === 0) does();
+  else void allSent().then(does);
+}
 
 /** Whether the new value is seen, maybe written in another way. */
 const isThere = ({ text, over }: Typed, is: string) => is === text || !over.includes(is);

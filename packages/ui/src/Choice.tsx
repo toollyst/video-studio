@@ -1,4 +1,5 @@
 import { memo, useState } from "react";
+import { afterSent } from "./typed.ts";
 import { useSame, useSteady } from "./use.ts";
 
 type ChoiceProps = {
@@ -29,7 +30,7 @@ const Select = memo(function Select({ label, does, value, options, choose }: Cho
       <select
         data-do={does}
         value={value}
-        onChange={({ target }) => choose(target.value)}
+        onChange={({ target: { value } }) => afterSent(() => choose(value))}
         onFocus={come}
         onPointerDown={come}
       >

@@ -1,4 +1,4 @@
-import { Choice as Which } from "@kopfkino/ui";
+import { afterSent, Choice as Which } from "@kopfkino/ui";
 import { type Ref, useEffect, useImperativeHandle, useReducer, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -598,7 +598,7 @@ function Sizes({ label, all, short, choose }: SizesProps) {
       <select
         data-do="export.size"
         value={like(pick(all, short))?.short}
-        onChange={({ target }) => choose(target.value as Short)}
+        onChange={({ target: { value } }) => afterSent(() => choose(value as Short))}
       >
         {all
           .filter((one) => like(one) === one)
