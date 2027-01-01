@@ -1,5 +1,5 @@
 import { Choice } from "@kopfkino/ui";
-import { type Ref, useImperativeHandle, useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
 import type { JobList } from "../bridge/job-list.ts";
@@ -45,7 +45,12 @@ export function Photo({ ref, engine, film, frames, now, disabled }: Props) {
   const usual = useDefaults();
   const { most, sizes, jpeg } = usual.work.photo;
   const isJpg = chosen.as === "jpg";
-  const choose = (to: Chosen) => setChosen({ ...chosen, ...to });
+  /** The same at once: a number is read first, and another one can come before this is drawn. */
+  const latest = useRef(chosen);
+  const choose = (to: Chosen) => {
+    latest.current = { ...latest.current, ...to };
+    setChosen(latest.current);
+  };
 
   /** What was asked for, and the rest in the shape of the film. */
   function sizeOf({ width, height }: Chosen, film: [number, number]): [number, number] {
@@ -61,6 +66,7 @@ export function Photo({ ref, engine, film, frames, now, disabled }: Props) {
     if (disabled || !engine || !film) return none;
     const { T: t, ...own } = asked;
     const given = Object.fromEntries(Object.entries(own).filter(([, is]) => is != null)) as Chosen;
+    const chosen = latest.current;
     const isNew = given.width !== undefined || given.height !== undefined;
     const size = isNew ? { width: given.width, height: given.height } : chosen;
     const is: Chosen = { ...chosen, ...given, width: size.width, height: size.height };
@@ -142,7 +148,7 @@ export function Photo({ ref, engine, film, frames, now, disabled }: Props) {
                 if (!Number.isInteger(is) || is < 1 || is > most) {
                   return `a picture has from 1 to ${most} points on a side here`;
                 }
-                const [width, height] = size;
+                const [width, height] = film ? sizeOf(latest.current, film.size) : size;
                 choose({ width, height, [side]: is });
               }}
             />

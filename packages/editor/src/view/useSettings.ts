@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Args } from "../bridge/messages.ts";
 import { defaults } from "../defaults/defaults.ts";
@@ -43,10 +43,13 @@ export function useSettings(
 
   const hasOwn = asNow(ownQuality);
   const quality = hasOwn ?? usualQuality(!isSlow);
+  /** The same at once: another number can come before this one is drawn. */
+  const latestQuality = useRef(ownQuality);
   const setQuality = (to: Args["view.quality"]) => {
-    const is = changedQuality(quality, to);
+    const is = changedQuality(asNow(latestQuality.current) ?? usualQuality(!isSlow), to);
     if (typeof is === "string") return refused("outOfRange", is);
     chooseQuality(is);
+    latestQuality.current = is;
     setOwnQuality(is);
   };
 

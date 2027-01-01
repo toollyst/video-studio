@@ -141,13 +141,23 @@ export function Export(props: Props) {
   const side = card?.side;
   const [, heard] = useReducer((times: number) => times + 1, 0);
   const usual = useDefaults();
-  const [said, setHow] = useState<Chosen>();
-  const [chosenLook, setLook] = useState<Quality<ForFiles>>();
+  const [, draw] = useReducer((times: number) => times + 1, 0);
+  /** Whoever types a number and then another one, or presses at once, gets what was typed. */
+  const own = useRef<{ how?: Chosen; look?: Quality<ForFiles> }>({});
+  function say(to: typeof own.current) {
+    own.current = { ...own.current, ...to };
+    draw();
+  }
   const [kind, setKind] = useState({ open: false, deep: false });
-  const how = said ?? usualHow(usual.files);
+  const howNow = () => own.current.how ?? usualHow(usual.files);
+  const how = howNow();
   // A name stands for what it stands for now. Nobody has some of them any more.
-  const kept = chosenLook && changedLook(chosenLook, chosenLook.name);
-  const look = typeof kept === "object" ? kept : usualLook(!card?.software);
+  const lookNow = (software = card?.software) => {
+    const { look } = own.current;
+    const kept = look && changedLook(look, look.name);
+    return typeof kept === "object" ? kept : usualLook(!software);
+  };
+  const look = lookNow();
   const sides = sidesWith(usual.files, short.video, short.pictures);
   const { bits, noise, codec } = how;
   const [allSides, coded] = [JSON.stringify(sides), JSON.stringify({ bits, noise, codec })];
@@ -156,7 +166,6 @@ export function Export(props: Props) {
     askEncoder(film.size, film.fps, side, JSON.parse(allSides), JSON.parse(coded)).then(heard);
   }, [open, film, side, allSides, coded]);
 
-  const [, draw] = useReducer((times: number) => times + 1, 0);
   /** Whoever types a moment and presses at once gets what was typed. */
   const latest = useRef(ALL);
   const partNow = () => (latest.current.film === film?.id ? latest.current : ALL);
@@ -234,7 +243,7 @@ export function Export(props: Props) {
   async function make(as: File["as"], asked: Makes, id?: string) {
     const { short: wanted, look: called, quality, codec, sound, ...more } = asked;
     const { of, kind, folder, ...some } = more;
-    const its = howIs({ quality, codec, sound }, how);
+    const its = howIs({ quality, codec, sound }, howNow());
     if ("refused" in its) return its;
     if (wanted != null && !isSize(wanted)) return noSize(wanted);
     const none = refused("badValue", "there is no film to export yet");
@@ -242,7 +251,7 @@ export function Export(props: Props) {
     if ("refused" in part) return part;
     if (disabled || !engine || !film) return none;
     const { side: most, software } = card ?? (await engine.ask("engine.card"));
-    const drawn = changedLook(chosenLook ? look : usualLook(!software), called);
+    const drawn = changedLook(lookNow(software), called);
     if (typeof drawn === "string") return refused("badValue", drawn);
     const sidesNow = sidesWith(usual.files, short.video, short.pictures, wanted ?? "");
     // The page can still be drawn as it was before the last command.
@@ -297,12 +306,12 @@ export function Export(props: Props) {
     "export.part": choosePart,
     "export.how": ({ quality, bits, noise, codec, sound, look: called, ...drawn }) => {
       const asked = { quality, bits, noise, codec, sound };
-      const next = changedLook(look, called, drawn);
+      const next = changedLook(lookNow(), called, drawn);
       if (typeof next === "string") return refused("outOfRange", next);
-      const its = howIs(asked, how);
+      const its = howIs(asked, howNow());
       if ("refused" in its) return its;
-      if ([called, ...Object.values(drawn)].some((one) => one != null)) setLook(next);
-      if (Object.values(asked).some((one) => one != null)) setHow(its);
+      if ([called, ...Object.values(drawn)].some((one) => one != null)) say({ look: next });
+      if (Object.values(asked).some((one) => one != null)) say({ how: its });
     },
     "export.video": (asked) => make("video", asked),
     "export.pictures": makePictures,
@@ -424,7 +433,9 @@ export function Export(props: Props) {
             <select
               data-do="export.how"
               value={how.codec}
-              onChange={({ target }) => setHow({ ...how, codec: target.value as Wanted })}
+              onChange={({ target }) =>
+                say({ how: { ...howNow(), codec: target.value as Wanted } })
+              }
             >
               <option value="any">The first that works</option>
               {NAMES.map((codec) => {
@@ -446,7 +457,7 @@ export function Export(props: Props) {
               ["AAC", "AAC"],
               ["FLAC", "FLAC, nothing lost, not every program opens it"],
             ]}
-            choose={(to) => setHow({ ...how, sound: to as Heard })}
+            choose={(to) => say({ how: { ...howNow(), sound: to as Heard } })}
           />{" "}
           <Which
             label="Quality of the pictures"
@@ -464,7 +475,7 @@ export function Export(props: Props) {
           {look.name === OWN && (
             <Levels does="export.how" level={look.level} change={does["export.how"]} />
           )}
-          {!chosenLook && card?.software && (
+          {!own.current.look && card?.software && (
             <span>{titled(look.name)}, because there is no graphics card. </span>
           )}
           {engine && <Trials jobs={engine.jobs} isOff={now === undefined} />}

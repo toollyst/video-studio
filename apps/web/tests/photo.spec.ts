@@ -84,6 +84,33 @@ test("it is transparent, finer or a JPG", async ({ page }, info) => {
   expect(colors(jpg).length).toBe(320 * 180 * 3);
 });
 
+test("numbers that come one right after the other all count", async ({ page }, info) => {
+  await lightly(page);
+  await start(page, info, 0, 3 * FRAME);
+  await open(page);
+  // All in one go. The page hears of both together, before it could draw the first one.
+  const type = (labels: string[], values: string[]) =>
+    page.evaluate(
+      async ([labels, values]) => {
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+        for (const [i, label] of labels.entries()) {
+          const field = document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`);
+          field?.focus();
+          set?.call(field, values[i]);
+          field?.dispatchEvent(new Event("input", { bubbles: true }));
+          field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        }
+        for (let i = 0; i < 50; i++) await undefined;
+        const until = performance.now() + 500;
+        while (performance.now() < until);
+      },
+      [labels, values] as const,
+    );
+  await type(["Width", "Height"], ["333", "222"]);
+  await save(page).click();
+  await expect(says(page)).toHaveText("Frame 0, 333 × 222");
+});
+
 test("what cannot be says why, and nothing is made", async ({ page }, info) => {
   await lightly(page);
   await start(page, info, 0, 3 * FRAME);
