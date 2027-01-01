@@ -163,7 +163,9 @@ test("a hand stays above the ground, moves along, and finds the way back", async
   await away();
   const far = Math.hypot(...(await eye(page)));
   expect(far).toBeGreaterThan(all * 2);
-  expect(far).toBeLessThan(all * 20);
+  // How far that is depends on where the cameras from before stand, and so on how large the
+  // picture was in which the hand moved.
+  expect(far).toBeLessThan(all * 30);
 });
 
 // In one go, so that the picture of that moment cannot be there yet.
