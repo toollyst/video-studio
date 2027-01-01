@@ -13,7 +13,8 @@
     "types": "tsc --noEmit",
     "test": "vitest run",
     "build": "vite build apps/web",
-    "browser": "playwright test"
+    "browser": "playwright test",
+    "editor": "playwright test --config test/editor-e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

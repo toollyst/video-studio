@@ -1,0 +1,1502 @@
+[
+  {
+    "name": "all.choose",
+    "kind": "app",
+    "title": "Choose from all commands"
+  },
+  {
+    "name": "all.do",
+    "kind": "app",
+    "title": "Do what is chosen"
+  },
+  {
+    "name": "all.show",
+    "kind": "app",
+    "title": "Show or hide all commands"
+  },
+  {
+    "name": "all.type",
+    "kind": "app",
+    "title": "Write the arguments"
+  },
+  {
+    "name": "amount.read",
+    "kind": "question",
+    "title": "Read an amount"
+  },
+  {
+    "name": "camera.addSpan",
+    "kind": "command",
+    "title": "Let a camera do something else from here"
+  },
+  {
+    "name": "camera.aim",
+    "kind": "command",
+    "title": "Aim a camera"
+  },
+  {
+    "name": "camera.createFromView",
+    "kind": "command",
+    "title": "Place a camera where you look from"
+  },
+  {
+    "name": "camera.decide",
+    "kind": "app",
+    "title": "Say which shots change with their camera"
+  },
+  {
+    "name": "camera.deleteFocus",
+    "kind": "command",
+    "title": "Take the focus of a camera away"
+  },
+  {
+    "name": "camera.deleteSpan",
+    "kind": "command",
+    "title": "Take a part under a camera away"
+  },
+  {
+    "name": "camera.explain",
+    "kind": "question",
+    "title": "What each level under a camera does"
+  },
+  {
+    "name": "camera.exposure",
+    "kind": "question",
+    "title": "The exposure of a camera"
+  },
+  {
+    "name": "camera.focus",
+    "kind": "question",
+    "title": "The focus of a camera"
+  },
+  {
+    "name": "camera.follow",
+    "kind": "command",
+    "title": "Follow something"
+  },
+  {
+    "name": "camera.forkForShot",
+    "kind": "command",
+    "title": "Give this shot a camera of its own"
+  },
+  {
+    "name": "camera.lens",
+    "kind": "question",
+    "title": "How much a lens sees"
+  },
+  {
+    "name": "camera.setExposure",
+    "kind": "command",
+    "title": "Change the exposure of a camera"
+  },
+  {
+    "name": "camera.setFocus",
+    "kind": "command",
+    "title": "Focus a camera"
+  },
+  {
+    "name": "camera.setRig",
+    "kind": "command",
+    "title": "What a camera stands on"
+  },
+  {
+    "name": "camera.setShake",
+    "kind": "command",
+    "title": "Hold a camera in the hand"
+  },
+  {
+    "name": "color.convert",
+    "kind": "question",
+    "title": "A color in another space"
+  },
+  {
+    "name": "defaults.delete",
+    "kind": "app",
+    "title": "Delete a default"
+  },
+  {
+    "name": "defaults.download",
+    "kind": "app",
+    "title": "Download the defaults"
+  },
+  {
+    "name": "defaults.list",
+    "kind": "app",
+    "title": "List the defaults"
+  },
+  {
+    "name": "defaults.open",
+    "kind": "app",
+    "title": "Open files with defaults"
+  },
+  {
+    "name": "defaults.reset",
+    "kind": "app",
+    "title": "Reset the defaults"
+  },
+  {
+    "name": "defaults.set",
+    "kind": "app",
+    "title": "Change a default"
+  },
+  {
+    "name": "defaults.show",
+    "kind": "app",
+    "title": "Show or hide the defaults"
+  },
+  {
+    "name": "entity.attach",
+    "kind": "command",
+    "title": "Put something into an entity"
+  },
+  {
+    "name": "entity.bodies",
+    "kind": "question",
+    "title": "What can be put into an entity"
+  },
+  {
+    "name": "entity.create",
+    "kind": "command",
+    "title": "Make an entity"
+  },
+  {
+    "name": "entity.delete",
+    "kind": "command",
+    "title": "Delete an entity"
+  },
+  {
+    "name": "entity.detach",
+    "kind": "command",
+    "title": "Take something out of an entity"
+  },
+  {
+    "name": "entity.duplicate",
+    "kind": "command",
+    "title": "Duplicate an entity"
+  },
+  {
+    "name": "entity.mesh",
+    "kind": "question",
+    "title": "What a shape is made of"
+  },
+  {
+    "name": "entity.rename",
+    "kind": "command",
+    "title": "Rename an entity"
+  },
+  {
+    "name": "entity.resetMaterial",
+    "kind": "command",
+    "title": "Reset the material of an entity"
+  },
+  {
+    "name": "entity.setBody",
+    "kind": "command",
+    "title": "Change the shape of an entity"
+  },
+  {
+    "name": "entity.setCategory",
+    "kind": "command",
+    "title": "Change what an entity counts as"
+  },
+  {
+    "name": "entity.setCruise",
+    "kind": "command",
+    "title": "Say how fast it usually goes"
+  },
+  {
+    "name": "entity.setMaterial",
+    "kind": "command",
+    "title": "Change the material of an entity"
+  },
+  {
+    "name": "entity.setPart",
+    "kind": "command",
+    "title": "Change a part of an entity"
+  },
+  {
+    "name": "entity.setSourceInfo",
+    "kind": "command",
+    "title": "Say where an entity came from"
+  },
+  {
+    "name": "film.at",
+    "kind": "question",
+    "title": "What a film shows at a moment"
+  },
+  {
+    "name": "film.choose",
+    "kind": "app",
+    "title": "Choose a film"
+  },
+  {
+    "name": "film.create",
+    "kind": "command",
+    "title": "Make a film"
+  },
+  {
+    "name": "film.frames",
+    "kind": "question",
+    "title": "The frames of a film"
+  },
+  {
+    "name": "film.framesAt",
+    "kind": "question",
+    "title": "The frames of moments of a scene"
+  },
+  {
+    "name": "film.setFormat",
+    "kind": "command",
+    "title": "Change the format of a film"
+  },
+  {
+    "name": "film.setGrade",
+    "kind": "command",
+    "title": "Change the colors of a film"
+  },
+  {
+    "name": "film.setLastShotAuto",
+    "kind": "command",
+    "title": "Let the last shot get longer by itself"
+  },
+  {
+    "name": "film.sounds",
+    "kind": "question",
+    "title": "The sounds of a film"
+  },
+  {
+    "name": "film.where",
+    "kind": "question",
+    "title": "When a film shows a moment"
+  },
+  {
+    "name": "find.open",
+    "kind": "app",
+    "title": "Find something to do"
+  },
+  {
+    "name": "help.show",
+    "kind": "app",
+    "title": "Explain a button"
+  },
+  {
+    "name": "location.setEarth",
+    "kind": "command",
+    "title": "Change where on earth a location is"
+  },
+  {
+    "name": "material.notDrawn",
+    "kind": "question",
+    "title": "What is not seen of a surface"
+  },
+  {
+    "name": "material.values",
+    "kind": "question",
+    "title": "All values of a surface"
+  },
+  {
+    "name": "placement.align",
+    "kind": "command",
+    "title": "Line up"
+  },
+  {
+    "name": "placement.delete",
+    "kind": "command",
+    "title": "Take out of the scene"
+  },
+  {
+    "name": "placement.distribute",
+    "kind": "command",
+    "title": "Space evenly"
+  },
+  {
+    "name": "placement.drop",
+    "kind": "command",
+    "title": "Put into a scene"
+  },
+  {
+    "name": "placement.duplicate",
+    "kind": "command",
+    "title": "Duplicate in the scene"
+  },
+  {
+    "name": "placement.growBy",
+    "kind": "command",
+    "title": "Size by"
+  },
+  {
+    "name": "placement.hold",
+    "kind": "app",
+    "title": "Take in hand"
+  },
+  {
+    "name": "placement.move",
+    "kind": "command",
+    "title": "Move"
+  },
+  {
+    "name": "placement.pin",
+    "kind": "command",
+    "title": "Pin"
+  },
+  {
+    "name": "placement.pinOthers",
+    "kind": "command",
+    "title": "Pin all others"
+  },
+  {
+    "name": "placement.reorder",
+    "kind": "command",
+    "title": "Move in the list of a scene"
+  },
+  {
+    "name": "placement.rotate",
+    "kind": "command",
+    "title": "Turn"
+  },
+  {
+    "name": "placement.scale",
+    "kind": "command",
+    "title": "Resize"
+  },
+  {
+    "name": "placement.setLabel",
+    "kind": "command",
+    "title": "Give one its own name"
+  },
+  {
+    "name": "placement.setParent",
+    "kind": "command",
+    "title": "Attach"
+  },
+  {
+    "name": "placement.setShow",
+    "kind": "command",
+    "title": "Show or hide"
+  },
+  {
+    "name": "placement.toGround",
+    "kind": "command",
+    "title": "To the ground"
+  },
+  {
+    "name": "placement.turnBy",
+    "kind": "command",
+    "title": "Turn by"
+  },
+  {
+    "name": "placement.turning",
+    "kind": "question",
+    "title": "How it is turned"
+  },
+  {
+    "name": "placement.unpin",
+    "kind": "command",
+    "title": "Let go"
+  },
+  {
+    "name": "placement.vary",
+    "kind": "app",
+    "title": "Make each one differ"
+  },
+  {
+    "name": "plan.cut",
+    "kind": "app",
+    "title": "Cut off the plan"
+  },
+  {
+    "name": "plan.fit",
+    "kind": "app",
+    "title": "Fit the plan"
+  },
+  {
+    "name": "plan.pan",
+    "kind": "app",
+    "title": "Move the plan"
+  },
+  {
+    "name": "plan.turn",
+    "kind": "app",
+    "title": "Tilt the plan"
+  },
+  {
+    "name": "plan.zoom",
+    "kind": "app",
+    "title": "Zoom the plan"
+  },
+  {
+    "name": "scene.applyLook",
+    "kind": "command",
+    "title": "Give a scene another light"
+  },
+  {
+    "name": "scene.applySet",
+    "kind": "command",
+    "title": "Put a set into a scene"
+  },
+  {
+    "name": "scene.corners",
+    "kind": "question",
+    "title": "How dark the corners of a scene are"
+  },
+  {
+    "name": "scene.create",
+    "kind": "command",
+    "title": "Make a scene"
+  },
+  {
+    "name": "scene.deleteFog",
+    "kind": "command",
+    "title": "Take out the fog"
+  },
+  {
+    "name": "scene.deleteHour",
+    "kind": "command",
+    "title": "Take out an hour of a scene"
+  },
+  {
+    "name": "scene.end",
+    "kind": "question",
+    "title": "When a scene ends"
+  },
+  {
+    "name": "scene.fog",
+    "kind": "question",
+    "title": "The fog of a scene"
+  },
+  {
+    "name": "scene.resetCorners",
+    "kind": "command",
+    "title": "Make corners as dark as at first"
+  },
+  {
+    "name": "scene.setCorners",
+    "kind": "command",
+    "title": "Change how dark corners are"
+  },
+  {
+    "name": "scene.setDaylight",
+    "kind": "command",
+    "title": "Change the daylight of a scene"
+  },
+  {
+    "name": "scene.setExposure",
+    "kind": "command",
+    "title": "Change the exposure of a scene"
+  },
+  {
+    "name": "scene.setFog",
+    "kind": "command",
+    "title": "Change the fog"
+  },
+  {
+    "name": "scene.setHour",
+    "kind": "command",
+    "title": "Change the hour in a scene"
+  },
+  {
+    "name": "scene.setNumber",
+    "kind": "command",
+    "title": "Change the number of a scene"
+  },
+  {
+    "name": "scene.setPlainDay",
+    "kind": "command",
+    "title": "Change the plain day"
+  },
+  {
+    "name": "scene.setSky",
+    "kind": "command",
+    "title": "Change the sky"
+  },
+  {
+    "name": "scene.setSkyPhoto",
+    "kind": "command",
+    "title": "Change the photo of a sky"
+  },
+  {
+    "name": "scene.sky",
+    "kind": "question",
+    "title": "The sky of a scene"
+  },
+  {
+    "name": "scene.world",
+    "kind": "question",
+    "title": "What the sky of a scene is made of"
+  },
+  {
+    "name": "sky.addSun",
+    "kind": "command",
+    "title": "Put a sun into the sky"
+  },
+  {
+    "name": "sky.deleteSun",
+    "kind": "command",
+    "title": "Take a sun out of the sky"
+  },
+  {
+    "name": "sky.setSun",
+    "kind": "command",
+    "title": "Change a sun of the sky"
+  },
+  {
+    "name": "sky.setWorld",
+    "kind": "command",
+    "title": "Change what the sky is made of"
+  },
+  {
+    "name": "view.aim",
+    "kind": "app",
+    "title": "Aim the camera"
+  },
+  {
+    "name": "view.back",
+    "kind": "app",
+    "title": "Back to where you were"
+  },
+  {
+    "name": "view.camera",
+    "kind": "app",
+    "title": "Look through a camera"
+  },
+  {
+    "name": "view.choose",
+    "kind": "app",
+    "title": "Choose"
+  },
+  {
+    "name": "view.chooseAt",
+    "kind": "app",
+    "title": "Choose what is at a point"
+  },
+  {
+    "name": "view.chooseIn",
+    "kind": "app",
+    "title": "Choose what is in a box"
+  },
+  {
+    "name": "view.frame",
+    "kind": "app",
+    "title": "Go to a frame"
+  },
+  {
+    "name": "view.full",
+    "kind": "app",
+    "title": "Watch on the whole screen"
+  },
+  {
+    "name": "view.hide",
+    "kind": "app",
+    "title": "Show or hide the small picture"
+  },
+  {
+    "name": "view.inBox",
+    "kind": "question",
+    "title": "What is in a part of the picture"
+  },
+  {
+    "name": "view.landing",
+    "kind": "question",
+    "title": "Where something would land"
+  },
+  {
+    "name": "view.look",
+    "kind": "app",
+    "title": "Look around"
+  },
+  {
+    "name": "view.meter",
+    "kind": "question",
+    "title": "Measure how bright a picture is"
+  },
+  {
+    "name": "view.nextLens",
+    "kind": "app",
+    "title": "Take the next lens"
+  },
+  {
+    "name": "view.onlyInShot",
+    "kind": "app",
+    "title": "List only what this shot shows"
+  },
+  {
+    "name": "view.paths",
+    "kind": "app",
+    "title": "Show all paths"
+  },
+  {
+    "name": "view.pick",
+    "kind": "question",
+    "title": "What is at a point of the picture"
+  },
+  {
+    "name": "view.plan",
+    "kind": "question",
+    "title": "A plan of everything"
+  },
+  {
+    "name": "view.quality",
+    "kind": "app",
+    "title": "Choose the quality on screen"
+  },
+  {
+    "name": "view.scene",
+    "kind": "app",
+    "title": "Look at a scene"
+  },
+  {
+    "name": "view.setArrows",
+    "kind": "app",
+    "title": "Show the arrows that move exactly"
+  },
+  {
+    "name": "view.setGuides",
+    "kind": "app",
+    "title": "Show guide lines"
+  },
+  {
+    "name": "view.setOnion",
+    "kind": "app",
+    "title": "Show the frames before and after"
+  },
+  {
+    "name": "view.setSnap",
+    "kind": "app",
+    "title": "Snap to something exact"
+  },
+  {
+    "name": "view.setStripes",
+    "kind": "app",
+    "title": "Show what is too bright"
+  },
+  {
+    "name": "view.setTimeline",
+    "kind": "app",
+    "title": "Show a part of the timeline"
+  },
+  {
+    "name": "view.setTogether",
+    "kind": "app",
+    "title": "Turn and size several together"
+  },
+  {
+    "name": "view.small",
+    "kind": "app",
+    "title": "Choose the small picture"
+  },
+  {
+    "name": "view.snap",
+    "kind": "question",
+    "title": "Where something snaps to"
+  },
+  {
+    "name": "view.step",
+    "kind": "question",
+    "title": "Where something would go"
+  },
+  {
+    "name": "view.swap",
+    "kind": "app",
+    "title": "Swap the pictures"
+  },
+  {
+    "name": "view.time",
+    "kind": "app",
+    "title": "Go to a moment"
+  },
+  {
+    "name": "view.tool",
+    "kind": "app",
+    "title": "Take the cut tool"
+  },
+  {
+    "name": "audio.addClip",
+    "kind": "command",
+    "title": "Add a sound"
+  },
+  {
+    "name": "audio.addTrack",
+    "kind": "command",
+    "title": "Add a track for sounds"
+  },
+  {
+    "name": "audio.deleteClip",
+    "kind": "command",
+    "title": "Delete a sound"
+  },
+  {
+    "name": "audio.deleteTrack",
+    "kind": "command",
+    "title": "Delete a track"
+  },
+  {
+    "name": "audio.setClip",
+    "kind": "command",
+    "title": "Change a sound"
+  },
+  {
+    "name": "audio.setTrack",
+    "kind": "command",
+    "title": "Change a track"
+  },
+  {
+    "name": "audio.trimClip",
+    "kind": "command",
+    "title": "Trim a sound"
+  },
+  {
+    "name": "layer.add",
+    "kind": "command",
+    "title": "Lay a new layer on this motion"
+  },
+  {
+    "name": "layer.convert",
+    "kind": "command",
+    "title": "Let a layer add or cover and look the same"
+  },
+  {
+    "name": "layer.delete",
+    "kind": "command",
+    "title": "Take a layer away"
+  },
+  {
+    "name": "layer.fade",
+    "kind": "command",
+    "title": "Let a layer have no effect from here"
+  },
+  {
+    "name": "layer.mergeDown",
+    "kind": "command",
+    "title": "Merge a layer with the one below"
+  },
+  {
+    "name": "layer.reorder",
+    "kind": "command",
+    "title": "Lay a layer somewhere else"
+  },
+  {
+    "name": "layer.set",
+    "kind": "command",
+    "title": "How a layer counts"
+  },
+  {
+    "name": "motion.clear",
+    "kind": "command",
+    "title": "Make it stand still"
+  },
+  {
+    "name": "motion.clearPointTime",
+    "kind": "command",
+    "title": "Take the time of a point away"
+  },
+  {
+    "name": "motion.deleteKeys",
+    "kind": "command",
+    "title": "Forget a value at this moment"
+  },
+  {
+    "name": "motion.deletePoints",
+    "kind": "command",
+    "title": "Delete points of a path"
+  },
+  {
+    "name": "motion.drawPath",
+    "kind": "command",
+    "title": "Go there"
+  },
+  {
+    "name": "motion.evenSpeed",
+    "kind": "command",
+    "title": "Make it equally fast everywhere"
+  },
+  {
+    "name": "motion.facing",
+    "kind": "question",
+    "title": "What it looks at"
+  },
+  {
+    "name": "motion.follow",
+    "kind": "question",
+    "title": "What it follows"
+  },
+  {
+    "name": "motion.gimbal",
+    "kind": "question",
+    "title": "How much its axes overlap"
+  },
+  {
+    "name": "motion.insertPoint",
+    "kind": "command",
+    "title": "Bend a path here"
+  },
+  {
+    "name": "motion.layers",
+    "kind": "question",
+    "title": "The layers of a motion"
+  },
+  {
+    "name": "motion.legs",
+    "kind": "question",
+    "title": "How fast it moves from point to point"
+  },
+  {
+    "name": "motion.mirror",
+    "kind": "command",
+    "title": "Mirror left and right"
+  },
+  {
+    "name": "motion.movePoints",
+    "kind": "command",
+    "title": "Move points of a path"
+  },
+  {
+    "name": "motion.paste",
+    "kind": "command",
+    "title": "Paste a motion"
+  },
+  {
+    "name": "motion.path",
+    "kind": "question",
+    "title": "The path of something"
+  },
+  {
+    "name": "motion.reverse",
+    "kind": "command",
+    "title": "Reverse"
+  },
+  {
+    "name": "motion.setArrive",
+    "kind": "command",
+    "title": "Say how fast it comes to a point"
+  },
+  {
+    "name": "motion.setFacing",
+    "kind": "command",
+    "title": "Which way it looks"
+  },
+  {
+    "name": "motion.setKeyShape",
+    "kind": "command",
+    "title": "How a value goes on from here"
+  },
+  {
+    "name": "motion.setLeave",
+    "kind": "command",
+    "title": "Say how fast it leaves a point"
+  },
+  {
+    "name": "motion.setPointAt",
+    "kind": "command",
+    "title": "At this moment it is here"
+  },
+  {
+    "name": "motion.setPointName",
+    "kind": "command",
+    "title": "Name a point of a path"
+  },
+  {
+    "name": "motion.setPointShape",
+    "kind": "command",
+    "title": "Shape a point of a path"
+  },
+  {
+    "name": "motion.setPointTime",
+    "kind": "command",
+    "title": "Say when it is at a point"
+  },
+  {
+    "name": "motion.setRotationOrder",
+    "kind": "command",
+    "title": "The order of the three angles"
+  },
+  {
+    "name": "motion.setSpeed",
+    "kind": "command",
+    "title": "Say how fast it goes from a point"
+  },
+  {
+    "name": "motion.setStay",
+    "kind": "command",
+    "title": "Say how long it stays at a point"
+  },
+  {
+    "name": "motion.setValueKey",
+    "kind": "command",
+    "title": "What a value is at this moment"
+  },
+  {
+    "name": "motion.shift",
+    "kind": "command",
+    "title": "Move it later"
+  },
+  {
+    "name": "motion.stretch",
+    "kind": "command",
+    "title": "Make it take longer"
+  },
+  {
+    "name": "motion.toAxes",
+    "kind": "command",
+    "title": "Move along each axis alone"
+  },
+  {
+    "name": "motion.toPath",
+    "kind": "command",
+    "title": "Move along a path"
+  },
+  {
+    "name": "motion.tryAs",
+    "kind": "question",
+    "title": "What keys for each axis would change"
+  },
+  {
+    "name": "path.back",
+    "kind": "app",
+    "title": "Take the last place back"
+  },
+  {
+    "name": "path.cancel",
+    "kind": "app",
+    "title": "Give up the way"
+  },
+  {
+    "name": "path.finish",
+    "kind": "app",
+    "title": "Finish the way"
+  },
+  {
+    "name": "path.to",
+    "kind": "app",
+    "title": "Go on to a point"
+  },
+  {
+    "name": "play.loop",
+    "kind": "app",
+    "title": "Play again and again"
+  },
+  {
+    "name": "play.seek",
+    "kind": "app",
+    "title": "Go to a moment of a film"
+  },
+  {
+    "name": "play.setRange",
+    "kind": "app",
+    "title": "Choose the part to repeat"
+  },
+  {
+    "name": "play.shuttle",
+    "kind": "app",
+    "title": "Play faster, slower or backwards"
+  },
+  {
+    "name": "play.state",
+    "kind": "question",
+    "title": "What plays"
+  },
+  {
+    "name": "play.step",
+    "kind": "app",
+    "title": "Go some frames on or back"
+  },
+  {
+    "name": "play.stop",
+    "kind": "app",
+    "title": "Stop"
+  },
+  {
+    "name": "play.toEnd",
+    "kind": "app",
+    "title": "Go to the end"
+  },
+  {
+    "name": "play.toPoint",
+    "kind": "app",
+    "title": "Go to the point before or after"
+  },
+  {
+    "name": "play.toShot",
+    "kind": "app",
+    "title": "Go to the shot before or after"
+  },
+  {
+    "name": "play.toStart",
+    "kind": "app",
+    "title": "Go to the start"
+  },
+  {
+    "name": "play.toggle",
+    "kind": "app",
+    "title": "Play or stop"
+  },
+  {
+    "name": "shot.add",
+    "kind": "command",
+    "title": "Add a shot"
+  },
+  {
+    "name": "shot.again",
+    "kind": "command",
+    "title": "Show it again with another camera"
+  },
+  {
+    "name": "shot.cutTo",
+    "kind": "command",
+    "title": "Cut to another camera"
+  },
+  {
+    "name": "shot.delete",
+    "kind": "command",
+    "title": "Delete a shot"
+  },
+  {
+    "name": "shot.duplicate",
+    "kind": "command",
+    "title": "Duplicate a shot"
+  },
+  {
+    "name": "shot.join",
+    "kind": "command",
+    "title": "Join two shots"
+  },
+  {
+    "name": "shot.rename",
+    "kind": "command",
+    "title": "Rename a shot"
+  },
+  {
+    "name": "shot.reorder",
+    "kind": "command",
+    "title": "Move a shot in the film"
+  },
+  {
+    "name": "shot.roll",
+    "kind": "command",
+    "title": "Move the cut between two shots"
+  },
+  {
+    "name": "shot.seen",
+    "kind": "question",
+    "title": "What is seen in a shot"
+  },
+  {
+    "name": "shot.setCamera",
+    "kind": "command",
+    "title": "Choose the camera of a shot"
+  },
+  {
+    "name": "shot.setEnabled",
+    "kind": "command",
+    "title": "Turn a shot on or off"
+  },
+  {
+    "name": "shot.setNote",
+    "kind": "command",
+    "title": "Write a note on a shot"
+  },
+  {
+    "name": "shot.setNumber",
+    "kind": "command",
+    "title": "Change the number of a shot"
+  },
+  {
+    "name": "shot.setTimeMap",
+    "kind": "command",
+    "title": "Change the speed of a shot"
+  },
+  {
+    "name": "shot.split",
+    "kind": "command",
+    "title": "Cut a shot in two"
+  },
+  {
+    "name": "shot.trim",
+    "kind": "command",
+    "title": "Let a shot begin or end elsewhere"
+  },
+  {
+    "name": "sound.add",
+    "kind": "app",
+    "title": "Add a sound file"
+  },
+  {
+    "name": "sound.listen",
+    "kind": "app",
+    "title": "Listen to the film"
+  },
+  {
+    "name": "timeline.rows",
+    "kind": "question",
+    "title": "The rows of the timeline"
+  },
+  {
+    "name": "calc.run",
+    "kind": "app",
+    "title": "Calculate"
+  },
+  {
+    "name": "clock.hold",
+    "kind": "command",
+    "title": "Hold still here"
+  },
+  {
+    "name": "clock.of",
+    "kind": "question",
+    "title": "What time it is for this one"
+  },
+  {
+    "name": "clock.set",
+    "kind": "command",
+    "title": "How time goes for this one"
+  },
+  {
+    "name": "data.create",
+    "kind": "command",
+    "title": "Make data"
+  },
+  {
+    "name": "data.delete",
+    "kind": "command",
+    "title": "Delete data"
+  },
+  {
+    "name": "data.swap",
+    "kind": "command",
+    "title": "Swap pieces of data"
+  },
+  {
+    "name": "drag.begin",
+    "kind": "drag",
+    "title": "Begin to drag"
+  },
+  {
+    "name": "drag.cancel",
+    "kind": "drag",
+    "title": "Give up dragging"
+  },
+  {
+    "name": "drag.commit",
+    "kind": "drag",
+    "title": "Let go"
+  },
+  {
+    "name": "drag.update",
+    "kind": "drag",
+    "title": "Go on dragging"
+  },
+  {
+    "name": "engine.card",
+    "kind": "question",
+    "title": "The graphics card"
+  },
+  {
+    "name": "engine.passes",
+    "kind": "question",
+    "title": "The parts of a picture"
+  },
+  {
+    "name": "engine.restart",
+    "kind": "app",
+    "title": "Restart the engine"
+  },
+  {
+    "name": "engine.views",
+    "kind": "question",
+    "title": "The pictures on screen"
+  },
+  {
+    "name": "export.how",
+    "kind": "app",
+    "title": "Choose the kind of video file"
+  },
+  {
+    "name": "export.open",
+    "kind": "app",
+    "title": "Show or hide the export"
+  },
+  {
+    "name": "export.part",
+    "kind": "app",
+    "title": "Choose what of the film to export"
+  },
+  {
+    "name": "export.pictures",
+    "kind": "app",
+    "title": "Export the pictures"
+  },
+  {
+    "name": "export.size",
+    "kind": "app",
+    "title": "Choose the size to export"
+  },
+  {
+    "name": "export.sound",
+    "kind": "app",
+    "title": "Export the sound"
+  },
+  {
+    "name": "export.stop",
+    "kind": "app",
+    "title": "Stop the export"
+  },
+  {
+    "name": "export.video",
+    "kind": "app",
+    "title": "Export a video"
+  },
+  {
+    "name": "history.goTo",
+    "kind": "history",
+    "title": "Go to a step"
+  },
+  {
+    "name": "history.list",
+    "kind": "question",
+    "title": "What was done"
+  },
+  {
+    "name": "history.more",
+    "kind": "app",
+    "title": "Show older steps"
+  },
+  {
+    "name": "history.redo",
+    "kind": "history",
+    "title": "Redo"
+  },
+  {
+    "name": "history.size",
+    "kind": "question",
+    "title": "How big the history is"
+  },
+  {
+    "name": "history.undo",
+    "kind": "history",
+    "title": "Undo"
+  },
+  {
+    "name": "history.undoThis",
+    "kind": "history",
+    "title": "Undo only this"
+  },
+  {
+    "name": "job.cancel",
+    "kind": "app",
+    "title": "Cancel a job"
+  },
+  {
+    "name": "job.pause",
+    "kind": "app",
+    "title": "Pause a job"
+  },
+  {
+    "name": "job.reorder",
+    "kind": "app",
+    "title": "Move a job"
+  },
+  {
+    "name": "job.resume",
+    "kind": "app",
+    "title": "Resume a job"
+  },
+  {
+    "name": "job.retry",
+    "kind": "app",
+    "title": "Do a job again"
+  },
+  {
+    "name": "jobs.show",
+    "kind": "app",
+    "title": "Show or hide the jobs"
+  },
+  {
+    "name": "layout.resize",
+    "kind": "app",
+    "title": "Resize a panel"
+  },
+  {
+    "name": "part.fetch",
+    "kind": "app",
+    "title": "Get what reads pictures and writes videos"
+  },
+  {
+    "name": "picture.add",
+    "kind": "app",
+    "title": "Add a picture"
+  },
+  {
+    "name": "picture.save",
+    "kind": "app",
+    "title": "Save the picture"
+  },
+  {
+    "name": "point.choose",
+    "kind": "app",
+    "title": "Choose a point of a path"
+  },
+  {
+    "name": "problems.show",
+    "kind": "app",
+    "title": "Show a problem"
+  },
+  {
+    "name": "project.calc",
+    "kind": "question",
+    "title": "Ways of calculating"
+  },
+  {
+    "name": "project.download",
+    "kind": "app",
+    "title": "Download the project"
+  },
+  {
+    "name": "project.downloadEarlier",
+    "kind": "app",
+    "title": "Download an earlier project"
+  },
+  {
+    "name": "project.editHere",
+    "kind": "app",
+    "title": "Edit here"
+  },
+  {
+    "name": "project.followOther",
+    "kind": "app",
+    "title": "Follow the other tab"
+  },
+  {
+    "name": "project.keepInBrowser",
+    "kind": "app",
+    "title": "Keep it in this browser"
+  },
+  {
+    "name": "project.list",
+    "kind": "app",
+    "title": "Projects"
+  },
+  {
+    "name": "project.new",
+    "kind": "app",
+    "title": "New project"
+  },
+  {
+    "name": "project.open",
+    "kind": "app",
+    "title": "Open a project"
+  },
+  {
+    "name": "project.openEarlier",
+    "kind": "app",
+    "title": "Open an earlier project"
+  },
+  {
+    "name": "project.openExample",
+    "kind": "app",
+    "title": "Open the example"
+  },
+  {
+    "name": "project.openFolder",
+    "kind": "app",
+    "title": "Open a folder to save in"
+  },
+  {
+    "name": "project.outline",
+    "kind": "question",
+    "title": "What is in the project"
+  },
+  {
+    "name": "project.problems",
+    "kind": "question",
+    "title": "What is wrong in the project"
+  },
+  {
+    "name": "project.rename",
+    "kind": "command",
+    "title": "Rename the project"
+  },
+  {
+    "name": "project.reopenFolder",
+    "kind": "app",
+    "title": "Open the last folder again"
+  },
+  {
+    "name": "project.saved",
+    "kind": "app",
+    "title": "Show how it is saved"
+  },
+  {
+    "name": "project.setCalc",
+    "kind": "command",
+    "title": "Change a way of calculating"
+  },
+  {
+    "name": "project.setShotNumbers",
+    "kind": "command",
+    "title": "Choose how shots are numbered"
+  },
+  {
+    "name": "project.sleeping",
+    "kind": "question",
+    "title": "What does nothing yet"
+  },
+  {
+    "name": "project.tryCalc",
+    "kind": "question",
+    "title": "What another way of calculating changes"
+  },
+  {
+    "name": "room.enter",
+    "kind": "app",
+    "title": "Enter a room"
+  },
+  {
+    "name": "time.read",
+    "kind": "question",
+    "title": "Read a time"
+  },
+  {
+    "name": "value.explain",
+    "kind": "question",
+    "title": "Why a value is what it is"
+  },
+  {
+    "name": "value.fields",
+    "kind": "question",
+    "title": "All fields of something"
+  },
+  {
+    "name": "value.overTime",
+    "kind": "question",
+    "title": "All values that can change with time"
+  },
+  {
+    "name": "value.set",
+    "kind": "command",
+    "title": "Change any field"
+  },
+  {
+    "name": "window.second",
+    "kind": "app",
+    "title": "Open a second window"
+  },
+  {
+    "name": "words.missing",
+    "kind": "question",
+    "title": "Which texts are missing"
+  },
+  {
+    "name": "batch",
+    "kind": "command",
+    "title": "Several commands as one step"
+  },
+  {
+    "name": "under",
+    "kind": "question",
+    "title": "What something stands on"
+  },
+  {
+    "name": "where",
+    "kind": "question",
+    "title": "Where something is"
+  }
+]

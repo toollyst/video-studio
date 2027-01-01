@@ -20,6 +20,7 @@
     "apps/*/*.ts",
     "packages/*/src",
     "packages/*/tests",
+    "test",
     "*.ts"
   ]
 }
