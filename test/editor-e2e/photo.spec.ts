@@ -1,5 +1,5 @@
 // A photo is the frame of the film on screen, in any size and kind.
-import { covers, expect, film, onlyInNew, refuses, test } from "./bc-app.ts";
+import { covers, expect, film, known, onlyInNew, refuses, test } from "./bc-app.ts";
 import type { File, FilmEditor } from "./bc-editor.ts";
 import { sizeOfPng } from "./bc-files.ts";
 import { TodayPhoto } from "./photo-today.ts";
@@ -101,7 +101,11 @@ test.describe("Photo", () => {
     await editor.putAt("Blue", "x", "0.5");
     await editor.enter("shoot");
     await editor.chooseNamed("Camera A");
-    for (const [name, value] of Object.entries({ "Aperture f/": "1.2", "Motion blur": "1" }))
+    for (const [name, value] of Object.entries({
+      "Aperture f/": "1.2",
+      "Motion blur": "1",
+      "Shutter angle": "360",
+    }))
       await editor.type(name, value);
     await editor.type("Sharp at", "5");
     await photo.open();
@@ -130,13 +134,52 @@ test.describe("Photo", () => {
 
   test("a streak is as long in a photo that is drawn in parts", async ({ editor, page }) => {
     const photo = new TodayPhoto(page);
-    await begin(editor, 4);
+    await begin(editor, 2);
     // Of one picture, so that all of the streak is in that.
     await softly(editor, photo, "Draft");
-    const whole = streak(await photo.points(await photo.save()));
-    expect(whole, "the control: it is a long one").toBeGreaterThan(40);
+    const whole = await photo.points(await photo.save());
+    // Around a part are 37 points that count, so it has to be much longer than twice that.
+    expect(streak(whole), "the control: it is a long one").toBeGreaterThan(110);
+    const parts = await inParts(editor, photo);
     // #292, repaired: it was half as long.
-    expect(streak(await inParts(editor, photo))).toBeGreaterThan(0.85 * whole);
+    expect(streak(parts)).toBeGreaterThan(0.85 * streak(whole));
+  });
+
+  test("the shadow of what is fast is one in a draft that is drawn in parts", async ({
+    editor,
+    page,
+  }) => {
+    const photo = new TodayPhoto(page);
+    await begin(editor, 4);
+    await softly(editor, photo, "Draft");
+    const whole = await photo.points(await photo.save());
+    const parts = await inParts(editor, photo);
+    const others = differ(parts, whole, 10);
+    if (others > 500) known(319);
+    expect(others, "points that are others").toBeLessThan(500);
+  });
+
+  test("dark corners are as dark in a photo that is drawn in parts", async ({ editor, page }) => {
+    const photo = new TodayPhoto(page);
+    await begin(editor);
+    /** How much light is missing, from 0 to 255 for each color of each point. */
+    const darker = (is: Points, than: Points) =>
+      is.all.reduce((sum, one, i) => sum + (than.all[i] ?? 0) - one, 0) / is.all.length;
+    const corners = async (amount: number) => {
+      const { scenes } = (await editor.command("project.outline")) as { scenes: { id: string }[] };
+      const scene = scenes[0]?.id;
+      await editor.command("scene.setCorners", { scene, reach: 1.5, amount });
+      await photo.open();
+      await photo.choose("Quality of the photo", "Draft");
+    };
+    await corners(0);
+    const without = await photo.points(await photo.save());
+    await corners(3);
+    const whole = darker(await photo.points(await photo.save()), without);
+    expect(whole, "the control: they are seen").toBeGreaterThan(0.15);
+    const parts = darker(await inParts(editor, photo), without);
+    if (parts < 0.8 * whole) known(318);
+    expect(parts).toBeGreaterThan(0.8 * whole);
   });
 
   test("every kind of file has the same picture", async ({ editor, page, lookAtFile }) => {
