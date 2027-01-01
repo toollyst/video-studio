@@ -63,10 +63,11 @@ record! {
     /// has so many in one `degree`. The `most` different ones are shown.
     Compared { wide: i64, degree: f64, most: i64, }
     /// How a photo is made: drawn in parts of so many points across and down, with at most so many
-    /// `around` each and `drawn` at once, and written as a JPEG with this quality when nobody says one. Who works with
-    /// the app can ask for one with up to so many points on a side as `most` says. `sizes` are what
-    /// some are called, with how many points the longer side has.
-    Photos { tile: i64, around: i64, drawn: i64, most: i64, jpeg: i64, sizes: BTreeMap<String, i64>, }
+    /// `around` each and `drawn` at once, and written as a JPEG with this quality when nobody says
+    /// one. What is blurred or moves further than that is the mean of `several` pictures, or more.
+    /// Who works with the app can ask for one with up to so many points on a side as `most` says.
+    /// `sizes` are what some are called, with how many points the longer side has.
+    Photos { tile: i64, around: i64, drawn: i64, several: i64, most: i64, jpeg: i64, sizes: BTreeMap<String, i64>, }
     /// An entity in which there is nothing yet: where it stands is a cross.
     Empty { color: [f64; 3], }
     /// The line around what is chosen, and how much of it is seen where something else is in
@@ -410,6 +411,7 @@ impl Working {
             tile,
             around,
             drawn,
+            several,
             most,
             jpeg,
             ref sizes,
@@ -425,6 +427,9 @@ impl Working {
         }
         if !sizes.values().all(|size| (1..=most).contains(size)) {
             return Err("\"photo\": \"sizes\" go from 1 to \"most\"".into());
+        }
+        if !(1..=1024).contains(&several) {
+            return Err("\"photo\": \"several\" goes from 1 to 1024 pictures".into());
         }
         if !(1..=100).contains(&jpeg) {
             return Err("\"photo\": \"jpeg\" goes from 1 to 100".into());
@@ -586,6 +591,7 @@ mod tests {
             (r#""tile": 2048"#, r#""tile": 0"#, "from 64"),
             (r#""drawn": 3200"#, r#""drawn": 63"#, "from 64"),
             (r#""most": 16384"#, r#""most": 1e6"#, "65536"),
+            (r#""several": 4"#, r#""several": 0"#, "\"several\""),
             (r#""8K": 7680"#, r#""8K": 0"#, "sizes"),
             (r#""around": 512"#, r#""around": -1"#, "from 0"),
             (r#""jpeg": 90"#, r#""jpeg": 101"#, "100"),

@@ -32,6 +32,11 @@ export const KEYS = {
   "shot.join": "Delete",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "trim.around": "/",
+  "trim.by": ", .",
+  "trim.go": "↑ ↓",
+  "trim.side": "[ ] \\",
+  "trim.start": "T",
   "view.aim": "C",
   "view.full": "Ctrl+Shift+F",
   "view.nextLens": "[ ]",
@@ -56,7 +61,7 @@ type Too = "audio.deleteClip" | "marker.delete" | "shot.join" | "motion.deletePo
  * bigger step, and `end` which end of a part is meant, or that there is none any more.
  */
 export type Pressed = {
-  does: Exclude<keyof typeof KEYS, Too>;
+  does: Exclude<keyof typeof KEYS, Too | `trim.${"around" | "by" | "go" | "side"}`>;
   camera?: number;
   way?: 1 | 0 | -1;
   far?: boolean;
@@ -142,10 +147,43 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("z") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "view.setTimeline" };
   if (is("m") && alone) return { does: "marker.add" };
   if (is("n") && alone) return { does: "view.setSnap" };
+  if (is("t") && alone) return { does: "trim.start" };
   if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && alone) return { does: "motion.drawPath" };
   if (is("p") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "motion.setPointAt" };
   return alone && (key === "Delete" || key === "Backspace") ? { does: "shot.delete" } : undefined;
+}
+
+/** What a key does while somebody trims. Any other one means what it always does. */
+export type TrimKey =
+  | { does: "trim.go" | "trim.by" | "play.shuttle"; way: 1 | 0 | -1; far?: boolean }
+  | { does: "trim.side"; side: "front" | "back" | "both" }
+  /** Says a number, which begins with the sign that is pressed. */
+  | { does: "trim.around" | "type" | "end" };
+
+export function trimKey(event: KeyboardEvent): TrimKey | undefined {
+  const { code, key, ctrlKey, metaKey, altKey, shiftKey } = event;
+  if (event.isComposing || event.keyCode === 229 || ctrlKey || metaKey || altKey) return;
+  if (takesText(event.target) || event.getModifierState("AltGraph")) return;
+  if (key === "Escape") return { does: "end" };
+  const { tagName } = (event.target ?? {}) as Partial<HTMLElement>;
+  const goes = tagName === "INPUT" || tagName === "SELECT" ? undefined : GOES[key];
+  if (goes?.does === "play.toShot" && !shiftKey) return { does: "trim.go", way: goes.way ?? 1 };
+  // The sign decides, because on many keyboards these are at other places.
+  if (key === "+" || key === "-") return { does: "type" };
+  // With Shift they are other signs, and everywhere other ones.
+  const by = shiftKey ? { Comma: BACK, Period: ON }[code] : { ",": BACK, ".": ON }[key];
+  if (by) return { does: "trim.by", ...by, far: shiftKey };
+  if (key === "/") return { does: "trim.around" };
+  if (shiftKey) return;
+  // These need more than one key on some keyboards, so their places count.
+  if (code === "BracketLeft") return { does: "trim.side", side: "front" };
+  if (code === "BracketRight") return { does: "trim.side", side: "back" };
+  if (code === "Backslash" || key === "\\") return { does: "trim.side", side: "both" };
+  const pressed = shortcut(event);
+  return pressed?.does === "play.shuttle"
+    ? { does: pressed.does, way: pressed.way ?? 0 }
+    : undefined;
 }
 
 /** Whether somebody writes in there. */

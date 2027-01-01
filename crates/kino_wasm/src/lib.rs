@@ -350,6 +350,17 @@ impl Engine {
         self.engine.course(film::RATE)
     }
 
+    /// See `kino_engine::Engine::show_soon`.
+    #[wasm_bindgen(js_name = showSoon)]
+    pub fn show_soon(&mut self) {
+        self.engine.show_soon();
+    }
+
+    /// See `kino_engine::Engine::rehearsed`. The clock counts milliseconds.
+    pub fn rehearsed(&mut self, now: f64) -> bool {
+        self.engine.rehearsed(time(now))
+    }
+
     /// See `kino_engine::Engine::play_on`. The clock counts milliseconds.
     #[wasm_bindgen(js_name = playOn)]
     pub fn play_on(&mut self, now: f64) -> Option<String> {

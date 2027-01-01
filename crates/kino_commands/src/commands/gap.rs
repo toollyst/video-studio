@@ -490,7 +490,7 @@ struct Walk<'a> {
     jumps: bool,
 }
 
-fn look_along(takes: &[Take]) -> bool {
+pub(super) fn look_along(takes: &[Take]) -> bool {
     let mut all = takes.iter().flat_map(|take| &take.layers);
     all.any(|layer| matches!(Looks::of(layer), Looks::Along(_)))
 }

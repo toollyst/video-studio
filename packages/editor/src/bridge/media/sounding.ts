@@ -77,6 +77,11 @@ export class Sounding {
     this.#tell({ course });
   }
 
+  /** The film waits for something else first, and for its sounds only after that. */
+  waitsLonger(): void {
+    if (this.#waits) this.#waits.until = performance.now() + PATIENCE;
+  }
+
   /** Whether the film has to wait. Once it has not, it begins together with its sounds. */
   waits(): boolean {
     if (!this.#waits) return false;

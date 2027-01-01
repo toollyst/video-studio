@@ -415,3 +415,56 @@ fn what_comes_again_is_known_before_it_begins() {
     assert_eq!(course.again, play.course(rate, 240).unwrap().again);
     assert!(course.again.is_some());
 }
+
+#[test]
+fn the_picture_after_the_first_is_drawn_before_the_film_begins() {
+    let (mut play, rate) = (Play::default(), rate((24, 1)));
+    play.shuttle(id(1), rate, 48, 1.0);
+    // Nothing is on screen yet.
+    assert!(!play.rehearses());
+    assert_eq!(play.tick(rate, 48, seconds(1.0)).unwrap().show, Some(0));
+    assert!(play.rehearses());
+    assert_eq!(play.rehearse(rate, 48, seconds(2.0)), Some(1));
+    assert!(play.rehearses());
+    assert_eq!(play.rehearse(rate, 48, seconds(3.0)), None);
+    // However long that took, nothing of the film is left out.
+    play.rehearsed(seconds(3.0));
+    assert!(!play.rehearses());
+    assert_eq!(play.tick(rate, 48, seconds(3.01)), None);
+    assert_eq!(play.tick(rate, 48, seconds(3.05)).unwrap().show, Some(1));
+    assert_eq!(play.missed(), 0);
+
+    // Who goes faster meanwhile does not wait again, and who goes elsewhere does.
+    play.shuttle(id(1), rate, 48, 2.0);
+    play.tick(rate, 48, seconds(3.1)).unwrap();
+    assert!(!play.rehearses());
+    play.seek(id(1), 10);
+    play.tick(rate, 48, seconds(3.2)).unwrap();
+    assert!(play.rehearses());
+
+    // After the last frame there is none, unless it comes again. Backwards it is the one before.
+    for (at, speed, again, next) in [
+        (0, -1.0, false, None),
+        (0, -1.0, true, Some(47)),
+        (20, -1.0, false, Some(19)),
+        (46, 1.0, false, Some(47)),
+        (47, -0.5, false, Some(46)),
+    ] {
+        let mut play = Play::default();
+        play.seek(id(1), at);
+        play.set_again(again);
+        play.shuttle(id(1), rate, 48, speed);
+        play.tick(rate, 48, seconds(0.0)).unwrap();
+        assert_eq!(
+            play.rehearse(rate, 48, seconds(1.0)),
+            next,
+            "{at} {speed} {again}"
+        );
+    }
+
+    // Who is fast enough begins at once.
+    let mut play = Play::default();
+    play.shuttle(id(1), rate, 48, 1.0);
+    play.tick(rate, 48, seconds(1.0)).unwrap();
+    assert_eq!(play.rehearse(rate, 48, seconds(1.05)), None);
+}

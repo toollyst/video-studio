@@ -49,6 +49,7 @@ fn usual(tile: u32) -> Wanted {
         tile,
         drawn: 16_384,
         around: 4096,
+        several: 1,
         is_open: false,
         is_deep: false,
     }
@@ -157,6 +158,37 @@ fn with_less_around_them_its_parts_differ() {
     };
     let (other, _) = whole(&mut engine, id, little);
     assert!(differs(&one, &other, 1) > 1000);
+}
+
+/// What is spread further than there is room for around a part is as long and as soft as in one
+/// piece: the photo is the mean of more pictures then.
+#[test]
+fn what_reaches_far_is_the_same_in_parts() {
+    let fast = MOVES
+        .replace("\"t\":0", "\"t\":317520000")
+        .replace("\"t\":705600000", "\"t\":388080000");
+    assert_ne!(fast, MOVES);
+    for film in [fast.as_str(), SOFT] {
+        let Some((mut engine, id)) = opened(film) else {
+            return;
+        };
+        let good = |engine: &mut Engine, pictures: u32| {
+            let how = ALL.replace("\"ways\":1", "\"ways\":0");
+            let how = format!(r#"{{"files":{{{how},"pictures":{pictures}}}}}"#);
+            engine.set_quality(&how).unwrap();
+        };
+        good(&mut engine, 1);
+        let little = Wanted {
+            around: 88,
+            ..usual(200)
+        };
+        let (parts, photo) = whole(&mut engine, id, little);
+        assert!(photo.pictures() > 1);
+        good(&mut engine, photo.pictures());
+        let (one, _) = whole(&mut engine, id, usual(4096));
+        let off = differs(&one, &parts, 1);
+        assert!(off <= 8, "{} pictures: {off}", photo.pictures());
+    }
 }
 
 /// What is laid over a grey is the same as the picture that has this grey behind everything.

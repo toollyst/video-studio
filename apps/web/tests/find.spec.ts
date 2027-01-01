@@ -683,6 +683,22 @@ test("what only has things that can be left out asks for them too", async ({ pag
   await expect(says(page)).toHaveText("Which marker? There is none yet");
 });
 
+test("what was refused is not told any more when it is done right", async ({ page }) => {
+  await open(page);
+  const alert = page.locator("main > [role=alert]");
+  const large = async (word: string) => {
+    await through(page, "Choose the kind of video file", "", word);
+    await isGone(page);
+  };
+  await large("nonsense");
+  await expect(alert).toContainText('"nonsense" is no size of a file');
+  // Something else that goes well says nothing about it.
+  await through(page, "Again and again");
+  await expect(alert).toHaveCount(1);
+  await large("small");
+  await expect(alert).toHaveCount(0);
+});
+
 test("a time that is none is asked for again, also when the next thing is asked", async ({
   page,
 }) => {

@@ -3153,6 +3153,49 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"first\":0,\"rows\":40}",
   },
   {
+    name: "trim.around", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "둘레 되풀이하기", en: "Play around the cut" },
+    args: [],
+    when: ["trimming"],
+    example: "{}",
+  },
+  {
+    name: "trim.by", kind: "app", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "몇 프레임 손질하기", en: "Trim by some frames" },
+    args: [
+      { name: "frames", is: "a whole number", needed: true },
+    ],
+    when: ["trimming"],
+    example: "{\"frames\":1}",
+  },
+  {
+    name: "trim.go", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "다음 자른 곳으로", en: "Go to the next cut" },
+    args: [
+      { name: "by", is: "a whole number", needed: true },
+    ],
+    when: ["trimming"],
+    example: "{\"by\":1}",
+  },
+  {
+    name: "trim.side", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "손질할 쪽 고르기", en: "Choose what is trimmed" },
+    args: [
+      { name: "side", is: "\"front\" or \"back\" or \"both\"", needed: true },
+    ],
+    when: ["trimming"],
+    example: "{\"side\":\"front\"}",
+  },
+  {
+    name: "trim.start", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "자판으로 손질하기", en: "Trim with the keys" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{}",
+  },
+  {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "무엇 위에 있나", en: "What something stands on" },
     args: [

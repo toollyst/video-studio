@@ -1385,6 +1385,40 @@ define! {
     App "view.tool" -> NOTHING, See, Quick, ["자르기 도구", "Take the cut tool"],
     TakeTool {}
 
+    /// Begins to trim the shots of the film with the keys, or ends it: at the place between two
+    /// shots that is chosen, or the nearest one. The first beginning and the last end count too.
+    App "trim.start" -> NOTHING, See, Quick, ["자판으로 손질하기", "Trim with the keys"] when ["engine", "filmSeen"],
+    TrimStart {
+        /// Without it the other way round.
+        on: Option<bool>,
+    }
+
+    /// Goes to another place where a shot begins or ends, and trims there.
+    App "trim.go" -> NOTHING, See, Quick, ["다음 자른 곳으로", "Go to the next cut"] when ["trimming"],
+    TrimGo {
+        /// How many places. Below 0 it goes back.
+        by: i64 => ["1", "-1"],
+    }
+
+    /// What is trimmed there: the end of the shot before it, the beginning of the one after it,
+    /// or both, and then the film stays as long as it is.
+    App "trim.side" -> NOTHING, See, Quick, ["손질할 쪽 고르기", "Choose what is trimmed"] when ["trimming"],
+    TrimSide {
+        /// Which one.
+        side: String where ["front", "back", "both"],
+    }
+
+    /// Lets it come later or earlier. Several that follow at once are one step.
+    App "trim.by" -> NOTHING, Edit, Quick, ["몇 프레임 손질하기", "Trim by some frames"] when ["trimming"],
+    TrimBy {
+        /// How many frames later. Below 0 it is earlier.
+        frames: i64 => ["1", "-10"],
+    }
+
+    /// Plays what is around it again and again, or ends that.
+    App "trim.around" -> NOTHING, See, Quick, ["둘레 되풀이하기", "Play around the cut"] when ["trimming"],
+    TrimAround {}
+
     /// Makes a panel bigger or smaller.
     App "layout.resize" -> NOTHING, See, Quick, ["칸 크기 바꾸기", "Resize a panel"],
     ResizePanel {

@@ -13,6 +13,7 @@ use kino_math::{Quat, Time, add, length, subtract};
 
 use super::facing::is_in;
 use super::follow::way_to;
+use super::gap::look_along;
 use super::motion::{Rounding, Spot, When, carried};
 use super::placement::not_fixed;
 use super::turning::{angles_in, too_far};
@@ -27,8 +28,8 @@ define! {
     /// Lets something go along with something else in its scene, or by itself again. At the
     /// moment this is done nothing looks different: its place, its direction and its size, and
     /// its path, are said anew as seen from there. Only what looks where its path goes can be
-    /// turned otherwise then, when it goes along with something that leans. The answer says it
-    /// of a camera or a light that so looks elsewhere.
+    /// turned otherwise then, when it goes along with something that leans. The answer says so,
+    /// and what goes along with it stays where it is.
     Command "placement.setParent" => set_parent, Edit, Quick, ["붙이기", "Attach"],
     SetParent {
         /// What goes along.
@@ -86,34 +87,53 @@ fn set_parent(work: &mut Work, args: SetParent) -> Done {
     look_as_before(work, &looks, t)
 }
 
-/// Something that sees or shines, as it is before what it goes along with is another one.
+/// Something that sees or shines, or looks where its path goes, as it is before what it goes along
+/// with is another one.
 struct Looks {
     id: PlacementId,
     /// In what it stands, and where it looks. Not needed of what is attached itself.
     within: Option<(Axes, [f64; 3])>,
     /// What goes along with it stands in there.
     frame: Option<Frame>,
+    /// Whether it can be turned by that, because it looks where its path goes.
+    turns: bool,
 }
 
-/// These, and all that go along with them, as far as they see or shine. What is made uneven by two
+/// These, and all that go along with them, as far as they see or shine or look where their path
+/// goes. What is made uneven by two
 /// sizes can have been turned in many ways, and only these show which one it is.
 fn looking(project: &Project, scene: SceneId, these: &[PlacementId], t: Time) -> Vec<Looks> {
     let mut kept = Kept::default();
     let along = moved_with(project, scene, these);
-    let all = these.iter().copied().chain(along).filter(|id| {
-        let is = project.placements.get(id);
+    let sees = |id: PlacementId| {
+        let is = project.placements.get(&id);
         let entity = is.and_then(|(_, is)| project.entities.get(&is.entity));
         entity.is_some_and(has_no_size)
+    };
+    let goes = |id: PlacementId| {
+        let motion = project.motions.get(&(scene, id));
+        motion.is_some_and(|motion| look_along(&motion.takes))
+    };
+    let all = these.iter().copied().chain(along);
+    let all = all.filter_map(|id| {
+        let turns = goes(id);
+        (turns || sees(id)).then_some((id, turns))
     });
-    let looks = all.map(|id| {
+    let looks = all.map(|(id, turns)| {
         let mut within = || {
             let is = kept.whereabouts(project, id, t).ok()?;
             Some((is.within?.turn, is.facing))
         };
-        let within = if is_in(these, id) { None } else { within() };
-        let frame = along_with(project, id).next().is_some();
-        let frame = frame.then(|| kept.frame_at(project, id, t).ok()).flatten();
-        Looks { id, within, frame }
+        let other = !is_in(these, id) && sees(id);
+        let within = other.then(&mut within).flatten();
+        let needed = turns || along_with(project, id).next().is_some();
+        let frame = needed.then(|| kept.frame_at(project, id, t).ok()).flatten();
+        Looks {
+            id,
+            within,
+            frame,
+            turns,
+        }
     });
     looks.collect()
 }
@@ -129,11 +149,20 @@ fn along_with(project: &Project, id: PlacementId) -> impl Iterator<Item = Placem
 /// Lets them look where they did, although what they stand in is said to be turned otherwise. What
 /// goes along with them stays where it is. They are not slanted themselves, but that is.
 fn look_as_before(work: &mut Work, all: &[Looks], t: Time) -> Done {
-    for Looks { id, within, frame } in all {
+    for Looks {
+        id,
+        within,
+        frame,
+        turns,
+    } in all
+    {
         if let Some((was, facing)) = within {
             look_there(work, *id, (was, *facing), t);
         }
         if let Some(frame) = frame {
+            if *turns {
+                is_turned(work, *id, frame, t);
+            }
             stay_with(work, *id, *frame, t)?;
         }
     }
@@ -142,6 +171,20 @@ fn look_as_before(work: &mut Work, all: &[Looks], t: Time) -> Done {
 
 fn differ(is: &Axes, was: &Axes) -> bool {
     (0..3).any(|i| length(subtract(is[i], was[i])) > 1e-9)
+}
+
+/// What looks where its path goes does so as seen from what it goes along with. When that leans,
+/// it is turned otherwise, and nobody can help that.
+fn is_turned(work: &mut Work, id: PlacementId, was: &Frame, t: Time) {
+    let is = Kept::default().frame_at(work.project, id, t);
+    let far = |is: &Frame| {
+        let (is, was) = (is.axes(), was.axes());
+        (0..3).any(|i| length(subtract(is[i], was[i])) > 1e-4 * length(was[i]))
+    };
+    if is.is_ok_and(|is| far(&is)) {
+        let why = "it looks where its path goes, and where it goes along with something that leans, that is another way round";
+        work.left(id, "turn", why);
+    }
 }
 
 fn look_there(work: &mut Work, id: PlacementId, (was, facing): (&Axes, [f64; 3]), t: Time) {

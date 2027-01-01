@@ -5,10 +5,11 @@ use kino_document::{
     Step, Value,
 };
 use kino_evaluate::{Axes, Frame, Kept, undone};
-use kino_math::{FLICKS_PER_SECOND, Time, length, subtract};
+use kino_math::{FLICKS_PER_SECOND, Quat, Time, length, subtract};
 
 use crate::envelope::Code;
 use crate::tests::World;
+use crate::tests::path::Moving;
 use crate::tests::random::Dice;
 
 fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
@@ -226,12 +227,13 @@ fn nothing_jumps_when_something_goes_along_with_something_else() {
         }
         done += 1;
         // The way along a path in something that leans is another one.
-        let turns = one == all[3] || one == all[12];
+        let turns = |id| id == all[3] || id == all[12];
         let looks = world.is_looking(one);
         for (id, was) in along {
             let is = frame(&world.project, id, t);
             let above = world.above(id).map(|(above, _)| above);
-            let stays = !turns && !looks;
+            // What goes along with it stays nevertheless.
+            let stays = !turns(id) && !looks;
             let holds = above.is_some_and(|above| stays && world.is_whole(above, one));
             if id == one || holds {
                 worst[0] = worst[0].max(far(was.p, is.p));
@@ -807,4 +809,32 @@ fn what_a_camera_carries_stays_when_the_camera_goes_along_with_something() {
         }
     }
     assert!(worst < 1e-9, "{worst}");
+}
+
+/// What leans turns what looks where its path goes. That is said, and nothing else moves.
+#[test]
+fn what_goes_along_with_something_that_is_turned_by_its_path_stays_there() {
+    let Moving { mut world, id } = Moving::new();
+    let all = world.project.placements.keys().copied();
+    let others: Vec<_> = all.filter(|one| *one != id).collect();
+    let (leans, load) = (others[0], others[1]);
+    let lean = Quat::about([1.0, 0.0, 0.4], 0.6).unwrap().0;
+    let args = format!(r#"{{"placement":"{leans}","q":{lean:?}}}"#);
+    world.run("placement.rotate", &args).unwrap();
+    let t = Time::from_flicks(FLICKS_PER_SECOND);
+    let at = format!(r#","t":{}"#, t.flicks());
+    world.attach(load, Some(id), &at);
+    assert!(world.history.take_left().is_empty());
+    let was = [id, load].map(|id| frame(&world.project, id, t));
+    for to in [Some(leans), None] {
+        world.attach(id, to, &at);
+        let left = world.history.take_left();
+        let is = [id, load].map(|id| frame(&world.project, id, t));
+        assert!(far(was[0].p, is[0].p) < 1e-9 && far(was[1].p, is[1].p) < 1e-9);
+        assert!(other(was[1], is[1]) < 1e-9);
+        // It comes back as it was, and that is another way round than in between.
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(left[0].why.starts_with("it looks where its path goes"));
+        assert_eq!(other(was[0], is[0]) < 1e-9, to.is_none());
+    }
 }

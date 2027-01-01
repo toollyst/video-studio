@@ -55,6 +55,38 @@ impl Engine {
         }
     }
 
+    /// Whether the time of the film that plays can begin to count, or does already. The first
+    /// pictures can take long, as long as the card has to get ready for what is in them. So after
+    /// a slow first one the next one is drawn too, and when both are done the film begins. Its sounds
+    /// would not wait for a picture. To be asked with every picture of the screen.
+    pub fn rehearsed(&mut self, now: Time) -> bool {
+        if !self.play.rehearses() {
+            return true;
+        }
+        if self.unfinished() > 0 {
+            return false;
+        }
+        let film = self.play.film();
+        let frames = film.and_then(|film| {
+            let look = |project: &Project, _: &[_]| FilmFrames::of(project, film).ok();
+            self.drag.look(Arc::make_mut(&mut self.project), look)
+        });
+        if let Some((film, frames)) = film.zip(frames)
+            && let Some(next) = self
+                .play
+                .rehearse(frames.rate, frames.frames, self.clock.at(now))
+        {
+            // What is on screen in the end is the first one again.
+            for n in [next, self.play.frame()] {
+                let mut is = self.film_moment(film, n, None);
+                self.show_film_moment(is.as_mut());
+            }
+            return false;
+        }
+        self.play.rehearsed(self.clock.at(now));
+        true
+    }
+
     /// Which moment of the film that plays is heard when, by what the device counts. `null`
     /// when nothing plays, or too fast for that.
     ///
@@ -113,12 +145,27 @@ impl Engine {
         let stands = self.stands();
         let unfinished = if stands { 0 } else { self.unfinished() };
         let time = self.clock.at(now);
-        let Played(mut is) = self.next_moment(time, unfinished)?;
+        let next = self.next_moment(time, unfinished);
+        let Played(mut is) = match next {
+            None if self.soon && unfinished == 0 => {
+                let film = self.play.film()?;
+                Played(self.film_moment(film, self.play.frame(), None))
+            }
+            next => next?,
+        };
+        self.soon = false;
         if !stands {
             self.show_film_moment(is.as_mut());
         }
         let look = shown(is.as_ref(), self.views.aspect());
         Some(line(&state(&self.play, Some(look))))
+    }
+
+    /// Something else is to be seen in the picture that is there while a film plays. The next one
+    /// shows it, and when none comes soon the same one is drawn again as soon as the card has
+    /// time. Were it drawn at once, many of them could hold up the film for seconds.
+    pub fn show_soon(&mut self) {
+        self.soon = true;
     }
 
     /// Whether the film is about to begin with what is on the screen already. To draw that once

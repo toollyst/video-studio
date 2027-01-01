@@ -108,6 +108,8 @@ pub struct Engine {
     film: Option<FilmId>,
     /// The frame of a film that was shown last, while nothing on screen has changed since.
     still: Option<Moment>,
+    /// Whether the picture that is there has to be drawn again while the film plays.
+    soon: bool,
     meshes: Meshes,
     album: RefCell<Album>,
     /// What somebody found who looked whether the files are what they were.
@@ -282,6 +284,7 @@ impl Engine {
             views: Views::default(),
             film: None,
             still: None,
+            soon: false,
             meshes: Meshes::default(),
             album: RefCell::default(),
             looked: Looked::default(),

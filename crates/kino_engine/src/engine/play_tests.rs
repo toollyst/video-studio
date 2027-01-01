@@ -138,6 +138,46 @@ fn a_card_that_cannot_keep_up_gets_no_more_to_do() {
 }
 
 #[test]
+fn a_film_begins_when_its_first_pictures_are_drawn() {
+    let Some(mut engine) = engine() else { return };
+    assert!(engine.rehearsed(thousandths(0)));
+    play(&mut engine, "play.toggle", "");
+    engine.play_on(thousandths(0)).unwrap();
+    // There is no screen here, so nothing is ever on its way to one.
+    assert!(!engine.rehearsed(thousandths(900)));
+    assert_eq!(state(&mut engine), is(0, true, 0));
+    assert!(engine.rehearsed(thousandths(2000)));
+    assert_eq!(engine.play_on(thousandths(2010)), None);
+    engine.play_on(thousandths(2042)).unwrap();
+    assert_eq!(state(&mut engine), is(1, true, 0));
+    assert!(engine.rehearsed(thousandths(2050)));
+    // The next time it is fast.
+    play(&mut engine, "play.seek", r#","t":0"#);
+    engine.play_on(thousandths(3000)).unwrap();
+    assert!(engine.rehearsed(thousandths(3017)));
+}
+
+#[test]
+fn what_else_is_to_be_seen_comes_with_the_next_picture_or_soon() {
+    let Some(mut engine) = engine() else { return };
+    play(&mut engine, "play.toggle", "");
+    engine.play_on(thousandths(0)).unwrap();
+    assert_eq!(engine.play_on(thousandths(10)), None);
+    engine.show_soon();
+    engine.show_soon();
+    let said = engine.play_on(thousandths(20)).unwrap();
+    assert!(
+        said.contains(r#""at":0,"#) && said.contains(r#""k":0,"#),
+        "{said}"
+    );
+    assert_eq!(engine.play_on(thousandths(22)), None);
+    engine.show_soon();
+    engine.play_on(thousandths(42)).unwrap();
+    assert_eq!(engine.play_on(thousandths(50)), None);
+    assert_eq!(state(&mut engine), is(1, true, 0));
+}
+
+#[test]
 fn what_is_done_and_what_is_said_are_the_same() {
     let Some(mut engine) = engine() else { return };
     let nothing = format!(r#"{{"film":null,"at":0,"playing":false,"missed":0,"rate":0,{WHOLE}}}"#);

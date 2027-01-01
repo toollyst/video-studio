@@ -39,6 +39,18 @@ struct Going {
     again: Option<(i64, i64)>,
     /// Whether something else began at that moment too, like its sounds, and does not wait.
     is_set: bool,
+    /// What is still to do before its time begins to count, for whoever asks for that.
+    rehearsal: Rehearsal,
+}
+
+/// What draws a film can need long for the first pictures of it. Then it begins when that is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rehearsal {
+    /// The picture after the first one has to be drawn once.
+    Next,
+    /// That is on its way.
+    Drawn,
+    Over,
 }
 
 /// Which moment of the film comes when, for whoever plays its sounds.
@@ -63,6 +75,8 @@ const CLOSE: i64 = 8;
 /// When the second picture comes so much later than it should, what draws it was not ready. Then
 /// the film begins with that, and nothing of it is left out.
 const WAITS: i64 = FLICKS_PER_SECOND / 4;
+/// What has drawn the first picture within this is ready for the next ones.
+const SOON: i64 = FLICKS_PER_SECOND / 10;
 
 impl Going {
     fn new(rate: FrameRate, speed: f64) -> Self {
@@ -74,6 +88,7 @@ impl Going {
             early: 38,
             again: None,
             is_set: false,
+            rehearsal: Rehearsal::Next,
         }
     }
 
@@ -138,8 +153,13 @@ impl Play {
         if !same || !self.playing() {
             self.missed = 0;
         }
+        let mut going = Going::new(rate, speed);
+        if same && self.playing() {
+            // Everything for its pictures is there already.
+            going.rehearsal = Rehearsal::Over;
+        }
         self.film = Some(film);
-        self.going = Some(Going::new(rate, speed));
+        self.going = Some(going);
     }
 
     /// Chooses a part of a film. As long as `set_again` is on, only that comes again and again.
@@ -282,6 +302,43 @@ impl Play {
             self.stop();
         }
         (ends || show.is_some()).then_some(Tick { show })
+    }
+
+    /// Whether its first picture is there and its time does not count yet, because somebody
+    /// rehearses it.
+    #[must_use]
+    pub fn rehearses(&self) -> bool {
+        let is = |it: &Going| it.shown == Some(0) && it.rehearsal != Rehearsal::Over;
+        self.going.as_ref().is_some_and(is)
+    }
+
+    /// The frame that comes after the first one, once. Nothing when the first one was done so soon
+    /// that the next one will be too. `frames` is how many the film has.
+    pub fn rehearse(&mut self, rate: FrameRate, frames: i64, now: Time) -> Option<i64> {
+        let (at, again) = (self.frame, self.repeats(rate, frames - 1));
+        let going = self.going.as_mut()?;
+        if std::mem::replace(&mut going.rehearsal, Rehearsal::Drawn) != Rehearsal::Next {
+            return None;
+        }
+        let (since, _) = going.since?;
+        if now.flicks().saturating_sub(since.flicks()) < SOON {
+            return None;
+        }
+        let back = going.speed < 0.0;
+        let left = if back { at } else { frames - 1 - at };
+        let next = Going {
+            again,
+            ..Going::new(rate, going.speed)
+        };
+        (left > 0 || again.is_some()).then(|| next.frame(at, 1, frames - 1))
+    }
+
+    /// Everything is ready, and the time of the film begins to count now.
+    pub fn rehearsed(&mut self, now: Time) {
+        if let Some(going) = self.going.as_mut() {
+            going.rehearsal = Rehearsal::Over;
+            going.since = Some((now, self.frame));
+        }
     }
 
     /// The film begins with the frame it is at, at this moment and not before. Nothing happens

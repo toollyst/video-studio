@@ -60,6 +60,29 @@ test("the example plays for whoever is here first, in a folder of a site too", a
   await server.close();
 });
 
+test("nothing of the beginning is left out, however long the first pictures take", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const all: number[] = [];
+    Object.assign(window, { seen: all });
+    const look = () => {
+      const now = document.querySelector<HTMLInputElement>('[aria-label="Frame"]')?.value;
+      if (now && +now !== all.at(-1)) all.push(+now);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.goto("/");
+  const seen = () => page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  await expect.poll(async () => (await seen()).length, SLOW).toBeGreaterThan(13);
+  const all = await seen();
+  const leaps = all.slice(1).map((at, n) => at - (all[n] ?? 0));
+  // The first ones are no longer than what this computer needs for a picture later on.
+  const [first, later] = [leaps.slice(0, 6), leaps.slice(6)];
+  expect(Math.max(...first), `${all}`).toBeLessThanOrEqual(3 * Math.max(4, ...later));
+});
+
 // The example begins to play about now: before, while and after another project is asked for.
 for (const wait of [0, 100, 300]) {
   test(`whoever begins a film of their own after ${wait} ms can work`, async ({ page }) => {

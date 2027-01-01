@@ -13,7 +13,7 @@ pub(super) struct Places {
     suns: Vec<[f64; 3]>,
     lamps: Vec<[f64; 3]>,
     /// Which part of the circles is left for each picture to blur.
-    blurs: f64,
+    pub blurs: f64,
 }
 
 impl Places {
