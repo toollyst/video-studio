@@ -11,8 +11,9 @@ use crate::files::Project;
 use crate::id::PlacementId;
 use crate::json::{Is, Json, Problem};
 use crate::openpbr::{OPENPBR, Property, Sort};
-use crate::records::{Body, Entity, Placement};
+use crate::records::{Body, Entity, Placement, Scene};
 use crate::scene_records::{Channel, Corners, Fog, RowId, Target, WorldSun};
+use crate::value::Key;
 
 /// What sort of value it is, and so what can be between two keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +87,62 @@ fn walk(field: &mut dyn Field, path: &str, all: &mut Vec<(String, Keyed)>) {
                 walk(field, &format!("{path}{dot}{name}"), all);
             }
         }
+    }
+}
+
+/// Shows all keys in `field` to `see`, which may change them, and says whether it did.
+fn each_keys(field: &mut dyn Field, see: &mut dyn FnMut(&mut Vec<Key<Json>>) -> bool) -> bool {
+    if !field.is_there() {
+        return false;
+    }
+    if field.keyed().is_some() {
+        let all = field.write();
+        let keys = all.get("keys").map(|keys| keys.clone().to());
+        let Some(Ok(mut keys)) = keys else {
+            return false;
+        };
+        let Is::Object(mut all) = all.is else {
+            return false;
+        };
+        let changed = see(&mut keys);
+        if let Some((_, is)) = all.iter_mut().find(|(name, _)| name == "keys") {
+            *is = keys.write();
+        }
+        return changed
+            && field
+                .anew(Is::Object(all).into(), &mut Notes::new())
+                .is_ok();
+    }
+    let mut changed = false;
+    match field.inside() {
+        Inside::Record(record) => {
+            for (.., field) in record.fields_mut().0 {
+                changed |= each_keys(field, see);
+            }
+        }
+        Inside::List(list) => list.each(|_, field| changed |= each_keys(field, see)),
+        Inside::Named(named) => {
+            for (_, field) in named.all() {
+                changed |= each_keys(field, see);
+            }
+        }
+        _ => {}
+    }
+    changed
+}
+
+impl Scene {
+    /// Shows all keys that say something of the scene itself to `see`, such as those of its sky.
+    /// Gives the fields in which it changed some.
+    pub fn each_keys(
+        &mut self,
+        mut see: impl FnMut(&mut Vec<Key<Json>>) -> bool,
+    ) -> Vec<(&'static str, Json)> {
+        let all = (self as &mut dyn Record).fields_mut().0.into_iter();
+        let changed = all.filter_map(|(name, _, _, field)| {
+            each_keys(field, &mut see).then(|| (name, field.write()))
+        });
+        changed.collect()
     }
 }
 

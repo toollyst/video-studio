@@ -86,5 +86,7 @@
   "zoom 확대 늘리기 ruler": ["view.setTimeline"],
   "graph curve dope sheet 그래프 커브 곡선 도프시트": ["view.unfold"],
   "copy keyframes 키프레임 복사": ["motion.copyKeys"],
+  "ripple insert gap wait pause 사이 벌리기 기다림 밀기": ["scene.insertTime"],
+  "ripple delete lift extract 시간 당기기 구간 빼기": ["scene.removeTime"],
   "zebra 얼룩말 clipping": ["view.setStripes"]
 }

@@ -92,6 +92,10 @@ main .light {
   height: 2em;
   background: #000;
 }
+main [data-gap] {
+  display: inline-block;
+  vertical-align: top;
+}
 main .part {
   position: relative;
   height: 4px;

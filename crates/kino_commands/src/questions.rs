@@ -106,7 +106,7 @@ fn number(number: impl ToString) -> Json {
 }
 
 /// What is nothing is left out.
-fn object<const N: usize>(all: [(&str, Json); N]) -> Json {
+pub(crate) fn object<const N: usize>(all: [(&str, Json); N]) -> Json {
     let there = all.into_iter().filter(|(_, json)| json.is != Is::Nothing);
     Is::Object(there.map(|(name, json)| (name.into(), json)).collect()).into()
 }

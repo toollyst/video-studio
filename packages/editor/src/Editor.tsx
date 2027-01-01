@@ -1513,6 +1513,21 @@ export function Editor() {
     "camera.createFromView": adds.camera,
     "history.undoThis": undoThis,
     "marker.add": adds.marker,
+    "scene.insertTime": ({ scene, ...more }) => {
+      const now = moment(atOnce());
+      if (!now || more.t != null || more.T != null)
+        return command("scene.insertTime", { scene, ...more });
+      // It is the scene that is on screen by now.
+      const shown = (now.shot && byId(outline?.shots ?? [], now.shot)?.scene) || scene;
+      const args = { ...more, ...now.when, scene: shown };
+      return run({ name: "scene.insertTime", args, seenShot: now.shot } as Command);
+    },
+    "scene.removeTime": async (args) => {
+      const done = await command("scene.removeTime", args);
+      // What is there now is something else.
+      if (done && args.part) plays.does["play.setRange"]({ film: args.film ?? filmId ?? "" });
+      return done;
+    },
     "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
     "placement.pin": async ({ placements = every.map(({ id }) => id) }) => {
@@ -1775,6 +1790,20 @@ export function Editor() {
       part={plays.part}
       again={plays.loops}
       disabled={!ready}
+      gap={
+        later && (
+          <Safe part="More or less time" again={tries}>
+            <later.Gap
+              {...{ engine, outline, look, playing }}
+              scene={sceneId}
+              film={seen.film}
+              frames={seen.frames}
+              seconds={time.seconds}
+              part={plays.part}
+            />
+          </Safe>
+        )
+      }
       strip={
         settings && (
           <Safe part="The shots" again={tries}>

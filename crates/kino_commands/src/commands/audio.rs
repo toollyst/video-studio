@@ -159,7 +159,7 @@ const NO_TIME: Time = Time::from_flicks(0);
 const MOMENT: Time = Time::from_flicks(705_600);
 
 /// How far the moment `a` is after `b`.
-fn apart(a: Time, b: Time) -> Time {
+pub(super) fn apart(a: Time, b: Time) -> Time {
     Time::from_flicks(a.flicks().saturating_sub(b.flicks()))
 }
 

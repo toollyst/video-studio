@@ -6,8 +6,9 @@ use kino_commands::others::{
     AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
     FacingOf, FieldsOf, FilmAt, FilmWhere, FocusOf, FogOf, FollowOf, FramesAt, FramesOf, Gimbal,
     LandingOf, LayersOf, LegsOf, LensOf, MarkersOf, MaterialNotDrawn, MaterialValues, MeshOf,
-    OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeRead,
-    TimelineCurves, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs, WordsMissing, WorldOf,
+    OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeEffect,
+    TimeRead, TimelineCurves, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
+    WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
 use kino_document::{
@@ -136,6 +137,9 @@ pub struct Around<'a> {
 ///
 /// {"name":"scene.end", "args":{"scene":"sc_…"}}
 /// {"t":2822400000}
+///
+/// {"name":"scene.timeEffect", "args":{"scene":"sc_…","t":705600000,"d":1411200000}}
+/// {"shots":2, "frames":48, "gone":[]}
 ///
 /// {"name":"timeline.rows", "args":{"film":"fi_…"}}
 /// {"rows":[{"placement":"pl_…", "scene":"sc_…", "bars":[[0,1763999999]],
@@ -286,6 +290,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "film.at" => rows::answer_at(project, &FilmAt::read(args)?),
         "film.where" => rows::answer_where(project, &FilmWhere::read(args)?),
         "scene.end" => rows::answer_end(project, &SceneEnd::read(args)?),
+        "scene.timeEffect" => kino_commands::time_effect(project, TimeEffect::read(args)?),
         "timeline.rows" => rows::answer_rows(project, TimelineRows::read(args)?),
         "timeline.curves" => answer_curves(project, &TimelineCurves::read(args)?),
         "film.framesAt" => film::answer_frames_at(project, &FramesAt::read(args)?),
@@ -404,7 +409,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             Ok(Is::List(all.collect()).into())
         }
         _ => {
-            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, timeline.rows, timeline.curves, film.framesAt, film.sounds, film.markers, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
+            let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, scene.timeEffect, timeline.rows, timeline.curves, film.framesAt, film.sounds, film.markers, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
                          history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");

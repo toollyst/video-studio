@@ -339,6 +339,8 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "location.setEarth": [atHour, types("North of the equator", "50"), ["50 0"]],
   "scene.setExposure": [null, types("Exposure of the scene", "12"), ["12"]],
   "scene.setDaylight": [null, types("Daylight", "0.5"), ["0.5"]],
+  "scene.insertTime": [both(at10, clicks("[data-gap] summary")), presses("Add time here"), ["2s"]],
+  "scene.removeTime": [at10, { from: 352800000, to: 705600000, part: undefined }, ["0.5s", "1s"]],
   "scene.applySet": [leave, clicks('button[data-do="scene.applySet"]'), [""]],
   "placement.drop": [null, clicks("li:has-text('Box (prop)') [data-do='placement.drop']"), ["Box"]],
   "placement.move": [box, types("x", "4"), ["4 0.7 0"]],

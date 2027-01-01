@@ -265,7 +265,15 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (!codecs.includes(files.codec)) return `"files/codec" is one of ${codecs.join(", ")}`;
   if (!["AAC", "FLAC"].includes(files.sound)) return '"files/sound" is one of AAC, FLAC';
   const { shots, start, lampEnds, lenses, ratios, sensors, sizes } = all.editor;
-  const lengths = [shots.first, shots.next, start.far, start.lens, lampEnds, ...lenses];
+  const lengths = [
+    shots.first,
+    shots.next,
+    start.far,
+    start.lens,
+    lampEnds,
+    all.editor.moreTime,
+    ...lenses,
+  ];
   if (
     ![...lengths, ...start.sensor, ...[...Object.values(sensors), ...sizes].flat()].every(
       (is) => is > 0,

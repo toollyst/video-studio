@@ -75,6 +75,9 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
         || (name, way) == ("placement.turnBy", "about.#")
         // How far aside of that way something is does not matter to growing along it.
         || (name, way) == ("placement.growBy", "about.#") && args.get("along").is_some()
+        // After all that happens there is nothing to come later or to go away.
+        || name == "scene.insertTime" && way == "d"
+        || name == "scene.removeTime" && ["from", "to"].contains(&way)
         // It goes as far as it can.
         || args.get("nearest").is_some_and(|is| is.is == Is::Bool(true))
         // What was said at one moment alone does not take longer.

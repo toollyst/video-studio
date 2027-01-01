@@ -528,9 +528,14 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
         let mut dice = Dice(seed);
         while world.steps().0 < 200 {
             let (name, args) = some_command(&world.project, &mut dice).unwrap();
-            // A hundred placements go with the one, and all of them have to be there to come back.
-            // A thousand change with the other.
-            let many = ["entity.delete", "placement.pinOthers"];
+            // A hundred placements go with the first, and all of them have to be there to come back.
+            // A thousand change with the others.
+            let many = [
+                "entity.delete",
+                "placement.pinOthers",
+                "scene.insertTime",
+                "scene.removeTime",
+            ];
             if !many.iter().any(|one| name == *one || args.contains(one)) {
                 _ = world.run(name, &args);
             }
@@ -538,8 +543,8 @@ fn two_hundred_steps_are_small_beside_a_big_project() {
         let share = world.history.bytes as f64 / files as f64;
         println!("{share:.4} of {files} bytes");
         // It was a tenth before shots could be cut and joined, cameras made from a view and shapes
-        // put into other things.
-        assert!(share <= 0.12, "{share}");
+        // put into other things, and an eighth before a sky could be that of another world.
+        assert!(share <= 0.13, "{share}");
     }
 }
 

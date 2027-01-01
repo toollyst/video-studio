@@ -292,6 +292,14 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
     { arg: "lux", label: "How many lux come from its sun", type: "number" },
   ],
   "scene.deleteHour": () => [inTime("t", "At which moment of the scene")],
+  // The buttons say which part of the film. Here it is one of the scene.
+  "scene.removeTime": (_, { part }) =>
+    part
+      ? []
+      : [
+          inTime("from", "From which moment of the scene"),
+          inTime("to", "Up to which moment of the scene"),
+        ],
   "location.setEarth": () => [
     {
       arg: "latlong",

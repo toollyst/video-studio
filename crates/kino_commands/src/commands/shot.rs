@@ -360,12 +360,18 @@ fn spread(
 }
 
 fn delete(work: &mut Work, Remove { shot: id, sounds }: Remove) -> Done {
-    let (film, shot) = work.shot(id)?.clone();
     if let Some(sounds) = sounds.filter(|sounds| sounds != "stay") {
+        let film = work.shot(id)?.0;
         super::audio::leave(work, film, id, sounds == "before")?;
     }
+    take_away(work, id)
+}
+
+/// Deletes a shot. Nobody gets its number any more.
+pub(super) fn take_away(work: &mut Work, id: ShotId) -> Done {
+    let (film, number) = (work.shot(id)?.0, work.shot(id)?.1.number.clone());
     work.delete(Place::Shot(film, id))?;
-    retire(work, film, shot.number)
+    retire(work, film, number)
 }
 
 fn rename(work: &mut Work, Rename { shot, name }: Rename) -> Done {

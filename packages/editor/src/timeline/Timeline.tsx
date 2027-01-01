@@ -39,6 +39,8 @@ type Props = {
     disabled: boolean;
     /** The shots, right below the slider. */
     strip: ReactNode;
+    /** What makes the scene on screen longer or shorter. */
+    gap: ReactNode;
     children: ReactNode;
   };
 
@@ -58,7 +60,8 @@ export function Timeline(props: Props) {
       />{" "}
       <Do name="film.create" given={{ name }}>
         New film
-      </Do>
+      </Do>{" "}
+      {props.gap}
       {film && frames && (
         <FilmBar
           outline={outline}

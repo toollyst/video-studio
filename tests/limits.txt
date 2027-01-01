@@ -298,6 +298,8 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | scene.deleteFog | what it leaves behind is a value that was there
 - | scene.deleteHour | what it leaves behind is a value that was there
 - | sky.deleteSun | what it leaves behind is a value that was there
+- | scene.insertTime | a moment can be any, and it says itself how much more time there can be
+- | scene.removeTime | a moment can be any, and it only takes away what lies between two
 - | scene.setNumber | a number can be any text
 - | shot.add | V-08 looks at "length"
 - | shot.again | V-08 looks at the camera
@@ -323,6 +325,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 @ commands/clock.rs | 1 | how long it holds still altogether
 @ commands/cut.rs | 1 | a moment outside of the film
 @ commands/film.rs | 1 | a picture that would be too large
+@ commands/gap.rs | 5 | less than a millisecond of more or less time, one that no film could last, and a part of a film that is not there
 @ commands/focus.rs | 3 | a place or a distance without an end, nothing in front of the lens, and less than no time
 @ commands/fog.rs | 1 | how far one sees, which is written as how thick it is
 @ commands/follow.rs | 1 | how long it takes to change over
