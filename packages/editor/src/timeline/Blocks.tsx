@@ -31,6 +31,8 @@ type Film = Outline["films"][number];
 export type Joint = { front: string; back: string };
 /** What a hand moves: where a shot begins or ends, or the cut between two. */
 export type Edge = { shot: string; edge: "start" | "end" } | Joint;
+/** Or all of a shot: what it shows of its scene, or where it stands between its neighbours. */
+export type Body = { slip: string } | { slide: string };
 
 type Props = {
   engine: Engine | undefined;
@@ -56,14 +58,16 @@ type Props = {
    * Takes hold of an edge in a strip that is so many pixels wide. It is told how far the hand is
    * then: 1 is as long as the film.
    */
-  trim: (edge: Edge, wide: number) => Slide | undefined;
+  trim: (edge: Edge | Body, wide: number) => Slide | undefined;
+  /** Whether a hand that takes a shot moves what it shows, and with Alt where it stands. */
+  slides: boolean;
 };
 type Held = {
   id: string;
   from: number;
   /** How wide all of them were then. */
   wide: number;
-  edge?: Edge | undefined;
+  edge?: Edge | Body | undefined;
   slide?: Slide | undefined;
 };
 
@@ -145,7 +149,8 @@ export const Blocks = memo(function Blocks(props: Props) {
     if (event.button !== 0 || tool || held.current) return;
     moved.current = false;
     const edge = between ? undefined : edgeAt(event);
-    const its = between ?? (edge && { shot: id, edge });
+    const body = props.slides ? (event.altKey ? { slide: id } : { slip: id }) : undefined;
+    const its = between ?? (edge ? { shot: id, edge } : body);
     held.current = { id, from: event.clientX, wide: width || 1, edge: its };
     // Then the hand may leave the block.
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -165,7 +170,9 @@ export const Blocks = memo(function Blocks(props: Props) {
     if (begins) {
       mine.slide = trim(mine.edge, mine.wide);
       const is = on.find(({ shot }) => shot.id === mine.id);
-      if (mine.slide && is) setWas({ id: mine.id, length: lengthText(is.length, film.fps), whole });
+      const isBody = "slip" in mine.edge || "slide" in mine.edge;
+      if (mine.slide && is && !isBody)
+        setWas({ id: mine.id, length: lengthText(is.length, film.fps), whole });
     }
     mine.slide?.update((clientX - mine.from) / mine.wide);
   });

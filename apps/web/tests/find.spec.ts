@@ -454,6 +454,24 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
   "shot.trim": [shot, types("How long", "3s"), ["end", "0.5s"]],
+  "shot.trimTo": [at10, presses("Drop before"), ["before"]],
+  "shot.rollTo": [both(clicks("[data-joint]"), at10), key("Shift+X")],
+  "shot.slip": [shot, { shot: "sh_01kdvdna0pe00800000000000p", by: 352800000 }, ["0.5s"]],
+  "shot.slide": [
+    async (page) => {
+      await at10(page);
+      await press(page, "Cut here");
+      await expect(page.locator("[data-shot]")).toHaveCount(3);
+      await page.locator("[data-shot]").nth(1).click();
+    },
+    async (page) => {
+      const shot = await page.locator("[data-shot]").nth(1).getAttribute("data-shot");
+      await page.locator('button[data-do="all.show"]').click();
+      await field(page, "Command").selectOption("shot.slide");
+      await doesWith({ shot, by: 58800000 })(page);
+    },
+    ["2"],
+  ],
   "shot.setTimeMap": [shot, types("Speed of the shot", "50"), ["50"]],
   "shot.again": [shot, picks("Once more with", "pl_01kdvdna0de00800000000000d"), ["2"]],
   "shot.roll": [

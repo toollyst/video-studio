@@ -2,7 +2,7 @@ import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
 import { ears } from "../bridge/media/device.ts";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
-import { Do } from "../Do.tsx";
+import { Do, DoingContext } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
 import { useValue } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
@@ -28,6 +28,8 @@ type FilmBarProps = {
   /** What comes again and again as soon as `again` is on. */
   part: Part;
   again: boolean;
+  /** Both as somebody wants them, before the engine has said so, and the frame seen right now. */
+  atOnce: () => { rate: number; part: Part; n: number };
   /** Whether it plays without a sound device. */
   silent: boolean;
   disabled: boolean;
@@ -159,7 +161,14 @@ export function FilmBar(props: FilmBarProps) {
 }
 
 /** The buttons that go through a film, and those for the part that comes again and again. */
-function Goes({ n, frames, rate, part, again }: FilmBarProps) {
+function Goes({ frames, rate, part, again, atOnce }: FilmBarProps) {
+  const act = use(DoingContext)?.act;
+  /** From what is so at the press: the one before it may not be on the page yet. */
+  const toRate = (way: 1 | -1) => act?.("play.shuttle", { rate: faster(atOnce().rate, way) });
+  const toPart = (end: keyof Part) => {
+    const { part, n } = atOnce();
+    act?.("play.setRange", bothOf(partWith(part, end, n, frames)));
+  };
   return (
     <>
       <Do name="play.toStart">First frame</Do>{" "}
@@ -176,16 +185,16 @@ function Goes({ n, frames, rate, part, again }: FilmBarProps) {
         Shot →
       </Do>{" "}
       <Do name="play.toEnd">Last frame</Do>{" "}
-      <Do name="play.shuttle" given={{ rate: faster(rate, -1) }}>
+      <Do name="play.shuttle" given={{ rate: faster(rate, -1) }} onClick={() => toRate(-1)}>
         Rewind
       </Do>{" "}
-      <Do name="play.shuttle" given={{ rate: faster(rate, 1) }}>
+      <Do name="play.shuttle" given={{ rate: faster(rate, 1) }} onClick={() => toRate(1)}>
         Faster
       </Do>{" "}
-      <Do name="play.setRange" given={bothOf(partWith(part, "from", n, frames))}>
+      <Do name="play.setRange" given={bothOf(part)} onClick={() => toPart("from")}>
         Part from here
       </Do>{" "}
-      <Do name="play.setRange" given={bothOf(partWith(part, "to", n, frames))}>
+      <Do name="play.setRange" given={bothOf(part)} onClick={() => toPart("to")}>
         Part to here
       </Do>{" "}
       {(part.from !== null || part.to !== null) && (

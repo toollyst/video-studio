@@ -82,6 +82,8 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
         || args.get("nearest").is_some_and(|is| is.is == Is::Bool(true))
         // What was said at one moment alone does not take longer.
         || name == "motion.stretch" && ["rate", "from"].contains(&way)
+        // Nothing is followed any more, however softly.
+        || name == "camera.follow" && args.get("kind").is_some_and(|is| is.is == Is::Text("off".into()))
         // A moon that is there already stays as it is.
         || name == "scene.applyLook" && args.get("moon").is_some_and(|is| is.is == Is::Bool(true))
         // What is looked at in a take that somebody brings along is not a number of the picture.

@@ -35,6 +35,21 @@ test("what is made twice in a hurry has two names and stands in order", async ({
   await expect(films).toHaveText(["Film", "Film 2", "Film 3"]);
 });
 
+test("both ends of a part, and a film that goes faster and faster", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Frame", { exact: true }).fill("55");
+  await page.evaluate(() => {
+    const press = (name: string) =>
+      [...document.querySelectorAll("button")].find((is) => is.textContent === name)?.click();
+    press("Part from here");
+    press("Part to here");
+  });
+  await expect(page.locator("[data-part]")).toHaveAttribute("data-part", "55-55");
+  await button(page, "Whole film").click();
+  await twice(button(page, "Faster"));
+  await expect(page.locator('[data-rate="2"]')).toBeVisible();
+});
+
 test("a part is taken out once", async ({ page }) => {
   await open(page);
   const go = async (frame: string) => {

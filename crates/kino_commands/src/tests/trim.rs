@@ -54,7 +54,7 @@ fn moments(project: &Project, frames: &FilmFrames, id: ShotId) -> Vec<Time> {
     (0..count.unwrap().frames).map(at).collect()
 }
 
-fn all_moments(project: &Project) -> (i64, BTreeMap<ShotId, Vec<Time>>) {
+pub fn all_moments(project: &Project) -> (i64, BTreeMap<ShotId, Vec<Time>>) {
     let frames = FilmFrames::of(project, film(project)).unwrap();
     let all = frames.shots.iter();
     let all = all.map(|shot| (shot.shot, moments(project, &frames, shot.shot)));
@@ -208,7 +208,7 @@ fn before_the_scene_begins_everything_waits() {
 #[test]
 fn what_is_heard_stays_with_the_picture() {
     let mut dice = Dice(6);
-    for round in 0..60 {
+    for round in 0..90 {
         let mut world = audio::with_sounds(&mut dice, [24, 1], 4, 30);
         let id = film(&world.project);
         let locked = world.project.films[&id].audio.tracks[0].id;
@@ -240,11 +240,16 @@ fn what_is_heard_stays_with_the_picture() {
         };
         let before = heard(&world.project);
         let by = (dice.below(13) as i64 - 6) * FRAME;
-        if round % 2 == 0 {
+        if round % 3 == 0 {
             roll(&mut world, one, next, by);
             assert_eq!(heard(&world.project), before);
         } else {
-            trim(&mut world, one, "start", by);
+            if round % 3 == 1 {
+                trim(&mut world, one, "start", by);
+            } else {
+                let args = format!(r#"{{"shot":"{one}","by":{by}}}"#);
+                world.run("shot.slip", &args).unwrap();
+            }
             for (is, was) in heard(&world.project).iter().zip(&before) {
                 // What stands in the film stays there.
                 assert!(is.0 == was.0 && (is.0.is_some() || is.1 == was.1));

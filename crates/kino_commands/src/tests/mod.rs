@@ -45,6 +45,7 @@ mod shared;
 mod shot;
 mod silent;
 mod sky_photo;
+mod slip;
 mod span;
 mod spin;
 mod trim;

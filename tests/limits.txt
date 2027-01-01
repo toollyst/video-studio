@@ -319,11 +319,16 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.setNote | a note can be anything
 - | shot.setNumber | V-11 looks at the number, and value.set cannot change it
 - | shot.setTimeMap | any speed can be, and the length follows from it
+- | shot.rollTo | what it writes comes from the shots that were there
+- | shot.slide | what it writes comes from the shots that were there
+- | shot.slip | a shot can show what is before its scene begins, and any moment after it
 - | shot.split | "T" is not written
 - | shot.trim | what it writes comes from the shot that was there
+- | shot.trimTo | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
 @ commands/audio.rs | 2 | how long a sound is, and where its file begins
 @ commands/trim.rs | 1 | how many frames of a shot can go away
+@ commands/slip.rs | 1 | the first and the last shot, which have nothing to slide along
 @ commands/again.rs | 1 | a shot so slow that nobody can count its length
 @ commands/aim.rs | 1 | how it is turned without a length, which is no direction
 @ commands/clock.rs | 1 | how long it holds still altogether

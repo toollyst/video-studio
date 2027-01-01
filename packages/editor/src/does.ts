@@ -33,7 +33,9 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "shot.cutTo": ["camera"],
   "shot.join": [],
   "shot.roll": ["by"],
+  "shot.rollTo": [],
   "shot.split": [],
+  "shot.trimTo": ["side"],
 };
 /** These are about a panel that is not on the page from the start. */
 const PANELS = /^(all|defaults|export|find|help)\.|^(jobs\.show|project\.list|scene\.applySet)$/;

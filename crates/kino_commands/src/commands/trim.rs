@@ -61,7 +61,7 @@ pub(super) fn rate_of(work: &Work, film: FilmId) -> Done<FrameRate> {
 }
 
 /// So many frames, where the same number of them is as long in both directions.
-fn frames(rate: FrameRate, n: i64) -> Time {
+pub(super) fn frames(rate: FrameRate, n: i64) -> Time {
     let long = rate.start_of(n.saturating_abs());
     Time::from_flicks(long.flicks() * n.signum())
 }
@@ -73,7 +73,7 @@ fn spare(rate: FrameRate, shot: &Shot) -> i64 {
 }
 
 /// Whether so many frames can go away from this shot.
-fn gives(rate: FrameRate, shot: &Shot, n: i64) -> Done {
+pub(super) fn gives(rate: FrameRate, shot: &Shot, n: i64) -> Done {
     let most = spare(rate, shot);
     if n <= most.max(0) {
         return Ok(());
@@ -100,7 +100,7 @@ fn trim(work: &mut Work, Trim { shot: id, edge, by }: Trim) -> Done {
 }
 
 /// Without this a speed that changes up to the end of the shot would change up to the new one.
-fn end(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
+pub(super) fn end(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
     if by == Time::default() {
         return Ok(());
     }
@@ -119,7 +119,7 @@ pub(super) fn says_its_end(shot: &Shot) -> Vec<kino_document::Span> {
     time
 }
 
-fn start(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
+pub(super) fn start(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
     if by == Time::default() {
         return Ok(());
     }
@@ -129,7 +129,7 @@ fn start(work: &mut Work, film: FilmId, shot: &Shot, by: Time) -> Done {
     super::audio::shift(work, shot.id, by)
 }
 
-fn roll(work: &mut Work, Roll { front, back, by }: Roll) -> Done {
+pub(super) fn roll(work: &mut Work, Roll { front, back, by }: Roll) -> Done {
     let (film, a, b) = neighbours(work, front, back)?;
     let rate = rate_of(work, film)?;
     let n = rate.nearest_frame(by);

@@ -32,8 +32,10 @@ export const KEYS = {
   "shot.cutTo": "1–9",
   "shot.delete": "Delete",
   "shot.join": "Delete",
+  "shot.rollTo": "Shift+X",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
+  "shot.trimTo": "Alt+[ ] \\",
   "trim.around": "/",
   "trim.by": ", .",
   "trim.go": "↑ ↓",
@@ -68,6 +70,14 @@ export type Pressed = {
   way?: 1 | 0 | -1;
   far?: boolean;
   end?: "from" | "to";
+  /** What goes away of a shot. */
+  side?: "start" | "end" | "near";
+};
+/** By their places, because on many keyboards these signs need more than one key. */
+const SIDES: Record<string, Pressed["side"]> = {
+  BracketLeft: "start",
+  BracketRight: "end",
+  Backslash: "near",
 };
 const [ON, BACK] = [{ way: 1 }, { way: -1 }] as const;
 /** What goes through a film. */
@@ -117,6 +127,9 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   }
   if (is("l") && command && !altKey && !shiftKey) return { does: "play.loop" };
   if (is("f") && command && !altKey && shiftKey) return { does: "view.full" };
+  const side = SIDES[code];
+  if (side && altKey && !(ctrlKey || metaKey || shiftKey)) return { does: "shot.trimTo", side };
+  if (is("x") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "shot.rollTo" };
   if (is("x") && altKey && !(ctrlKey || metaKey || shiftKey)) return { does: "play.setRange" };
   if (alone) {
     if (is("j")) return { does: "play.shuttle", ...BACK };

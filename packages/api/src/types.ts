@@ -133,14 +133,18 @@ export type CommandName =
   | "shot.rename"
   | "shot.reorder"
   | "shot.roll"
+  | "shot.rollTo"
   | "shot.setCalc"
   | "shot.setCamera"
   | "shot.setEnabled"
   | "shot.setNote"
   | "shot.setNumber"
   | "shot.setTimeMap"
+  | "shot.slide"
+  | "shot.slip"
   | "shot.split"
   | "shot.trim"
+  | "shot.trimTo"
   | "sky.addSun"
   | "sky.deleteSun"
   | "sky.setSun"
@@ -2955,6 +2959,15 @@ export type Args = {
     /** How much later the cut is. Below 0 it is earlier. It becomes whole frames. */
     by: number;
   };
+  /** Moves the cut between two shots to this moment of the film. The film stays as long as it is. */
+  "shot.rollTo": {
+    /** The shot before the cut. */
+    front: string;
+    /** The one right after it. */
+    back: string;
+    /** The moment of the film. The second shot begins with the frame that is on screen then. */
+    t: number;
+  };
   /** What the camera sees of a scene in some frames of a shot: what has at least one point in a picture, and is not behind something else there. It looks at a few frames at a time, so for a whole shot it is asked again with the `next` of the answer, and all of them count. */
   "shot.seen": {
     /** The shot. */
@@ -3012,6 +3025,20 @@ export type Args = {
     /** What stays: `action` is all that happens in it, and then it lasts longer or shorter, in whole frames. `length` is how long it is. Without it `action`. */
     keep?: "action" | "length" | null | undefined;
   };
+  /** Lets a shot come a bit later in the film, or earlier, without any change in it. The one before it gets longer by that and the one after it shorter, or the other way round, and the film stays as long as it is. Of both at least one frame has to be left. */
+  "shot.slide": {
+    /** The shot: neither the first nor the last one of the film. */
+    shot: string;
+    /** How much later it comes. Below 0 it is earlier. It becomes whole frames. */
+    by: number;
+  };
+  /** Lets a shot show what comes a bit later in its scene, or earlier. Where it stands in the film and how long it is stays, and so do all other shots. What goes along with the shot is heard at the same picture as before. */
+  "shot.slip": {
+    /** The shot. */
+    shot: string;
+    /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. A shot that stands still shows a moment that is so much later. */
+    by: number;
+  };
   /** Cuts a shot in two, right before the frame that is on screen at this moment. */
   "shot.split": {
     /** The new shot, which has the rest. */
@@ -3029,6 +3056,15 @@ export type Args = {
     edge: "start" | "end";
     /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. */
     by: number;
+  };
+  /** Leaves out what a shot shows before or after this moment of the film. The cut is right before the frame that is on screen then, as with `shot.split`, and what comes after it moves up. */
+  "shot.trimTo": {
+    /** The film. */
+    film: string;
+    /** The moment of the film. */
+    t: number;
+    /** `start` leaves out what comes before it, `end` that frame and what comes after it, and `near` what is shorter. */
+    side: "start" | "end" | "near";
   };
   /** Puts one more sun into the sky at an hour. A moon is a sun with little light. */
   "sky.addSun": {
@@ -4042,6 +4078,7 @@ export type Answers = {
   "shot.rename": Done | Refused;
   "shot.reorder": Done | Refused;
   "shot.roll": Done | Refused;
+  "shot.rollTo": Done | Refused;
   "shot.seen": {
     placements: string[];
     /** The first frame that it did not look at, or `null` when that was all of the shot. */
@@ -4055,8 +4092,11 @@ export type Answers = {
   "shot.setNote": Done | Refused;
   "shot.setNumber": Done | Refused;
   "shot.setTimeMap": Done | Refused;
+  "shot.slide": Done | Refused;
+  "shot.slip": Done | Refused;
   "shot.split": Done | Refused;
   "shot.trim": Done | Refused;
+  "shot.trimTo": Done | Refused;
   "sky.addSun": Done | Refused;
   "sky.deleteSun": Done | Refused;
   "sky.setSun": Done | Refused;

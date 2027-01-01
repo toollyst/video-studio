@@ -1,5 +1,5 @@
 import { Choice, useSteady } from "@kopfkino/ui";
-import { use } from "react";
+import { use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, flicks, lengthText, nearestFrame, startOf } from "../bridge/time.ts";
@@ -8,7 +8,7 @@ import { defaults } from "../defaults/defaults.ts";
 import { byId, camerasIn, shotAt } from "../names.ts";
 import type { Seen } from "../seen.ts";
 import { CellsContext } from "../values/cells.ts";
-import { Blocks, type Edge, type Joint } from "./Blocks.tsx";
+import { Blocks, type Body, type Edge, type Joint } from "./Blocks.tsx";
 import { useStretch, Wide } from "./Stretching.tsx";
 import type { Time } from "./Timeline.tsx";
 
@@ -72,7 +72,44 @@ export function Strip(props: StripProps) {
     run({ name: "shot.reorder", args });
   });
   const drag = use(CellsContext)?.drag;
-  const trim = useSteady((edge: Edge, wide: number) => {
+  /** How far all of a shot was moved by now, as long as a hand does that. */
+  const [far, setFar] = useState<string>();
+  const move = (body: Body) => {
+    const slips = "slip" in body;
+    const shot = slips ? body.slip : body.slide;
+    const on = frames?.shots.filter((is) => is.frames > 0) ?? [];
+    const at = on.findIndex((is) => is.shot === shot);
+    const [front, is, back] = [on[at - 1], on[at], on[at + 1]];
+    const started = is && drag?.(slips ? "shot.slip" : "shot.slide");
+    if (!started) return undefined;
+    const before = seen.n;
+    const isIn = before >= is.first && before < is.first + is.frames;
+    const show = (n: number) => isSeen && !playing && props.go(n);
+    const end = (how: () => Promise<void>, n: number) => () => {
+      show(n);
+      setFar(undefined);
+      return how();
+    };
+    return {
+      update: (part: number) => {
+        const hand = nearestFrame(Math.abs(part) * whole, film.fps) * Math.sign(part);
+        // Without one of them the engine says why it cannot be.
+        const [least, most] = front && back ? [1 - front.frames, back.frames - 1] : [hand, hand];
+        // What is pulled to the right comes from the left: that is earlier in the scene.
+        const by = slips ? -hand : Math.max(Math.min(hand, most), least);
+        started.update({ shot, by: Math.sign(by) * startOf(Math.abs(by), film.fps) });
+        const name = byId(outline.shots, shot)?.number ?? "";
+        const later = `${Math.abs(by)} ${Math.abs(by) === 1 ? "frame" : "frames"} ${by < 0 ? "earlier" : "later"}`;
+        setFar(`${name}: ${slips ? "shows what is" : "comes"} ${later}`);
+        if (slips) show(isIn ? before : is.first);
+        else show(Math.max(is.first + by - 1, 0));
+      },
+      commit: end(started.commit, slips && !isIn ? is.first : before),
+      cancel: end(started.cancel, before),
+    };
+  };
+  const trim = useSteady((edge: Edge | Body, wide: number) => {
+    if ("slip" in edge || "slide" in edge) return move(edge);
     const rolls = "back" in edge;
     const its = (id: string) => frames?.shots.find(({ shot }) => shot === id);
     const is = its(rolls ? edge.back : edge.shot);
@@ -138,7 +175,13 @@ export function Strip(props: StripProps) {
             cut={cut}
             reorder={reorder}
             trim={trim}
+            slides={props.trims}
           />
+          {far && (
+            <div className="trims">
+              <output data-trims>{far}</output>
+            </div>
+          )}
           {isSeen && whole > 0 && (
             <i
               data-head
@@ -148,6 +191,12 @@ export function Strip(props: StripProps) {
         </div>
       </Wide>
       <Do name="shot.add">+ Shot</Do> <Do name="shot.split">Cut here</Do>{" "}
+      <Do name="shot.trimTo" given={{ side: "start" }}>
+        Drop before
+      </Do>{" "}
+      <Do name="shot.trimTo" given={{ side: "end" }}>
+        Drop after
+      </Do>{" "}
       <Do name="marker.add">+ Marker</Do>{" "}
       <Do name="view.tool" aria-pressed={tool}>
         Cut tool

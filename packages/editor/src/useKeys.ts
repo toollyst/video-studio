@@ -102,7 +102,7 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     if (!pressed) return;
     // Right now, or the browser does something else with it.
     event.preventDefault();
-    const { does, camera, way = 0, far, end } = pressed;
+    const { does, camera, way = 0, far, end, side } = pressed;
     if (/^history/.test(does)) return act(does);
     if (does === "play.shuttle") return shuttle(way, event.repeat);
     if (does === "play.step") return act(does, { frames: far ? way * 10 : way });
@@ -110,6 +110,7 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     // The others do nothing more as long as they are held down.
     if (event.repeat) return;
     if (does === "help.show") return explain(event);
+    if (side) return act(does, { side });
     if (does === "play.setRange") {
       if (!frames) return;
       return act(does, bothOf(end ? partWith(wants.current.part, end, atOnce(), frames) : ALL));

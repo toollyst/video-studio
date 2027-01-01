@@ -48,6 +48,7 @@ mod shot;
 mod shot_number;
 pub(crate) mod sky;
 mod sky_photo;
+mod slip;
 pub(crate) mod spin;
 mod trim;
 pub(crate) mod turning;
@@ -71,7 +72,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim expose focus hour fog gap corners look sky sky_photo plain_day scene set placement parent part ground line_up pin arrange copy group motion facing turning spin keys move_keys layer merge rig follow clock pace points draw whole shot cut trim again audio marker data batch value
+    film project entity camera aim expose focus hour fog gap corners look sky sky_photo plain_day scene set placement parent part ground line_up pin arrange copy group motion facing turning spin keys move_keys layer merge rig follow clock pace points draw whole shot cut trim slip again audio marker data batch value
 }
 
 const _: () = all_different(ABOUT);

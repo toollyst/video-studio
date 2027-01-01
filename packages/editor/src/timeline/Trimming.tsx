@@ -419,7 +419,8 @@ export function Trimming(props: Props) {
       <Do name="trim.start" given={{ on: false }}>
         Done
       </Do>{" "}
-      <output>{told && says(told, places(), number, fps)}</output>
+      <output>{told && says(told, places(), number, fps)}</output>{" "}
+      <small>Pull a shot to move what it shows, and with Alt to move where it stands.</small>
     </div>
   );
 }

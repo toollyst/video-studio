@@ -73,7 +73,7 @@ fn cut_to(work: &mut Work, args: CutTo) -> Done {
 }
 
 /// The shot that is seen at the moment `t` of the film, and where in it that frame begins.
-fn on_screen(work: &Work, film: FilmId, t: Time) -> Done<(ShotId, Time)> {
+pub(super) fn on_screen(work: &Work, film: FilmId, t: Time) -> Done<(ShotId, Time)> {
     work.film(film)?;
     let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
     let is = frames.at(frames.rate.frame_at(t));

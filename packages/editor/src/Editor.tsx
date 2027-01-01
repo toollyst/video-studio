@@ -1703,6 +1703,8 @@ export function Editor() {
       "room.enter": room,
     },
   };
+  /** When this frame of the film on screen begins. */
+  const inFilm = (n: number) => (film ? startOf(n, film.fps) : 0);
   /** The commands that need more than their name and what is given. */
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
     "camera.createFromView": adds.camera,
@@ -1774,6 +1776,19 @@ export function Editor() {
     "shot.cutTo": ({ id, camera }) => adds.cut(atOnce(), camera, id),
     "shot.join": () => joint && command("shot.join", joint),
     "shot.roll": ({ by }) => joint && command("shot.roll", { ...joint, by }),
+    "shot.rollTo": () => joint && command("shot.rollTo", { ...joint, t: inFilm(atOnce()) }),
+    "shot.trimTo": async ({ side }) => {
+      const n = atOnce();
+      const is = seen.frames?.shots.find(({ first, frames }) => n >= first && n < first + frames);
+      if (!is) return refused("badValue", "No film is seen now");
+      const before = n - is.first;
+      const starts = side === "start" || (side === "near" && before <= is.frames - before);
+      const args = { film: filmId ?? "", t: inFilm(n), side: starts ? "start" : "end" } as const;
+      const done = await command("shot.trimTo", args);
+      // The same picture stays on screen, and what plays goes on from there.
+      if (done && starts) go({ moment: inFilm(Math.max(atOnce() - before, 0)) });
+      return done;
+    },
     "shot.split": ({ id }) => adds.cut(atOnce(), undefined, id),
   };
 
@@ -2036,6 +2051,7 @@ export function Editor() {
       rate={plays.rate}
       part={plays.part}
       again={plays.loops}
+      atOnce={() => ({ ...plays.wants.current, n: atOnce() })}
       disabled={!ready}
       gap={
         later && (

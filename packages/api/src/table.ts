@@ -2970,6 +2970,17 @@ export const TABLE = [
     example: "{\"front\":\"sh_…\",\"back\":\"sh_…\",\"by\":705600000}",
   },
   {
+    name: "shot.rollTo", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "바뀌는 순간을 여기로", en: "Move the cut to this moment" },
+    args: [
+      { name: "front", is: "sh_…", needed: true },
+      { name: "back", is: "sh_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "joint"],
+    example: "{\"front\":\"sh_…\",\"back\":\"sh_…\",\"t\":705600000}",
+  },
+  {
     name: "shot.seen", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "샷에 나오는 것", en: "What is seen in a shot" },
     args: [
@@ -3044,6 +3055,26 @@ export const TABLE = [
     example: "{\"shot\":\"sh_…\",\"rate\":[3,10]}",
   },
   {
+    name: "shot.slide", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "샷의 자리 밀기", en: "Let a shot come a bit later or earlier" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "by", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"by\":705600000}",
+  },
+  {
+    name: "shot.slip", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "샷에 담긴 순간 밀기", en: "Show a bit later or earlier of the scene" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "by", is: "a time in flicks", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"by\":705600000}",
+  },
+  {
     name: "shot.split", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 자르기", en: "Cut a shot in two" },
     args: [
@@ -3064,6 +3095,17 @@ export const TABLE = [
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"edge\":\"start\",\"by\":705600000}",
+  },
+  {
+    name: "shot.trimTo", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "여기까지 버리기", en: "Leave out what comes before or after this" },
+    args: [
+      { name: "film", is: "fi_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: true },
+      { name: "side", is: "\"start\" or \"end\" or \"near\"", needed: true },
+    ],
+    when: ["engine", "filmSeen"],
+    example: "{\"film\":\"fi_…\",\"t\":705600000,\"side\":\"start\"}",
   },
   {
     name: "sky.addSun", kind: "command", permission: "edit", cost: "quick", cancel: false,
