@@ -3,18 +3,16 @@ import { expect, onlyIn, picture, same, test, thereAndBack } from "./a-app.ts";
 /** The example has cameras, layers, swarms and people that a new project does not have. */
 onlyIn("example");
 
-const CAMERAS = ["Wide", "Over the shoulder", "From below", "Sunrise"];
+const CAMERAS = ["Wide", "Over the shoulder", "From below"];
 
 test.describe("Cameras of the example", () => {
-  test("each button looks through its own camera", async ({ a, look, page }) => {
+  test("each button looks through its own camera", async ({ a, look }) => {
     await a.goTo("shoot");
     const before = await a.project();
-    const buttons = page.locator("[data-panel=cameras]").getByRole("button");
     const seen = [];
-    for (const name of CAMERAS.slice(0, 3)) {
-      const its = buttons.filter({ hasText: name }).first();
-      await its.click();
-      await expect(its).toHaveAttribute("aria-pressed", "true");
+    for (const name of CAMERAS) {
+      await a.lookThrough(name);
+      await expect.poll(() => a.looksThrough(name)).toBe(true);
       const is = await look(name);
       picture.hasContent(is);
       for (const other of seen) picture.hasChanged(is, other);
@@ -27,13 +25,10 @@ test.describe("Cameras of the example", () => {
 test.describe("What is made, in the library of the example", () => {
   const MADE = ["Ground", "Hill", "Ring", "Stairs", "Stone", "Swarm 1", "Traveller"];
   for (const name of MADE)
-    test(`${name} is chosen in the library, and its values are those of it`, async ({
-      a,
-      page,
-    }) => {
+    test(`${name} is chosen in the library, and its values are those of it`, async ({ a }) => {
       const before = await a.project();
       await a.chooseMade(name);
-      await expect(page.locator("[data-panel=values]")).toContainText(name);
+      await expect.poll(() => a.words("chosen")).toContain(name);
       await same(a, before);
     });
 });

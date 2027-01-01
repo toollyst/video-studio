@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
-import type { EditorA, Handle, Place } from "./a-editor.ts";
-import type { Kind, Way } from "./editor.ts";
+import type { EditorA, GivenFile, Handle, Moments, Place, Written } from "./a-editor.ts";
+import type { Kind, Spot, Way } from "./editor.ts";
 import { Today } from "./today.ts";
 
 const PANELS = [
@@ -342,6 +343,234 @@ export class TodayA extends Today implements EditorA {
     }
   }
 
+  words(of: Written) {
+    if (of === "page") return this.p.locator("body").innerText();
+    const panels = { chosen: "values", scene: "scene", library: "library", film: "timeline" };
+    return this.panel(panels[of]).innerText();
+  }
+  projectName = () => this.panel("top").getByRole("status").first().innerText();
+  async isPressed(button: string) {
+    return (await this.named(button).first().getAttribute("aria-pressed")) === "true";
+  }
+  async saysOf(button: string) {
+    return (await this.named(button).first().getAttribute("title")) ?? "";
+  }
+  async pressFast(buttons: string[]) {
+    for (const name of buttons) await this.named(name).first().click();
+  }
+  async goInto(field: string) {
+    await (await this.field(field)).click();
+  }
+
+  async giveFile({ name, bytes }: GivenFile, how: () => Promise<void>) {
+    const asks = this.p.waitForEvent("filechooser");
+    await how();
+    await (await asks).setFiles({ name, mimeType: "application/octet-stream", buffer: bytes });
+    await this.settled();
+  }
+  async takeSetFrom({ name, bytes }: GivenFile) {
+    const file = this.p.locator('input[type=file][data-do="scene.applySet"]');
+    await file.setInputFiles({ name, mimeType: "application/json", buffer: bytes });
+  }
+  async fileOf(button: string) {
+    const download = this.p.waitForEvent("download");
+    await this.named(button).first().click();
+    return readFileSync(await (await download).path());
+  }
+
+  async pullIntoPicture(name: string, [x, y]: Spot) {
+    const to = await this.shows("picture");
+    const from = this.inLibrary(name).locator('button[data-do="view.choose"]').first();
+    await from.dragTo(this.panel("view").locator("canvas").first(), {
+      targetPosition: { x: to.width * x, y: to.height * y },
+    });
+  }
+  async pullCameraIntoPlan(end: "let go" | "give up") {
+    const from = await this.named("Place a camera here").first().boundingBox();
+    const plan = await this.shows("plan");
+    if (!from) throw new Error("no camera can be placed");
+    const { mouse, keyboard } = this.p;
+    await mouse.move(from.x + 5, from.y + 5);
+    await mouse.down();
+    await mouse.move(plan.x + plan.width / 2, plan.y + plan.height / 2, { steps: 8 });
+    if (end === "give up") await keyboard.press("Escape");
+    await mouse.up();
+  }
+  async pullBefore(name: string, other: string) {
+    await this.inList(name).dragTo(this.inList(other), { targetPosition: { x: 40, y: 2 } });
+  }
+  async startNaming(name: string, how: "two presses" | "F2") {
+    if (how === "two presses") return this.inList(name).dblclick();
+    await this.inList(name).click();
+    await this.p.keyboard.press("F2");
+  }
+  async pressEye(name: string) {
+    // What is hidden says so behind its name.
+    await this.panel("scene")
+      .getByRole("treeitem", { name: new RegExp(`^${name}(, hidden)?$`) })
+      .first()
+      .locator("[data-eye]")
+      .click();
+  }
+  async inPlan(name: string): Promise<[number, number]> {
+    const at = await this.panel("plan").locator("svg text", { hasText: name }).boundingBox();
+    if (!at) throw new Error(`"${name}" is not in the plan`);
+    // Its name is right below it.
+    return [at.x + at.width / 2, at.y - 6];
+  }
+
+  async hasCamera(camera: string | number) {
+    return (await this.cameraButton(camera).count()) > 0;
+  }
+  async lookThrough(camera: string | number) {
+    await this.cameraButton(camera).click();
+  }
+  async looksThrough(camera: string | number) {
+    return (await this.cameraButton(camera).getAttribute("aria-pressed")) === "true";
+  }
+  async addSpan(carrier: string, within: string) {
+    const field = `${carrier}: how long the new one comes in`;
+    await this.write(field, within, "Tab");
+    await (await this.field(field))
+      .locator("xpath=../..")
+      .getByRole("button", { name: "Add span" })
+      .click();
+    await this.settled();
+  }
+  async askedAboutShots() {
+    return (await this.p.locator("[data-which-shots]").allInnerTexts()).join();
+  }
+
+  private its(what: Moments) {
+    return what === "the sun"
+      ? this.p.getByRole("list", { name: /^Moments of/ }).getByRole("listitem")
+      : this.panel("values").getByRole("group", { name: "Follow" }).getByRole("listitem");
+  }
+  listed = (what: Moments) => this.its(what).allInnerTexts();
+  async takeOut(what: Moments, nth: number) {
+    const button = what === "the sun" ? "Take out" : "Delete";
+    await this.its(what).nth(nth).getByRole("button", { name: button }).click();
+    await this.settled();
+  }
+  async goToStep(nth: number) {
+    await this.panel("scene").locator('[data-do="history.goTo"]').nth(nth).click();
+  }
+  async typeDate(month: number, day: number, year: number) {
+    const date = await this.field("Date");
+    const { height, width } = (await date.boundingBox()) ?? { height: 0, width: 0 };
+    // The month comes first.
+    await date.click({ position: { x: width * 0.12, y: height / 2 } });
+    const two = (of: number) => String(of).padStart(2, "0");
+    await this.p.keyboard.type(`${two(month)}${two(day)}${year}`);
+    await this.p.keyboard.press("Tab");
+  }
+  async pressRuler(at: number) {
+    const ruler = await this.panel("timeline").locator(".ruler").first().boundingBox();
+    if (!ruler) throw new Error("there is no ruler");
+    await this.p.mouse.click(ruler.x + ruler.width * at, ruler.y + ruler.height / 2);
+  }
+
+  /** The head of a part that is folded. */
+  private head(part: string) {
+    const panels = ["scene", "view", "values"].map((name) => `[data-panel=${name}] summary`);
+    return this.p
+      .locator(panels.join(", "))
+      .filter({ hasText: new RegExp(`^\\s*${part}`) })
+      .first();
+  }
+  fold = (part: string) => this.head(part).click();
+  isOpen = (part: string) =>
+    this.head(part).evaluate((head) => (head.parentElement as HTMLDetailsElement).open);
+  async inside(part: string) {
+    const all = this.head(part).locator("xpath=following-sibling::*");
+    const texts: string[] = [];
+    for (const one of await all.all()) if (await one.isVisible()) texts.push(await one.innerText());
+    return texts.join("\n").trim();
+  }
+  async chooseInProject(name: string) {
+    await this.panel("scene")
+      .getByRole("list", { name: "Entities inside" })
+      .getByRole("button", { name, exact: true })
+      .click();
+  }
+  async missingWords(language: string) {
+    await this.write("Language", language, null);
+    await this.press("Count missing words");
+    const said = this.panel("scene")
+      .locator("output")
+      .filter({ hasText: /missing|language/i });
+    await expect(said).toBeVisible();
+    return said.innerText();
+  }
+
+  async swapWith(small: "plan" | "small picture") {
+    const panel = this.panel(small === "plan" ? "plan" : "small");
+    await panel.locator('button[data-do="view.swap"]').first().click();
+  }
+  showsSmallPicture = () => this.panel("small").locator("canvas").first().isVisible();
+
+  showsCommands = async () => (await this.panel("all").locator("textarea").count()) > 0;
+  async doCommand(name: string, about: string) {
+    const all = this.panel("all");
+    await all.locator("select").first().selectOption(name);
+    await all.locator("textarea").first().fill(about);
+    await all.locator('[data-do="all.do"]').click();
+    await this.settled();
+  }
+
+  private finder = () => this.p.getByRole("combobox", { name: "What to do" });
+  isFinding = async () => (await this.finder().count()) > 0;
+  async offered(words: string) {
+    await this.finder().fill(words);
+    await this.settled();
+    const id = await this.finder().getAttribute("aria-controls");
+    if (!id) return [];
+    return this.p.locator(`[id="${id}"]`).getByRole("option").allInnerTexts();
+  }
+  async askAbout(button: string) {
+    await this.named(button).first().hover();
+    await this.p.keyboard.press("F1");
+  }
+  help = async () => (await this.panel("help").allInnerTexts()).join().trim();
+
+  async openDefaults(group: string) {
+    await this.press("Defaults");
+    for (const path of group.split("/").map((_, i, all) => all.slice(0, i + 1).join("/")))
+      await this.panel("defaults").locator(`details[data-default="${path}"] > summary`).click();
+  }
+  async setDefault(path: string, value: string) {
+    const field = this.panel("defaults").getByLabel(path, { exact: true });
+    await field.fill(value);
+    await field.press("Enter");
+    await this.settled();
+  }
+  async saysOfDefaults() {
+    return (await this.panel("defaults").getByRole("alert").allInnerTexts()).join();
+  }
+  async addDefault(group: string, name: string, like: string) {
+    const panel = this.panel("defaults");
+    await panel.getByLabel(`Name of one more in ${group}`, { exact: true }).fill(name);
+    await panel.getByRole("button", { name: `Add it like ${like}`, exact: true }).click();
+  }
+  async deleteDefault(name: string) {
+    await this.panel("defaults")
+      .getByRole("button", { name: `Delete ${name}`, exact: true })
+      .click();
+  }
+  private reset(path?: string) {
+    const name = path ? `${path} as at first` : "All as at first";
+    return this.panel("defaults").getByRole("button", { name, exact: true });
+  }
+  async canResetDefaults(path?: string) {
+    const button = this.reset(path);
+    return (await button.count()) > 0 && (await button.isEnabled());
+  }
+  resetDefaults = (path?: string) => this.reset(path).click();
+
+  private cameraButton(camera: string | number) {
+    const words = typeof camera === "number" ? new RegExp(`^${camera}\\b`) : camera;
+    return this.panel("cameras").getByRole("button").filter({ hasText: words }).first();
+  }
   private panel(name: string) {
     return this.p.locator(`[data-panel=${name}]`);
   }

@@ -42,9 +42,9 @@ test.describe("Choosing", () => {
       .toEqual(expect.arrayContaining(["Blue", "Red"]));
     covers("view.chooseIn", "view.inBox");
   });
-  test("what is chosen is let go from inside a field with Escape", async ({ a, page }) => {
+  test("what is chosen is let go from inside a field with Escape", async ({ a }) => {
     await a.chooseNamed("Red");
-    await page.locator("[data-panel=values]").getByLabel("x", { exact: true }).first().click();
+    await a.goInto("x");
     await a.keyInField("Escape");
     await expect.poll(() => a.chosen()).toEqual([]);
   });
@@ -101,13 +101,12 @@ test.describe("What helps to see", () => {
     const was = await look("without");
     await a.press("Before and after");
     picture.hasChanged(await look("with"), was);
-    const times = page.getByLabel("Times", { exact: true }).first();
-    await times.click();
+    await a.goInto("Times");
     await page.keyboard.press("End");
     for (let i = 0; i < 4; i++) await page.keyboard.press("Backspace");
     await page.keyboard.type("5");
     await page.keyboard.press("Enter");
-    await expect(times).toHaveValue("5");
+    await expect.poll(() => a.read("Times")).toBe("5");
     await a.write("Every so many frames", "40");
     picture.hasContent(await look("5 times, every 40"));
     await a.press("Before and after");
@@ -160,36 +159,26 @@ test.describe("What helps to see", () => {
       expect(await a.says(), `the limits of ${field}`).toMatch(/from .* to|more than|at least/);
     }
   });
-  test("a film alone and a scene alone: N, C, B, [ and Shift+Z work in both", async ({
-    a,
-    page,
-  }) => {
-    const pressed = (name: string) =>
-      page.getByRole("button", { name, exact: true }).first().getAttribute("aria-pressed");
+  test("a film alone and a scene alone: N, C, B, [ and Shift+Z work in both", async ({ a }) => {
     for (const show of ["Film", "001 Scene 1"]) {
       await a.pick("Show", show);
       for (const [key, button] of [
         ["n", "Snap"],
         ["c", "Aim"],
       ] as const) {
-        const was = await pressed(button);
+        const was = await a.isPressed(button);
         await a.key(key);
-        expect(await pressed(button), `${key} in ${show}`).not.toBe(was);
+        await expect.poll(() => a.isPressed(button), `${key} in ${show}`).toBe(!was);
         await a.key(key);
-        expect(await pressed(button)).toBe(was);
+        await expect.poll(() => a.isPressed(button)).toBe(was);
       }
     }
   });
-  test("keys are not taken while somebody types a name", async ({ a, page }) => {
+  test("keys are not taken while somebody types a name", async ({ a }) => {
     await a.chooseNamed("Red");
     const pinned = async () => (await a.outline()).placements.at(-1).pinned;
     await a.write("Name", "ngcdbv", null);
-    expect(
-      await page
-        .getByRole("button", { name: "Snap", exact: true })
-        .first()
-        .getAttribute("aria-pressed"),
-    ).toBe("false");
+    expect(await a.isPressed("Snap")).toBe(false);
     await a.keyInField("Enter");
     expect(await a.names()).toContain("ngcdbv");
     expect(await pinned()).toBe(false);
@@ -207,17 +196,15 @@ test.describe("Small picture and plan", () => {
   });
   test("the small picture shows what is chosen, alone; it is hidden and comes again", async ({
     a,
-    page,
   }) => {
     await a.goTo("shoot");
     await a.chooseNamed("Red");
     await a.pick("Small picture", "Chosen thing");
     expect(await a.choice("Small picture")).toBe("Chosen thing");
-    const small = page.locator("[data-panel=small]");
     await a.press("Hide");
-    await expect(small.locator("canvas").first()).toBeHidden();
+    await expect.poll(() => a.showsSmallPicture()).toBe(false);
     await a.press("Show");
-    await expect(small.locator("canvas").first()).toBeVisible();
+    await expect.poll(() => a.showsSmallPicture()).toBe(true);
   });
   test("F brings what is chosen into the plan", async ({ a, look }) => {
     await a.chooseNamed("Red");
@@ -245,20 +232,15 @@ test.describe("Small picture and plan", () => {
 test.describe("Moments", () => {
   test("the ruler shows the frame that is pressed, also in the right half of a frame", async ({
     a,
-    page,
   }) => {
     // Repaired: issue 152.
-    const ruler = page.locator("[data-panel=timeline] .ruler").first();
-    const at = await ruler.boundingBox();
-    if (!at) throw new Error("there is no ruler");
-    const one = at.width / 240;
     for (const [frame, share] of [
       [60, 0.2],
       [60, 0.8],
       [133, 0.5],
       [200, 0.7],
     ] as const) {
-      await page.mouse.click(at.x + (frame + share) * one, at.y + at.height / 2);
+      await a.pressRuler((frame + share) / 240);
       await expect.poll(() => a.frame(), `${share} of frame ${frame}`).toBe(frame);
     }
     covers("view.time");

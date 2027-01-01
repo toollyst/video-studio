@@ -39,7 +39,9 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          # CI keeps it, from the job that builds the same page.
+          shared-key: web
+          save-if: false
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-bindgen@0.2.130
@@ -88,7 +90,10 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ steps.browser.outputs.version }}
       - run: pnpm exec playwright install --no-shell chromium
-      - run: pnpm run editor --shard "$PART/$PARTS"
+      - run: |
+          pnpm exec playwright test --config test/editor-e2e --list > list.txt
+          node test/editor-e2e/share.ts "$PART/$PARTS" list.txt > mine.txt
+          pnpm run editor --test-list mine.txt
         env:
           PART: ${{ matrix.part }}
           PARTS: ${{ strategy.job-total }}

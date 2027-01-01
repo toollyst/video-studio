@@ -192,12 +192,10 @@ for (const keep of [false, true])
   });
 
 test.describe("What carries a camera, from a later moment on", () => {
-  test("a new one comes in as long as it was told to", async ({ a, page }) => {
+  test("a new one comes in as long as it was told to", async ({ a }) => {
     await a.chooseNamed(CAMERA);
     await a.toSecond(2);
-    await a.write("Fix: how long the new one comes in", "2s", "Tab");
-    const its = page.getByLabel("Fix: how long the new one comes in").locator("xpath=../..");
-    await its.getByRole("button", { name: "Add span" }).click();
+    await a.addSpan("Fix", "2s");
     const before = await a.project();
     await a.write("Fix x m", "2");
     expect(await a.project()).not.toBe(before);
@@ -241,15 +239,15 @@ test.describe("What something follows from here on", () => {
     expect(await at(1)).toBeCloseTo(early, 2);
     expect(await at(8)).toBeCloseTo(late + 3, 1);
   });
-  test("and it is taken out of the list again", async ({ a, page }) => {
+  test("and it is taken out of the list again", async ({ a }) => {
     await a.toSecond(4);
     const before = await a.project();
     await a.pick("From here on", "Blue");
     await a.press("Change");
-    const its = page.locator("[data-panel=values]").getByRole("group", { name: "Follow" });
-    await expect(its.getByText(/follows Blue/)).toBeVisible();
-    await its.getByRole("button", { name: "Delete" }).last().click();
-    await expect(its.getByText(/follows Blue/)).toHaveCount(0);
+    const follows = async () => (await a.listed("what it follows")).join();
+    await expect.poll(follows).toContain("follows Blue");
+    await a.takeOut("what it follows", -1);
+    await expect.poll(follows).not.toContain("follows Blue");
     await a.undo();
     await a.undo();
     await same(a, before);
@@ -349,7 +347,7 @@ test.describe("The world of a sky", () => {
     expect(await a.read("Each time as strong")).toBe(kept);
     await same(a, before);
   });
-  test("a sun changes over time, and one moment is taken out", async ({ a, page }) => {
+  test("a sun changes over time, and one moment is taken out", async ({ a }) => {
     // The fog, the corners and the hour have such a box, too, each with its own words.
     await a.toggle("It changes over time");
     await a.toSecond(4);
@@ -358,20 +356,16 @@ test.describe("The world of a sky", () => {
     const middle = Number(await a.read("Kelvins"));
     expect(middle).toBeGreaterThan(2500);
     expect(middle).toBeLessThan(5772);
-    const moments = page.getByRole("list", { name: /^Moments of/ }).getByRole("listitem");
-    await expect(moments).toHaveCount(2);
+    const moments = async () => (await a.listed("the sun")).length;
+    await expect.poll(moments).toBe(2);
     const before = await a.project();
-    await moments.last().getByRole("button", { name: "Take out" }).click();
-    await expect(moments).toHaveCount(1);
+    await a.takeOut("the sun", -1);
+    await expect.poll(moments).toBe(1);
     await thereAndBack(a, before);
   });
-  test("the date is typed with the keys", async ({ a, page }) => {
+  test("the date is typed with the keys", async ({ a }) => {
     const before = await a.project();
-    const date = page.locator("[data-panel=scene]").getByLabel("Date", { exact: true });
-    const { height, width } = (await date.boundingBox()) ?? { height: 0, width: 0 };
-    await date.click({ position: { x: width * 0.12, y: height / 2 } });
-    await page.keyboard.type("12242026");
-    await page.keyboard.press("Tab");
+    await a.typeDate(12, 24, 2026);
     await expect.poll(() => a.read("Date")).toBe("2026-12-24");
     await expect.poll(() => a.project()).not.toBe(before);
     await a.write("Hour", "12");
@@ -398,85 +392,61 @@ test.describe("A plain day", () => {
 });
 
 test.describe("Folded parts open and close with the mouse", () => {
-  const PARTS: [thing: keyof typeof things, panel: string, words: string | RegExp][] = [
-    ["Red", "values", "All values"],
-    ["Red", "values", "All that can change"],
-    ["Red", "values", "Precisely"],
-    ["Red", "values", /^Where it is in/],
-    ["camera", "values", /^Where it is in/],
-    ["Red", "view", "What is drawn"],
-    ["Red", "scene", "What this day is like"],
+  const PARTS: [thing: keyof typeof things, part: string][] = [
+    ["Red", "All values"],
+    ["Red", "All that can change"],
+    ["Red", "Precisely"],
+    ["Red", "Where it is in"],
+    ["camera", "Where it is in"],
+    ["Red", "What is drawn"],
+    ["Red", "What this day is like"],
   ];
-  for (const [thing, panel, words] of PARTS)
-    test(`${words} of ${thing}`, async ({ a, page }) => {
+  for (const [thing, part] of PARTS)
+    test(`${part} of ${thing}`, async ({ a }) => {
       await things[thing]?.(a);
-      const head = page.locator(`[data-panel=${panel}] summary`).filter({ hasText: words }).first();
-      const part = head.locator("xpath=..");
-      const isOpen = () => part.evaluate((one) => (one as HTMLDetailsElement).open);
-      const first = await isOpen();
-      await head.click();
-      await expect.poll(isOpen).toBe(!first);
-      await head.click();
-      await expect.poll(isOpen).toBe(first);
-      if (!first) await head.click();
-      await expect(part.locator("xpath=./*[not(self::summary)]").first()).toBeVisible();
-      await expect(part).not.toHaveText(await head.innerText());
+      if (await a.isOpen(part)) await a.fold(part);
+      await expect.poll(() => a.inside(part)).toBe("");
+      await a.fold(part);
+      await expect.poll(() => a.inside(part)).not.toBe("");
+      await a.fold(part);
+      await expect.poll(() => a.inside(part)).toBe("");
     });
-  test("what is in the list of the project is chosen, opened and closed there", async ({
-    a,
-    page,
-  }) => {
+  test("what is in the list of the project is chosen, opened and closed there", async ({ a }) => {
     await things.Red?.(a);
     await a.chooseNothing();
-    const scene = page.locator("[data-panel=scene]");
-    const row = scene
-      .getByRole("list", { name: "Entities inside" })
-      .getByRole("button", { name: "Red", exact: true });
-    // Open is what was opened before: the outer one first, then the one in it.
-    for (const name of ["Inside the project", "Entities"]) {
-      const head = scene
-        .locator("summary")
-        .filter({ hasText: new RegExp(`^${name}$`) })
-        .first();
-      const isOpen = () => head.evaluate((one) => (one.parentElement as HTMLDetailsElement).open);
-      if (await isOpen()) {
-        await head.click();
-        await expect(row).toBeHidden();
-      }
-      await head.click();
-      await expect.poll(isOpen).toBe(true);
+    // The outer one first, then the one in it.
+    for (const part of ["Inside the project", "Entities"]) {
+      if (await a.isOpen(part)) await a.fold(part);
+      await expect.poll(() => a.inside(part)).toBe("");
+      await a.fold(part);
+      await expect.poll(() => a.inside(part)).not.toBe("");
     }
-    await row.click();
-    await expect(page.locator("[data-panel=values]")).toContainText("All fields of Red");
+    await a.chooseInProject("Red");
+    await expect.poll(() => a.words("chosen")).toContain("All fields of Red");
   });
 });
 
 test.describe("Words that are missing in a language", () => {
-  const says = (page: import("@playwright/test").Page) =>
-    page.locator("[data-panel=scene] output").filter({ hasText: /missing|language/i });
-  test("en: a count of all, and 0 or more are missing", async ({ a, page }) => {
+  test("en: a count of all, and 0 or more are missing", async ({ a }) => {
     const before = await a.project();
-    await a.write("Language", "en", null);
-    await a.press("Count missing words");
-    await expect(says(page)).toHaveText(/^\d+ of \d+ missing, \d+ in one language only$/);
+    expect(await a.missingWords("en")).toMatch(/^\d+ of \d+ missing, \d+ in one language only$/);
     await same(a, before);
   });
 });
 
-test("Shot asked for: only this one, or leave it", async ({ a, page }) => {
+test("Shot asked for: only this one, or leave it", async ({ a }) => {
   await a.toSecond(4);
   await a.press("Cut here");
   await a.chooseNamed(CAMERA);
-  const asks = page.locator("[data-which-shots]");
   const before = await a.project();
   await a.write("turn y", "20");
-  await expect(asks).toContainText(CAMERA);
+  await expect.poll(() => a.askedAboutShots()).toContain(CAMERA);
   await a.press("Leave it");
-  await expect(asks).toHaveCount(0);
+  await expect.poll(() => a.askedAboutShots()).toBe("");
   await same(a, before, "left as it was");
   await a.write("turn y", "20");
   await a.press("Only this shot");
-  await expect(asks).toHaveCount(0);
+  await expect.poll(() => a.askedAboutShots()).toBe("");
   const { shots, placements } = await a.outline();
   expect(shots[0].camera).not.toBe(shots[1].camera);
   const turned = (id: string) =>
@@ -487,14 +457,14 @@ test("Shot asked for: only this one, or leave it", async ({ a, page }) => {
   expect(its.sort()).toEqual([false, true]);
   await thereAndBack(a, before);
 });
-test("Shots asked for: Change all of them keeps one camera", async ({ a, page }) => {
+test("Shots asked for: Change all of them keeps one camera", async ({ a }) => {
   await a.toSecond(4);
   await a.press("Cut here");
   await a.chooseNamed(CAMERA);
   const before = await a.project();
   await a.write("turn y", "20");
   await a.press("Change all of them");
-  await expect(page.locator("[data-which-shots]")).toHaveCount(0);
+  await expect.poll(() => a.askedAboutShots()).toBe("");
   expect(await a.project()).not.toBe(before);
   const { shots } = await a.outline();
   expect(shots[0].camera).toBe(shots[1].camera);
@@ -505,19 +475,17 @@ test("Shots asked for: Change all of them keeps one camera", async ({ a, page })
 test("the pictures are swapped by the button beside the plan, and by the one beside the small one", async ({
   a,
   look,
-  page,
 }) => {
   await a.add("Box", "Red");
-  for (const [room, panel] of [
+  for (const [room, small] of [
     ["place", "plan"],
-    ["shoot", "small"],
+    ["shoot", "small picture"],
   ] as const) {
     await a.goTo(room);
     const was = await look(`${room} before`);
-    const swap = page.locator(`[data-panel=${panel}] button[data-do="view.swap"]`).first();
-    await swap.click();
+    await a.swapWith(small);
     picture.hasChanged(await look(`${room} swapped`), was);
-    await swap.click();
+    await a.swapWith(small);
     picture.isAsBefore(await look(`${room} back`), was);
   }
 });

@@ -67,17 +67,13 @@ test.describe("Surfaces", () => {
     ["specular_color", "#ff00ff", "Metal"],
     ["coat_color", "#ff8000", "Coat"],
   ] as const)
-    test(`${field} is kept, and the page says that it is not drawn yet`, async ({
-      a,
-      look,
-      page,
-    }) => {
+    test(`${field} is kept, and the page says that it is not drawn yet`, async ({ a, look }) => {
       await a.write(first, "1");
       const before = await a.project();
       const was = await look("before");
       await a.paint(field, color);
       expect(await a.read(field)).toBe(color);
-      const words = await page.locator("[data-panel=values]").innerText();
+      const words = await a.words("chosen");
       const after = words.split(`${field} space`)[1] ?? "";
       expect(after.slice(0, 80)).toContain("kept, not drawn yet");
       picture.isAsBefore(await look(color), was);
@@ -202,11 +198,11 @@ test.describe("Light", () => {
     await a.toggle("Ends after over time");
     expect(await a.says()).toBe("");
   });
-  test("the values over time of a lamp have the right units", async ({ a, page }) => {
+  test("the values over time of a lamp have the right units", async ({ a }) => {
     // Repaired: issue 189.
     await a.add("Lamp", "Bulb");
     await a.chooseNamed("Bulb");
-    const text = (await page.locator("[data-panel=values]").innerText()).replace(/\s+/g, " ");
+    const text = (await a.words("chosen")).replace(/\s+/g, " ");
     expect(text).not.toMatch(/Temperature K [\d.]+ m\b/);
     expect(text).not.toMatch(/Power [\d.]+ lx/i);
   });

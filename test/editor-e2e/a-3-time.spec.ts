@@ -226,11 +226,10 @@ test.describe("Layers", () => {
 
   test("a number for x says where it stands, below all layers, and the page says so", async ({
     a,
-    page,
   }) => {
     // Issue 191: it is meant to be so.
     await a.press("New layer");
-    await expect(page.locator("[data-panel=values]")).toContainText("below all layers");
+    await expect.poll(() => a.words("chosen")).toContain("below all layers");
     await a.write("x", "2");
     await a.write("Layer 1 %", "0");
     expect((await a.where())[0]).toBeCloseTo(2, 2);

@@ -225,29 +225,24 @@ test.describe("What carries a camera", () => {
 });
 
 test.describe("Cameras", () => {
-  test("Place a camera here: the same picture, to the point", async ({ a, look, page }) => {
+  test("Place a camera here: the same picture, to the point", async ({ a, look }) => {
     await a.goTo("shoot");
     const was = await look("Camera A");
     const before = await a.project();
     await a.press("Place a camera here");
-    const cameras = page.locator("[data-panel=cameras]").getByRole("button");
-    await expect(cameras.filter({ hasText: /^2/ })).toBeVisible();
-    await cameras.filter({ hasText: /^2/ }).click();
+    await expect.poll(() => a.hasCamera(2)).toBe(true);
+    await a.lookThrough(2);
     picture.isAsBefore(await look("the new one"), was);
     await a.undo();
     await same(a, before);
   });
-  test("pressed while the film plays, it looks through that camera", async ({ a, page }) => {
+  test("pressed while the film plays, it looks through that camera", async ({ a }) => {
     // Repaired: issue 192.
     await a.add("Camera", "Second");
     await a.goTo("shoot");
     await a.play();
-    const second = page
-      .locator("[data-panel=cameras]")
-      .getByRole("button")
-      .filter({ hasText: /^2/ });
-    await second.click();
-    await expect(second).toHaveAttribute("aria-pressed", "true");
+    await a.lookThrough(2);
+    await expect.poll(() => a.looksThrough(2)).toBe(true);
   });
   test("A camera of its own for this shot", async ({ a }) => {
     await a.toSecond(4);

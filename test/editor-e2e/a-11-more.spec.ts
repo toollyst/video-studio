@@ -34,18 +34,17 @@ test.describe("Keys", () => {
     await expect.poll(async () => (await placement(a)).p[1]).toBeCloseTo(0.5, 4);
     covers("placement.toGround");
   });
-  test("P goes there, Shift+P is here now, Escape stops both", async ({ a, page }) => {
+  test("P goes there, Shift+P is here now, Escape stops both", async ({ a }) => {
     const before = await a.project();
     for (const [key, name] of [
       ["p", "Go there"],
       ["Shift+P", "Be here at 00:00:00:00"],
     ] as const) {
-      const button = page.getByRole("button", { name, exact: true }).first();
-      await expect(button).not.toHaveAttribute("aria-pressed", "true");
+      expect(await a.isPressed(name)).toBe(false);
       await a.key(key);
-      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => a.isPressed(name)).toBe(true);
       await a.key("Escape");
-      await expect(button).not.toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => a.isPressed(name)).toBe(false);
       if ((await a.chosen()).length === 0) await a.chooseNamed("Red");
     }
     await same(a, before);
@@ -74,12 +73,11 @@ test.describe("Keys", () => {
     ["c", "Aim"],
     ["b", "Cut tool"],
   ] as const)
-    test(`${key} is the button ${name}, on and off`, async ({ a, page }) => {
-      const button = page.getByRole("button", { name, exact: true }).first();
+    test(`${key} is the button ${name}, on and off`, async ({ a }) => {
       await a.key(key);
-      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => a.isPressed(name)).toBe(true);
       await a.key(key);
-      await expect(button).toHaveAttribute("aria-pressed", "false");
+      await expect.poll(() => a.isPressed(name)).toBe(false);
       covers("view.tool");
     });
   test("Ctrl+Shift+F is the whole screen, and again it is not", async ({ a }) => {
@@ -111,10 +109,7 @@ test.describe("Keys", () => {
     await same(a, before);
     expect(await a.frame()).toBe(0);
     for (const name of ["Snap", "Aim", "Cut tool", "Go there"])
-      await expect(page.getByRole("button", { name, exact: true }).first()).not.toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
+      expect(await a.isPressed(name), name).toBe(false);
   });
 });
 
@@ -149,10 +144,7 @@ test.describe("The plan", () => {
     await a.chooseNamed("Red");
     await a.write("x", "-3");
     await a.chooseNothing();
-    const box = page.locator("[data-panel=plan] svg text", { hasText: "Red" });
-    const at = await box.boundingBox();
-    if (!at) throw new Error("Red is not in the plan");
-    const [x, y] = [at.x + at.width / 2, at.y - 6];
+    const [x, y] = await a.inPlan("Red");
     await page.mouse.click(x, y);
     await expect.poll(() => a.chosen()).toEqual(["Red"]);
     const before = await a.project();
@@ -251,26 +243,17 @@ test.describe("More about the sky", () => {
   });
 });
 
-for (const way of ["two presses", "F2"])
+for (const way of ["two presses", "F2"] as const)
   test(`one of several gets a name of its own in the list: ${way}`, async ({ a, page }) => {
     await a.add("Box", "Red");
     const before = await a.project();
-    const row = page
-      .locator("[data-panel=scene]")
-      .getByRole("treeitem", { name: "Red", exact: true });
-    if (way === "F2") {
-      await row.click();
-      await page.keyboard.press("F2");
-    } else await row.dblclick();
+    await a.startNaming("Red", way);
     await page.keyboard.press("Control+a");
     await page.keyboard.type("Not this");
     await page.keyboard.press("Escape");
     await same(a, before, "Escape gives it up");
     await a.chooseNothing();
-    if (way === "F2") {
-      await row.click();
-      await page.keyboard.press("F2");
-    } else await row.dblclick();
+    await a.startNaming("Red", way);
     await page.keyboard.press("Control+a");
     await page.keyboard.type("Left one");
     await page.keyboard.press("Enter");

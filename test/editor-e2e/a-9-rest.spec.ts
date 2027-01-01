@@ -1,37 +1,27 @@
-import type { Page } from "@playwright/test";
 import { covers, expect, known, onlyIn, picture, same, test, thereAndBack } from "./a-app.ts";
 import type { EditorA } from "./a-editor.ts";
 
 onlyIn("new");
 
 test.describe("All commands", () => {
-  test("shown and hidden, one is chosen, written and done, and undone", async ({ a, page }) => {
+  test("shown and hidden, one is chosen, written and done, and undone", async ({ a }) => {
     const before = await a.project();
     await a.press("All commands");
-    const all = page.locator("[data-panel=all]");
-    await all.locator("select").first().selectOption("project.rename");
-    await all.locator("textarea").first().fill('{"name":"Another"}');
-    await all.locator('[data-do="all.do"]').click();
-    await expect(page.locator("[data-panel=top]").getByRole("status").first()).toHaveText(
-      "Another",
-    );
+    expect(await a.showsCommands()).toBe(true);
+    await a.doCommand("project.rename", '{"name":"Another"}');
+    await expect.poll(() => a.projectName()).toBe("Another");
     await thereAndBack(a, before);
     await a.press("All commands");
-    await expect(all.locator("textarea")).toHaveCount(0);
+    await expect.poll(() => a.showsCommands()).toBe(false);
   });
   for (const args of ["5", "true", "null", "[1]", '"a"', "{", ""])
     test(`arguments that are ${args || "nothing"} change nothing and are refused`, async ({
       a,
-      page,
     }) => {
       await a.make("Box", "Red");
       const before = await a.project();
       await a.press("All commands");
-      const all = page.locator("[data-panel=all]");
-      await all.locator("select").first().selectOption("history.undo");
-      await all.locator("textarea").first().fill(args);
-      await all.locator('[data-do="all.do"]').click();
-      await page.waitForTimeout(500);
+      await a.doCommand("history.undo", args);
       if (args !== "") await same(a, before);
     });
 });
@@ -155,78 +145,56 @@ test.describe("What a program asks", () => {
 });
 
 test.describe("Defaults", () => {
-  /** Opens the panel, and the group that is asked for by its head. */
-  const open = async (a: EditorA, page: Page, group: string) => {
-    await a.press("Defaults");
-    const panel = page.locator("[data-panel=defaults]");
-    for (const path of group.split("/").map((_, i, all) => all.slice(0, i + 1).join("/")))
-      await panel.locator(`details[data-default="${path}"] > summary`).click();
-    return panel;
-  };
   const LENSES = "editor/lenses";
   const lenses = async (a: EditorA) => {
     await a.chooseNamed("Camera A");
     return (await a.choices("A usual one")).filter((name) => /^\d/.test(name));
   };
-  for (const back of ["editor/lenses as at first", "All as at first"])
-    test(`other lenses are offered at once, and "${back}" brings the old ones`, async ({
+  for (const path of [LENSES, undefined])
+    test(`other lenses are offered at once, and go back ${path ? "alone" : "with all others"}`, async ({
       a,
-      page,
     }) => {
       const project = await a.project();
       const first = await lenses(a);
       expect(first).toContain("35 mm");
-      const panel = await open(a, page, "editor");
-      const field = panel.getByLabel(LENSES, { exact: true });
-      const reset = panel.getByRole("button", { name: back, exact: true });
-      const canReset = async () => (await reset.count()) > 0 && (await reset.isEnabled());
-      expect(await canReset(), "nothing to bring back yet").toBe(false);
-      await field.fill("[24, 40, 60]");
-      await field.press("Enter");
+      await a.openDefaults("editor");
+      expect(await a.canResetDefaults(path), "nothing to bring back yet").toBe(false);
+      await a.setDefault(LENSES, "[24, 40, 60]");
       await expect.poll(() => lenses(a)).toEqual(["24 mm", "40 mm", "60 mm"]);
-      const all = (await a.ask("defaults.list")).all;
+      const { all } = await a.ask("defaults.list");
       expect(all.editor.lenses).toEqual([24, 40, 60]);
       covers("defaults.list");
-      await reset.click();
+      await a.resetDefaults(path);
       await expect.poll(() => lenses(a)).toEqual(first);
-      expect(await canReset()).toBe(false);
+      expect(await a.canResetDefaults(path)).toBe(false);
       await same(a, project, "defaults are not in the project");
     });
   for (const wrong of ["[[[", '"wide"', "[-5]"])
-    test(`${wrong} as lenses is refused with a reason`, async ({ a, page }) => {
+    test(`${wrong} as lenses is refused with a reason`, async ({ a }) => {
       const first = await lenses(a);
-      const panel = await open(a, page, "editor");
-      const field = panel.getByLabel(LENSES, { exact: true });
-      await field.fill(wrong);
-      await field.press("Enter");
-      await expect(panel.getByRole("alert")).not.toBeEmpty();
+      await a.openDefaults("editor");
+      await a.setDefault(LENSES, wrong);
+      await expect.poll(() => a.saysOfDefaults()).not.toBe("");
       expect(await lenses(a)).toEqual(first);
     });
-  test("one more sensor can be chosen, until it is deleted", async ({ a, page }) => {
+  test("one more sensor can be chosen, until it is deleted", async ({ a }) => {
     await a.chooseNamed("Camera A");
     const first = await a.choices("Sensor");
-    const panel = await open(a, page, "editor/sensors");
-    await panel.getByLabel("Name of one more in editor/sensors", { exact: true }).fill("Mine");
-    await panel.getByRole("button", { name: /^Add it like Full frame$/ }).click();
+    await a.openDefaults("editor/sensors");
+    await a.addDefault("editor/sensors", "Mine", "Full frame");
     await expect.poll(async () => (await a.choices("Sensor")).join()).toContain("Mine");
-    await panel.getByRole("button", { name: "Delete Mine", exact: true }).click();
+    await a.deleteDefault("Mine");
     await expect.poll(() => a.choices("Sensor")).toEqual(first);
   });
-  test("downloaded, they can be opened again", async ({ a, page }) => {
+  test("downloaded, they can be opened again", async ({ a }) => {
     // Repaired: issue 183.
-    await a.press("Defaults");
-    const panel = page.locator("[data-panel=defaults]");
-    const download = page.waitForEvent("download");
-    await panel.locator('[data-do="defaults.download"]').first().click();
-    const file = await (await download).path();
-    const asks = page.waitForEvent("filechooser");
-    await panel.locator('[data-do="defaults.open"]').first().click();
-    await (await asks).setFiles({
-      name: "defaults.zip",
-      mimeType: "application/zip",
-      buffer: (await import("node:fs")).readFileSync(file),
-    });
-    await page.waitForTimeout(1500);
+    await a.openDefaults("editor");
+    await a.setDefault(LENSES, "[24, 40, 60]");
+    const bytes = await a.fileOf("Download");
+    await a.resetDefaults();
+    await expect.poll(() => lenses(a)).toContain("35 mm");
+    await a.giveFile({ name: "defaults.zip", bytes }, () => a.press("Open files"));
+    await expect.poll(() => lenses(a)).toEqual(["24 mm", "40 mm", "60 mm"]);
     expect(await a.says()).toBe("");
   });
 });
@@ -234,22 +202,18 @@ test.describe("Defaults", () => {
 test.describe("Find and Help", () => {
   test("Ctrl+K finds by words and does it; Escape closes it", async ({ a, page }) => {
     await page.keyboard.press("Control+k");
-    const box = page.getByRole("combobox", { name: "What to do" });
-    await expect(box).toBeVisible();
+    await expect.poll(() => a.isFinding()).toBe(true);
     await page.keyboard.press("Escape");
-    await expect(box).toHaveCount(0);
+    await expect.poll(() => a.isFinding()).toBe(false);
     await a.find("Make a film");
     await a.answer("Second");
     await expect.poll(() => a.choices("Film")).toEqual(["Film", "Second"]);
   });
   test("F1 over a button says what it does, and Escape closes it", async ({ page, a }) => {
-    void a;
-    await page.getByRole("button", { name: "Snap", exact: true }).first().hover();
-    await page.keyboard.press("F1");
-    const help = page.locator("[data-panel=help]");
-    await expect(help).toContainText("Close");
+    await a.askAbout("Snap");
+    await expect.poll(() => a.help()).toContain("Close");
     await page.keyboard.press("Escape");
-    await expect(help).toHaveCount(0);
+    await expect.poll(() => a.help()).toBe("");
     covers("help.show");
   });
 });
@@ -287,11 +251,11 @@ test.describe("The film itself", () => {
     expect(await a.choice("Show")).toBe("Film");
   });
   for (const no of ["abc", "0", "1000", "-1", ""])
-    test(`Ratio of the sides: "${no}" is refused and says why`, async ({ a, page }) => {
+    test(`Ratio of the sides: "${no}" is refused and says why`, async ({ a }) => {
       const before = await a.project();
       await a.write("Ratio of the sides", no);
       expect(await a.read("Ratio of the sides")).toBe("16:9");
-      if (no) await expect(page.locator("[data-panel=timeline]")).toContainText(/is no ratio/);
+      if (no) await expect.poll(() => a.words("film")).toContain("is no ratio");
       await same(a, before);
     });
   test("Width and Height typed", async ({ a }) => {
@@ -312,13 +276,10 @@ test.describe("The film itself", () => {
   });
   test("a button is found by the words that are on it", async ({ a, page }) => {
     await page.keyboard.press("Control+k");
-    const box = page.getByRole("combobox", { name: "What to do" });
-    await box.fill("Make a film");
-    await expect(page.getByRole("option").first()).toBeVisible();
-    await box.fill("New film");
+    expect(await a.offered("Make a film")).not.toEqual([]);
+    const offered = await a.offered("New film");
     known(241);
-    await expect(page.getByRole("option").first()).toBeVisible();
-    void a;
+    expect(offered).not.toEqual([]);
   });
   test("Frames per second: the same moments, another number of frames", async ({ a }) => {
     const before = await a.project();
@@ -383,16 +344,15 @@ test.describe("The film itself", () => {
 });
 
 test.describe("History", () => {
-  test("every step in the list can be gone back to, and forward again", async ({ a, page }) => {
+  test("every step in the list can be gone back to, and forward again", async ({ a }) => {
     await a.add("Box", "Red");
     await a.chooseNamed("Red");
     await a.write("x", "1");
     await a.write("x", "2");
     const last = await a.project();
-    const rows = page.locator('[data-panel=scene] [data-do="history.goTo"]');
-    await rows.first().click();
+    await a.goToStep(0);
     await expect.poll(() => a.names()).not.toContain("Red");
-    await rows.last().click();
+    await a.goToStep(-1);
     await same(a, last);
   });
   test("Ctrl+Alt+Z takes back the last step of what is chosen, and not that of others", async ({

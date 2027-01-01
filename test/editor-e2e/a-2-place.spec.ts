@@ -364,23 +364,14 @@ test.describe("Pinned", () => {
 });
 
 test.describe("In the list of the scene", () => {
-  test("hidden by its eye, and shown again", async ({ a, look, page }) => {
+  test("hidden by its eye, and shown again", async ({ a, look }) => {
     await a.write("z", "3");
     await a.chooseNothing();
     const was = await look("shown");
-    const eye = page
-      .locator("[data-panel=scene]")
-      .getByRole("treeitem", { name: "Red", exact: true })
-      .locator("[data-eye]");
-    await eye.click();
+    await a.pressEye("Red");
     picture.hasChanged(await look("hidden"), was);
     expect((await a.outline()).placements.at(-1).shown).toBe(false);
-    await page
-      .locator("[data-panel=scene]")
-      .getByRole("treeitem", { name: /^Red/ })
-      .locator("[data-eye]")
-      .first()
-      .click();
+    await a.pressEye("Red");
     picture.isAsBefore(await look("shown again"), was);
   });
   test("Visible and Throws a shadow", async ({ a, look }) => {
@@ -396,15 +387,12 @@ test.describe("In the list of the scene", () => {
     await a.undo();
     picture.isAsBefore(await look("visible again"), was);
   });
-  test("dragged onto another one it is attached, and its place stays", async ({ a, page }) => {
+  test("dragged onto another one it is attached, and its place stays", async ({ a }) => {
     await a.add("Box", "Blue");
     await a.chooseNamed("Blue");
     await a.write("x", "2");
     const before = await a.project();
-    const list = page.locator("[data-panel=scene]");
-    await list
-      .getByRole("treeitem", { name: "Red", exact: true })
-      .dragTo(list.getByRole("treeitem", { name: "Blue", exact: true }));
+    await a.attach("Red", "Blue");
     await expect.poll(async () => (await a.outline()).placements.at(-2).parent).toBeTruthy();
     await a.chooseNamed("Red");
     expect((await a.where())[0]).toBeCloseTo(0, 3);
@@ -417,13 +405,10 @@ test.describe("In the list of the scene", () => {
     await same(a, before);
     covers("placement.setParent");
   });
-  test("moved up and down in the list", async ({ a, page }) => {
+  test("moved up and down in the list", async ({ a }) => {
     await a.add("Box", "Blue");
     const before = await a.names();
-    const list = page.locator("[data-panel=scene]");
-    const from = list.getByRole("treeitem", { name: "Blue", exact: true });
-    const to = list.getByRole("treeitem", { name: "Red", exact: true });
-    await from.dragTo(to, { targetPosition: { x: 40, y: 2 } });
+    await a.pullBefore("Blue", "Red");
     await expect.poll(() => a.names()).not.toEqual(before);
     expect([...(await a.names())].sort()).toEqual([...before].sort());
     await a.undo();

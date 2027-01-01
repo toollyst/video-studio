@@ -80,23 +80,29 @@ test.describe("Making things", () => {
     expect(await a.read("Name of the new one")).toBe(letters);
   });
 
+  /** Whether it comes within some seconds. */
+  const appears = (is: () => Promise<boolean>) =>
+    expect
+      .poll(is)
+      .toBe(true)
+      .then(
+        () => true,
+        () => false,
+      );
   test('what is made right after "New: 3D" is not lost', async ({ a, page }) => {
-    const old = page.getByText("Traveller", { exact: true }).first();
+    const isOld = async () => (await a.made()).join().includes("Traveller");
     await a.press("Open the example");
-    await expect(old).toBeVisible();
-    // As fast as a hand that knows the way.
-    await page.getByRole("button", { name: "New: 3D", exact: true }).click();
-    await page.getByRole("button", { name: "+ Make", exact: true }).click();
-    const library = page.locator("[data-panel=library]");
-    await library.getByRole("button", { name: "Box", exact: true }).click();
+    await expect.poll(isOld).toBe(true);
+    await a.pressFast(["New: 3D", "+ Make", "Box"]);
     await page.keyboard.type("Red");
-    const wasOld = await old.isVisible();
     await page.keyboard.press("Enter");
-    await expect(old).toBeHidden({ timeout: 30_000 });
+    await expect.poll(isOld, { timeout: 30_000 }).toBe(false);
     await expect.poll(async () => (await a.made()).join()).toContain("Floor");
-    test.skip(!wasOld, "the new project was there before the name was typed");
-    known(220);
-    await expect.poll(async () => (await a.made()).join()).toContain("Red (prop)");
+    const isThere = async () => (await a.made()).join().includes("Red (prop)");
+    // It is lost only when the new project comes at a certain moment, and no hand can choose that
+    // one. So it counts as known only when it was seen. Once 220 is closed, this line goes.
+    if (!(await appears(isThere))) known(220);
+    expect(await isThere()).toBe(true);
   });
 });
 
@@ -144,13 +150,13 @@ test.describe("The library", () => {
     await thereAndBack(a, was);
   });
 
-  test("the question about a pinned thing says that it is pinned", async ({ a, page }) => {
+  test("the question about a pinned thing says that it is pinned", async ({ a }) => {
     // Repaired: issue 200.
     await a.chooseNamed("Red");
     await a.press("Pin this");
     await a.chooseMade("Red");
     await a.press("Delete");
-    expect(await page.locator("[data-panel=library]").innerText()).toMatch(/pinned/i);
+    expect(await a.words("library")).toMatch(/pinned/i);
   });
 
   test("Take in hand: the next press in the picture puts it there", async ({ a }) => {
@@ -178,13 +184,9 @@ test.describe("The library", () => {
     await expect.poll(() => a.project()).not.toBe(was);
   });
 
-  test("dragged out of the library into the picture", async ({ a, page }) => {
+  test("dragged out of the library into the picture", async ({ a }) => {
     const count = (await a.names()).length;
-    const from = page.locator("[data-panel=library]").getByRole("button", { name: "Red (prop)" });
-    const to = await a.shows("picture");
-    await from.dragTo(page.locator("[data-panel=view] canvas").first(), {
-      targetPosition: { x: to.width * 0.3, y: to.height * 0.85 },
-    });
+    await a.pullIntoPicture("Red", [0.3, 0.85]);
     await expect.poll(async () => (await a.names()).length).toBe(count + 1);
     covers("view.landing");
   });

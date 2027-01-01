@@ -20,10 +20,8 @@ async function pull(page: Page, a: EditorA, [right, down]: readonly [number, num
   await page.mouse.move(x + 8, y, { steps: 3 });
   if (keys) await page.keyboard.down(keys);
   await page.mouse.move(x + right, y + down, { steps: 12 });
-  await page.waitForTimeout(150);
   await page.mouse.up();
   if (keys) await page.keyboard.up(keys);
-  await page.waitForTimeout(300);
 }
 
 for (const step of [0.1, 0.5, 1])

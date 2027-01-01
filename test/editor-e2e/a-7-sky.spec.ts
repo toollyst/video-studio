@@ -1,4 +1,3 @@
-import type { Page } from "./a-app.ts";
 import { covers, expect, onlyIn, picture, same, test, thereAndBack } from "./a-app.ts";
 import type { EditorA } from "./a-editor.ts";
 import type { Seen } from "./app.ts";
@@ -48,31 +47,23 @@ test.describe("What is behind everything", () => {
     const head = `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`;
     return Buffer.concat([Buffer.from(head), dots]);
   };
-  const take = async (
+  const take = (
     a: EditorA,
-    page: Page,
     name: string,
-    buffer: Buffer,
+    bytes: Buffer,
     how = () => a.pick("Behind everything", "A photo of all around"),
-  ) => {
-    const asks = page.waitForEvent("filechooser");
-    await how();
-    await (await asks).setFiles({ name, mimeType: "image/vnd.radiance", buffer });
-  };
-  test("a photo of all around: a file that is none is refused with a reason", async ({
-    a,
-    page,
-  }) => {
+  ) => a.giveFile({ name, bytes }, how);
+  test("a photo of all around: a file that is none is refused with a reason", async ({ a }) => {
     const before = await a.project();
-    await take(a, page, "no.hdr", Buffer.from("this is no photo"));
+    await take(a, "no.hdr", Buffer.from("this is no photo"));
     await expect.poll(() => a.says()).not.toBe("");
     await same(a, before);
     expect(await a.choice("Behind everything")).toBe("A plain day");
   });
-  test("a photo of all around lights the scene, and is undone", async ({ a, look, page }) => {
+  test("a photo of all around lights the scene, and is undone", async ({ a, look }) => {
     const before = await a.project();
     const was = await look("before");
-    await take(a, page, "red.hdr", photo([200, 60, 40, 133]));
+    await take(a, "red.hdr", photo([200, 60, 40, 133]));
     await expect.poll(() => a.choice("Behind everything")).toBe("A photo of all around");
     const is = await look("a red sky");
     picture.hasChanged(is, was);
@@ -83,8 +74,8 @@ test.describe("What is behind everything", () => {
     await same(a, before);
   });
   test.describe("with a photo", () => {
-    test.beforeEach(async ({ a, page }) => {
-      await take(a, page, "red.hdr", photo([200, 60, 40, 133]));
+    test.beforeEach(async ({ a }) => {
+      await take(a, "red.hdr", photo([200, 60, 40, 133]));
       await expect.poll(() => a.hasField("Turned")).toBe(true);
     });
     test("Light on the floor: more is brighter", async ({ a, look }) => {
@@ -121,18 +112,14 @@ test.describe("What is behind everything", () => {
         expect(await a.says(), `why ${no} is refused`).not.toBe("");
         await same(a, before);
       });
-    test("another photo takes its place, and one that is none does not", async ({
-      a,
-      look,
-      page,
-    }) => {
+    test("another photo takes its place, and one that is none does not", async ({ a, look }) => {
       const another = () => a.press("Another photo of all around");
       const red = await look("red");
-      await take(a, page, "blue.hdr", photo([40, 60, 200, 133]), another);
+      await take(a, "blue.hdr", photo([40, 60, 200, 133]), another);
       const blue = await look("blue");
       picture.hasChanged(blue, red);
       const before = await a.project();
-      await take(a, page, "no.hdr", Buffer.from("no photo"), another);
+      await take(a, "no.hdr", Buffer.from("no photo"), another);
       await expect.poll(() => a.says()).not.toBe("");
       await same(a, before);
       picture.isAsBefore(await look("still blue"), blue);
@@ -409,12 +396,10 @@ test.describe("Scenes", () => {
     await thereAndBack(a, before);
     covers("scene.end");
   });
-  test("Blocks: a set to begin with, only while the scene is empty", async ({ a, look, page }) => {
+  test("Blocks: a set to begin with, only while the scene is empty", async ({ a, look }) => {
     expect(await a.can("Blocks"), "Red is in there").toBe(false);
     await a.press("New: Photos and text");
-    await expect(page.locator("[data-panel=top]").getByRole("status").first()).toHaveText(
-      /Untitled 2/,
-    );
+    await expect.poll(() => a.projectName()).toContain("Untitled 2");
     await a.goTo("place");
     const were = (await a.names()).length;
     await a.press("Blocks");
@@ -423,16 +408,12 @@ test.describe("Scenes", () => {
     await a.undo();
     expect((await a.names()).length).toBe(were);
   });
-  test("a set from a file that is none is refused with a reason", async ({ a, page }) => {
+  test("a set from a file that is none is refused with a reason", async ({ a }) => {
     await a.press("New: Photos and text");
-    await expect(page.locator("[data-panel=top]").getByRole("status").first()).toHaveText(
-      /Untitled 2/,
-    );
+    await expect.poll(() => a.projectName()).toContain("Untitled 2");
     await a.goTo("place");
     const before = await a.project();
-    await page
-      .locator('input[type=file][data-do="scene.applySet"]')
-      .setInputFiles({ name: "a.json", mimeType: "application/json", buffer: Buffer.from("[1,2") });
+    await a.takeSetFrom({ name: "a.json", bytes: Buffer.from("[1,2") });
     await expect.poll(() => a.says()).not.toBe("");
     await same(a, before);
   });

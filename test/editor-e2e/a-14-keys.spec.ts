@@ -8,9 +8,6 @@ test.beforeEach(async ({ a }) => {
   await a.chooseNothing();
 });
 
-const pressed = (page: import("@playwright/test").Page, name: string) =>
-  page.getByRole("button", { name, exact: true }).first();
-
 test("Space plays and stops", async ({ a }) => {
   await a.key("Space");
   await expect.poll(() => a.frame()).toBeGreaterThan(3);
@@ -54,21 +51,21 @@ test("Ctrl+B cuts the shot at this moment", async ({ a }) => {
 });
 test("Ctrl+K opens Find with the hand in it, and Escape closes it", async ({ a, page }) => {
   const before = await a.project();
-  const count = page.getByText(/^\d+ of \d+$/);
-  await expect(count).toHaveCount(0);
+  expect(await a.isFinding()).toBe(false);
   await a.key("Control+k");
+  await expect.poll(() => a.isFinding()).toBe(true);
+  // Nothing was pressed before it is typed.
   await page.keyboard.type("frame rate");
-  await expect(page.getByText(/Change the frame rate/).first()).toBeVisible();
-  await expect(count.first()).toBeVisible();
+  await expect.poll(() => a.words("page")).toContain("Change the frame rate");
   await page.keyboard.press("Escape");
-  await expect(count).toHaveCount(0);
+  await expect.poll(() => a.isFinding()).toBe(false);
   await same(a, before);
 });
-test("Shift+Z shows the full length of the timeline again", async ({ a, page }) => {
+test("Shift+Z shows the full length of the timeline again", async ({ a }) => {
   await a.press("Wider");
-  await expect(pressed(page, "Narrower")).toBeEnabled();
+  await expect.poll(() => a.can("Narrower")).toBe(true);
   await a.key("Shift+Z");
-  await expect(pressed(page, "Narrower")).toBeDisabled();
+  await expect.poll(() => a.can("Narrower")).toBe(false);
   covers("view.setTimeline");
 });
 /** Each key with what it would do. In a field it is a letter, and nothing else. */
@@ -88,7 +85,7 @@ for (const field of ["Name", "What to call this sky"] as const)
     expect((await a.read(field)).trim()).toBe(IN_FIELDS.join(""));
     expect(await a.frame()).toBe(at);
     for (const name of ["Snap", "Aim", "Cut tool"])
-      await expect(pressed(page, name)).not.toHaveAttribute("aria-pressed", "true");
+      expect(await a.isPressed(name), name).toBe(false);
     await a.keyInField("Escape");
     await same(a, before);
   });

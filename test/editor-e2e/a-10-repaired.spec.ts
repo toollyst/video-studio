@@ -55,21 +55,19 @@ test("#23 a number typed after Enter in the same field begins anew", async ({ a,
   await a.keyInField("Enter");
   await expect.poll(() => a.read("x")).toBe("-1");
 });
-test("#29 D, B and V work right after a choice in the list of the scene", async ({ a, page }) => {
+test("#29 D, B and V work right after a choice in the list of the scene", async ({ a }) => {
   await red(a);
   await a.write("y", "2");
-  const list = page.locator("[data-panel=scene]");
   const press = async (key: string) => {
-    await list.getByRole("treeitem", { name: "Floor", exact: true }).click();
-    await list.getByRole("treeitem", { name: "Red", exact: true }).click();
-    await page.keyboard.press(key);
+    await a.chooseNamed("Floor");
+    await a.chooseNamed("Red");
+    await a.keyInField(key);
   };
   await press("d");
   await expect.poll(async () => (await a.where())[1]).toBeCloseTo(0.5, 3);
-  const cut = page.getByRole("button", { name: "Cut tool", exact: true });
-  const was = await cut.getAttribute("aria-pressed");
+  const was = await a.isPressed("Cut tool");
   await press("b");
-  await expect(cut).not.toHaveAttribute("aria-pressed", String(was));
+  await expect.poll(() => a.isPressed("Cut tool")).toBe(!was);
 });
 test("#31 Shift on a ring turns the path around the point that is held", async ({ a, page }) => {
   await red(a);
@@ -110,13 +108,12 @@ test("#33 Aim at one moment leaves the other end of the shot alone", async ({ a 
   await a.chooseNamed("Camera A");
   expect(Number(await a.read("turn y"))).toBeCloseTo(0, 1);
 });
-test("#36 Undo of another film says which one, or shows it", async ({ a, page }) => {
+test("#36 Undo of another film says which one, or shows it", async ({ a }) => {
   await a.pick("Aspect", "2.39");
   await a.press("New film");
   await a.pick("Film", 1);
   await a.undo();
   await a.undo();
-  await expect(page.locator("body")).toContainText(/Film/);
   expect(await a.choice("Film")).toBe("Film");
 });
 test("#42 a ball of 1e30 m does not stop the page", async ({ a }) => {
@@ -135,25 +132,23 @@ test("#43 a number typed for a lower layer counts, or it says why not", async ({
   await a.write("y", "2");
   await expect.poll(async () => (await a.where())[1]).toBeCloseTo(2, 2);
 });
-test("#44 turn y of a camera whose head looks at something says so", async ({ a, page }) => {
+test("#44 turn y of a camera whose head looks at something says so", async ({ a }) => {
   await red(a);
   await a.chooseNamed("Camera A");
   await a.pick("Look at", "Red");
   await a.write("turn y", "40");
-  await expect(page.locator("[data-panel=values]")).toContainText(/looks at|Not seen while/);
+  await expect.poll(() => a.words("chosen")).toMatch(/looks at|Not seen while/);
 });
-test("#45 Color over time says that a photo is in its place", async ({ a, page }) => {
+test("#45 Color over time says that a photo is in its place", async ({ a }) => {
   await red(a);
   const png = Buffer.from(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
     "base64",
   );
-  const asks = page.waitForEvent("filechooser");
-  await a.press("Picture for base_color");
-  await (await asks).setFiles({ name: "dot.png", mimeType: "image/png", buffer: png });
+  await a.giveFile({ name: "dot.png", bytes: png }, () => a.press("Picture for base_color"));
   await expect.poll(async () => (await a.project()).includes("dot.png")).toBe(true);
   await a.toggle("Color over time");
-  await expect(page.locator("[data-panel=values]")).toContainText("the picture is in its place");
+  await expect.poll(() => a.words("chosen")).toContain("the picture is in its place");
 });
 for (const [field, value] of [
   ["Roughness", "1.3"],
@@ -270,11 +265,11 @@ test.describe("The sky at an hour", () => {
     await a.write("Hour", "0.5");
     expect([await a.read("Hour"), await a.read("Minute")]).toEqual(["0", "30"]);
   });
-  test("#83 at 23 h it is night, or the page offers a way there", async ({ a, look, page }) => {
+  test("#83 at 23 h it is night, or the page offers a way there", async ({ a, look }) => {
     const day = await look("the hour at first");
     await a.write("Hour", "23");
     const night = await look("23 h");
-    const says = await page.locator("[data-panel=scene]").innerText();
+    const says = await a.words("scene");
     expect(night.mean < day.mean - 10 || /sun stands in the scene/i.test(says)).toBe(true);
   });
   test("#119 a refused strength of a sun goes back", async ({ a }) => {
@@ -361,12 +356,12 @@ test.describe("Fog", () => {
   });
 });
 
-test("#98 Fit to this picture gives the same with every quality", async ({ a, page }) => {
+test("#98 Fit to this picture gives the same with every quality", async ({ a, look }) => {
   await red(a);
   const got: string[] = [];
   for (const one of ["Fast", "Best"]) {
     await a.pick("Quality", one);
-    await page.waitForTimeout(1500);
+    await look(`drawn with ${one}`);
     await a.write("Exposure of the scene", "9");
     await a.press("Fit to this picture");
     await expect.poll(() => a.read("Exposure of the scene")).not.toBe("9");
@@ -379,12 +374,12 @@ test("#125 a refused strength of the sun is called as its field", async ({ a }) 
   expect(await a.says()).not.toMatch(/"power"/);
   expect(await a.says()).not.toBe("");
 });
-test("#142 sharp on what is behind the camera: the page says so", async ({ a, page }) => {
+test("#142 sharp on what is behind the camera: the page says so", async ({ a }) => {
   await red(a);
   await a.write("z", "30");
   await a.chooseNamed("Camera A");
   await a.pick("On", "Red");
-  await expect(page.locator("body")).toContainText("what it is sharp on is behind it");
+  await expect.poll(() => a.words("page")).toContain("what it is sharp on is behind it");
 });
 test("#157 Go there on a wall leads along the floor", async ({ a }) => {
   await a.add("Box", "Wall");
@@ -421,22 +416,13 @@ test("#168 the sun cannot be wider than 90 degrees", async ({ a }) => {
   expect(await a.says()).toMatch(/90/);
   await same(a, before);
 });
-test("#170 Escape ends Place a camera here while it is pulled", async ({ a, page }) => {
+test("#170 Escape ends Place a camera here while it is pulled", async ({ a }) => {
   await a.goTo("shoot");
   const before = await a.project();
-  const button = page.getByRole("button", { name: "Place a camera here", exact: true });
-  const from = await button.boundingBox();
-  const plan = await a.shows("plan");
-  if (!from) throw new Error("there is no such button");
-  for (const escapes of [true, false]) {
-    await page.mouse.move(from.x + 5, from.y + 5);
-    await page.mouse.down();
-    await page.mouse.move(plan.x + plan.width / 2, plan.y + plan.height / 2, { steps: 8 });
-    if (escapes) await page.keyboard.press("Escape");
-    await page.mouse.up();
-    if (escapes) await same(a, before);
-    else await expect.poll(() => a.project(), "without Escape it is there").not.toBe(before);
-  }
+  await a.pullCameraIntoPlan("give up");
+  await same(a, before);
+  await a.pullCameraIntoPlan("let go");
+  await expect.poll(() => a.project(), "without Escape it is there").not.toBe(before);
 });
 test("#175 after Flip x the size can be typed", async ({ a }) => {
   await red(a);
@@ -450,7 +436,7 @@ test("#180 numbers of My own can be typed", async ({ a }) => {
   expect(await a.read("Points")).toBe("0.8");
 });
 test.describe("Found on the newest version", () => {
-  test("#211 a row that is too long: the button is off and says the limit", async ({ a, page }) => {
+  test("#211 a row that is too long: the button is off and says the limit", async ({ a }) => {
     await red(a);
     const before = await a.project();
     for (const [many, why] of [
@@ -459,8 +445,7 @@ test.describe("Found on the newest version", () => {
     ] as const) {
       await a.write("Row of", many);
       expect(await a.can("Make the row")).toBe(false);
-      const button = page.getByRole("button", { name: "Make the row", exact: true }).first();
-      expect(await button.evaluate((one) => one.outerHTML)).toContain(why);
+      expect(await a.saysOf("Make the row")).toContain(why);
     }
     await same(a, before);
   });
@@ -496,10 +481,10 @@ test.describe("Found on the newest version", () => {
   });
 });
 
-test("a step that was undone cannot be redone after another change", async ({ a, page }) => {
+test("a step that was undone cannot be redone after another change", async ({ a }) => {
   await red(a);
   await a.write("x", "2");
   await a.undo();
   await a.write("y", "3");
-  await expect(page.getByRole("button", { name: "Redo", exact: true }).first()).toBeDisabled();
+  await expect.poll(() => a.can("Redo")).toBe(false);
 });
