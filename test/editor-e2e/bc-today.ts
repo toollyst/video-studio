@@ -951,7 +951,11 @@ export class TodayFilm extends Today implements FilmEditor {
   }
 
   // Files
-  private box = () => this.at.locator(".export");
+  /** "Photo" beside it is another window of the same kind. */
+  private box = () =>
+    this.at
+      .locator(".export")
+      .filter({ has: this.at.getByRole("button", { name: "Export", exact: true }) });
   private async openExport(is = true) {
     const shown = await this.box().locator('button[data-do="export.pictures"]').first().isVisible();
     if (shown !== is) await this.box().getByRole("button", { name: "Export", exact: true }).click();
