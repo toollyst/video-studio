@@ -15,6 +15,7 @@ mod keys;
 mod landing;
 mod legs;
 mod lens;
+mod live;
 mod markers;
 mod material;
 mod mesh;
@@ -65,6 +66,7 @@ pub use kino_render::Skipped;
 pub use kino_store::{
     Disk, Folder, Found, Kind, Memory, Store, Sum, Trouble, Write, look, look_as, sum,
 };
+pub use live::LiveSounds;
 pub use mesh::mesh_info;
 pub use pace::Pace;
 pub use picture_file::picture_file;

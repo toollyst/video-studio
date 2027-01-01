@@ -2,6 +2,11 @@
 
 Every change that somebody can see, the newest first, with where to try it. The [demo](https://toollyst.github.io/video-studio/) always has all of it. 새로 된 것을 맨 위부터 적습니다. 데모에는 늘 다 들어 있습니다.
 
+## 2027-01-01
+
+- **A film is heard while it plays.** Press Play, and its sounds begin together with its first picture and stay with it, also when the picture is heavy or the computer is busy. What you do meanwhile is heard at once: a track off, "Only this", a sound louder or somewhere else. It is heard backwards, slower and up to four times as fast too, which is a number in "Defaults", and "Again and again" has no gap. "Sound" beside it makes it silent. Speakers without a cable are often late: "Match my speakers" in the room "Sound" shows a light with a click, until both come together. *Try:* "Open the example", then Play, and take "On" of a track away while it plays.
+  **재생하면 소리가 들립니다.** Play를 누르면 소리가 첫 그림과 함께 시작하고, 그림이 무겁거나 컴퓨터가 바빠도 끊기지 않고 그림과 함께 갑니다. 재생하면서 고친 것이 바로 들립니다. 트랙 끄기, "Only this", 크기, 소리의 자리 모두 그렇습니다. 거꾸로, 느리게, 네 배 빠르기까지도 들리고(이 숫자는 "Defaults"에 있습니다) "Again and again"도 틈이 없습니다. 옆의 "Sound"로 끕니다. 선 없는 스피커는 늦게 들릴 때가 많으니, "Sound" 방의 "Match my speakers"에서 불빛과 딸깍 소리가 겹칠 때까지 맞춥니다. *해 보기:* "Open the example"을 열고 Play를 누른 다음, 재생 중에 트랙의 "On"을 꺼 봅니다.
+
 ## 2026-12-31
 
 - **Sounds go along with a shot, a moment of the scene or a marker.** Choose a sound in the room "Sound", and "Goes along with" (or the small list on the sound itself) says with what. Whatever happens to the shots then, it is heard at its picture. A sound of the scene is heard wherever that moment is seen: once, when the next shot goes on with it, and again, when a shot far from there shows it again. Where a shot begins in the middle of it the middle is heard, and a cut makes no click. What is all around, like wind, ends with its scene. A shot can be slow or go backwards: only when the sound begins changes. A shot that is taken out asks what becomes of its sounds. What a new sound goes along with is one of the defaults. *Try:* room "Sound", drag the flag "The gate is sharp": the bell goes along.

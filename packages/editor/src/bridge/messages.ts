@@ -326,7 +326,7 @@ export type News =
   | { jobs: Job[] }
   | { made: { id: string; file: Blob } }
   | { again: "pictures" }
-  | { needs: "media" }
+  | { needs: "media" | "speaker" }
   /** All commands so far are in the files of the project. */
   | { written: true }
   | { small: { of: SmallOf; picture?: SmallPicture } }
@@ -387,7 +387,18 @@ export type Alone = { do: "alone" };
  * And this: what a sound device counts, in seconds, and when that is heard, in milliseconds since
  * 1970. `null` when none does. That is the clock of a film that plays.
  */
-export type Heard = { do: "heard"; device: number | null; at: number };
+export type Heard = {
+  do: "heard";
+  device: number | null;
+  at: number;
+  /**
+   * Which second it wants to have next. What is heard is always a little behind that. `null` as
+   * long as nobody can give it anything.
+   */
+  next: number | null;
+};
+/** And this: the way to the sound device, for whoever mixes what plays. */
+export type Speaks = { do: "speaks"; speaker: MessagePort };
 /** The same for the part that reads pictures and writes videos: here it is, or why it is not. */
 export type Part = { do: "part"; module?: WebAssembly.Module; why?: string };
 

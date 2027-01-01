@@ -266,6 +266,7 @@ export type AppName =
   | "play.loop"
   | "play.seek"
   | "play.setRange"
+  | "play.setSound"
   | "play.shuttle"
   | "play.step"
   | "play.stop"
@@ -2345,6 +2346,13 @@ export type Args = {
     /** Its last one. The frame that is seen then is in it too. Without it, where the film ends. */
     to?: number | null | undefined;
   };
+  /** Whether a film that plays is heard, and how much later that is than this computer says. Nothing in the project and in its files changes. Every browser keeps its own delay. */
+  "play.setSound": {
+    /** Without it and without `late` the other way round. */
+    on?: boolean | null | undefined;
+    /** In milliseconds, from -300 to 300. With speakers that have no cable it can be a lot. */
+    late?: number | null | undefined;
+  };
   /** Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1. */
   "play.shuttle": {
     /** The film. */
@@ -3774,6 +3782,7 @@ export type Answers = {
   "play.loop": PlayState | Refused;
   "play.seek": PlayState | Refused;
   "play.setRange": PlayState | Refused;
+  "play.setSound": Record<string, never> | Refused;
   "play.shuttle": PlayState | Refused;
   "play.state": PlayState;
   "play.step": Record<string, never> | Refused;

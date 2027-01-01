@@ -37,6 +37,22 @@ struct Going {
     early: i64,
     /// The first and the last frame of what comes again and again.
     again: Option<(i64, i64)>,
+    /// Whether something else began at that moment too, like its sounds, and does not wait.
+    is_set: bool,
+}
+
+/// Which moment of the film comes when, for whoever plays its sounds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Course {
+    /// When the frame `from` begins, by the clock. `None` as long as that can still be later: a
+    /// film waits with its first picture until what draws it is ready.
+    pub since: Option<Time>,
+    /// This frame.
+    pub from: i64,
+    /// How many times as fast as the film it goes, below zero backwards.
+    pub speed: f64,
+    /// The first and the last frame of what comes again and again.
+    pub again: Option<(i64, i64)>,
 }
 
 /// A frame may come up to half of one early.
@@ -57,6 +73,7 @@ impl Going {
             shown: None,
             early: 38,
             again: None,
+            is_set: false,
         }
     }
 
@@ -204,7 +221,7 @@ impl Play {
         let first = Time::from_flicks(now.flicks().saturating_sub(one));
         let waits = first.flicks().saturating_sub(since.flicks()) > WAITS;
         // It only began to play when something moves.
-        let since = if going.shown == Some(0) && waits {
+        let since = if going.shown == Some(0) && waits && !going.is_set {
             going.since = Some((first, from));
             first
         } else {
@@ -265,6 +282,42 @@ impl Play {
             self.stop();
         }
         (ends || show.is_some()).then_some(Tick { show })
+    }
+
+    /// The film begins with the frame it is at, at this moment and not before. Nothing happens
+    /// when it does not play, or went on already.
+    pub fn begin_at(&mut self, moment: Time) {
+        let begins = self.going.as_mut();
+        if let Some(going) = begins.filter(|it| it.shown.is_none_or(|shown| shown == 0)) {
+            going.since = Some((moment, self.frame));
+            going.is_set = true;
+        }
+    }
+
+    /// What it began together with turns out to be so much later than somebody thought.
+    pub fn later(&mut self, by: Time) {
+        let begun = self.going.as_mut().filter(|it| it.is_set);
+        if let Some((since, _)) = begun.and_then(|it| it.since.as_mut()) {
+            *since = Time::from_flicks(since.flicks().saturating_add(by.flicks()));
+        }
+    }
+
+    /// Which moment of the film comes when, as long as it plays. It stays the same until somebody
+    /// does something with it. `frames` is how many the film has now, at least one.
+    #[must_use]
+    pub fn course(&self, rate: FrameRate, frames: i64) -> Option<Course> {
+        let going = self.going.as_ref()?;
+        let is_sure = going.is_set || going.shown.is_some_and(|shown| shown > 0);
+        Some(Course {
+            since: going.since.filter(|_| is_sure).map(|(since, _)| since),
+            from: going.since.map_or(self.frame, |(_, from)| from),
+            speed: going.speed,
+            // Before its first picture nobody asked for that yet.
+            again: match going.shown {
+                Some(_) => going.again,
+                None => self.repeats(rate, frames - 1),
+            },
+        })
     }
 
     /// The film that was played or gone through last.

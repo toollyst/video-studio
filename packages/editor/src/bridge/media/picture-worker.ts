@@ -1,17 +1,21 @@
 // Reads one picture, or mixes the sounds of a film, apart from the engine and from the page.
 import init, {
   Levels,
+  Live,
   pictureFile,
   pictureSum,
   Sounds,
   Sum,
   soundFile,
 } from "../../../wasm/media.js";
+import { Playing, type ToLive } from "./live.ts";
 import type { Mixed, ReaderSays, ToReader } from "./pictures.ts";
 
 let levels: Levels | undefined;
 let sounds: Sounds | undefined;
 let sum: Sum | undefined;
+/** One who mixes what plays does nothing else. */
+let playing: Playing | undefined;
 
 const bytesOf = async (file: Blob) => new Uint8Array(await file.arrayBuffer());
 
@@ -19,6 +23,21 @@ function mixed(sounds: Sounds, piece: Uint8Array<ArrayBuffer>): Mixed {
   const all = { piece, needed: sounds.needed(), left: sounds.pieces() };
   if (all.left > 0) return { ...all, said: "" };
   return { ...all, said: sounds.said(), whole: sounds.whole(), head: sounds.head() };
+}
+
+type LiveAsk = { live: ToLive; part?: WebAssembly.Module };
+
+async function plays({ live, part }: LiveAsk): Promise<void> {
+  try {
+    if (part) {
+      await init({ module_or_path: part });
+      const open = (list: Uint8Array, room: number) => new Live(list, room);
+      playing = new Playing(open, (says) => self.postMessage(says));
+    }
+    playing?.hear(live);
+  } catch (error) {
+    self.postMessage({ why: error instanceof Error ? error.message : String(error) });
+  }
 }
 
 async function answer(ask: ToReader): Promise<ReaderSays> {
@@ -57,7 +76,8 @@ async function answer(ask: ToReader): Promise<ReaderSays> {
   return { line: levels.line() };
 }
 
-self.onmessage = async ({ data }: MessageEvent<ToReader>) => {
+self.onmessage = async ({ data }: MessageEvent<ToReader | LiveAsk>) => {
+  if (typeof data === "object" && "live" in data) return plays(data);
   const says = await answer(data).catch((error) => ({
     // Whatever stops in the middle has said nothing about why.
     why: error instanceof WebAssembly.RuntimeError ? "it could not be read" : error.message,

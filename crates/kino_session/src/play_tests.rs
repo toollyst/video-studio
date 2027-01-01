@@ -367,3 +367,51 @@ fn a_part_can_change_while_it_plays() {
     assert!(!play.playing());
     assert_eq!((play.frame(), play.missed()), (49, 0));
 }
+
+#[test]
+fn a_film_begins_when_its_sounds_do() {
+    let (film, rate) = (FILM_24, rate(FILM_24));
+    let mut shown = Shown::new(film, 240);
+    let course = |play: &Play| play.course(rate, 240).unwrap();
+    assert_eq!(course(&shown.play).since, None);
+    // Its first picture is there long before.
+    shown.tick(film, seconds(1.0));
+    shown.play.begin_at(seconds(3.0));
+    let begun = course(&shown.play);
+    assert_eq!((begun.since, begun.from), (Some(seconds(3.0)), 0));
+    // Now it waits for nobody any more.
+    for now in [2.0, 3.0, 4.02] {
+        shown.tick(film, seconds(now));
+    }
+    assert_eq!(shown.shown, [0, 24]);
+    assert_eq!(course(&shown.play), begun);
+    // Once it goes on, nobody can put that off.
+    shown.play.begin_at(seconds(9.0));
+    assert_eq!(course(&shown.play), begun);
+    // But the clock by which it began can turn out to be another one.
+    shown.play.later(seconds(0.5));
+    assert_eq!(course(&shown.play).since, Some(seconds(3.5)));
+
+    // Wherever somebody goes, it has to begin again.
+    shown.play.seek(id(1), 100);
+    let there = course(&shown.play);
+    assert_eq!((there.since, there.from), (None, 100));
+    shown.play.stop();
+    assert_eq!(shown.play.course(rate, 240), None);
+    shown.play.begin_at(seconds(5.0));
+    shown.play.later(seconds(5.0));
+    assert_eq!(shown.play.course(rate, 240), None);
+}
+
+#[test]
+fn what_comes_again_is_known_before_it_begins() {
+    let rate = rate(FILM_24);
+    let mut play = Play::default();
+    play.set_range(id(1), range(24, 48));
+    play.set_again(true);
+    play.toggle(id(1), rate, 240);
+    let course = play.course(rate, 240).unwrap();
+    play.tick(rate, 240, seconds(1.0));
+    assert_eq!(course.again, play.course(rate, 240).unwrap().again);
+    assert!(course.again.is_some());
+}

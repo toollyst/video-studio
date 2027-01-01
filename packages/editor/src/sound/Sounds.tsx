@@ -10,6 +10,7 @@ import { Numbers } from "../values/Numbers.tsx";
 import { Along } from "./Along.tsx";
 import { BUSES, nameOf, type Sound, type Track, useSounds } from "./Lanes.tsx";
 import { cutSilence } from "./put.ts";
+import { Speakers } from "./Speakers.tsx";
 
 type Props = {
   engine: Engine | undefined;
@@ -34,6 +35,7 @@ export function Sounds({ engine, film, chosen, added, jobs, at, run }: Props) {
         </Do>
       ))}
       <Listen jobs={jobs} />
+      <Speakers device={engine?.device} />
       {film && <Chosen key={film.id} {...{ engine, run, chosen, added, at }} film={film.id} />}
     </Panel>
   );

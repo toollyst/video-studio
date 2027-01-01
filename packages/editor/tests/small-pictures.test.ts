@@ -90,6 +90,7 @@ test("everything goes on while a small picture is drawn, and none begins while a
     addView = () => {};
     play = () => '{"film":"fi_1","at":0,"playing":true,"missed":0}';
     playOn = () => calls.push("plays") && undefined;
+    course = () => "null";
     takeWrites = () => [];
     tick = () => calls.push("tick");
     restsAfter = () => 2000;

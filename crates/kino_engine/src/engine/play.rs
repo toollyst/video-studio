@@ -6,14 +6,14 @@ use kino_commands::Refusal;
 use kino_commands::others::{Loop, Seek, SetRange, Shuttle, Toggle};
 use kino_document::{Field, FilmId, Is, Json, Playing, Project};
 use kino_evaluate::{FilmFrames, FilmMoment};
-use kino_math::Time;
+use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_session::{Play, Range};
 
 use super::Engine;
 use crate::answer::{line, refused};
 use crate::ask::read;
 use crate::film::{frames_of, shown};
-use crate::outline::or_nothing;
+use crate::outline::{object, or_nothing, text};
 
 #[cfg(test)]
 #[path = "play_tests.rs"]
@@ -37,7 +37,68 @@ impl Engine {
     /// What a sound device counts at `now`, or `None` when none counts. As long as one does, a
     /// film that plays stays with what is heard, however that and the computer count apart.
     pub fn heard(&mut self, device: Option<Time>, now: Time) {
+        let before = self.clock.ahead();
         self.clock.heard(device, now);
+        // It is the same moment of the device at which its sounds began.
+        if let Some((before, after)) = before.zip(self.clock.ahead()) {
+            let by = after.flicks().saturating_sub(before.flicks());
+            self.play.later(Time::from_flicks(by));
+        }
+    }
+
+    /// The film that is about to play begins when what the device counts then is heard.
+    /// Without a device nothing happens.
+    pub fn begin_at(&mut self, device: Time) {
+        if let Some(ahead) = self.clock.ahead() {
+            let moment = device.flicks().saturating_add(ahead.flicks());
+            self.play.begin_at(Time::from_flicks(moment));
+        }
+    }
+
+    /// Which moment of the film that plays is heard when, by what the device counts. `null`
+    /// when nothing plays, or too fast for that.
+    ///
+    /// ```json
+    /// {"film":"fi_…", "device":12.5, "from":144000, "speed":1, "again":[96000,192000], "end":480000}
+    /// ```
+    ///
+    /// At the second `device` the sample `from` of the film is heard, for a rate of so many
+    /// samples in a second. It is `null` as long as the film did not begin, or without a device.
+    /// `again` is `null`, or the first sample of what comes again and again and the one after its
+    /// last one. At `end` the film is over.
+    pub fn course(&mut self, rate: u32) -> String {
+        line(&self.course_of(rate).unwrap_or(Json::from(Is::Nothing)))
+    }
+
+    fn course_of(&mut self, rate: u32) -> Option<Json> {
+        let most = self.project.usual.work().play.heard;
+        let film = self.play.film()?;
+        let frames = FilmFrames::of(&self.project, film).ok()?;
+        let is = self.play.course(frames.rate, frames.frames)?;
+        if is.speed.abs() > most {
+            return None;
+        }
+        let sample = |frame: i64| {
+            let at = frames.rate.start_of(frame).flicks();
+            i128::from(at) as f64 * f64::from(rate) / FLICKS_PER_SECOND as f64
+        };
+        let device = is.since.zip(self.clock.ahead()).map(|(since, ahead)| {
+            since.flicks().saturating_sub(ahead.flicks()) as f64 / FLICKS_PER_SECOND as f64
+        });
+        // From behind it begins with the end of the frame.
+        let from = is.from + i64::from(is.speed < 0.0);
+        let again = is.again.map(|(first, last)| {
+            let ends = [first, last + 1].map(|frame| sample(frame).write());
+            Json::from(Is::List(ends.to_vec()))
+        });
+        Some(object([
+            ("film", text(film)),
+            ("device", device.write()),
+            ("from", sample(from).write()),
+            ("speed", is.speed.write()),
+            ("again", again.unwrap_or(Json::from(Is::Nothing))),
+            ("end", sample(frames.frames).write()),
+        ]))
     }
 
     /// Shows the frame of the film that plays at `now`, by any clock that only goes forward.

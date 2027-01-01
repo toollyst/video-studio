@@ -48,7 +48,9 @@ test.describe("what comes first", () => {
     });
     page.on("response", (answer) => {
       const name = new URL(answer.url()).pathname.split("/").at(-1) || "index.html";
-      if (!answer.url().startsWith("http") || name.startsWith("later-")) return;
+      // What is heard while the film plays is mixed by the part that comes after its first picture.
+      const isLater = name.startsWith("later-") || name.startsWith("media_bg-");
+      if (!answer.url().startsWith("http") || isLater) return;
       got.set(
         name,
         answer.body().then((all) => gzipSync(all, { level: 9 }).length),
@@ -69,12 +71,12 @@ test.describe("what comes first", () => {
     const others = () =>
       page.evaluate(() => {
         const all = performance.getEntriesByType("resource");
-        const later = all.filter(({ name }) => name.includes("/later-"));
+        const later = all.filter(({ name }) => /\/(later|media_bg)-/.test(name));
         return later.map(({ startTime }) => startTime);
       });
-    await expect.poll(others).toHaveLength(1);
+    await expect.poll(others).toHaveLength(2);
     const plays = await page.evaluate(() => performance.getEntriesByName("plays")[0]?.startTime);
-    expect((await others())[0]).toBeGreaterThan(plays ?? Number.POSITIVE_INFINITY);
+    expect(Math.min(...(await others()))).toBeGreaterThan(plays ?? Number.POSITIVE_INFINITY);
   });
 });
 

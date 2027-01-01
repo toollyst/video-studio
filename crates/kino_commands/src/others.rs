@@ -1495,6 +1495,16 @@ define! {
         on: Option<bool>,
     }
 
+    /// Whether a film that plays is heard, and how much later that is than this computer says.
+    /// Nothing in the project and in its files changes. Every browser keeps its own delay.
+    App "play.setSound" -> NOTHING, See, Quick, ["소리 켜고 끄기", "Hear the film, or not"] when ["engine"],
+    SetSound {
+        /// Without it and without `late` the other way round.
+        on: Option<bool>,
+        /// In milliseconds, from -300 to 300. With speakers that have no cable it can be a lot.
+        late: Option<f64> => ["120"],
+    }
+
     /// Stops, and goes some frames on or back.
     App "play.step" -> NOTHING, See, Quick, ["몇 프레임 옮기기", "Go some frames on or back"] when ["engine", "filmSeen"],
     StepFrames {

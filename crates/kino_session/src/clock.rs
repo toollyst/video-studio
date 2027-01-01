@@ -93,6 +93,13 @@ impl Clock {
         }
     }
 
+    /// What the device counts when it is this time here, and the other way around. `None` without
+    /// a device.
+    #[must_use]
+    pub fn ahead(&self) -> Option<Time> {
+        self.ahead.map(Time::from_flicks)
+    }
+
     /// Whether a device counts.
     #[must_use]
     pub fn has_device(&self) -> bool {

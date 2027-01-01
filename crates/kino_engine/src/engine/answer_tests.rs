@@ -105,7 +105,8 @@ fn every_answer_looks_as_described() {
         Err(e) => panic!("{e}"),
     };
     // The page itself does these, and the engine only hears where it went.
-    let page = ["step", "toShot", "toPoint", "toStart", "toEnd"].map(|name| format!("play.{name}"));
+    let page = ["step", "toShot", "toPoint", "toStart", "toEnd", "setSound"];
+    let page = page.map(|name| format!("play.{name}"));
     let here = |one: &&About| {
         let plays = one.name.starts_with("play.") && page.iter().all(|name| name != one.name);
         one.kind != Kind::App || plays

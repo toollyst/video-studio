@@ -195,7 +195,7 @@ export class Engine {
   readonly parts: Parts;
   #leaveParts: () => void;
   /** The sound device by which a film plays. */
-  readonly device = new Device((heard) => this.#line.postMessage(heard));
+  readonly device = new Device((says, transfer) => this.#line.postMessage(says, transfer ?? []));
   #small = new SmallPictures((all) => this.#ask({ do: "wantSmall", all }));
 
   constructor(line: Line, store?: Store, jobs = new JobList(), parts = new Parts()) {
@@ -214,6 +214,7 @@ export class Engine {
       if ("cardIs" in data) return this.#cardIs(data.cardIs);
       if ("written" in data) return void this.#askFormats();
       if ("needs" in data) {
+        if (data.needs === "speaker") return this.device.connect();
         if (parts.value.state === "here") return this.#tellPart();
         // Whether it comes is heard in another way.
         return void parts.get().catch(() => {});

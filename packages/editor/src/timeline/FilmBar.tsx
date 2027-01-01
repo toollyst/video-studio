@@ -1,8 +1,10 @@
 import { type ReactNode, use, useLayoutEffect, useRef, useState } from "react";
+import { ears } from "../bridge/media/device.ts";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { nearestFrame, startOf, timecode } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName, quietCamera } from "../names.ts";
+import { useValue } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
 import { ALL, faster, type Part, partWith } from "./play.ts";
@@ -197,8 +199,17 @@ function Goes({ n, frames, rate, part, again }: FilmBarProps) {
       <Do name="play.loop" aria-pressed={again}>
         Again and again
       </Do>{" "}
-      <Do name="view.full">Whole screen</Do>{" "}
+      <Hears /> <Do name="view.full">Whole screen</Do>{" "}
     </>
+  );
+}
+
+/** Whether a film that plays is heard. */
+function Hears() {
+  return (
+    <Do name="play.setSound" aria-pressed={useValue(ears)?.on}>
+      Sound
+    </Do>
   );
 }
 

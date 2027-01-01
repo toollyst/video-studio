@@ -2221,6 +2221,16 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\"}",
   },
   {
+    name: "play.setSound", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "소리 켜고 끄기", en: "Hear the film, or not" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "late", is: "a number", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"late\":120}",
+  },
+  {
     name: "play.shuttle", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "빠르기 정해 재생하기", en: "Play faster, slower or backwards" },
     args: [

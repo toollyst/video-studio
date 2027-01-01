@@ -18,6 +18,7 @@ import {
 } from "./media/export.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
+import { Sounding } from "./media/sounding.ts";
 import { Mixing, type SoundsOf, SoundWork } from "./media/sounds.ts";
 import { lookOver } from "./media/whole.ts";
 import type {
@@ -44,6 +45,7 @@ import type {
   Refused,
   SceneView,
   Sounded,
+  Speaks,
   Tell,
   Told,
   Turned,
@@ -72,6 +74,22 @@ const OUTLINE = '{"name":"project.outline"}';
 const VIEWS = '{"name":"engine.views"}';
 
 let engine: Engine | undefined;
+/** What is heard while a film plays. */
+const sounding = new Sounding({
+  sounds: (film) => {
+    try {
+      return engine && soundsOf(engine, { film }, true);
+    } catch (error) {
+      if (isBroken(error)) throw error;
+      // There is no such film any more, or nothing of it.
+      return undefined;
+    }
+  },
+  course: () => (engine && JSON.parse(engine.course())) ?? undefined,
+  beginAt: (device) => engine?.beginAt(device),
+  part: () => needMedia(),
+  lost: () => tell({ needs: "speaker" }),
+});
 /** The way to the one who saves, and who waits for its answers. */
 let saver: MessagePort | undefined;
 const waiting: ((told: Told | undefined) => void)[] = [];
@@ -289,6 +307,7 @@ async function handle(ask: Ask): Promise<Handled> {
     if (name.startsWith("drag.") && !("refused" in JSON.parse(answer))) {
       drags(name === "drag.begin" || name === "drag.update");
     }
+    if (playing?.playing) sounding.changed("project");
     const writes = writesOf(engine);
     const run = writes.length > 0;
     engine.tick(Date.now());
@@ -322,6 +341,7 @@ async function handle(ask: Ask): Promise<Handled> {
     if ("at" in said) {
       plays(said);
       begins = said.playing;
+      sounding.changed("play");
     }
     wait();
     return { value };
@@ -584,6 +604,7 @@ function goOn(engine: Engine, { film, at }: PlayState): void {
     const said = play("play.toggle", { film });
     if ("at" in said) {
       plays(said);
+      sounding.changed("play");
       begins = false;
       wait();
       return;
@@ -771,7 +792,8 @@ function wait(): void {
 
 function playOn(now: number): void {
   if (!engine || !playing?.playing) return;
-  if (finishing) {
+  // Its first picture is there while its sounds are made ready.
+  if (finishing || (!begins && sounding.waits())) {
     wait();
     return;
   }
@@ -781,6 +803,7 @@ function playOn(now: number): void {
       begins = false;
       const { look, ...said }: PlayState & { look: FilmLook | null } = JSON.parse(text);
       plays(said);
+      if (!said.playing) sounding.changed("play");
       const views: Views = JSON.parse(engine.ask(VIEWS));
       self.postMessage({ ...said, look: placed(engine, look), views } satisfies Played);
       readPictures(engine);
@@ -788,6 +811,7 @@ function playOn(now: number): void {
   } catch (error) {
     const said = { ...playing, playing: false, rate: 0 };
     plays(said);
+    if (!isBroken(error)) sounding.changed("play");
     const why = whatOf(error);
     self.postMessage(isBroken(error) ? { broken: why } : { ...said, look: null, why });
   }
@@ -1050,6 +1074,7 @@ function leaves(engine: Engine, now: Editing = "here"): void {
   // Also when it began to play after the page asked for another project.
   if (playing?.playing) tellStopped(engine, playing.film, playing.at);
   plays(undefined);
+  sounding.changed("project");
   dragging = false;
   if (small) jobs.drop(small.id);
   for (const id of reading) jobs.drop(id);
@@ -1067,10 +1092,15 @@ let last: Promise<void> = Promise.resolve();
 /** How many asks have no answer yet. */
 let asked = 0;
 
-self.onmessage = ({ data }: MessageEvent<Ask | Alone | Heard | Part>) => {
+self.onmessage = ({ data }: MessageEvent<Ask | Alone | Heard | Speaks | Part>) => {
   if (data.do === "part") return mediaCame(data);
   if (data.do === "heard") {
     engine?.heard(data.device ?? undefined, data.at - performance.timeOrigin);
+    sounding.heard(data);
+    return;
+  }
+  if (data.do === "speaks") {
+    sounding.speaks(data.speaker);
     return;
   }
   if (data.do === "alone") {

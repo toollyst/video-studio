@@ -8,6 +8,7 @@ import {
 } from "react";
 import { type App, refused } from "../all/app.ts";
 import type { Engine } from "../bridge/engine.ts";
+import { ears, MOST_LATE, setEars } from "../bridge/media/device.ts";
 import type { FilmFrames, FilmLook, Outline, Played, PlayState } from "../bridge/messages.ts";
 import { nearestFrame, startOf } from "../bridge/time.ts";
 import type { Doing } from "../Do.tsx";
@@ -195,6 +196,12 @@ export function usePlaying(needs: Needs) {
         running.current?.play("play.setRange", args),
       ),
     "play.loop": (args) => running.current?.play("play.loop", args),
+    "play.setSound": ({ on, late }) => {
+      if (Math.abs(late ?? 0) > MOST_LATE)
+        return refused("outOfRange", `"late" goes from -${MOST_LATE} to ${MOST_LATE} milliseconds`);
+      const isOn = on ?? (typeof late === "number" ? ears.value.on : !ears.value.on);
+      setEars({ on: isOn, late: late ?? ears.value.late });
+    },
     "play.step": ({ frames }) => stopAt(atOnce() + frames),
     "play.toShot": ({ by }) => frames && stopAt(shotStart(frames, atOnce(), by)),
     "play.toPoint": ({ by }) => toPoint(by),
