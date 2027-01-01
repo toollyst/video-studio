@@ -1,7 +1,7 @@
 // A film keeps the way in which its colors, light, shadows and skies are calculated, and one shot
 // can have another way than the rest. So far there is one way of each.
 import type { Any } from "./a-editor.ts";
-import { covers, expect, film, known, onlyInNew, test } from "./bc-app.ts";
+import { covers, expect, film, onlyInNew, test } from "./bc-app.ts";
 import type { File, FilmEditor } from "./bc-editor.ts";
 import { unzip } from "./bc-files.ts";
 import { TodayWays } from "./ways-today.ts";
@@ -113,7 +113,7 @@ test.describe("Ways of calculating pictures", () => {
     await unfold(editor);
     await ways.lookAtEveryShot("Light");
     await expect.poll(ways.count, { timeout: 60_000 }).toContain("3 of 3 shots looked at");
-    known(303);
+    // #303, repaired
     expect(await ways.count()).toContain(" 0 of them change");
   });
 
@@ -175,7 +175,7 @@ test.describe("Ways of calculating pictures", () => {
     await editor.putAt("Red", "x", "1");
     await expect.poll(() => editor.message()).toContain('"light" 7');
     expect(await editor.project()).toBe(was);
-    known(304);
+    // #304, repaired
     expect(await ways.whyReadOnly(), "light moves nothing").not.toContain("positions");
   });
 });

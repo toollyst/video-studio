@@ -1,7 +1,7 @@
 // What somebody does right after something else counts as much as what was done before. These go
 // wrong only now and then, so each test tries until it does, or is good often enough.
 import { TodayAtOnce } from "./at-once-today.ts";
-import { expect, known, onlyInNew, test } from "./bc-app.ts";
+import { expect, onlyInNew, test } from "./bc-app.ts";
 
 test.describe("One thing right after another", () => {
   onlyInNew();
@@ -65,7 +65,7 @@ test.describe("One thing right after another", () => {
         await page.waitForTimeout(1500);
         is = await editor.layers();
       }
-      if (is[0] !== "Layer 2") known(299);
+      // #299, repaired
       expect(is).toEqual(["Layer 2", "Layer 1"]);
     });
 
@@ -82,7 +82,7 @@ test.describe("One thing right after another", () => {
       }
       const names = (await editor.markers()).map(({ name }) => name);
       expect(names, "both are made").toHaveLength(12);
-      if (new Set(names).size < 12) known(300);
+      // #300, repaired
       expect(new Set(names).size, names.join()).toBe(12);
     });
 
@@ -95,7 +95,7 @@ test.describe("One thing right after another", () => {
     // A double press may also be taken as one.
     const names = await editor.films();
     expect(names.length, names.join()).toBeGreaterThan(5);
-    if (new Set(names).size < names.length) known(301);
+    // #301, repaired
     expect(new Set(names).size, names.join()).toBe(names.length);
   });
 
@@ -109,7 +109,7 @@ test.describe("One thing right after another", () => {
     expect(numbers.length, numbers.join()).toBeGreaterThan(4);
     // A number between two others is one that was put between two shots.
     const between = numbers.filter((number) => !number.endsWith("0"));
-    if (between.length) known(302);
+    // #302, repaired
     expect(between, numbers.join()).toEqual([]);
   });
 });
