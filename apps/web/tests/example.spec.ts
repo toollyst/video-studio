@@ -98,6 +98,8 @@ test("another project takes the place of this one without moving what is below",
 }) => {
   await page.goto("/");
   await plays(page);
+  // The markers of the example come a moment after its first picture.
+  await expect(page.locator(".flags button").first()).toBeVisible();
   await page.evaluate(() => {
     const all = () => [...document.querySelectorAll("button")];
     const it = (name: string) => all().find(({ textContent }) => textContent?.trim() === name);

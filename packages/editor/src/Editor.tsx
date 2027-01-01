@@ -205,6 +205,12 @@ export function Editor() {
   const [second, setSecond] = useState<Second>();
   /** Whether the film that was just opened has to play as soon as it is on screen, or is told to. */
   const [begins, setBegins] = useState<false | "soon" | "told">(false);
+  /** The same at once, because somebody can take over before the page has drawn that. */
+  const toBegin = useRef<typeof begins>(false);
+  const begin = useCallback((to: typeof begins) => {
+    toBegin.current = to;
+    setBegins(to);
+  }, []);
   /** The lens that was asked for last, for which camera, and until when the screen may not know. */
   const lensAsked = useRef({ lens: 0, camera: "", until: 0 });
   /** The camera through which somebody only looks at the film, which is taken with another one. */
@@ -247,7 +253,7 @@ export function Editor() {
     drawer.current = undefined;
     setDrawing(undefined);
     plays.ended();
-    setBegins(false);
+    begin(false);
   };
   const {
     engine,
@@ -262,7 +268,7 @@ export function Editor() {
     setTrouble,
     refuse,
     understood,
-  } = useEngine(ended, () => setBegins("soon"));
+  } = useEngine(ended, () => begin("soon"));
   /** Whether a sound device counts the time of a film that plays. */
   const counts = useValue(engine?.device.counts);
   const [panels] = useState(() => new Part(fetchPanels, NO_PANELS, RELOAD));
@@ -478,16 +484,16 @@ export function Editor() {
   useEffect(() => {
     if (begins !== "soon" || !ready || !engine || !filmId || !rate || waiting || playing) return;
     const play = () => {
-      if (document.hidden) return;
-      setBegins("told");
-      const end = () => setBegins((now) => now !== "told" && now);
+      if (document.hidden || toBegin.current !== "soon") return;
+      begin("told");
+      const end = () => toBegin.current === "told" && begin(false);
       // When this fails the engine is gone, and says so itself.
       engine.play("play.toggle", { film: filmId }).then(end, end);
     };
     play();
     document.addEventListener("visibilitychange", play);
     return () => document.removeEventListener("visibilitychange", play);
-  }, [begins, ready, engine, filmId, rate, waiting, playing]);
+  }, [begins, begin, ready, engine, filmId, rate, waiting, playing]);
 
   const read: ReadTime = useCallback(
     async (args) => understood(await running.current?.ask("time.read", args)),
@@ -535,9 +541,9 @@ export function Editor() {
       setFilmChosen("");
       lookAt(THE_FILM);
       setTime(BEGINNING);
-      setBegins(false);
+      begin(false);
     },
-    shows: () => setBegins("soon"),
+    shows: () => begin("soon"),
   });
 
   /** Opens a second window for one of these. One that is open already shows it instead. */
@@ -1557,7 +1563,8 @@ export function Editor() {
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
-    if (opening.current && !OF_NONE.test(name)) {
+    // It is open a moment before the page shows it.
+    if ((opening.current || isOpening || isComing) && !OF_NONE.test(name)) {
       // What belongs to the one before is gone in a moment, unless it is the same one that only
       // goes to another place.
       const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
@@ -1568,7 +1575,7 @@ export function Editor() {
       // It is about to play by itself, and the button still says "Play".
       if (name === "play.toggle") return;
       if (/^play\.(stop|shuttle|seek|step|to)/.test(name)) {
-        setBegins(false);
+        begin(false);
         // It can have been told to just now.
         stop();
       }

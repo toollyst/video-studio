@@ -372,6 +372,10 @@ main .lanes [data-quiet] {
 main [data-do="play.toggle"] {
   min-width: 3.6em;
 }
+/* As wide as what it shows, so that the buttons of a film fit into one line. */
+main input[data-do="play.seek"]:not([type="range"]) {
+  width: 7.5em;
+}
 main .flags {
   position: relative;
   height: 16px;
