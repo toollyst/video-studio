@@ -122,11 +122,14 @@ test.describe("A short film from nothing", () => {
         film.isOther(await look("with it"), plain);
         await editor.enter("join");
         await editor.drawBest();
+        // A small picture has softer edges than the file, and then the edges are compared.
+        await page.setViewportSize({ width: 1600, height: 1000 });
         for (const frame of [12, 36, 60]) {
           await editor.goToFrame(frame);
           seen.set(frame, await look(`frame ${frame} as it should be exported`));
         }
         film.isOther(seen.get(36), seen.get(12), "the other camera");
+        await page.setViewportSize({ width, height });
       });
 
       await test.step("pictures and video are what was seen", async () => {
@@ -152,6 +155,7 @@ test.describe("A short film from nothing", () => {
         const was = await editor.project();
         await editor.comeBack();
         expect(await editor.project()).toBe(was);
+        await page.setViewportSize({ width: 1600, height: 1000 });
         await editor.goToFrame(36);
         film.isSame(await look("frame 36 on the next day"), seen.get(36));
       });

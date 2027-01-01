@@ -1,7 +1,7 @@
-import { expect, known, picture, test } from "./app.ts";
+import { expect, picture, test } from "./app.ts";
 
 test.describe("The plan", () => {
-  test("near and far, and everything comes back", async ({ editor, look, kind }) => {
+  test("near and far, and everything comes back", async ({ editor, look }) => {
     const was = await look("before", "plan");
     await editor.zoomPlan(-40);
     picture.hasChanged(await look("40 nearer", "plan"), was);
@@ -9,7 +9,7 @@ test.describe("The plan", () => {
     picture.hasContent(await look("40 away", "plan"));
     await editor.showAllInPlan();
     const all = await look("all", "plan");
-    if (kind === "example") known(245);
+    // #245, repaired
     picture.isAsBefore(all, was);
   });
   test("moves with the hand", async ({ editor, look }) => {
@@ -31,13 +31,13 @@ test.describe("The plan", () => {
     await editor.swapPictures();
     picture.isAsBefore(await look("back"), was);
   });
-  test("every name is there once, also after it was moved", async ({ editor, kind }) => {
+  test("every name is there once, also after it was moved", async ({ editor }) => {
     await editor.zoomPlan(-5);
     await editor.movePlan([60, 10]);
     await editor.showAllInPlan();
     await expect.poll(async () => (await editor.namesInPlan()).length).toBeGreaterThan(0);
     const names = await editor.namesInPlan();
-    if (kind === "example") known(245);
+    // #245, repaired
     expect(names.length, "names in the plan").toBe(new Set(names).size);
   });
 });

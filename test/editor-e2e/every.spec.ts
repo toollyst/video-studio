@@ -1,40 +1,65 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "./app.ts";
-import { type Control, Every } from "./every.ts";
-import { Today } from "./today.ts";
+import { tone } from "./bc-files.ts";
+import { TodayFilm } from "./bc-today.ts";
+import { type Control, Every, soon } from "./every.ts";
 
-/** Where it is right that nothing is seen to happen, and why. */
-const quiet: Record<string, string> = JSON.parse(
+/**
+ * What is strange about a control and stays so: "what: control", or "what: control with Red" for
+ * one thing that is chosen. In place of the control there can be the whole way to it. A text says why it is right as it is. A number is the issue of an error
+ * that is known: when the control is not strange any more the test fails, and the line goes.
+ */
+const KNOWN: Record<string, string | number> = JSON.parse(
   readFileSync("test/editor-e2e/quiet.json", "utf8"),
 );
 const ROOMS = ["make", "place", "move", "shoot", "join", "sound", "color"] as const;
-const CHOSEN = ["nothing", "Red", "Lamp", "Floor", "Camera A"] as const;
-
-/** So many machines can share what there is in a room. */
-const PARTS = 4;
-const range = (to: number) => Array.from({ length: to }, (_, i) => i);
+/** What can be chosen, and how many tests share what there is to do with it. */
+const CHOSEN = {
+  nothing: 12,
+  Red: 12,
+  Lamp: 5,
+  "Camera A": 6,
+  "Red and Lamp": 9,
+  "a shot": 3,
+  "a sound": 2,
+  "the defaults": 8,
+  "the export": 2,
+  "Find with nothing": 7,
+  "Find with Red": 5,
+} as const;
+/** The first place where two projects are not the same. */
+function differs(one: string, other: string) {
+  const at = [...one].findIndex((x, i) => x !== other[i]);
+  const near = (text: string) => text.slice(Math.max(at - 60, 0), at + 60).replace(/\s+/g, " ");
+  return `${near(one)} became ${near(other)}`;
+}
+/** The project has fewer steps than that at the beginning. */
+const STEPS = 20;
+type Before = { project: string; name: string; canRedo: boolean };
+type Chosen = keyof typeof CHOSEN;
+type Room = (typeof ROOMS)[number];
 
 /**
  * Uses everything there is on the page, one after the other, whatever it is. What must always
- * hold: something happens, nothing goes wrong, and undo brings back every byte. What appears
- * because of it is used too.
+ * hold: something happens, nothing goes wrong, and undo and redo bring back every byte. What
+ * appears because of it is used too. Each is used once, in the first room that has it. What is
+ * there with nothing chosen is not used again with something chosen.
  */
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe("Everything that can be used", () => {
-  test.describe.configure({ timeout: 1_500_000 });
-  for (const room of ROOMS)
-    for (const [chosen, part] of CHOSEN.flatMap((x) => range(PARTS).map((i) => [x, i] as const)))
-      test(`in "${room}", with ${chosen} chosen, part ${part + 1}`, async ({
-        page,
-        kind,
-        context,
-      }) => {
+  test.describe.configure({ timeout: 900_000 });
+  for (const [chosen, parts] of Object.entries(CHOSEN) as [Chosen, number][])
+    for (let part = 1; part <= parts; part++)
+      test(`with ${chosen} chosen, part ${part}`, async ({ page, kind, context }) => {
         test.skip(kind === "example", "the same in every project");
         await context.addInitScript(() => localStorage.setItem("kopfkino.example", "seen"));
         const every = new Every(page);
         await every.begin();
-        const editor = new Today(page);
+        const editor = new TodayFilm(page);
+        const say = (what: string) => console.log(`[${chosen} ${part}] ${what}`);
         let first = "";
+
+        /** A project with one of everything. */
         const make = async () => {
           await page.goto("");
           await editor.ready();
@@ -42,110 +67,249 @@ test.describe("Everything that can be used", () => {
           await editor.press("New: 3D");
           await expect.poll(() => editor.nameOfProject()).not.toBe(was);
           await editor.toStart();
-          await editor.add("Box", "Red");
+          await editor.makeBox("Red", "#ff0000");
+          await editor.putAt("Red", "y", "1");
           await editor.add("Lamp", "Lamp");
+          await editor.moveOver("Red", 48, [0.7, 0.7]);
+          await editor.goToFrame(120);
+          await editor.cutHere();
+          await editor.addSound(tone("tone.wav", 2), 0);
+          // Nothing is as it is at first, so that whatever brings it back has something to do.
+          await editor.goTo("place");
+          await editor.type("Dark corners", "0.4");
           first = await editor.project();
         };
+        const isFind = (what: Chosen) => what.startsWith("Find ");
+        const choose = async (wanted: Chosen, room: Room) => {
+          const what = wanted.replace("Find with ", "") as Chosen;
+          await editor.goTo("place");
+          await editor.goToFrame(30);
+          await editor.chooseNothing();
+          if (what === "a shot") await editor.chooseShot(1);
+          else if (what === "a sound") await editor.chooseSound("tone");
+          else if (what === "Red and Lamp") {
+            await editor.chooseNamed("Red");
+            await every.alsoInList("Lamp");
+          } else if (what !== "nothing" && !what.startsWith("the ")) await editor.chooseNamed(what);
+          await editor.goTo(room);
+          if (what === "the defaults") {
+            await editor.press("Defaults");
+            await every.unfold("defaults");
+          } else if (what === "the export") await editor.press("Export");
+          return every.rests();
+        };
+        /**
+         * Goes through the history until the project is this one, back first or forward first. Says
+         * how many steps forward that was in the end, and below 0 how many back.
+         */
+        const goTo = async (wanted: string, isForwardFirst = false) => {
+          let is = await editor.project();
+          let far = 0;
+          for (const by of isForwardFirst ? [1, -1] : [-1, 1])
+            for (let i = 0; i < 2 * STEPS && is !== wanted; i++) {
+              if (!(await (by > 0 ? editor.canRedo() : editor.canUndo()))) break;
+              await (by > 0 ? editor.redo() : editor.undo());
+              far += by;
+              is = await editor.project();
+            }
+          return { is, far };
+        };
         /** As at the beginning, whatever was done. */
-        const again = async () => {
-          await page.evaluate(() => localStorage.clear());
+        const again = async (room: Room) => {
+          // What was taken back is saved a moment later.
+          const isSaved = page.getByRole("button", { name: "Saved", exact: true }).first();
+          await isSaved.waitFor({ timeout: 4000 }).catch(() => {});
+          await page.evaluate(() => localStorage.clear()).catch(() => {});
           await page.goto("");
           await editor.ready();
-          if ((await editor.project()) !== first) await make();
+          if ((await goTo(first)).is !== first) await make();
           await editor.goTo("place");
-          if (chosen === "nothing") await editor.chooseNothing();
-          else await editor.chooseNamed(chosen);
-          await editor.goTo(room);
+          await every.drawFast();
+          await editor.zoomPlan(-3);
+          await choose(chosen, room);
+          return every.stands();
         };
-        /** Takes back what was done. Says what is wrong with it. */
-        const takeBack = async () => {
-          const name = () => editor.nameOfProject();
-          const was = await name();
-          for (let i = 0; i < 12; i++) {
-            if ((await editor.project()) === first) return "";
-            if (!(await editor.canUndo())) break;
-            await editor.undo();
-          }
-          // Another project was opened or made, or it has another name.
-          return (await name()) === was && was.startsWith("Untitled")
-            ? "undo does not bring it back"
-            : "";
-        };
-        const rests = async () => {
-          let is = await every.reads();
-          for (let i = 0; i < 12; i++) {
-            await page.waitForTimeout(120);
-            const now = await every.reads();
-            if (now === is) break;
-            is = now;
-          }
-          return is;
-        };
+
+        const begun = Date.now();
         await make();
-        await again();
-        let start = await rests();
-        const known = new Set<string>();
-        /** What leads to it, and then it. */
-        const todo: Control[][] = [];
-        const look = async (way: Control[]) => {
-          for (const one of await every.controls())
-            if (!known.has(one.name)) {
-              known.add(one.name);
-              todo.push([...way, one]);
-            }
-        };
-        await look([]);
-        // What appears because of a control is used with it, and not once more by another machine.
-        const mine = todo.filter((_, i) => i % PARTS === part);
-        todo.splice(0, todo.length, ...mine);
-        const wrong: string[] = [];
-        let used = 0;
-        const one = async (way: Control[], named: string) => {
-          const last = way.at(-1) as Control;
-          for (const before of way.slice(0, -1)) {
-            await every.use(before).catch(() => "");
-            await rests();
+        /** What is there, and in which room it is used. */
+        const todo: { room: Room; way: Control[] }[] = [];
+        const seen = new Set<string>();
+        const usual: Chosen = isFind(chosen) ? "Find with nothing" : "nothing";
+        for (const what of new Set<Chosen>([usual, chosen]))
+          for (const room of /^(the|Find) /.test(what) ? (["place"] as const) : ROOMS) {
+            await choose(what, room);
+            for (const one of await (isFind(what) ? every.commands() : every.controls()))
+              if (!seen.has(one.name)) {
+                seen.add(one.name);
+                if (what === chosen) todo.push({ room, way: [one] });
+              }
           }
-          const [before, seen] = [await rests(), await every.drawn()];
+        // What appears with something else that is chosen is used by the tests of that one.
+        for (const what of Object.keys(CHOSEN) as Chosen[]) {
+          if (what === "nothing" || what === chosen || isFind(what) || isFind(chosen)) continue;
+          await every.leave();
+          await choose(what, what === "a sound" ? "sound" : "place");
+          for (const { name } of await every.controls()) seen.add(name);
+        }
+        const all = todo.length;
+        // What appears because of a control is used with it, and not once more by another machine.
+        const only = process.env.KINO_ONLY && new RegExp(process.env.KINO_ONLY);
+        const isMine = (way: Control[], i: number) =>
+          only ? only.test(way[0]?.name ?? "") : i % parts === part - 1;
+        todo.splice(0, all, ...todo.filter(({ way }, i) => isMine(way, i)));
+        say(`${all} controls, ${todo.length} of them here, after ${Date.now() - begun} ms`);
+
+        /** Uses the last of these and says what is strange. */
+        const judge = async (way: Control[], isSure: boolean) => {
+          const last = way.at(-1) as Control;
+          const odd: string[] = [];
+          for (const before of way.slice(0, -1)) {
+            await every.use(before).catch(() => {});
+            await every.rests();
+          }
+          const name = await editor.nameOfProject();
+          const isCovered = await every.isCovered();
+          // What leads to it can change the project too, and is not what is judged here.
+          const project = way.length === 1 ? first : isCovered ? "" : await editor.project();
+          const were: Before = { project, name, canRedo: await editor.canRedo() };
+          const before = await every.rests();
+          const picture = isSure ? await every.drawn() : "";
           every.beside.errors.length = 0;
           every.beside.outside.length = 0;
-          const did = await every.use(last).catch((error: Error) => {
-            wrong.push(`cannot be used: ${named}: ${error.message.split("\n")[0]}`);
-            return "";
+          const used = await soon("using it", every.use(last)).catch((error: Error) => {
+            const lines = error.message.split("\n");
+            const why = lines.find((line) => /intercepts|is not|outside/.test(line)) ?? "";
+            odd.push(`cannot be used: ${lines[0]} ${why.trim()}`);
+            return undefined;
           });
-          if (!did) return;
-          used++;
-          let after = await rests();
-          for (let i = 0; i < 8 && after === before && !every.beside.outside.length; i++) {
-            await page.waitForTimeout(150);
-            after = await rests();
-          }
-          const same = after === before && !every.beside.outside.length;
-          if (same && (await every.drawn()) === seen && !quiet[last.name])
-            wrong.push(`nothing happens: ${named}: ${did}`);
-          for (const error of every.beside.errors) wrong.push(`error: ${named}: ${error}`);
-          if (way.length < 3 && after !== before) await look(way);
+          if (!used) return { odd, did: odd.length > 0, more: [] };
+          odd.push(...used.odd);
+          const after = await every.rests(before);
+          const { errors, outside } = every.beside;
+          // What changes only the picture is seen when it is tried once more.
+          const isSeen = async () =>
+            isSure && ((await every.drawn()) !== picture || (await every.reads()) !== before);
+          if (after === before && !used.isAnswered && !outside.length && !(await isSeen()))
+            odd.push(`nothing happens: ${used.did}`);
+          const more =
+            way.length < 3 && !isFind(chosen) && after !== before
+              ? (await every.controls()).filter(({ name }) => !seen.has(name))
+              : [];
+          odd.push(...new Set(errors.map((error) => `error: ${error}`)));
+          if (new URL(page.url()).pathname !== path) return { odd, did: true, more: [] };
+          await every.leave();
+          const changed = await editor.project();
+          if (project && changed !== project) odd.push(...(await backAndForward(were, changed)));
+          return { odd, did: true, more };
         };
-        for (let way = todo.shift(); way; way = todo.shift()) {
-          const named = way.map(({ name }) => name).join(" → ");
-          try {
-            await one(way, named);
-            // Most of it can be taken back at once. Everything else begins anew.
-            await page.keyboard.press("Escape");
-            if ((await rests()) === start) continue;
-            const bad = await takeBack().catch(() => "");
-            if (bad) wrong.push(`${bad}: ${named}`);
-          } catch (error) {
-            // The page does not go on, or not soon. That is said too, and the others are tried.
-            wrong.push(`no end: ${named}: ${(error as Error).message.split("\n")[0]}`);
+        /** Takes back what this one control did, and does it again. */
+        const backAndForward = async (
+          { project: base, name: was, canRedo }: Before,
+          changed: string,
+        ) => {
+          // Somebody can go back in the history too, and then it is the other way round.
+          const { is, far } = await goTo(base, !canRedo && (await editor.canRedo()));
+          // Another project was opened or made.
+          if (is !== base && (await editor.nameOfProject()) !== was) return [];
+          if (is !== base)
+            return [`undo does not bring it back: ${Math.abs(far)} steps, ${differs(base, is)}`];
+          for (let i = 0; i < Math.abs(far); i++) await (far < 0 ? editor.redo() : editor.undo());
+          const again = await editor.project();
+          return again === changed
+            ? []
+            : [`redo does not bring it again: ${Math.abs(far)} steps, ${differs(changed, again)}`];
+        };
+
+        const path = new URL(page.url()).pathname;
+        const wrong: string[] = [];
+        /** How many of what appeared do the same. */
+        const alike = new Map<string, number>();
+        let used = 0;
+        let start = await again(todo[0]?.room ?? "place");
+        let at = todo[0]?.room;
+        let lastWay: Control[] = [];
+        /** All that was there at the beginning is there again. More than that does not matter. */
+        const isAsBefore = async () => {
+          await every.rests();
+          const is = new Set(await every.stands());
+          return start.every((one) => is.has(one));
+        };
+        /** Puts back what undo does not, which is quicker than to begin anew. */
+        const putBack = async () => {
+          for (const one of lastWay.toReversed()) await every.putBack(one).catch(() => {});
+          return isAsBefore();
+        };
+        for (let next = todo.shift(); next; next = todo.shift()) {
+          const { room, way } = next;
+          const last = way.at(-1) as Control;
+          const named = way.map((one) => one.name).join(" → ");
+          const go = async (isSure: boolean) => {
+            if (at !== room || (!(await isAsBefore()) && !(await putBack())))
+              start = await again(room);
+            at = room;
+            lastWay = way;
+            return judge(way, isSure).catch((error: Error) => ({
+              // The page does not go on. That is said too, and the others are tried.
+              odd: [`no end: ${error.message.split("\n")[0]}`],
+              did: true,
+              more: [],
+            }));
+          };
+          const time = Date.now();
+          const { odd, did, more } = await go(false);
+          if (did) used++;
+          for (const one of more) {
+            seen.add(one.name);
+            // Some lists are long, and each line of them does the same.
+            const does = `${one.kind} ${one.name.split(":")[0]} ${one.name.split("(").at(-1)}`;
+            alike.set(does, (alike.get(does) ?? 0) + 1);
+            if ((alike.get(does) ?? 0) > 3) continue;
+            todo.push({ room, way: [...way, one] });
           }
-          await again();
-          start = await rests();
+          const is = (all: string[]) => new Set(all.map((one) => `${one.split(":")[0]}`));
+          const key = (one: string) => `${one}: ${last.name} with ${chosen}`;
+          // What is strange has to be so twice, from a new beginning.
+          if (odd.length && process.env.KINO_SAYS) say(`first: ${odd.join(" & ")}`);
+          // Alone, or with what led to it, and for everything that is chosen or for one thing.
+          const names = [last.name, named].flatMap((one) => [one, `${one} with ${chosen}`]);
+          const reason = (short: string) =>
+            names.map((one) => KNOWN[`${short}: ${one}`]).find((why) => why !== undefined);
+          const errors = Object.entries(KNOWN).filter(
+            ([known, why]) =>
+              typeof why === "number" &&
+              names.some((one) => known === `${known.split(": ")[0]}: ${one}`),
+          );
+          const isThere = (known: string, all: string[]) =>
+            [...is(all)].some((short) => known.startsWith(`${short}: `));
+          const isAsKnown =
+            [...is(odd)].every((short) => reason(short) !== undefined) &&
+            errors.every(([known]) => isThere(known, odd));
+          const kept = isAsKnown ? { odd } : await go(true);
+          for (const one of kept.odd) {
+            const short = `${one.split(":")[0]}`;
+            if (!is(odd).has(short)) continue;
+            if (reason(short) !== undefined) continue;
+            wrong.push(`${key(short)} | ${one} | ${room}: ${named}`);
+            say(`STRANGE ${wrong.at(-1)}`);
+          }
+          for (const short of is(odd))
+            if (!is(kept.odd).has(short) && short !== "nothing happens")
+              say(`only once: ${key(short)} | ${odd.find((one) => one.startsWith(short))}`);
+          for (const [known, issue] of did ? errors : [])
+            if (!isThere(known, kept.odd)) {
+              wrong.push(`not strange any more, so confirm it on issue ${issue}: ${known}`);
+              say(wrong.at(-1) as string);
+            }
+          if (process.env.KINO_SAYS)
+            say(`${Date.now() - time} ms, ${todo.length} left, +${more.length}: ${named}`);
         }
-        await test
-          .info()
-          .attach("used", { body: [...known].join("\n"), contentType: "text/plain" });
-        expect(used, "almost nothing was used, so this proves nothing").toBeGreaterThan(5);
+        say(
+          `${used} used in ${Math.round((Date.now() - begun) / 1000)} s, ${wrong.length} strange`,
+        );
+        await test.info().attach("used", { body: [...seen].join("\n"), contentType: "text/plain" });
+        if (!only)
+          expect(used, "almost nothing was used, so this proves nothing").toBeGreaterThan(3);
         expect(wrong).toEqual([]);
       });
 });

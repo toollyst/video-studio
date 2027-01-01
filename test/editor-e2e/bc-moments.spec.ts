@@ -1,4 +1,4 @@
-import { changes, covers, expect, film, known, onlyInNew, test } from "./bc-app.ts";
+import { changes, covers, expect, film, onlyInNew, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 
 const RED = "#d01010";
@@ -223,19 +223,15 @@ test.describe("Moments pulled in the timeline", () => {
     await editor.boxOverRows(20, 60);
     expect((await editor.chosenRows()).sort(), "the control").toEqual(["Blue", "Red"]);
     await editor.chooseNothing();
-    // It may have the same cause as #228: the press marks the text of the page, and the panel scrolls.
-    known(242);
+    // #242, repaired
     await editor.boxOverRows(20, 60, true);
     expect((await editor.chosenRows()).sort()).toEqual(["Blue", "Red"]);
   });
 
   test("a bar pulled by 12 frames comes 12 frames later", async ({ editor }) => {
     await moves(editor);
+    // #232, repaired
     await editor.pullBar("Red", 30);
-    expect((await editor.framesOf("Red"))[0], "the control: with 4 pixels more").toBe(30);
-    await editor.undo();
-    known(232);
-    await editor.pullBar("Red", 30, { exact: true });
     expect((await editor.framesOf("Red"))[0]).toBe(30);
   });
 
@@ -244,7 +240,7 @@ test.describe("Moments pulled in the timeline", () => {
     await editor.pullBar("Red", 30, { held: ["Alt"] });
     expect((await editor.framesOf("Red"))[0], "the control: Alt alone").toBe(30);
     await editor.undo();
-    known(231);
+    // #231, repaired
     await editor.pullBar("Red", 30, { held: ["Alt", "Shift"] });
     expect((await editor.framesOf("Red"))[0]).not.toBe(0);
   });

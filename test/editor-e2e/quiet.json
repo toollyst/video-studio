@@ -1,1 +1,26 @@
-{}
+{
+  "nothing happens: top: Make (button room.enter)": "It is the room that one is in already.",
+  "nothing happens: page: 0 Camera A (button shot.cutTo)": "The shot at this moment has this camera already.",
+  "nothing happens: page: 0 Camera A 0 (button shot.cutTo)": "The shot at this moment has this camera already.",
+  "nothing happens: page: 0 Camera A (0) (button shot.cutTo)": "The shot at this moment has this camera already.",
+  "nothing happens: page: 0 Camera A0 (button shot.cutTo)": "The shot at this moment has this camera already.",
+  "nothing happens: page: 0 Blocks camera (button shot.cutTo)": "The shot at this moment has this camera already.",
+  "nothing happens: cameras: 0 Camera A (button view.camera)": "One looks through this camera already.",
+  "nothing happens: cameras: 0 Camera B (button view.camera)": "One looks through this camera already.",
+  "nothing happens: values: 0:0:0 (button view.time)": "It goes to the moment of something that was made right now, where one is already.",
+  "nothing happens: values: 0:0:0 (button view.frame)": "It goes to the moment of something that was made right now, where one is already.",
+  "nothing happens: markers: 0:0:0 (button view.frame)": "It goes to the moment of something that was made right now, where one is already.",
+  "nothing happens: timeline: Choose what moves in this row, Lamp (button view.choose)": "It is chosen already.",
+  "nothing happens: timeline: Choose what moves in this row, Camera A (button view.choose)": "It is chosen already.",
+  "nothing happens: values: Layer 0 (button motion.layers)": "It is chosen already.",
+  "nothing happens: values: 0 (button motion.layers)": "It is chosen already.",
+  "nothing happens: values: abc (button motion.layers)": "It is chosen already.",
+  "nothing happens: timeline: tone0 (button view.choose)": "It is chosen already.",
+  "nothing happens: markers: Marker 0 (button view.choose)": "It is chosen already.",
+  "nothing happens: timeline: Marker 0 (button view.choose)": "It is chosen already.",
+  "nothing happens: scene: Earth (button sky.setWorld)": "It is this world already.",
+  "nothing happens: scene: Put in a set · Ground · 0:0 (button history.goTo)": "It is the last step, where one is already.",
+  "\"abc\" stays in the field: scene: Scene number (input scene.setNumber)": "A number of a scene or a shot can have letters, such as 12A.",
+  "\"abc\" stays in the field: values: Number (input shot.setNumber)": "A number of a scene or a shot can have letters, such as 12A.",
+  "nothing happens: timeline: New film (button film.create) → timeline: Back to the film (button view.scene)": 262
+}

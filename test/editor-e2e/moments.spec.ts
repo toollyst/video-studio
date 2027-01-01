@@ -1,4 +1,4 @@
-import { expect, known, test } from "./app.ts";
+import { expect, test } from "./app.ts";
 import type { Kind } from "./editor.ts";
 
 const onlyExample = (kind: Kind) => test.skip(kind === "new", "it needs what moves in the example");
@@ -36,7 +36,7 @@ test("pulled again and again, also when something else was chosen before", async
   for (const time of ["first", "second", "third"]) {
     await editor.pullMoments("Red", 60);
     const is = (await editor.moments("Red"))[0] ?? NaN;
-    if (time === "second") known(228);
+    // #228, repaired
     expect(is, `the ${time} pull`).toBeGreaterThan(was);
     was = is;
   }
@@ -60,17 +60,16 @@ test("several go together", async ({ editor, kind }) => {
   await expect.poll(all).toEqual(was);
 });
 
-test("where it looks goes along with its way", async ({ editor, kind }) => {
+test("on its way a thing looks where that goes, and another look is refused", async ({
+  editor,
+  kind,
+}) => {
   onlyExample(kind);
   await editor.showMoments();
+  const was = await editor.project();
+  // #229, repaired: it was kept without any effect, and stayed behind when the way was pulled.
   await editor.looksAheadFrom("Traveller", "00:00:05:00");
-  const was = await editor.moments("Traveller");
-  expect(was).toContain(300);
-  await editor.pullMoments("Traveller", 80);
-  const by = later(await editor.moments("Traveller"), was);
-  expect(by[0]).toBeGreaterThan(0);
-  known(229);
-  expect(new Set(by).size, `each comes later by ${by}`).toBe(1);
+  expect((await editor.project()) === was).toBe(true);
 });
 
 test("chosen with a box, and no words of the page are marked", async ({ editor, kind }) => {
@@ -79,6 +78,6 @@ test("chosen with a box, and no words of the page are marked", async ({ editor, 
   await editor.chooseMoments("Swarm 1", "Swarm 3");
   // What is marked is pulled instead of a bar.
   const marked = await editor.markedWords();
-  known(228);
+  // #228, repaired
   expect(marked).toBe("");
 });
