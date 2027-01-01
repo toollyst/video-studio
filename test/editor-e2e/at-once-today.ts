@@ -42,6 +42,28 @@ export class TodayAtOnce {
     await this.page.keyboard.type(name, { delay: 15 });
     await this.page.keyboard.press("Enter");
   }
+  /** Two presses, the second as soon as the first one is over. */
+  async twice(button: string) {
+    const at = await this.middle(
+      this.page
+        .locator("[data-panel=timeline]")
+        .getByRole("button", { name: button, exact: true })
+        .first(),
+    );
+    for (let i = 0; i < 2; i++) await this.page.mouse.click(...at);
+  }
+  /** Types a number, and presses a button beside it: with Enter before that, or without. */
+  async typeAndPress(field: string, text: string, button: string, enter: boolean) {
+    const at = this.page.getByRole("button", { name: button, exact: true }).first();
+    await this.page.getByLabel(field, { exact: true }).first().click();
+    await this.page.keyboard.press("Control+a");
+    // Nothing is scrolled between the last key and the press.
+    await at.scrollIntoViewIfNeeded();
+    const place = await this.middle(at);
+    await this.page.keyboard.type(text);
+    if (enter) await this.page.keyboard.press("Enter");
+    await this.page.mouse.click(...place);
+  }
   nameInList = async () =>
     ((await this.inList().first().textContent()) ?? "").replace("(prop)", "").trim();
   nameInField = () => this.name().inputValue();
