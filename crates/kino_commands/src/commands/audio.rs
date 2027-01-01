@@ -397,8 +397,10 @@ fn attach(
         "map" => "shot",
         to => to,
     };
+    // Whoever says it once more of one that lost its place wants the one that is there now.
+    let is_new = to.is_some() && heard.is_err();
     let to = to.unwrap_or(as_was);
-    let is_same = to == as_was && of.is_none();
+    let is_same = to == as_was && of.is_none() && !is_new;
     if let (Some(t), Some((scene, _)), true) = (t, scene, is_same)
         && found.scene.is_none_or(|(seen, _)| seen != scene)
     {

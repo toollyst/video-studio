@@ -337,6 +337,27 @@ fn the_sounds_of_a_shot_that_goes_away() {
 /// Every sound of a scene begins where its moment is seen, whatever happened to the shots, and
 /// wherever that is seen it is heard.
 #[test]
+fn one_that_lost_its_place_goes_along_with_what_is_there_now() {
+    for (to, of) in [
+        ("shot", shot(1).to_string()),
+        ("scene", scene(1).to_string()),
+    ] {
+        let mut world = film_of(&[(0, 0.0, 2.0, USUAL), (1, 0.0, 3.0, USUAL)]);
+        put(&mut world, 1, to, &of, 1.0, 1.0);
+        assert_eq!(heard(&world.project, 1), [[3.0, 4.0, 0.0]]);
+        run(
+            &mut world,
+            "shot.delete",
+            &format!(r#"{{"shot":"{}"}}"#, shot(1)),
+        );
+        assert!(heard(&world.project, 1).is_empty());
+        let args = format!(r#"{{"clip":"{}","to":"{to}","t":{}}}"#, id(1), t(0.5));
+        run(&mut world, "audio.setClip", &args);
+        assert_eq!(heard(&world.project, 1), [[0.5, 1.5, 0.0]], "{to}");
+    }
+}
+
+#[test]
 fn it_stays_at_its_picture_whatever_happens_to_the_shots() {
     let mut dice = Dice(91);
     let mut seen = [0; 4];
