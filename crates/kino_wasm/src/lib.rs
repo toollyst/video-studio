@@ -339,6 +339,17 @@ impl Engine {
             .heard(device.map(|s| time(s * 1000.0)), time(now));
     }
 
+    /// See `kino_engine::Engine::begin_at`.
+    #[wasm_bindgen(js_name = beginAt)]
+    pub fn begin_at(&mut self, device: f64) {
+        self.engine.begin_at(time(device * 1000.0));
+    }
+
+    /// See `kino_engine::Engine::course`.
+    pub fn course(&mut self) -> String {
+        self.engine.course(film::RATE)
+    }
+
     /// See `kino_engine::Engine::play_on`. The clock counts milliseconds.
     #[wasm_bindgen(js_name = playOn)]
     pub fn play_on(&mut self, now: f64) -> Option<String> {

@@ -86,6 +86,12 @@ main .lanes > p {
   left: 0;
   width: 100cqw;
 }
+main .light {
+  display: inline-block;
+  width: 2em;
+  height: 2em;
+  background: #000;
+}
 main .part {
   position: relative;
   height: 4px;

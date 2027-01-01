@@ -1635,6 +1635,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       to: "Its last one. The frame that is seen then is in it too. Without it, where the film ends.",
     },
   },
+  "play.setSound": {
+    help: "Whether a film that plays is heard, and how much later that is than this computer says. Nothing in the project and in its files changes. Every browser keeps its own delay.",
+    args: {
+      on: "Without it and without `late` the other way round.",
+      late: "In milliseconds, from -300 to 300. With speakers that have no cable it can be a lot.",
+    },
+  },
   "play.shuttle": {
     help: "Plays a film from where it is so many times as fast, or backwards. As it is, it plays 1.",
     args: {

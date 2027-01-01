@@ -3,10 +3,10 @@
 //! the bytes from one to the other. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
-use kino_engine::{FilmSound, Packing, SoundFile};
+use kino_engine::{FilmSound, LiveSounds, Packing, SoundFile};
 use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Tape, Track, look_again};
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::js_sys::{Array, Uint8Array};
+use wasm_bindgen_futures::js_sys::{Array, Float32Array, Uint8Array};
 
 /// What a file is that somebody brings along, see `kino_engine::picture_file`: where it has to be
 /// kept, and the answer.
@@ -140,6 +140,49 @@ impl Sounds {
         }
         all.extend(file.remarks());
         all.join("; ")
+    }
+}
+
+/// What is heard while a film plays, see `kino_engine::LiveSounds`.
+#[wasm_bindgen]
+pub struct Live(LiveSounds);
+
+#[wasm_bindgen]
+impl Live {
+    /// `list` is what the engine said, and the files may have so many bytes together.
+    ///
+    /// # Errors
+    /// When it is no list.
+    #[wasm_bindgen(constructor)]
+    pub fn new(list: &[u8], room: usize) -> Result<Live, JsError> {
+        let live = LiveSounds::new(list, room);
+        Ok(Self(live.ok_or_else(|| {
+            JsError::new("this is no list of sounds")
+        })?))
+    }
+
+    /// The film as it is now.
+    pub fn set(&mut self, list: &[u8]) {
+        self.0.set(list);
+    }
+
+    /// The hashes of the files that have to be given before the samples between these are mixed.
+    pub fn needed(&mut self, from: f64, to: f64) -> Vec<String> {
+        self.0.needed(from, to)
+    }
+
+    /// The file with this hash, or nothing when there is none.
+    pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
+        self.0.give(hash, bytes);
+    }
+
+    /// So many samples from `first` on, each `step` after the one before, left and right beside
+    /// each other.
+    #[wasm_bindgen(unchecked_return_type = "Float32Array<ArrayBuffer>")]
+    pub fn mix(&mut self, first: f64, step: f64, many: usize) -> Float32Array {
+        let mut to = vec![[0.0; 2]; many];
+        self.0.mix(first, step, &mut to);
+        Float32Array::from(to.as_flattened())
     }
 }
 

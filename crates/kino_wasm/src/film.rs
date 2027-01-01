@@ -11,7 +11,7 @@ use wasm_bindgen_futures::{
 use crate::{Engine, wrong};
 
 /// So many samples there are in a second of a file.
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 
 /// A film as it was at one moment, see `kino_engine::Export`.
 #[wasm_bindgen]

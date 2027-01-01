@@ -50,7 +50,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // That nothing is lost while a project opens, and that light stays in what is around a lamp, took 1.
 // Markers, and what goes along with them, took 23.
 // That sounds go along with scenes and markers took 9, and a bell in the example 7.
-const FIRST_KB: usize = 1986;
+// That a film is heard while it plays took 7.
+const FIRST_KB: usize = 1993;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -297,7 +298,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // That what is pressed while another project opens waits for that took 1.
 // Markers took 27.
 // Sounds that go along with scenes and markers took 10, and a bell 7.
-const EVERYTHING_KB: usize = 2617;
+// That a film is heard while it plays took 11.
+const EVERYTHING_KB: usize = 2628;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

@@ -40,6 +40,7 @@
   "shuttle jkl 빨리감기 되감기 rewind": ["play.shuttle"],
   "in out 인점 아웃점 구간": ["play.setRange"],
   "repeat 반복": ["play.loop"],
+  "mute volume speaker bluetooth latency 음소거 스피커 블루투스 지연": ["play.setSound"],
   "fullscreen 전체화면": ["view.full"],
   "orbit pan zoom": ["view.look"],
   "fit frame extents 맞추기 전체보기": ["view.fit"],

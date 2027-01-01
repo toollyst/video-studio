@@ -201,11 +201,65 @@ fn unreal(bits: i64) -> f32 {
 /// A file of sounds, or why it cannot be used.
 type Opened = Result<(Sound, Vec<u8>), String>;
 
+/// The files that are mixed, by their hashes.
+#[derive(Default)]
+pub(crate) struct Files {
+    pub(crate) all: BTreeMap<String, Opened>,
+    /// For every number of samples in a second that a file has and the film has not.
+    rates: Vec<Rate>,
+}
+
+impl Files {
+    /// Takes the file with this hash for a film with so many samples in a second. `false` when it
+    /// cannot be used.
+    pub(crate) fn put(&mut self, hash: &str, bytes: Result<Vec<u8>, String>, rate: u32) -> bool {
+        let opened = bytes.and_then(|bytes| Ok((Sound::of(&bytes)?, bytes)));
+        if let Ok((sound, _)) = &opened {
+            let has = sound.rate;
+            if has != rate && !self.rates.iter().any(|one| one.from == has) {
+                self.rates.push(Rate::new(has, rate));
+            }
+        }
+        let is_right = opened.is_ok();
+        self.all.insert(hash.into(), opened);
+        is_right
+    }
+
+    /// Adds nothing to it: `to` becomes what is heard from the moment `first` on.
+    pub(crate) fn mix(&self, heard: &Heard, first: i64, to: &mut [[f32; 2]]) {
+        let find = |hash: &str| {
+            let (sound, bytes) = self.all.get(hash)?.as_ref().ok()?;
+            let rate = self.rates.iter().find(|one| one.from == sound.rate);
+            Some((sound, &bytes[..], rate))
+        };
+        let part = first..first.saturating_add(to.len() as i64);
+        Mixer::new(heard, part, &find).mix(first, to);
+    }
+}
+
+/// What somebody read of a file, or why it is not used: one with another hash is another file.
+pub(crate) fn checked(hash: &str, bytes: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    let bytes = bytes.ok_or_else(|| format!("its file {} is missing", sound_place(hash)))?;
+    match sum(&bytes) == hash {
+        true => Ok(bytes),
+        false => Err("what is in its file is not what it was".into()),
+    }
+}
+
+/// The hashes of the files of which something is heard in this part.
+pub(crate) fn near(heard: &Heard, part: &Range<i64>) -> std::collections::BTreeSet<String> {
+    let near = heard.sounds.iter().filter(|one| {
+        let end = one.len.map(|len| one.start.saturating_add(len));
+        one.start < part.end && end.is_none_or(|end| part.start < end)
+    });
+    kino_math::set(near.map(|one| one.file.clone()))
+}
+
 /// Makes one file out of all sounds of a film, one piece after another: ask what is
 /// [`needed`](Self::needed), [`give`](Self::give) all of it, and take the [`next`](Self::next)
 /// piece, until there is none.
 pub struct SoundFile {
-    heard: Heard,
+    pub(crate) heard: Heard,
     /// The name of every sound, and what is wrong with it.
     names: Vec<(String, Vec<String>)>,
     /// What is left of the film, in samples: the part that comes next is the first one.
@@ -215,9 +269,7 @@ pub struct SoundFile {
     depth: Depth,
     /// Makes it smaller, unless it becomes a WAV file.
     flac: Option<FlacWriter>,
-    files: BTreeMap<String, Opened>,
-    /// For every number of samples in a second that a file has and the film has not.
-    rates: Vec<Rate>,
+    files: Files,
     /// How many samples were too loud for the file.
     pub loud: usize,
     /// How many sounds were heard.
@@ -287,8 +339,7 @@ impl SoundFile {
             left,
             depth,
             flac: None,
-            files: BTreeMap::new(),
-            rates: Vec::new(),
+            files: Files::default(),
             loud: 0,
         })
     }
@@ -409,8 +460,7 @@ impl SoundFile {
             left,
             flac: None,
             depth: depths.into_iter().find(|one| *one as i64 == depth)?,
-            files: BTreeMap::new(),
-            rates: Vec::new(),
+            files: Files::default(),
             loud: 0,
         })
     }
@@ -450,43 +500,24 @@ impl SoundFile {
     /// The hashes of the files without which the next piece cannot be made. Those that are not
     /// heard any more are forgotten, so that a long film never needs all of them at once.
     pub fn needed(&mut self) -> Vec<String> {
-        let piece = self.piece();
-        let near = self.heard.sounds.iter().filter(|one| {
-            let end = one.len.map(|len| one.start.saturating_add(len));
-            one.start < piece.end && end.is_none_or(|end| piece.start < end)
-        });
-        let near = kino_math::set(near.map(|one| &one.file));
-        self.files.retain(|hash, _| near.contains(hash));
-        let needed = near
-            .into_iter()
-            .filter(|hash| !self.files.contains_key(*hash));
-        needed.cloned().collect()
+        let near = near(&self.heard, &self.piece());
+        self.files.all.retain(|hash, _| near.contains(hash));
+        let needed = near.into_iter();
+        needed
+            .filter(|hash| !self.files.all.contains_key(hash))
+            .collect()
     }
 
     /// The file with this hash, or `None` when there is none. One that has another one is not
     /// heard.
     pub fn give(&mut self, hash: &str, bytes: Option<Vec<u8>>) {
-        let bytes = bytes.ok_or_else(|| format!("its file {} is missing", sound_place(hash)));
-        self.put(
-            hash,
-            bytes.and_then(|bytes| match sum(&bytes) == hash {
-                true => Ok(bytes),
-                false => Err("what is in its file is not what it was".into()),
-            }),
-        );
+        self.put(hash, checked(hash, bytes));
     }
 
     /// The same without a look at what the file is called.
     pub(crate) fn put(&mut self, hash: &str, bytes: Result<Vec<u8>, String>) {
-        let rate = self.heard.rate;
-        let opened = bytes.and_then(|bytes| Ok((Sound::of(&bytes)?, bytes)));
-        if let Ok((sound, _)) = &opened {
-            let has = sound.rate;
-            if has != rate && !self.rates.iter().any(|one| one.from == has) {
-                self.rates.push(Rate::new(has, rate));
-            }
-        }
-        if let Err(why) = &opened {
+        self.files.put(hash, bytes, self.heard.rate);
+        if let Some(Err(why)) = self.files.all.get(hash) {
             for one in self.heard.sounds.iter().filter(|one| one.file == hash) {
                 let say = &mut self.names[one.number].1;
                 if !say.contains(why) {
@@ -495,7 +526,6 @@ impl SoundFile {
                 }
             }
         }
-        self.files.insert(hash.into(), opened);
     }
 
     /// Adds the next piece to `to`. `false` when there is none any more.
@@ -521,12 +551,7 @@ impl SoundFile {
             return Vec::new();
         }
         let mut samples = vec![[0.0; 2]; (piece.end - piece.start) as usize];
-        let find = |hash: &str| {
-            let (sound, bytes) = self.files.get(hash)?.as_ref().ok()?;
-            let rate = self.rates.iter().find(|one| one.from == sound.rate);
-            Some((sound, &bytes[..], rate))
-        };
-        Mixer::new(&self.heard, piece.clone(), &find).mix(piece.start, &mut samples);
+        self.files.mix(&self.heard, piece.start, &mut samples);
         if let Some(part) = self.left.first_mut() {
             part.start = piece.end;
             if part.is_empty() {

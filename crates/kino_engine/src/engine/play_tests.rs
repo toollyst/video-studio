@@ -320,6 +320,112 @@ fn a_film_that_is_changed_plays_on() {
     assert_eq!(state(&mut engine), nothing);
 }
 
+fn again(engine: &mut Engine, on: bool) {
+    engine.play(&format!(r#"{{"name":"play.loop","args":{{"on":{on}}}}}"#));
+}
+
+/// The seconds of the sound device and what begins then: the sample, and where the film is over.
+fn course(engine: &mut Engine) -> Option<(Option<f64>, [f64; 3])> {
+    let said = engine.course(48_000);
+    let number = |name: &str| -> Option<f64> {
+        let (_, rest) = said.split_once(&format!(r#""{name}":"#))?;
+        rest.split([',', '}', ']']).next()?.parse().ok()
+    };
+    let numbers = [number("from")?, number("speed")?, number("end")?];
+    Some((number("device"), numbers))
+}
+
+/// A film and its sounds begin at the same moment of a sound device, and nobody has to say
+/// anything to them for ten minutes, whatever the two clocks count.
+#[test]
+fn pictures_stay_with_what_is_heard() {
+    let Some(mut engine) = engine() else { return };
+    let seconds = |seconds: f64| Time::from_flicks((seconds * FLICKS_PER_SECOND as f64) as i64);
+    for wrong in [1.0005, 0.9995] {
+        // What is heard at a time of the computer.
+        let device = |now: f64| 100.0 + now * wrong;
+        assert_eq!(course(&mut engine), None);
+        engine.heard(Some(seconds(device(0.0))), seconds(0.0));
+        again(&mut engine, true);
+        play(&mut engine, "play.toggle", "");
+        assert_eq!(course(&mut engine), Some((None, [0.0, 1.0, 480_000.0])));
+        // Its first picture is there before any sound is.
+        assert!(engine.next_moment(seconds(0.01), 0).is_some());
+        assert_eq!(course(&mut engine).unwrap().0, None);
+        engine.begin_at(seconds(100.3));
+        let (begins, rest) = course(&mut engine).unwrap();
+        assert!((begins.unwrap() - 100.3).abs() < 1e-6, "{begins:?}");
+        assert_eq!(rest, [0.0, 1.0, 480_000.0]);
+        for n in 1..36_000_i64 {
+            let now = n as f64 / 60.0;
+            if n % 6 == 0 {
+                // It trembles by five milliseconds.
+                let trembles = ((n * 7919) % 101 - 50) as f64 / 10_000.0;
+                engine.heard(Some(seconds(device(now) + trembles)), seconds(now));
+            }
+            let time = engine.clock.at(seconds(now));
+            engine.next_moment(time, 0);
+            let (is, _) = course(&mut engine).unwrap();
+            let is = is.unwrap();
+            assert!((is - 100.3).abs() < 0.012, "{n}: {is}");
+            let heard = (device(now) - is).max(0.0) * 24.0;
+            let off = (engine.play.frame() as f64 - heard).rem_euclid(240.0);
+            let off = if off > 120.0 { off - 240.0 } else { off };
+            assert!((-1.5..=0.5).contains(&off), "{n}: {off}");
+        }
+        play(&mut engine, "play.toggle", "");
+        again(&mut engine, false);
+        play(&mut engine, "play.seek", r#","t":0"#);
+        engine.heard(None, seconds(601.0));
+        engine.clock = kino_session::Clock::default();
+    }
+}
+
+#[test]
+fn what_is_heard_goes_the_way_of_the_film() {
+    let Some(mut engine) = engine() else { return };
+    // Without a device it begins whenever it can, and nobody knows when something is heard.
+    play(&mut engine, "play.toggle", "");
+    engine.begin_at(thousandths(300));
+    for n in 0..3 {
+        engine.next_moment(thousandths(n * 42), 0);
+    }
+    assert_eq!(engine.play.frame(), 2);
+    assert_eq!(course(&mut engine).unwrap().0, None);
+    play(&mut engine, "play.toggle", "");
+    assert_eq!(engine.course(48_000).trim_end(), "null");
+
+    engine.heard(Some(thousandths(5000)), thousandths(84));
+    let goes = |engine: &mut Engine, rate: &str| {
+        play(engine, "play.seek", r#","t":3528000000"#);
+        play(engine, "play.shuttle", &format!(r#","rate":{rate}"#));
+        let is = course(engine);
+        play(engine, "play.toggle", "");
+        is
+    };
+    assert_eq!(
+        goes(&mut engine, "2"),
+        Some((None, [240_000.0, 2.0, 480_000.0]))
+    );
+    // From behind it begins with the end of its frame.
+    assert_eq!(
+        goes(&mut engine, "-1"),
+        Some((None, [242_000.0, -1.0, 480_000.0]))
+    );
+    // Nobody hears anything of a film that goes as fast as that.
+    assert_eq!(goes(&mut engine, "8"), None);
+
+    play(
+        &mut engine,
+        "play.setRange",
+        r#","from":705600000,"to":1381800000"#,
+    );
+    again(&mut engine, true);
+    play(&mut engine, "play.toggle", "");
+    let said = engine.course(44_100);
+    assert!(said.contains(r#""again":[44100,88200]"#), "{said}");
+}
+
 /// Somebody works on it all the time, and the sound device counts a little faster and trembles.
 #[test]
 fn a_film_goes_on_while_it_is_worked_on() {

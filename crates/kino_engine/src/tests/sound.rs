@@ -13,10 +13,10 @@ const COMMANDS: &str = concat!(
     include_str!("../../../../tests/commands/two-shots.txt"),
     include_str!("../../../../tests/commands/sounds.txt")
 );
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 
 /// The two shots, each of them half a minute long, and `more` sounds besides the two.
-fn world(dice: &mut Dice, more: u64) -> (Project, FilmId) {
+pub(super) fn world(dice: &mut Dice, more: u64) -> (Project, FilmId) {
     let files = run_file(&Files::new(), COMMANDS).unwrap().files;
     let mut project = Project::open(&files).unwrap().0;
     for (_, shot) in project.shots.values_mut() {
@@ -39,7 +39,7 @@ fn world(dice: &mut Dice, more: u64) -> (Project, FilmId) {
 }
 
 /// Noise, so that every sample is another one.
-fn noise(seconds: usize, rate: u32) -> Vec<u8> {
+pub(super) fn noise(seconds: usize, rate: u32) -> Vec<u8> {
     let mut dice = Dice(1);
     let count = seconds * rate as usize;
     let all = (0..count * 2).map(|_| dice.below(1 << 20) as f32 / 4e6 - 0.125);
@@ -49,7 +49,7 @@ fn noise(seconds: usize, rate: u32) -> Vec<u8> {
 }
 
 /// Everything after the head of the file, and what is said about it.
-fn all_of(mut sound: SoundFile, file: Option<&[u8]>) -> (Vec<u8>, Vec<String>) {
+pub(super) fn all_of(mut sound: SoundFile, file: Option<&[u8]>) -> (Vec<u8>, Vec<String>) {
     let mut bytes = Vec::new();
     loop {
         for hash in sound.needed() {

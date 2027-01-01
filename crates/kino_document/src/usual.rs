@@ -48,8 +48,9 @@ record! {
     /// when so many `commands` are not in them. In a project with more than four times as many
     /// records that is a quarter of these.
     Saving { after: f64, commands: i64, }
-    /// How many times as fast a film can play at least and at most.
-    Playing { slowest: f64, fastest: f64, }
+    /// How many times as fast a film can play at least and at most, and up to which speed its
+    /// sounds are heard.
+    Playing { slowest: f64, fastest: f64, heard: f64, }
     /// How many rows a timeline gets at once besides those that are chosen, and with how many
     /// marks in a row nobody could tell one from another.
     Rows { rows: i64, marks: i64, }
@@ -358,6 +359,10 @@ impl Working {
             return Err(say.into());
         }
         // A frame is found by its number, and so many of them can still be counted.
+        if !(0.0..=1e6).contains(&play.heard) {
+            let say = "\"play\": \"heard\" goes from 0 to 1000000";
+            return Err(say.into());
+        }
         if !(1e-6 <= play.slowest && play.slowest <= 1.0) || !(1.0..=1e6).contains(&play.fastest) {
             let say =
                 "\"play\": \"slowest\" goes from 0.000001 to 1, and \"fastest\" from 1 to 1000000";
