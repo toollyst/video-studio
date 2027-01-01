@@ -1,13 +1,15 @@
 //! An entity alone.
 
-use kino_document::{EntityId, PlacementId, Project, Small};
+use kino_document::{EntityId, PlacementId, Project, SceneId, Small};
 use kino_frame::{Camera, PaintKey, Place, Thing};
 use kino_math::{Mat3, Time, add, cos, cross, length, sin, sqrt, subtract, unit};
 
+use crate::kept::Kept;
 use crate::look::bodies::{Stood, all_of};
 use crate::look::color::{chosen_finish, grey};
 use crate::look::shape::Form;
-use crate::scene::{SceneMoment, What};
+use crate::scene::{SceneMoment, Through, What};
+use crate::seen::plan::corners;
 use crate::way::facing::apply;
 
 /// One entity at the origin in front of grey, big enough to fill a picture of this shape. What
@@ -62,6 +64,9 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
             shadow: true,
         });
     }
+    for (_, scene) in entity.scenes() {
+        others(project, scene, to, &mut boxes);
+    }
     let Some((middle, radius)) = ball_around(&boxes) else {
         return Err("it has no shape".into());
     };
@@ -69,6 +74,34 @@ fn put(project: &Project, id: EntityId, aspect: f64, to: &mut SceneMoment) -> Re
     camera.place.at = add(camera.place.at, middle);
     to.moment.camera = camera;
     Ok(())
+}
+
+/// The same with all that stands in the scene of a part.
+fn others(
+    project: &Project,
+    scene: SceneId,
+    to: &mut SceneMoment,
+    boxes: &mut Vec<([f64; 3], f64)>,
+) {
+    let none = Through::Camera(None);
+    let is =
+        Kept::default().unlit(|kept| kept.evaluate_scene(project, scene, none, Time::default()));
+    for thing in is.moment.all().filter(|thing| thing.seen) {
+        let ends: Vec<_> = corners(&is, thing).collect();
+        let [first, .., last] = ends[..] else {
+            continue;
+        };
+        let middle = add(first, last).map(|x| x / 2.0);
+        boxes.push((middle, length(subtract(last, first)) / 2.0));
+        to.moment.things.push(Thing {
+            number: 0,
+            ..thing.clone()
+        });
+    }
+    to.shapes.extend(is.still.shapes.clone());
+    to.pictures.extend(is.still.pictures.clone());
+    to.shapes.extend(is.shapes);
+    to.pictures.extend(is.pictures);
 }
 
 /// A ball around all of these.

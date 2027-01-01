@@ -1,13 +1,13 @@
 import { HELP } from "@kopfkino/api/help";
 import { TABLE } from "@kopfkino/api/table";
 import { about } from "../all/app.ts";
-import type { Color, Job, Name } from "../bridge/messages.ts";
+import type { Color, Job, Name, Outline } from "../bridge/messages.ts";
 import { countOf, timeText } from "../bridge/time.ts";
 import { defaults, lookOf } from "../defaults/defaults.ts";
 import { projectChoices } from "../defaults/projects.ts";
 import { BY_ITSELF, fill, type Given, type Here, meant } from "../does.ts";
 import { allCategories, categories, kinds, madeOf } from "../library/kinds.ts";
-import { camerasIn, nextName, numbered, placementName } from "../names.ts";
+import { camerasIn, insideOf, nextName, numbered, placementName } from "../names.ts";
 import { SETS } from "../scene/SetPicker.tsx";
 import { SKIES, skyOf } from "../scene/Sky.tsx";
 import { ASPECTS, aspectOf, sizes as filmSizes, RATES, rate } from "../timeline/FilmSettings.tsx";
@@ -388,6 +388,31 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
       pick("picture", "Seen", YES_NO, usual, as),
       pick("shadow", "Throws a shadow", shadow, "", as),
     ];
+  },
+  "placement.setInside": (here, given) => {
+    const { entity } = meant(here);
+    const inside = insideOf(entity);
+    const all = here.outline?.placements.filter(({ scene }) => scene === inside);
+    const say = ({ id }: { id: string }) => placementName(here.outline as Outline, id);
+    const one = pick("inside", "What in it", listed(all, say), undefined, (id: string) => [id]);
+    const field = pick("field", "What is different here", [
+      ["show.picture", "Seen"],
+      ["at.p", "Where it is"],
+      ["at.s", "How large it is"],
+      ["label", "Its name"],
+    ]);
+    const is = all?.find(({ id }) => id === (given.inside as string[] | undefined)?.[0]);
+    if (given.field === "show.picture") {
+      const as = (said: string) => said === "true";
+      return [one, field, pick("value", "Seen", YES_NO, String(!is?.shown), as)];
+    }
+    if (given.field === "label") {
+      const usual = is && say(is);
+      return [one, field, { arg: "value", label: "Its name here", type: "text", usual }];
+    }
+    const usual = (given.field === "at.s" ? is?.s : is?.p) ?? undefined;
+    const value: Step = { arg: "value", label: "x, y and z", type: "numbers", usual };
+    return [one, field, ...(given.field ? [value] : [])];
   },
   "placement.setParent": (here) => {
     const placement = meant(here).placement;

@@ -228,6 +228,7 @@ fn body(body: &Body) -> Json {
             ("sensor".into(), body.sensor.write()),
             ("keep".into(), body.exposure.keep.write()),
         ]),
+        Body::Group(body) => all.push(("scene".into(), text(body.scene))),
         Body::Point(body) => all.extend([
             ("form".into(), text(&body.form)),
             ("color".into(), as_written(body.color.as_ref())),
@@ -405,7 +406,27 @@ fn placement(project: &Project, id: PlacementId, scene: SceneId, placement: &Pla
         ("rig", Is::Bool(rig).into()),
         ("pinned", Is::Bool(placement.pinned).into()),
         ("shown", Is::Bool(placement.show.picture).into()),
+        ("only", only_here(placement)),
     ])
+}
+
+/// What of all that is in it is different only here.
+fn only_here(placement: &Placement) -> Json {
+    let all = placement.overrides.iter().filter_map(|one| {
+        let inside = one.on.as_ref().map(|on| &on.inside)?;
+        let value = one.value.clone().filter(|_| one.how == "value")?;
+        let field = text(&one.field);
+        let (inside, value) = (inside.write(), value);
+        Some(object([
+            ("inside", inside),
+            ("field", field),
+            ("value", value),
+        ]))
+    });
+    let all: Vec<Json> = all.collect();
+    (!all.is_empty())
+        .then(|| Is::List(all).into())
+        .unwrap_or_else(|| Is::Nothing.into())
 }
 
 fn fixed<T: Field>(value: &Value<T>) -> Json {

@@ -1,14 +1,14 @@
 {
   "format": "motion/13",
-  "placement": "pl_01kdvdna16e008000000000016",
-  "active": "tk_01kdvdna2ze00800000000002z",
+  "placement": "pl_01kdvdna1be00800000000001b",
+  "active": "tk_01kdvdna34e008000000000034",
   "takes": [
     {
-      "id": "tk_01kdvdna2ze00800000000002z",
+      "id": "tk_01kdvdna34e008000000000034",
       "range": [5503680000,10584000000],
       "layers": [
         {
-          "id": "ly_01kdvdna30e008000000000030",
+          "id": "ly_01kdvdna35e008000000000035",
           "channels": [
             {
               "field": "materials.light.base.emission_luminance",

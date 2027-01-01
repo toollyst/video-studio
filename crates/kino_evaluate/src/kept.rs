@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use kino_document::{Breaks, LayerId, Place, PlacementId, Point, Project, SceneId};
+use kino_document::{Breaks, LayerId, Place, PlacementId, Places, Point, Project, SceneId};
 use kino_frame::MeshKey;
 use kino_math::{FrameRate, Time};
 use kino_mesh::Solid;
 
+use crate::all_in::AllIn;
 use crate::film::in_shot::InShot;
 use crate::order::{Needs, Order};
 use crate::still::{StillOne, Stills};
@@ -39,6 +40,12 @@ pub struct Kept {
     pub(crate) open: Vec<Moment>,
     /// Whether one of them is calculated right now.
     pub(crate) inside: bool,
+    /// The same of the project in which all that is in others stands by itself, when there is any.
+    pub(crate) all: Option<Box<AllIn>>,
+    /// Whether there is, and for which number of the project that was so.
+    pub(crate) groups: Option<(u64, bool)>,
+    /// What stands in what, for the one of that project.
+    pub(crate) places: Option<Rc<Places>>,
     /// Whether somebody only looks at where things are, and not at how fast.
     pub(crate) no_speeds: bool,
     /// Whether somebody only looks at where things are, and not at how much light there is.

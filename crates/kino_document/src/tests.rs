@@ -173,6 +173,7 @@ fn some_project(seed: u64, unknown: bool) -> Project {
                 Body::Ramp(body) => ("shape", Some((&mut body.shape, "ramp"))),
                 Body::Point(_) => ("point", None),
                 Body::Camera(_) => ("camera", None),
+                Body::Group(_) => ("group", None),
                 Body::Sun(body) => ("light", Some((&mut body.shape, "sun"))),
                 Body::Bulb(body) => ("light", Some((&mut body.shape, "point"))),
                 Body::Spot(body) => ("light", Some((&mut body.shape, "spot"))),

@@ -878,9 +878,9 @@ mod tests {
             r#""category":"camera","cruise":null,"speed":1,"color":null,"camera":"main","parts":[{"part":"main","name":"","kind":"camera","on":true,"parent":null,"p":[0,0,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"s":[1,1,1],"material":"main","body":{"lens":50,"aperture":2.8,"shutter":180,"iso":800,"filter":0,"brighter":0,"motionBlur":0,"opens":-0.5,"sensor":[36,20.25],"keep":true},"color":null}]}],"#,
             r#""films":[{"id":"fi_01kdvdna01e008000000000001","order":"a0","name":"Film","size":[1920,1080],"fps":[24,1],"startTimecode":"00:00:00:00","output":{"transform":"plain","version":1},"grade":{"bright":0,"contrast":1,"temperature":6500,"tint":0,"middle":0.18,"compress":false}}]"#,
             r#""length":1058400000,"rate":[1,1],"name":"","note":"","off":false}],"placements":["#,
-            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true},"#,
+            r#""label":null,"p":[-10,0.7,0],"q":[0,0,0,1],"turn":{"e":[0,0,0],"order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":true,"follows":false,"rig":false,"pinned":false,"shown":true,"only":null},"#,
             r#""label":null,"p":[12,2,7],"q":[0,0.5,0,0.8660254037844386],"turn":{"e":[0,"#,
-            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false,"shown":true}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
+            r#""order":"YXZ"},"turns":false,"s":[1,1,1],"k":[0,0,0],"parent":null,"moves":false,"follows":false,"rig":false,"pinned":false,"shown":true,"only":null}],"notices":[],"problems":0,"raised":[],"raisedHere":false,"readOnly":null}"#,
         ] {
             assert!(outline.contains(part), "{part} {outline}");
         }

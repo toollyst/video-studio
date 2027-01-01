@@ -4,6 +4,7 @@
 
 use kino_math::{FrameRate, Time};
 
+use crate::records::Speed;
 use crate::scene_records::{Clock, Hold, Stepped};
 
 impl Clock {
@@ -13,6 +14,39 @@ impl Clock {
         let (above, below) = self.speed();
         let shifted = self.shift != Time::default();
         above == below && !shifted && self.hold.is_empty() && self.step.is_empty()
+    }
+
+    /// The clock of something in something else that has one too: what is the time of the scene
+    /// for it is that one's own. When both hold still somewhere, its own times of that are left
+    /// out, and so is what lets it move only every so many frames.
+    #[must_use]
+    pub fn within(&self, outer: &Self) -> Self {
+        if outer.is_usual() {
+            return self.clone();
+        }
+        if self.is_usual() {
+            return outer.clone();
+        }
+        let ((a, b), (c, d)) = (self.speed(), outer.speed());
+        let (above, below) = (a * c, b * d);
+        let common = divides_both(above, below);
+        let (Ok(above), Ok(below)) = ((above / common).try_into(), (below / common).try_into())
+        else {
+            return outer.clone();
+        };
+        // One that stands still does so at its own beginning, however late that is.
+        let later = if c == 0 {
+            0
+        } else {
+            rounded(flicks(self.shift) * d * c.signum(), c.abs())
+        };
+        Self {
+            shift: within(flicks(outer.shift) + later),
+            rate: Speed(above, below),
+            hold: outer.hold.clone(),
+            step: outer.step.clone(),
+            ..outer.clone()
+        }
     }
 
     /// Whether its time never goes on.
@@ -175,6 +209,15 @@ fn first(there: impl Fn(Time) -> bool) -> i64 {
         }
     }
     within(from).flicks()
+}
+
+/// The largest number that divides both.
+fn divides_both(a: i128, b: i128) -> i128 {
+    let (mut a, mut b) = (a.abs(), b.abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a.max(1)
 }
 
 /// To the nearest whole number, and from the middle between two to the larger one.

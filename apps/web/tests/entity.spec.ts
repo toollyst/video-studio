@@ -83,7 +83,7 @@ test("what nobody knows is a grey box with its name, and can be chosen", async (
   const names = ["Cloud", "Smoke", "Storm"];
   const lines = names.map((name, n) => {
     const id = `${n}`.padStart(26, "0");
-    const entity = { format: "entity/11", id: `en_${id}`, name, order: `a${n + 6}` };
+    const entity = { format: "entity/12", id: `en_${id}`, name, order: `a${n + 6}` };
     const rest = { category: "prop", parts: { main: { kind: "새것", body: { newer: 1 } } } };
     writeFileSync(join(folder, `entities/en_${id}.json`), JSON.stringify({ ...entity, ...rest }));
     const at = { p: [n * 4 - 4, 3.5, 2] };

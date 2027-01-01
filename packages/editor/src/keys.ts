@@ -3,6 +3,7 @@ import type { Name } from "./bridge/messages.ts";
 /** The key of everything that has one, right beside `shortcut`, which hears them. */
 export const KEYS = {
   "audio.deleteClip": "Delete",
+  "entity.groupFrom": "Ctrl+G",
   "find.open": "Ctrl+K",
   "help.show": "F1",
   "history.undo": "Ctrl+Z",
@@ -17,6 +18,7 @@ export const KEYS = {
   "placement.pin": "G",
   "placement.pinOthers": "Shift+G",
   "placement.toGround": "D",
+  "placement.ungroup": "Ctrl+Shift+G",
   "plan.fit": "F",
   "play.loop": "Ctrl+L",
   "play.setRange": "I O",
@@ -100,6 +102,8 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (is("k") && command && !altKey && !shiftKey) return { does: "find.open" };
   // It means nothing in a field, where somebody may just have typed a number.
   if (is("d") && command && !altKey && !shiftKey) return { does: "placement.duplicate" };
+  if (is("g") && command && !altKey)
+    return { does: shiftKey ? "placement.ungroup" : "entity.groupFrom" };
   if (key === "F1" && alone) return { does: "help.show" };
   if (takesText(event.target)) return;
   const goes = GOES[key];

@@ -36,7 +36,12 @@ pub fn look(project: &Project, at: Place, parts: bool, out: &mut Vec<Broken>) {
         out.push(Broken::new(Rule::There, at, path, say, FIX).stops(stops));
     };
     project.links(at, &mut |need, path, to| {
-        if need == Need::Must && !project.has(to) {
+        let elsewhere = match (at, to) {
+            (Place::Motion(_, own), Place::Placement(_, id)) if own == id => false,
+            (_, Place::Placement(scene, id)) => project.stands_within(scene, id),
+            _ => false,
+        };
+        if need == Need::Must && !project.has(to) && !elsewhere {
             say(path.to_vec(), to.id());
         }
     });

@@ -33,7 +33,7 @@ use crate::files::{Files, Project};
 use crate::has::owner;
 use crate::id::{EntityId, FilmId, LocationId, PlacementId, SceneId};
 use crate::json::{Is, Json, read};
-use crate::records::{Layer, Motion, Placement};
+use crate::records::{Entity, Layer, Motion, Placement};
 use crate::scene_records::{Home, Rig, RigPart, Row};
 
 /// No length goes further than this, in metres: as far as light comes in a year, and with room for
@@ -241,7 +241,7 @@ impl Index {
 }
 
 impl Breaks {
-    fn of(mut all: Vec<Broken>) -> Self {
+    pub(crate) fn of(mut all: Vec<Broken>) -> Self {
         kino_math::sort_by(&mut all, |a, b| {
             let more = |one: &Broken| (one.path.clone(), one.say.clone());
             let first = (a.at, a.rule).cmp(&(b.at, b.rule));
@@ -321,7 +321,13 @@ impl Project {
             Place::Code(..) | Place::Data(_) => {
                 return self.has(*at).then(|| Is::Object(Vec::new()).into());
             }
-            Place::Entity(id) => &self.entities.get(id)?.releases,
+            Place::Entity(id) => {
+                let entity = self.entities.get(id)?;
+                let scenes = entity.scenes().map(|(_, id)| id).collect::<Vec<_>>();
+                let releases = ("releases".into(), entity.releases.write());
+                let scenes = ("scenes".into(), scenes.write());
+                return Some(Is::Object(vec![releases, scenes]).into());
+            }
             Place::Location(id) => &self.locations.get(id)?.releases,
             _ => return self.record(at),
         };
@@ -332,6 +338,11 @@ impl Project {
     /// entities `in_parts` every change [is in a part](Change::is_in_a_part). Gives back what
     /// must not have changed.
     pub fn check_changed(&mut self, changed: &[Was], in_parts: &BTreeSet<Place>) -> Vec<Broken> {
+        if changed.iter().any(|was| self.holds_others(was)) {
+            // What points at something that is in others can be far away from those.
+            self.check();
+            return self.never(changed);
+        }
         let mut near = near(self, changed);
         // Whoever has the file that they are in misses it, or does not any more.
         near.extend(changed.iter().filter_map(|(at, _)| Some(owner(*at)?.0)));
@@ -348,7 +359,31 @@ impl Project {
         cycle::look(self, Some((changed, &near)), &mut all);
         anchor::look(self, Some((changed, &near)), &mut all);
         self.set_broken(Breaks::of(all));
+        self.never(changed)
+    }
 
+    /// Whether it is different now what there is in a scene because of what is in others.
+    fn holds_others(&self, (at, was): &Was) -> bool {
+        match at {
+            Place::Entity(id) => {
+                let was = was.as_ref().and_then(|was| was.get("scenes")?.is.list());
+                let was = was.into_iter().flatten().filter_map(|one| one.is.text());
+                let is = self.entities.get(id).into_iter().flat_map(Entity::scenes);
+                let is: Vec<_> = is.map(|(_, id)| id.to_string()).collect();
+                !was.eq(is.iter().map(String::as_str))
+            }
+            Place::Placement(_, id) => {
+                let was = was.as_ref().and_then(|was| was.get("entity")?.is.text());
+                let was = was.and_then(EntityId::parse);
+                let is = self.placements.get(id).map(|(_, is)| is.entity);
+                was != is && [was, is].into_iter().flatten().any(|id| self.is_group(id))
+            }
+            _ => false,
+        }
+    }
+
+    /// What must not have changed.
+    fn never(&self, changed: &[Was]) -> Vec<Broken> {
         let mut never = Vec::new();
         pinned::look(self, changed, &mut never);
         locked_cut::look(self, changed, &mut never);

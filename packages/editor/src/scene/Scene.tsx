@@ -1,10 +1,10 @@
 import { LongList, useSame } from "@kopfkino/ui";
-import { memo, type ReactNode, useMemo, useRef } from "react";
+import { Fragment, memo, type ReactNode, useMemo, useRef } from "react";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { typedAt } from "../hangul.ts";
 import { shortcut } from "../keys.ts";
-import { byId, placementName } from "../names.ts";
+import { byId, insideOf, placementName } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import { brief, Numbers } from "../values/Numbers.tsx";
 import { ValueRows } from "../values/ValueRows.tsx";
@@ -29,6 +29,8 @@ type InsideProps = {
 type Props = InsideProps & {
   /** How far the shot was looked through for that. */
   looking: ReactNode;
+  /** What somebody went into to be here, from the outermost on. */
+  way: { placement: string; show: { show: string }; name: string }[];
   /** What is behind everything. */
   sky: ReactNode;
   /** What is wrong in the project. */
@@ -39,7 +41,9 @@ type Props = InsideProps & {
 /** What is in the scene that is on screen, and which scenes there are. */
 export function Scene(props: Props) {
   const { outline, scene, quiet, all, choose, folded, fold, run } = props;
-  const { problems, children, inShot, looking, sky } = props;
+  const { problems, children, inShot, looking, sky, way } = props;
+  // Those that something is made of are gone into, and nobody takes a shot in them.
+  const inOthers = useMemo(() => new Set(outline.entities.map(insideOf)), [outline.entities]);
   const now = outline.scenes.find(({ id }) => id === scene);
   return (
     <Panel is="scene" label="Scene">
@@ -50,6 +54,19 @@ export function Scene(props: Props) {
         </p>
       ))}
       {problems}
+      {way.length > 0 && (
+        <nav aria-label="What this is in">
+          {way.map(({ placement, show }, at) => (
+            <Fragment key={placement}>
+              <Do name="view.outside" given={{ steps: way.length - at }}>
+                {way[at - 1]?.name ?? nameOf(outline, show.show)}
+              </Do>{" "}
+              ▸{" "}
+            </Fragment>
+          ))}
+          {way.at(-1)?.name}
+        </nav>
+      )}
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && <ValueRows key={`${now.id} number`} kind="scene" of={{ id: now.id, scene: now }} />}
       <div>
@@ -112,16 +129,22 @@ export function Scene(props: Props) {
       )}
       <h2>Scenes</h2>
       <ul aria-label="Scenes">
-        {outline.scenes.map(({ id, number, name }) => (
-          <li key={id}>
-            {number} {name}
-          </li>
-        ))}
+        {outline.scenes
+          .filter(({ id }) => !inOthers.has(id))
+          .map(({ id, number, name }) => (
+            <li key={id}>
+              {number} {name}
+            </li>
+          ))}
       </ul>
       {children}
     </Panel>
   );
 }
+
+/** What was on screen before: a scene, or else a film. Without an id it is the chosen one. */
+const nameOf = ({ scenes, films }: Outline, id: string) =>
+  (byId(scenes, id) ?? byId(films, id) ?? films[0])?.name ?? "The film";
 
 /** There can be thousands, so they are only gone through when something about them is new. */
 const Inside = memo(function Inside(props: InsideProps) {

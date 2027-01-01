@@ -490,7 +490,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new entity.",
       name: "What it is called.",
       kind: "What it is from the start, as its part `main`. Without it the entity is empty, and `entity.attach` puts into it what somebody wants.",
-      body: "What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything.",
+      body: "What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `\"unit\":\"candela\"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. A group has a `scene`, and is all that stands in there.",
       category: "Where it is found in the library. Without one, what its kind says.",
     },
   },
@@ -515,6 +515,19 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       id: "The new entity.",
       entity: "The one that it becomes the same as.",
       name: "What the new one is called. Without it as the old one, with the next number.",
+    },
+  },
+  "entity.groupFrom": {
+    help: "Makes one entity of these, with all that goes along with them. They stand in a scene of its own from then on, and the entity stands where they stood, so that nothing looks different. It can be put anywhere and as often as one likes, and what is changed in that scene changes everywhere. It stands on the ground in the middle of them.",
+    args: {
+      id: "The new entity.",
+      placements: "What becomes one, all in one scene.",
+      name: "What it is called.",
+      inside: "The new scene in which they stand from now on.",
+      placement: "What stands where they stood.",
+      p: "Where that stands in the world, in meters. Without it where the ground is in the middle of them.",
+      t: "The moment of the scene at which they stand as they did. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
     },
   },
   "entity.mesh": {
@@ -1525,6 +1538,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       flip: "Makes it its own mirror image along this axis after that. Twice is as before.",
     },
   },
+  "placement.setInside": {
+    help: "Lets something in this one be different only here. Everywhere else it stays as it is.",
+    args: {
+      placement: "The one that is different.",
+      inside: "What in it, as it stands in the scene of that. When it is in others there, all of those come before it, from the outermost on.",
+      field: "Which field of that placement.",
+      value: "What it is here. `null` makes it the same as everywhere.",
+      seed: "Its id comes from this.",
+    },
+  },
   "placement.setLabel": {
     help: "Calls something in a scene differently from what it is made of, so that one of many has a name of its own.",
     args: {
@@ -1585,6 +1608,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       shot: "The shot that shows it, when that is not as in the scene.",
       t: "The moment of the scene.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "placement.ungroup": {
+    help: "Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. When it stands nowhere else, the entity and its scene are gone.",
+    args: {
+      placement: "What is taken apart.",
+      t: "The moment of the scene at which all stands as it did. Without one the beginning.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      seed: "The ids of all that is new come from this.",
     },
   },
   "placement.unpin": {
@@ -2452,6 +2484,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       pinned: "Whether what is pinned is in there. Without it it is.",
     },
   },
+  "view.inside": {
+    help: "Goes into something that is made of others, to see and change what is in it. What is changed there changes everywhere it stands.",
+    args: {
+      placement: "Into what: something in a scene, or else the entity.",
+      entity: "The entity, when it stands nowhere or nobody says where.",
+    },
+  },
   "view.landing": {
     help: "Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`.",
     args: {
@@ -2506,6 +2545,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Lists only what the shot on screen shows of its scene: what is seen in any of its frames, its own camera, and all light and sound.",
     args: {
       on: "Without it the other way round.",
+    },
+  },
+  "view.outside": {
+    help: "Goes out of it again, to where somebody was before.",
+    args: {
+      steps: "So many steps, when it is in others. Without it one.",
     },
   },
   "view.paths": {

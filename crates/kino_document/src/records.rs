@@ -83,6 +83,8 @@ record! {
     /// Only for whoever makes the film: it has a place and is in no picture. `form` is one of
     /// [`Body::FORMS`]. Without a color it is orange.
     PointBody { form: String = "cross".into(), color: Option<Json> = None, }
+    /// Everything that stands in this scene, as one thing. Its sky and its fog are not seen.
+    GroupBody { scene: SceneId, }
     /// In millimeters.
     CameraBody {
         sensor: [f64; 2] = [36.0, 20.25], lens: Value<f64> = Value::Fixed(35.0),
@@ -179,7 +181,7 @@ record! {
         release: Option<i64> = None => asleep, was: Option<EntityId> = None => asleep,
         states: Kept<String, Value<Json>> = Kept::default() => asleep,
         show: Show = Show::default(), clock: Clock = Clock::default(),
-        overrides: Vec<Override> = vec![] => asleep, moves: bool = false,
+        overrides: Vec<Override> = vec![], moves: bool = false,
     }
     /// Another placement that this one goes along with, or a part of it. Without `inheritScale`
     /// the size of that one moves this one, but does not stretch it.
@@ -413,6 +415,7 @@ pub enum Body {
     Stairs(ShapeBody<StairsSize>),
     Ramp(ShapeBody<RampSize>),
     Point(PointBody),
+    Group(GroupBody),
     Camera(CameraBody),
     Sun(SunLight),
     Bulb(BulbLight),
@@ -443,6 +446,7 @@ impl Field for Body {
             Self::Stairs(body) => body.write(),
             Self::Ramp(body) => body.write(),
             Self::Point(body) => body.write(),
+            Self::Group(body) => body.write(),
             Self::Camera(body) => body.write(),
             Self::Sun(body) => body.write(),
             Self::Bulb(body) => body.write(),
@@ -461,6 +465,7 @@ impl Field for Body {
             Self::Stairs(body) => body.inside(),
             Self::Ramp(body) => body.inside(),
             Self::Point(body) => body.inside(),
+            Self::Group(body) => body.inside(),
             Self::Camera(body) => body.inside(),
             Self::Sun(body) => body.inside(),
             Self::Bulb(body) => body.inside(),
@@ -481,6 +486,7 @@ impl Field for Body {
             ("shape stairs", ShapeBody::<StairsSize>::shape(to)),
             ("shape ramp", ShapeBody::<RampSize>::shape(to)),
             ("point", PointBody::shape(to)),
+            ("group", GroupBody::shape(to)),
             ("camera", CameraBody::shape(to)),
             ("light sun", SunLight::shape(to)),
             ("light point", BulbLight::shape(to)),
@@ -493,7 +499,7 @@ impl Field for Body {
     }
     #[cfg(test)]
     fn scramble(&mut self, random: &mut crate::tests::Random) {
-        *self = match random.below(15) {
+        *self = match random.below(16) {
             0 => Self::Box(random.any()),
             1 => Self::Ball(random.any()),
             2 => Self::Plane(random.any()),
@@ -508,6 +514,7 @@ impl Field for Body {
             11 => Self::Point(random.any()),
             12 => Self::Bulb(random.any()),
             13 => Self::Spot(random.any()),
+            14 => Self::Group(random.any()),
             _ => Self::Other(random.json()),
         };
     }
@@ -583,7 +590,7 @@ impl Body {
             Self::Capsule(is) => &is.origin,
             Self::Stairs(is) => &is.origin,
             Self::Ramp(is) => &is.origin,
-            Self::Point(_) | Self::Camera(_) => return None,
+            Self::Point(_) | Self::Camera(_) | Self::Group(_) => return None,
             Self::Sun(_) | Self::Bulb(_) | Self::Spot(_) => return None,
             Self::Drawing(_) | Self::Other(_) => return None,
         })
@@ -604,6 +611,7 @@ impl Body {
             Self::Bulb(is) => [is, &is.params],
             Self::Spot(is) => [is, &is.params],
             Self::Point(is) => [is, is],
+            Self::Group(is) => [is, is],
             Self::Camera(is) => [is, is],
             Self::Drawing(_) | Self::Other(_) => return None,
         };
@@ -689,7 +697,8 @@ impl Body {
                     Some(("params.soft", One(&is.soft))),
                 ])
             }
-            Self::Point(_) | Self::Drawing(_) | Self::Other(_) => some([None; 6]),
+            Self::Point(_) | Self::Group(_) => some([None; 6]),
+            Self::Drawing(_) | Self::Other(_) => some([None; 6]),
         }
     }
 
@@ -740,6 +749,8 @@ impl Body {
             ("shape", Some("stairs")) => Self::Stairs(made(json, notes)?),
             ("shape", Some("ramp")) => Self::Ramp(made(json, notes)?),
             ("point", _) => Self::Point(made(json, notes)?),
+            // Until a group had a scene nobody could make one, and what one wrote by hand stays.
+            ("group", _) if json.get("scene").is_some() => Self::Group(made(json, notes)?),
             ("camera", _) => Self::Camera(made(json, notes)?),
             ("light", Some("sun")) => Self::Sun(made(json, notes)?),
             ("light", Some("point")) => Self::Bulb(made(json, notes)?),

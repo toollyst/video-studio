@@ -667,7 +667,7 @@ export const TABLE = [
     args: [
       { name: "id", is: "a new en_…", needed: true },
       { name: "name", is: "a text", needed: true },
-      { name: "kind", is: "\"shape\" or \"point\" or \"camera\" or \"light\"", needed: false },
+      { name: "kind", is: "\"shape\" or \"point\" or \"camera\" or \"light\" or \"group\"", needed: false },
       { name: "body", is: "as in the example", needed: false },
       { name: "category", is: "\"person\" or \"vehicle\" or \"prop\" or \"background\" or \"light\" or \"camera\" or \"sound\" or \"title\" or \"point\"", needed: false },
     ],
@@ -705,6 +705,22 @@ export const TABLE = [
     ],
     when: ["engine", "entity"],
     example: "{\"id\":\"en_…\",\"entity\":\"en_…\"}",
+  },
+  {
+    name: "entity.groupFrom", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "하나로 묶기", en: "Make one of these" },
+    args: [
+      { name: "id", is: "a new en_…", needed: true },
+      { name: "placements", is: "a list, each pl_…", needed: true },
+      { name: "name", is: "a text", needed: true },
+      { name: "inside", is: "a new sc_…", needed: true },
+      { name: "placement", is: "a new pl_…", needed: true },
+      { name: "p", is: "a list of 3, each a number", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+    ],
+    when: ["engine", "placement", "here"],
+    example: "{\"id\":\"en_…\",\"placements\":[\"pl_…\"],\"name\":\"A\",\"inside\":\"sc_…\",\"placement\":\"pl_…\"}",
   },
   {
     name: "entity.mesh", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -2066,6 +2082,19 @@ export const TABLE = [
     example: "{\"placement\":\"pl_…\",\"s\":[2,2,2]}",
   },
   {
+    name: "placement.setInside", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "이 하나만 다르게", en: "Change only this one" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "inside", is: "a list, each pl_…", needed: true },
+      { name: "field", is: "\"show.picture\" or \"show.shadow\" or \"at.p\" or \"at.q\" or \"at.s\" or \"label\"", needed: true },
+      { name: "value", is: "as in the example", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "group"],
+    example: "{\"placement\":\"pl_…\",\"inside\":[\"pl_…\"],\"field\":\"show.picture\",\"value\":false,\"seed\":\"sd_…\"}",
+  },
+  {
     name: "placement.setLabel", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "하나만 이름 바꾸기", en: "Give one its own name" },
     args: [
@@ -2144,6 +2173,18 @@ export const TABLE = [
     ],
     when: ["engine", "placement"],
     example: "{\"placement\":\"pl_…\",\"t\":705600000}",
+  },
+  {
+    name: "placement.ungroup", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "묶음 풀기", en: "Take apart" },
+    args: [
+      { name: "placement", is: "pl_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "placement", "group"],
+    example: "{\"placement\":\"pl_…\",\"seed\":\"sd_…\"}",
   },
   {
     name: "placement.unpin", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2547,7 +2588,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/31\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/32\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.corners", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -3359,6 +3400,16 @@ export const TABLE = [
     example: "{\"film\":\"fi_…\",\"n\":0,\"box\":[0.2,0.2,0.6,0.5],\"size\":[960,540]}",
   },
   {
+    name: "view.inside", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "묶음 안으로", en: "Go into it" },
+    args: [
+      { name: "placement", is: "pl_…", needed: false },
+      { name: "entity", is: "en_…", needed: false },
+    ],
+    when: ["group"],
+    example: "{}",
+  },
+  {
     name: "view.landing", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "놓일 자리", en: "Where something would land" },
     args: [
@@ -3428,6 +3479,15 @@ export const TABLE = [
     ],
     when: ["filmSeen"],
     example: "{}",
+  },
+  {
+    name: "view.outside", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "묶음 밖으로", en: "Go out of it" },
+    args: [
+      { name: "steps", is: "a whole number from 1", needed: false },
+    ],
+    when: ["inside"],
+    example: "{\"steps\":2}",
   },
   {
     name: "view.paths", kind: "app", permission: "see", cost: "quick", cancel: false,

@@ -78,7 +78,7 @@ pub(crate) const DONE: Shape = Either(&[
 const LEFT: Shape = named!["Left":
     /// Whose it is.
     placement: Text,
-    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn", "keys", "marker"]),
+    what: Word(&["target", "value", "camera", "focus", "path", "parent", "ground", "turn", "keys", "marker", "clock", "motion", "place", "shot"]),
     /// For people.
     why: Text,
 ];
@@ -352,6 +352,8 @@ const BODY: Shape = Named(
             origin: ORIGIN,
         ]),
         Group(group![shape: Word(&["ramp"]), size: OrNull(&POINT), origin: ORIGIN]),
+        // All that stands in this scene.
+        Group(group![scene: Text]),
         Group(group![
             form: Text,
             /// `null` when nobody gave it one. Then it is orange.
@@ -548,6 +550,8 @@ const PLACEMENT: Shape = named!["PlacementRow":
     pinned: Yes,
     /// Whether pictures have it. What it is made of can change that with time.
     shown: Yes,
+    /// What of all that is in it is different only here, or `null`. See `placement.setInside`.
+    only: OrNull(&List(&Group(group![inside: List(&Text), field: Text, value: Any]))),
 ];
 
 pub(crate) const WHERE: Shape = named!["Where":

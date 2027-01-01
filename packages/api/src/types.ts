@@ -30,6 +30,7 @@ export type CommandName =
   | "entity.delete"
   | "entity.detach"
   | "entity.duplicate"
+  | "entity.groupFrom"
   | "entity.rename"
   | "entity.resetMaterial"
   | "entity.setBody"
@@ -95,11 +96,13 @@ export type CommandName =
   | "placement.reorder"
   | "placement.rotate"
   | "placement.scale"
+  | "placement.setInside"
   | "placement.setLabel"
   | "placement.setParent"
   | "placement.setShow"
   | "placement.toGround"
   | "placement.turnBy"
+  | "placement.ungroup"
   | "placement.unpin"
   | "project.rename"
   | "project.setCalc"
@@ -314,9 +317,11 @@ export type AppName =
   | "view.frame"
   | "view.full"
   | "view.hide"
+  | "view.inside"
   | "view.look"
   | "view.nextLens"
   | "view.onlyInShot"
+  | "view.outside"
   | "view.paths"
   | "view.quality"
   | "view.scene"
@@ -981,8 +986,8 @@ export type Args = {
     /** What it is called. */
     name: string;
     /** What it is from the start, as its part `main`. Without it the entity is empty, and `entity.attach` puts into it what somebody wants. */
-    kind?: "shape" | "point" | "camera" | "light" | null | undefined;
-    /** What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. */
+    kind?: "shape" | "point" | "camera" | "light" | "group" | null | undefined;
+    /** What that is made of, with its measures in meters. A shape needs one. `origin` says what of it is where it is put: its `middle`, or the `floor` that it stands on, which is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something else. The `length` of a capsule is the straight part between its two round ends. A point is only seen while a film is made, and is in no picture. A light is a `sun` of so many lux, a `point` that shines all around, or a `spot` with a `cone` of so many degrees, of which the part `soft` gets darker towards the edge. The `power` of those two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have a `temperature` in kelvins and the `color` of something in front of it, and without `shadows` its light goes through everything. A group has a `scene`, and is all that stands in there. */
     body?: unknown;
     /** Where it is found in the library. Without one, what its kind says. */
     category?: "person" | "vehicle" | "prop" | "background" | "light" | "camera" | "sound" | "title" | "point" | null | undefined;
@@ -1011,6 +1016,25 @@ export type Args = {
     entity: string;
     /** What the new one is called. Without it as the old one, with the next number. */
     name?: string | null | undefined;
+  };
+  /** Makes one entity of these, with all that goes along with them. They stand in a scene of its own from then on, and the entity stands where they stood, so that nothing looks different. It can be put anywhere and as often as one likes, and what is changed in that scene changes everywhere. It stands on the ground in the middle of them. */
+  "entity.groupFrom": {
+    /** The new entity. */
+    id: string;
+    /** What becomes one, all in one scene. */
+    placements: string[];
+    /** What it is called. */
+    name: string;
+    /** The new scene in which they stand from now on. */
+    inside: string;
+    /** What stands where they stood. */
+    placement: string;
+    /** Where that stands in the world, in meters. Without it where the ground is in the middle of them. */
+    p?: [number, number, number] | null | undefined;
+    /** The moment of the scene at which they stand as they did. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
   };
   /** What the shape of an entity is made of: how many points, faces and more there are, and how large it is before its scale. */
   "entity.mesh": {
@@ -2242,6 +2266,19 @@ export type Args = {
     /** Makes it its own mirror image along this axis after that. Twice is as before. */
     flip?: "x" | "y" | "z" | null | undefined;
   };
+  /** Lets something in this one be different only here. Everywhere else it stays as it is. */
+  "placement.setInside": {
+    /** The one that is different. */
+    placement: string;
+    /** What in it, as it stands in the scene of that. When it is in others there, all of those come before it, from the outermost on. */
+    inside: string[];
+    /** Which field of that placement. */
+    field: "show.picture" | "show.shadow" | "at.p" | "at.q" | "at.s" | "label";
+    /** What it is here. `null` makes it the same as everywhere. */
+    value?: unknown;
+    /** Its id comes from this. */
+    seed: string;
+  };
   /** Calls something in a scene differently from what it is made of, so that one of many has a name of its own. */
   "placement.setLabel": {
     /** What gets the name. */
@@ -2323,6 +2360,17 @@ export type Args = {
     t: number;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
+  };
+  /** Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. When it stands nowhere else, the entity and its scene are gone. */
+  "placement.ungroup": {
+    /** What is taken apart. */
+    placement: string;
+    /** The moment of the scene at which all stands as it did. Without one the beginning. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** The ids of all that is new come from this. */
+    seed: string;
   };
   /** Lets these go again. They are as they were when they were pinned. */
   "placement.unpin": {
@@ -3279,6 +3327,13 @@ export type Args = {
     /** Whether what is pinned is in there. Without it it is. */
     pinned?: boolean | null | undefined;
   };
+  /** Goes into something that is made of others, to see and change what is in it. What is changed there changes everywhere it stands. */
+  "view.inside": {
+    /** Into what: something in a scene, or else the entity. */
+    placement?: string | null | undefined;
+    /** The entity, when it stands nowhere or nobody says where. */
+    entity?: string | null | undefined;
+  };
   /** Where an entity comes to be when a hand lets go of it at a point of the picture. It stands on what looks up, has its back to a wall, and hangs from what looks down. Where nothing is it stands at the height 0, and in the sky it is as far away as what is in the middle of the picture. `placement.drop` puts it there with this `p`, `q` and `s`. */
   "view.landing": {
     /** What the hand holds. */
@@ -3385,6 +3440,11 @@ export type Args = {
   "view.onlyInShot": {
     /** Without it the other way round. */
     on?: boolean | null | undefined;
+  };
+  /** Goes out of it again, to where somebody was before. */
+  "view.outside": {
+    /** So many steps, when it is in others. Without it one. */
+    steps?: number | null | undefined;
   };
   /** Shows where everything goes over what is filmed too, or only what is chosen again. In the plan all of it is always seen, with a mark for every frame or every few. */
   "view.paths": {
@@ -3766,6 +3826,7 @@ export type Answers = {
   "entity.delete": Done | Refused;
   "entity.detach": Done | Refused;
   "entity.duplicate": Done | Refused;
+  "entity.groupFrom": Done | Refused;
   "entity.mesh": MeshCounts | Refused;
   "entity.rename": Done | Refused;
   "entity.resetMaterial": Done | Refused;
@@ -3896,12 +3957,14 @@ export type Answers = {
   "placement.reorder": Done | Refused;
   "placement.rotate": Done | Refused;
   "placement.scale": Done | Refused;
+  "placement.setInside": Done | Refused;
   "placement.setLabel": Done | Refused;
   "placement.setParent": Done | Refused;
   "placement.setShow": Done | Refused;
   "placement.toGround": Done | Refused;
   "placement.turnBy": Done | Refused;
   "placement.turning": Turning | Refused;
+  "placement.ungroup": Done | Refused;
   "placement.unpin": Done | Refused;
   "placement.vary": Record<string, never> | Refused;
   "plan.cut": Record<string, never> | Refused;
@@ -4028,11 +4091,13 @@ export type Answers = {
   "view.inBox": {
     placements: string[];
   } | Refused;
+  "view.inside": Record<string, never> | Refused;
   "view.landing": Landing | Refused;
   "view.look": Record<string, never> | Refused;
   "view.meter": Metered | Refused;
   "view.nextLens": Record<string, never> | Refused;
   "view.onlyInShot": Record<string, never> | Refused;
+  "view.outside": Record<string, never> | Refused;
   "view.paths": Record<string, never> | Refused;
   "view.pick": Picked | Refused;
   "view.plan": Sight | Refused;
@@ -4124,6 +4189,8 @@ export type Body = {
   shape: "ramp";
   size: Point | null;
   origin: "middle" | "floor";
+} | {
+  scene: string;
 } | {
   form: string;
   /** `null` when nobody gave it one. Then it is orange. */
@@ -4869,7 +4936,7 @@ export type Layers = {
 export type Left = {
   /** Whose it is. */
   placement: string;
-  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn" | "keys" | "marker";
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn" | "keys" | "marker" | "clock" | "motion" | "place" | "shot";
   /** For people. */
   why: string;
 };
@@ -5196,6 +5263,12 @@ export type PlacementRow = {
   pinned: boolean;
   /** Whether pictures have it. What it is made of can change that with time. */
   shown: boolean;
+  /** What of all that is in it is different only here, or `null`. See `placement.setInside`. */
+  only: {
+    inside: string[];
+    field: string;
+    value: unknown;
+  }[] | null;
 };
 
 export type PlayState = {

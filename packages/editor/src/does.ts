@@ -13,6 +13,7 @@ export type Given = Record<string, unknown>;
  */
 export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "camera.createFromView": [],
+  "entity.groupFrom": [],
   "history.undoThis": [],
   "marker.add": [],
   "motion.drawPath": [],
@@ -26,6 +27,7 @@ export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "placement.pinOthers": [],
   "placement.setShow": [],
   "placement.toGround": [],
+  "placement.ungroup": [],
   "placement.unpin": [],
   "shot.add": [],
   "shot.cutTo": ["camera"],
@@ -51,6 +53,8 @@ export const WHY: Record<When, string> = {
   joint: "Choose the place between two shots first",
   shape: "Only a shape has this",
   moves: "It does not move",
+  group: "Only something that is made of others has this",
+  inside: "This is not in anything else",
   here: "It is not in the scene on screen",
   anyScene: "There is no scene yet",
   stage: "There is no scene on screen",

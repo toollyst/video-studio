@@ -11,6 +11,7 @@ use kino_document::{PlacementId, Project, SceneId};
 use kino_frame::Thing;
 use kino_math::Time;
 
+use crate::all_in::Outer;
 use crate::kept::Kept;
 use crate::moves::moves_itself;
 use crate::order::{Grain, Order};
@@ -75,7 +76,11 @@ pub(crate) struct Stills {
     /// Those that move are to be calculated.
     pub part: Part,
     pub numbers: Arc<Vec<PlacementId>>,
+    /// What really stands in the scene instead of those: the same, or what has them in it.
+    pub outer: Outer,
     pub things: Arc<Vec<Thing>>,
+    /// The same with the numbers of `outer`.
+    pub seen_things: Arc<Vec<Thing>>,
     pub needs: Arc<StillNeeds>,
     /// All the rest that they give to a moment.
     pub seen: Given,
@@ -191,12 +196,19 @@ impl Stills {
         let ids = order.needs.iter().map(|(id, _)| *id);
         let numbers = was.map(|(was, _)| Arc::clone(&was.numbers));
         let numbers = numbers.filter(|was| was.iter().copied().eq(ids.clone()));
+        let numbers = numbers.unwrap_or_else(|| Arc::new(ids.collect()));
+        let same = was.filter(|(was, _)| Arc::ptr_eq(&was.numbers, &numbers));
+        let outer = same.map(|(was, _)| was.outer.clone());
+        let outer = outer.unwrap_or_else(|| kept.outer(&numbers));
+        let things = Arc::new(things);
         let here = (0..slots.len()).filter(|number| moves[*number]);
         Self {
             by_itself,
             part: Part::of(&order, slots, here.collect()),
-            numbers: numbers.unwrap_or_else(|| Arc::new(ids.collect())),
-            things: Arc::new(things),
+            numbers,
+            seen_things: outer.seen_kept(&things),
+            outer,
+            things,
             needs: Arc::new(std::mem::take(&mut seen.needs)),
             seen,
             far,

@@ -217,14 +217,18 @@ impl Kept {
         shutter: f64,
         camera: Option<PlacementId>,
     ) -> Option<FilmMoment> {
-        let mut is = self.evaluate_film(project, frames, n, shutter)?;
+        let (this, project) = self.all_in(project);
+        let mut is = this.evaluate_film(project, frames, n, shutter)?;
         let (_, shot) = project.shots.get(&is.shot)?;
+        let places = this.places.clone();
+        let meant = |scene, id| places.as_ref().map_or(id, |is| is.meant(scene, id));
         if let (Some(camera), Some(scene)) = (camera, scene_of(project, shot))
+            && let camera = meant(scene, camera)
             && is_camera_in(project, scene, camera).is_ok()
         {
             let finish = is.at.moment.finish;
             let at = later(shot, time_in_shot(frames.rate, is.k, shutter));
-            is.at = self.evaluate_opened(project, (Some(is.shot), scene), Some(camera).into(), at);
+            is.at = this.evaluate_opened(project, (Some(is.shot), scene), Some(camera).into(), at);
             is.at.moment.finish = finish;
             (is.scene, is.nothing) = (Some(scene), None);
         }
@@ -241,6 +245,7 @@ impl Kept {
         k: i64,
         shutter: f64,
     ) -> Option<FilmMoment> {
+        let (this, project) = self.all_in(project);
         let (film, shot) = project.shots.get(&id)?;
         let at = |k| scene_time(shot, time_in_shot(rate, k, shutter));
         let t = at(k);
@@ -248,7 +253,7 @@ impl Kept {
             .map(at)
             .contains(&t);
         let (nothing, scene, mut at) =
-            match shows(self, project, *film, shot, time_in_shot(rate, k, shutter)) {
+            match shows(this, project, *film, shot, time_in_shot(rate, k, shutter)) {
                 Ok((scene, at)) => (None, scene, at),
                 Err(why) => (Some(why), None, only(grey())),
             };

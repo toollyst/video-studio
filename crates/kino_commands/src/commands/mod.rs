@@ -23,6 +23,7 @@ mod fog;
 pub mod follow;
 pub(crate) mod gap;
 mod ground;
+mod group;
 mod hour;
 mod keys;
 mod layer;
@@ -70,7 +71,7 @@ macro_rules! files {
     };
 }
 files! {
-    film project entity camera aim expose focus hour fog gap corners look sky sky_photo plain_day scene set placement parent part ground line_up pin arrange copy motion facing turning spin keys move_keys layer merge rig follow clock pace points draw whole shot cut trim again audio marker data batch value
+    film project entity camera aim expose focus hour fog gap corners look sky sky_photo plain_day scene set placement parent part ground line_up pin arrange copy group motion facing turning spin keys move_keys layer merge rig follow clock pace points draw whole shot cut trim again audio marker data batch value
 }
 
 const _: () = all_different(ABOUT);

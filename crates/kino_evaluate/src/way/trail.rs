@@ -108,16 +108,20 @@ impl Kept {
         wants: &dyn Fn(PlacementId) -> bool,
         most: usize,
     ) -> &Trails {
-        let stills = self.stills(project, scene);
+        let (this, project) = self.all_in(project);
+        let places = this.places.clone();
+        // What stands in others has none of its own.
+        let stands = |id| places.as_ref().is_none_or(|is| is.inside(id).is_none());
+        let stills = this.stills(project, scene);
         let of = (project.number(), scene, rate, now);
-        let known = self.frames.filter(|(is, _)| *is == of);
+        let known = this.frames.filter(|(is, _)| *is == of);
         let frames = known.map_or_else(
             || Frames::of(project, scene, rate, now, stills.part.here.len()),
             |(_, frames)| frames,
         );
-        self.frames = Some((of, frames));
-        let known = self.trails.iter().position(|(of, ..)| *of == scene);
-        let known = known.map(|at| self.trails.swap_remove(at));
+        this.frames = Some((of, frames));
+        let known = this.trails.iter().position(|(of, ..)| *of == scene);
+        let known = known.map(|at| this.trails.swap_remove(at));
         let (_, was, changed) = known.unwrap_or((scene, Trails::default(), BTreeSet::new()));
         let was = Some(was).filter(|was| was.frames == Some(frames));
         let mut again = changed.clone();
@@ -133,11 +137,11 @@ impl Kept {
             let one = old.next_if(|(one, _)| *one == id);
             if let Some(one) = one.filter(|_| !again.contains(&id)) {
                 all.push(one);
-            } else if !wants(id) {
+            } else if !stands(id) || !wants(id) {
                 // Nobody knows where that goes.
             } else if left > 0 {
                 left -= frames.count;
-                all.push((id, self.trail(project, (scene, id), frames).map(Rc::new)));
+                all.push((id, this.trail(project, (scene, id), frames).map(Rc::new)));
             } else {
                 waiting += 1;
             }
@@ -147,8 +151,8 @@ impl Kept {
             all,
             waiting,
         };
-        self.trails.push((scene, trails, BTreeSet::new()));
-        &self.trails[self.trails.len() - 1].1
+        this.trails.push((scene, trails, BTreeSet::new()));
+        &this.trails[this.trails.len() - 1].1
     }
 
     fn trail(

@@ -174,6 +174,7 @@ const and = (name: string) => (page: Page) =>
   row(page, name).click({ modifiers: ["ControlOrMeta"] });
 const two = both(ball, and("Box"));
 const three = both(two, and("Floor"));
+const grouped = both(two, presses("Make one of these"));
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
@@ -347,6 +348,9 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.rotate": [box, types("turn y", "30"), ["0 30 0"]],
   "placement.scale": [box, types("size", "2"), ["2"]],
   "placement.duplicate": [ball, presses("Duplicate here")],
+  "entity.groupFrom": [two, presses("Make one of these")],
+  "placement.ungroup": [grouped, presses("Take apart")],
+  "placement.setInside": [grouped, presses("Hide it only here"), ["Box", "No"]],
   "placement.align": [two, presses("Middle y"), ["y", "middle"]],
   "placement.distribute": [three, clicks("[data-do='placement.distribute']", "gaps x"), ["x"]],
   "placement.turnBy": [ball, { by: 30, axis: "y", around: undefined, t: undefined }, ["30", "y"]],

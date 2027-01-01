@@ -151,7 +151,7 @@ fn all_the_time(kept: &mut Kept, project: &Project, scene: SceneId, places: &mut
 const MANY: usize = 8_000;
 
 /// The corners of the box around a thing.
-fn corners(is: &SceneMoment, thing: &Thing) -> impl Iterator<Item = [f64; 3]> {
+pub(crate) fn corners(is: &SceneMoment, thing: &Thing) -> impl Iterator<Item = [f64; 3]> {
     let ends = bounds_of(thing, is.shape(thing.mesh));
     (0..8).map(move |n| [0, 1, 2].map(|axis| f64::from(ends[n >> axis & 1][axis])))
 }

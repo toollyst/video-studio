@@ -7,6 +7,7 @@ use super::{Broken, Index, Rule, Was, field, motion, moves, placed, stands, way}
 use crate::change::{Place, Step};
 use crate::files::Project;
 use crate::id::PlacementId;
+use crate::links::scene_of;
 use crate::records::{Layer, Motion};
 use crate::scene_records::{Home, Row, Target};
 
@@ -88,7 +89,7 @@ impl Round<'_> {
                 for (at, _) in changed {
                     (self.grains)(*at, false, &mut start);
                 }
-                near.extend(all.iter().flat_map(|at| [*at, owner(*at)]));
+                near.extend(all.iter().flat_map(|at| [*at, owner(*at), home(*at)]));
             }
         }
         let old = |one: &Broken| one.rule == self.rule && one.goes_around();
@@ -134,6 +135,21 @@ fn owner(at: Place) -> Place {
     }
 }
 
+/// What holds this, when that can be in something else as a whole.
+fn home(at: Place) -> Place {
+    match at {
+        Place::Placement(scene, _) => Place::Scene(scene),
+        _ => owner(at),
+    }
+}
+
+/// The entity of a placement that has scenes in it.
+fn is_group(project: &Project, id: PlacementId) -> bool {
+    let is = project.placements.get(&id);
+    let entity = is.and_then(|(_, is)| project.entities.get(&is.entity));
+    entity.is_some_and(|entity| entity.scenes().next().is_some())
+}
+
 fn grains(project: &Project, at: Place, all: bool, to: &mut BTreeSet<Grain>) {
     let shows = match at {
         Place::Shot(_, id) => project.shots.get(&id).is_some_and(|(_, shot)| {
@@ -150,6 +166,11 @@ fn grains(project: &Project, at: Place, all: bool, to: &mut BTreeSet<Grain>) {
     // What a film shows is found from the film on.
     if shows && !(all && matches!(at, Place::Shot(..) | Place::Row(..))) {
         to.insert(Grain::of(owner(at)));
+    }
+    if let Place::Placement(scene, id) = at
+        && is_group(project, id)
+    {
+        to.insert(Grain::of(Place::Scene(scene)));
     }
     let at = stands(at);
     if let Place::Placement(..) | Place::Within(..) = at {
@@ -175,8 +196,10 @@ fn on(motion: Option<&Motion>) -> impl Iterator<Item = (Vec<Step>, &Layer)> {
 fn arrows(project: &Project, from: &Grain, holds: &mut Option<Holds>) -> Vec<Arrow> {
     match from.at {
         at if !project.has(at) => Vec::new(),
+        // Nobody has to look at everything for what has nothing in it.
+        Place::Entity(id) if project.within.is_empty() && !project.is_group(id) => Vec::new(),
         Place::Placement(..) | Place::Within(..) => stand(project, from),
-        Place::Entity(_) | Place::Film(_) => {
+        Place::Entity(_) | Place::Scene(_) | Place::Film(_) => {
             let holds = holds.get_or_insert_with(|| what_holds(project));
             let all = holds.get(&from.at).map_or(&[][..], Vec::as_slice);
             let all = all.iter().map(|(to, at, path, how)| Arrow {
@@ -309,8 +332,20 @@ fn stand(project: &Project, from: &Grain) -> Vec<Arrow> {
 fn what_holds(project: &Project) -> Holds {
     let mut all = Holds::new();
     let mut add = |to: Place, at: Place, path: Vec<Step>, how| {
-        all.entry(owner(at)).or_default().push((to, at, path, how));
+        all.entry(home(at)).or_default().push((to, at, path, how));
     };
+    for (id, entity) in &project.entities {
+        for (name, scene) in entity.scenes() {
+            let (to, at) = (Place::Scene(scene), Place::Entity(*id));
+            add(to, at, scene_of(name).to_vec(), "is made of");
+        }
+    }
+    for (id, (scene, is)) in &project.placements {
+        if is_group(project, *id) {
+            let (to, at) = (Place::Entity(is.entity), Place::Placement(*scene, *id));
+            add(to, at, vec![field("entity")], "has inside it");
+        }
+    }
     for (id, (group, is)) in &project.within {
         let (to, at) = (Place::Entity(is.entity), Place::Within(*group, *id));
         add(to, at, vec![field("entity")], "has inside it");

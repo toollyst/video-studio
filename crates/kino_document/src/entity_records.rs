@@ -305,7 +305,7 @@ impl Part {
     /// The name of the part that `body.` means where nobody says which one.
     pub const MAIN: &str = "main";
     /// The kinds that have a body which is understood here.
-    pub const BODIES: [&str; 5] = ["shape", "light", "camera", "point", "drawing"];
+    pub const BODIES: [&str; 6] = ["shape", "light", "camera", "point", "group", "drawing"];
     /// The kinds that are something by themselves, of which most cannot be shown yet.
     pub const KINDS: [&str; 14] = [
         "model",
@@ -376,6 +376,14 @@ impl Entity {
     pub fn camera(&self) -> Option<(&str, &CameraBody)> {
         self.bodies().find_map(|(name, part)| match &part.body {
             Body::Camera(body) if part.on => Some((name, body)),
+            _ => None,
+        })
+    }
+
+    /// The scenes that are in it, each with the name of the part that says so.
+    pub fn scenes(&self) -> impl Iterator<Item = (&str, SceneId)> {
+        self.bodies().filter_map(|(name, part)| match &part.body {
+            Body::Group(body) if part.on => Some((name, body.scene)),
             _ => None,
         })
     }

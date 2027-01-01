@@ -206,7 +206,15 @@ fn no_other_shot_changes_before_somebody_said_so() {
             assert_eq!(refused.unwrap_err().code, Code::SharedCamera);
             continue;
         };
-        refused.unwrap_or_else(|why| panic!("{name} {args}: {why:?}"));
+        if let Err(why) = refused {
+            // More or less time in the scene is never only for one shot.
+            let is_time = ["scene.insertTime", "scene.removeTime"];
+            assert!(
+                is_time.iter().any(|one| args.contains(one)),
+                "{name} {args}: {why:?}"
+            );
+            continue;
+        }
         alone += 1;
         let own = world.project.shots[&seen].1.camera.unwrap();
         assert!(

@@ -27,7 +27,7 @@ define! {
         name: Called,
         /// What it is from the start, as its part `main`. Without it the entity is empty, and
         /// `entity.attach` puts into it what somebody wants.
-        kind: Option<String> where ["shape", "point", "camera", "light"] => ["\"shape\""],
+        kind: Option<String> where ["shape", "point", "camera", "light", "group"] => ["\"shape\""],
         /// What that is made of, with its measures in meters. A shape needs one. `origin` says
         /// what of it is where it is put: its `middle`, or the `floor` that it stands on, which
         /// is what a cylinder, a cone, a capsule, stairs and a ramp do unless this says something
@@ -37,7 +37,8 @@ define! {
         /// degrees, of which the part `soft` gets darker towards the edge. The `power` of those
         /// two is in lumens, or with `"unit":"candela"` how bright their middle is. Each can have
         /// a `temperature` in kelvins and the `color` of something in front of it, and without
-        /// `shadows` its light goes through everything.
+        /// `shadows` its light goes through everything. A group has a `scene`, and is all that
+        /// stands in there.
         body: Option<Json> => [
             r#"{"shape":"box","origin":"floor","params":{"size":[1,2,3],"round":0.05}}"#,
             r#"{"shape":"ball","params":{"radius":0.5}}"#,
@@ -49,6 +50,7 @@ define! {
             r#"{"shape":"ramp"}"#,
             r#"{"form":"arrow","color":{"space":"srgb","v":[0,0.6,1]}}"#,
             r#"{"lens":50}"#,
+            r#"{"scene":"sc_01kdvdna02e008000000000002"}"#,
             r#"{"shape":"sun","params":{"power":50000}}"#,
             r#"{"shape":"point","params":{"power":800,"temperature":2700}}"#,
             r#"{"shape":"spot","params":{"power":3000,"cone":30,"soft":0.2}}"#,

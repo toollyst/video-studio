@@ -12,7 +12,7 @@ use crate::tests::World;
 use crate::tests::path::Moving;
 use crate::tests::random::Dice;
 
-fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
+pub fn between(dice: &mut Dice, from: f64, to: f64) -> f64 {
     from + (to - from) * dice.below(1 << 30) as f64 / f64::from(1 << 30)
 }
 
@@ -20,7 +20,7 @@ fn three(dice: &mut Dice, far: f64) -> [f64; 3] {
     [0; 3].map(|_| between(dice, -far, far))
 }
 
-fn moment(dice: &mut Dice) -> Time {
+pub fn moment(dice: &mut Dice) -> Time {
     Time::from_flicks(dice.below(4 * 48) as i64 * FLICKS_PER_SECOND / 48)
 }
 
@@ -49,7 +49,7 @@ fn other(a: Frame, b: Frame) -> f64 {
 }
 
 impl World {
-    fn go(&mut self, name: &str, args: &str) {
+    pub fn go(&mut self, name: &str, args: &str) {
         let done = self.run(name, args);
         done.unwrap_or_else(|why| panic!("{name} {args}: {why:?}"));
     }
@@ -66,7 +66,7 @@ impl World {
         self.go("placement.delete", &args);
     }
 
-    fn all(&self) -> Vec<PlacementId> {
+    pub fn all(&self) -> Vec<PlacementId> {
         let all = self.project.placements.keys();
         all.copied()
             .filter(|one| one.to_string() < id(1000))
@@ -125,7 +125,7 @@ fn path_of(world: &mut World, id: PlacementId) -> (&mut f64, &mut Vec<Point>) {
 
 /// So many of the box, some mirrored, and some with a path, looking anywhere. How fast that is
 /// passed is said at some points.
-fn many(dice: &mut Dice, count: usize) -> (World, SceneId) {
+pub fn many(dice: &mut Dice, count: usize) -> (World, SceneId) {
     let mut world = World::new();
     let scene = *world.project.scenes.keys().next().unwrap();
     let entity = *world.project.entities.keys().nth(1).unwrap();

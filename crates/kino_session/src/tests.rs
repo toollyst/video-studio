@@ -122,6 +122,8 @@ fn everything_and_back(seed: u64) {
             _ if name.ends_with("Clip") && rows.all(|id| !matches!(id, RowId::Sound(_))) => {
                 &["audio.addTrack", "audio.addClip", "audio.addClip"]
             }
+            // Nor anything that is made of others.
+            "placement.ungroup" | "placement.setInside" => &["entity.groupFrom"],
             _ => &[],
         };
         for first in first {

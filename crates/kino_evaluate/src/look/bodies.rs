@@ -155,7 +155,9 @@ pub(crate) fn all_of(
     let materials = own.map_or(&entity.materials, |own| &*own.materials);
     let (mut all, mut say) = (Few::default(), Vec::new());
     let mut whys = Vec::new();
-    for (name, part) in entity.bodies() {
+    // What is in a group stands by itself.
+    let all_parts = entity.bodies();
+    for (name, part) in all_parts.filter(|(_, part)| !matches!(part.body, Body::Group(_))) {
         let part = own.and_then(|own| own.part(name)).unwrap_or(part);
         let (within, is_on, why) = within(entity, own, name);
         if !is_on {

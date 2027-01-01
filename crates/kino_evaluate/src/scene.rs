@@ -341,9 +341,13 @@ impl Kept {
         through: impl Into<Through>,
         time: Time,
     ) -> SceneMoment {
-        let stills = self.stills(project, scene);
-        let standing = Standing::with(self, project, scene, &stills, time);
-        seen_through(&standing, &stills, through.into(), !self.no_light)
+        let (this, project) = self.all_in(project);
+        let through = this.meant(scene, through.into());
+        let stills = this.stills(project, scene);
+        let standing = Standing::with(this, project, scene, &stills, time);
+        let mut all = seen_through(&standing, &stills, through, !this.no_light);
+        this.as_one(project, &mut all);
+        all
     }
 
     /// See [`whereabouts`].
@@ -356,7 +360,8 @@ impl Kept {
         id: PlacementId,
         time: Time,
     ) -> Result<Whereabouts, String> {
-        self.stands(project, id, time).map(|is| is.whereabouts)
+        let (this, project) = self.all_in(project);
+        this.stands(project, id, time).map(|is| is.whereabouts)
     }
 
     /// See [`camera_at`].
@@ -370,9 +375,11 @@ impl Kept {
         id: PlacementId,
         time: Time,
     ) -> Result<Camera, String> {
+        let (this, project) = self.all_in(project);
+        let id = this.places.as_ref().map_or(id, |is| is.meant(scene, id));
         let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
         there.ok_or("this camera is not in the scene")?;
-        let stands = self.stands(project, id, time)?;
+        let stands = this.stands(project, id, time)?;
         let found = stands.all.iter().find_map(seen_by);
         Ok(found.ok_or("it is not a camera")?.0)
     }
@@ -388,9 +395,11 @@ impl Kept {
         id: PlacementId,
         time: Time,
     ) -> Result<View, String> {
+        let (this, project) = self.all_in(project);
+        let id = this.places.as_ref().map_or(id, |is| is.meant(scene, id));
         let there = project.placements.get(&id).filter(|(at, _)| *at == scene);
         there.ok_or("this camera is not in the scene")?;
-        let stands = self.stands(project, id, time)?;
+        let stands = this.stands(project, id, time)?;
         let found = stands.all.iter().find_map(seen_by);
         Ok(found.ok_or("it is not a camera")?.1)
     }
@@ -492,13 +501,13 @@ fn seen_through(
             .map(|scene| &scene.sky.plain)
             .filter(|is| **is != PlainDay::default())
             .cloned(),
-        numbers: Arc::clone(&stills.numbers),
+        numbers: Arc::clone(&stills.outer.ids),
         still: Arc::clone(&stills.needs),
         ..SceneMoment::default()
     };
     // Whoever looks at a shot takes the one of its film instead.
     all.moment.finish = chosen_finish(project, None);
-    all.moment.still = Arc::clone(&stills.things);
+    all.moment.still = Arc::clone(&stills.seen_things);
     // A camera never counts as standing still.
     let mut seen_from = None;
     let mut seen = Given::default();
@@ -512,7 +521,7 @@ fn seen_through(
         }
         seen.add(number, id, shown);
     }
-    all.moment.things = seen.things;
+    all.moment.things = stills.outer.seen(seen.things);
     (all.shapes, all.pictures) = (seen.needs.shapes, seen.needs.pictures);
     if let Some(photo) = &photo {
         let files = photo.seen.iter().chain([&photo.light]);
@@ -628,6 +637,7 @@ impl SceneMoment {
             self.moment.still = Arc::new(near);
         }
         kino_math::sort_by(&mut away, Ord::cmp);
+        away.dedup();
         for number in away {
             let id = self.numbers[number as usize];
             self.boxes.remove(&id);

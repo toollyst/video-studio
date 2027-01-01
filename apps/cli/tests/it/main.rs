@@ -686,7 +686,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/31\",")
+            .starts_with(b"{\n  \"format\": \"set/32\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

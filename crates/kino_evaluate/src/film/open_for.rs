@@ -154,8 +154,12 @@ impl Kept {
         n: i64,
         camera: Option<PlacementId>,
     ) -> Option<WholeFrame> {
-        let is = self.evaluate_film_by(project, frames, n, 0.0, camera)?;
-        let open = self.opens(project, &is, camera);
+        let (this, project) = self.all_in(project);
+        let is = this.evaluate_film_by(project, frames, n, 0.0, camera)?;
+        let scene = is.scene.unwrap_or_default();
+        let places = this.places.as_ref();
+        let camera = camera.map(|id| places.map_or(id, |is| is.meant(scene, id)));
+        let open = this.opens(project, &is, camera);
         Some(WholeFrame { is, open })
     }
 
@@ -211,13 +215,14 @@ impl Kept {
         [n, of]: [u32; 2],
     ) -> Option<SceneMoment> {
         let open = frame.open.as_ref().filter(|_| of > 1)?;
-        let is = self.part(project, frame, open, open.ends, [n, of])?;
+        let (this, project) = self.all_in(project);
+        let is = this.part(project, frame, open, open.ends, [n, of])?;
         if !open.leaps.any() {
             return Some(is);
         }
         // The same part of only the time that is left from the frame on.
         let left = open.ends.map(|end| end.max(0));
-        let then = self.part(project, frame, open, left, [n, of])?;
+        let then = this.part(project, frame, open, left, [n, of])?;
         Some(open.leaps.mixed(is, then))
     }
 

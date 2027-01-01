@@ -1,8 +1,8 @@
 === entities/en_00000000000000000000000001.json
-{"format":"entity/11","id":"en_00000000000000000000000001","name":"Box","order":"a0","category":"prop","forward":[-0,0,1.0],"pivot":[0,0,0],"scale":1e0,"cruise":null,"materials":{},"parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"box","origin":"middle","params":{"size":[1,1,1],"round":0,"roundSteps":4}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000001","name":"Box","order":"a0","category":"prop","forward":[-0,0,1.0],"pivot":[0,0,0],"scale":1e0,"cruise":null,"materials":{},"parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"box","origin":"middle","params":{"size":[1,1,1],"round":0,"roundSteps":4}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000001",
   "name": "Box",
   "order": "a0",
@@ -12,10 +12,10 @@
   }
 }
 === entities/en_00000000000000000000000002.json
-{"format":"entity/11","id":"en_00000000000000000000000002","name":"Ball","order":"a1","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"ball","params":{"radius":0.5,"around":64,"up":32}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000002","name":"Ball","order":"a1","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"ball","params":{"radius":0.5,"around":64,"up":32}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000002",
   "name": "Ball",
   "order": "a1",
@@ -25,10 +25,10 @@
   }
 }
 === entities/en_00000000000000000000000003.json
-{"format":"entity/11","id":"en_00000000000000000000000003","name":"Plane","order":"a2","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"plane","params":{"size":[1,1]}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000003","name":"Plane","order":"a2","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"plane","params":{"size":[1,1]}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000003",
   "name": "Plane",
   "order": "a2",
@@ -38,10 +38,10 @@
   }
 }
 === entities/en_00000000000000000000000004.json
-{"format":"entity/11","id":"en_00000000000000000000000004","name":"Camera","order":"a3","category":"camera","parts":{"main":{"name":"","kind":"camera","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"sensor":[36.0,20.25],"lens":35}}}}
+{"format":"entity/12","id":"en_00000000000000000000000004","name":"Camera","order":"a3","category":"camera","parts":{"main":{"name":"","kind":"camera","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"sensor":[36.0,20.25],"lens":35}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000004",
   "name": "Camera",
   "order": "a3",
@@ -49,10 +49,10 @@
   "parts": {"main":{"kind":"camera"}}
 }
 === entities/en_00000000000000000000000005.json
-{"format":"entity/11","id":"en_00000000000000000000000005","name":"Sun","order":"a4","category":"light","parts":{"main":{"name":"","kind":"light","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"sun","params":{"power":100000}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000005","name":"Sun","order":"a4","category":"light","parts":{"main":{"name":"","kind":"light","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"sun","params":{"power":100000}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000005",
   "name": "Sun",
   "order": "a4",
@@ -62,10 +62,10 @@
   }
 }
 === entities/en_00000000000000000000000006.json
-{"format":"entity/11","id":"en_00000000000000000000000006","name":"Cylinder","order":"a5","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"cylinder","params":{"radius":0.5,"height":1,"around":64}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000006","name":"Cylinder","order":"a5","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"cylinder","params":{"radius":0.5,"height":1,"around":64}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000006",
   "name": "Cylinder",
   "order": "a5",
@@ -75,10 +75,10 @@
   }
 }
 === entities/en_00000000000000000000000007.json
-{"format":"entity/11","id":"en_00000000000000000000000007","name":"Cone","order":"a6","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"cone","params":{"radius":0.5,"height":1,"around":64}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000007","name":"Cone","order":"a6","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"cone","params":{"radius":0.5,"height":1,"around":64}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000007",
   "name": "Cone",
   "order": "a6",
@@ -88,10 +88,10 @@
   }
 }
 === entities/en_00000000000000000000000008.json
-{"format":"entity/11","id":"en_00000000000000000000000008","name":"Capsule","order":"a7","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"capsule","params":{"radius":0.25,"length":0.5,"around":64,"up":16}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000008","name":"Capsule","order":"a7","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"capsule","params":{"radius":0.25,"length":0.5,"around":64,"up":16}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000008",
   "name": "Capsule",
   "order": "a7",
@@ -101,10 +101,10 @@
   }
 }
 === entities/en_00000000000000000000000009.json
-{"format":"entity/11","id":"en_00000000000000000000000009","name":"Stairs","order":"a8","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"stairs","params":{"size":[1,0.9,1.4],"steps":5}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000009","name":"Stairs","order":"a8","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"stairs","params":{"size":[1,0.9,1.4],"steps":5}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000009",
   "name": "Stairs",
   "order": "a8",
@@ -114,10 +114,10 @@
   }
 }
 === entities/en_00000000000000000000000010.json
-{"format":"entity/11","id":"en_00000000000000000000000010","name":"Ramp","order":"a9","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"ramp","params":{"size":[1,0.5,2]}}}}}
+{"format":"entity/12","id":"en_00000000000000000000000010","name":"Ramp","order":"a9","category":"prop","parts":{"main":{"name":"","kind":"shape","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"shape":"ramp","params":{"size":[1,0.5,2]}}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000010",
   "name": "Ramp",
   "order": "a9",
@@ -127,10 +127,10 @@
   }
 }
 === entities/en_00000000000000000000000011.json
-{"format":"entity/11","id":"en_00000000000000000000000011","name":"Point","order":"a10","category":"point","parts":{"main":{"name":"","kind":"point","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"form":"cross","color":null}}}}
+{"format":"entity/12","id":"en_00000000000000000000000011","name":"Point","order":"a10","category":"point","parts":{"main":{"name":"","kind":"point","parent":null,"at":{"p":[0,0,0],"q":[0,0,0,1],"s":[1,1,1]},"on":true,"material":"main","body":{"form":"cross","color":null}}}}
 --->
 {
-  "format": "entity/11",
+  "format": "entity/12",
   "id": "en_00000000000000000000000011",
   "name": "Point",
   "order": "a10",

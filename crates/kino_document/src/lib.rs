@@ -43,6 +43,7 @@ mod scene_records;
 mod shape;
 #[cfg(test)]
 mod tests;
+mod unfold;
 mod usual;
 mod value;
 mod world;
@@ -84,6 +85,7 @@ pub use scene_records::{
     Show, Sky, SkyPhoto, Stepped, StoryAt, StoryScene, SunWay, Surface, Target, Weather, Wind,
     Words, World, WorldAir, WorldExposure, WorldGround, WorldNight, WorldSun,
 };
+pub use unfold::{Inside, Places, Unfolded, put_in};
 pub use usual::{
     Ghosts, Given, Hand, Lamps, Playing, Shadow, Showing, Small, Undoing, Usual, Working,
 };

@@ -1098,6 +1098,23 @@ define! {
         size: Option<f64> => ["0.1"],
     }
 
+    /// Goes into something that is made of others, to see and change what is in it. What is
+    /// changed there changes everywhere it stands.
+    App "view.inside" -> NOTHING, See, Quick, ["묶음 안으로", "Go into it"] when ["group"],
+    GoInside {
+        /// Into what: something in a scene, or else the entity.
+        placement: Option<PlacementId>,
+        /// The entity, when it stands nowhere or nobody says where.
+        entity: Option<EntityId>,
+    }
+
+    /// Goes out of it again, to where somebody was before.
+    App "view.outside" -> NOTHING, See, Quick, ["묶음 밖으로", "Go out of it"] when ["inside"],
+    GoOutside {
+        /// So many steps, when it is in others. Without it one.
+        steps: Option<u32> => ["2"],
+    }
+
     /// Goes back to what was seen before somebody looked around.
     App "view.back" -> NOTHING, See, Quick, ["보던 곳으로", "Back to where you were"] when ["around"],
     LookBack {}

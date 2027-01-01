@@ -88,6 +88,14 @@ impl<const KIND: u16> Id<KIND> {
         Self(time << 80 | 7 << 76 | high << 64 | 2 << 62 | low)
     }
 
+    pub(crate) fn bits(self) -> u128 {
+        self.0
+    }
+
+    pub(crate) fn made_of(time: u128, random: u128) -> Self {
+        Self::of_parts(time, random)
+    }
+
     /// `None` when it is not an id of this kind.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {

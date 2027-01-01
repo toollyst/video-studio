@@ -1,0 +1,40 @@
+{
+  "format": "motion/13",
+  "placement": "pl_01kdvdna5ae00800000000005a",
+  "active": "tk_01kdvdna5be00800000000005b",
+  "takes": [
+    {
+      "id": "tk_01kdvdna5be00800000000005b",
+      "range": [0,16934400000],
+      "layers": [
+        {
+          "id": "ly_01kdvdna5ce00800000000005c",
+          "position": {
+            "path": {
+              "points": [
+                {"id":"pt_01kdvdna5ee00800000000005e","p":[0,1.5,226],"t":0,"arrive":"even","leave":"even"},
+                {"id":"pt_01kdvdna5de00800000000005d","p":[0,1.5,226],"t":10584000000,"arrive":"even","leave":"even"},
+                {"id":"pt_01kdvdna5he00800000000005h","p":[0,1.8,210],"t":16934400000,"arrive":"even","leave":"even"}
+              ]
+            }
+          },
+          "channels": [
+            {
+              "field": "body.lens",
+              "keys": [
+                {"t":0,"v":66}
+              ]
+            },
+            {
+              "field": "body.exposure.brighter",
+              "keys": [
+                {"t":10591056000,"v":-3},
+                {"t":15523200000,"v":-3.8,"anchor":{"to":"marker","of":"mk_01kdvdna60e008000000000060"}}
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

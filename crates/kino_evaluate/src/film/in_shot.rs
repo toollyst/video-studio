@@ -3,7 +3,9 @@
 //! Such a shot is calculated from a copy of its scene, and all that follows from that is kept
 //! apart. So whatever is in it, no other shot of the same moment can change.
 
-use kino_document::{Override, Place, PlacementId, Project, SceneId, Shot, ShotId};
+use std::rc::Rc;
+
+use kino_document::{Override, Place, PlacementId, Places, Project, SceneId, Shot, ShotId};
 use kino_math::Time;
 
 use crate::kept::Kept;
@@ -32,14 +34,14 @@ fn on(line: &Override) -> PlacementId {
 }
 
 impl InShot {
-    fn new(project: &Project, shot: &Shot, scene: SceneId) -> Self {
+    fn new(project: &Project, shot: &Shot, scene: SceneId, places: Option<Rc<Places>>) -> Self {
         let mut new = Self {
             shot: shot.id,
             scene,
             number: project.number(),
             lines: Vec::new(),
             is: project.for_shot(scene),
-            kept: Kept::default(),
+            kept: Kept::in_places(places),
             say: Vec::new(),
         };
         new.differs(project, shot);
@@ -126,12 +128,13 @@ impl Kept {
         project: &'a Project,
         shot: Option<ShotId>,
     ) -> (&'a mut Self, &'a Project) {
-        match self.shot_of(project, shot) {
-            true => match &mut self.shot {
+        let (this, project) = self.all_in(project);
+        match this.shot_of(project, shot) {
+            true => match &mut this.shot {
                 Some(own) => (&mut own.kept, &own.is),
                 None => unreachable!("it was made just now"),
             },
-            false => (self, project),
+            false => (this, project),
         }
     }
 
@@ -146,7 +149,12 @@ impl Kept {
             (own.shot, own.scene) == (shot.id, scene) && own.catch_up(project, shot)
         });
         if !is {
-            self.shot = Some(Box::new(InShot::new(project, shot, scene)));
+            self.shot = Some(Box::new(InShot::new(
+                project,
+                shot,
+                scene,
+                self.places.clone(),
+            )));
         }
         true
     }
@@ -160,7 +168,9 @@ impl Kept {
         through: impl Into<Through>,
     ) -> SceneMoment {
         let later = |by: Time| Time::from_flicks(time.flicks().saturating_add(by.flicks()));
-        self.evaluate_opened(project, (shot, scene), through.into(), later)
+        let (this, project) = self.all_in(project);
+        let through = this.meant(scene, through.into());
+        this.evaluate_opened(project, (shot, scene), through, later)
     }
 
     /// The same with what moves while the shutter is open. `at` is the moment of the scene that
@@ -204,7 +214,9 @@ impl Kept {
         let mut all = own.kept.evaluate_scene(&own.is, scene, through, time);
         // Its copy has no film.
         all.moment.finish = finish_in(project, None, shot);
-        all.left_out.extend(own.say.iter().cloned());
+        let outer = |id| self.places.as_ref().map_or(id, |is| is.outer(id));
+        let say = own.say.iter().map(|(id, why)| (outer(*id), why.clone()));
+        all.left_out.extend(say);
         all
     }
 }

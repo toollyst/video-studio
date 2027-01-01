@@ -230,6 +230,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | camera.setRig | V-04 looks at the moments, and an arm can have any length
 - | camera.setShake | as for camera.setRig
 - | data.delete | it only takes a record away
+- | entity.groupFrom | what goes in goes through the same limits as a path that is carried
 - | entity.delete | it only takes records away
 - | entity.detach | it only takes a part away, and what went along with it is where it was
 - | entity.duplicate | what it writes comes from the entity that was there
@@ -283,11 +284,13 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | placement.reorder | only its place in the list is written
 - | placement.scale | V-06 looks at "s"
 - | placement.growBy | it says itself how large and how small something can get, and V-06 looks at "s"
+- | placement.setInside | V-06 looks at "at.q" and "at.s" as if they were those of what is in there
 - | placement.setLabel | a name can be anything
 - | placement.setParent | what comes out goes through the same limits as a path that is carried
 - | placement.setShow | it only says yes or no
 - | placement.toGround | where it goes is a surface that is there, and it goes like placement.move
 - | placement.turnBy | an angle has the same limits as with placement.rotate
+- | placement.ungroup | what comes out goes through the same limits as a path that is carried
 - | placement.unpin | it only says yes or no
 - | project.rename | a name can be anything
 - | project.setCalc | a newer version can know more formulas

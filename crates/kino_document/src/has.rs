@@ -106,7 +106,11 @@ impl Project {
 
     fn moves(&self, at: Place) -> Option<bool> {
         Some(match at {
-            Place::Placement(_, id) => self.placements.get(&id)?.1.moves,
+            // In another scene it is another file.
+            Place::Placement(of, id) => {
+                let (stands, is) = self.placements.get(&id)?;
+                (*stands == of).then_some(is.moves)?
+            }
             Place::Within(_, id) => self.within.get(&id)?.1.moves,
             _ => return None,
         })

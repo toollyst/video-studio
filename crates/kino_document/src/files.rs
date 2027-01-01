@@ -64,9 +64,9 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 31,
+        "set" => 32,
         "motion" => 13,
-        "entity" => 11,
+        "entity" => 12,
         "placements" => 6,
         "scene" => 12,
         "project" => 5,
@@ -165,6 +165,8 @@ pub struct Project {
     pub formats: Formats,
     /// Whether it is only what one shot sees, see [`Project::for_shot`].
     pub(crate) is_for_shot: bool,
+    /// Whether all that is in others has a placement of its own in it.
+    pub(crate) is_unfolded: bool,
     /// What is taken where nobody says anything. Nothing of it is in a file.
     pub usual: Given,
 }

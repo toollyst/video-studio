@@ -544,6 +544,7 @@ impl Kept {
         layer: &Layer,
         time: Time,
     ) -> Result<Option<FollowNow>, String> {
+        let (this, project) = self.all_in(project);
         let now = layer.position.as_ref().filter(|_| tells(layer, "position"));
         let Some((scene, is)) = project.placements.get(&id) else {
             return Ok(None);
@@ -553,7 +554,7 @@ impl Kept {
             return Ok(None);
         };
         let look = |kept: &mut Self| followed(kept, project, (*scene, id), now.follow, time);
-        let (_, late) = self.until_known(project, look)?;
+        let (_, late) = this.until_known(project, look)?;
         let late = if now.follow.when == "early" {
             -late
         } else {

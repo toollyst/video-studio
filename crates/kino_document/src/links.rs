@@ -205,6 +205,9 @@ impl Project {
                     let path = [Step::Field("wearing"), Step::At(at), ENTITY];
                     to(Must, &path, Place::Entity(one.entity));
                 }
+                for (name, scene) in self.entities[&id].scenes() {
+                    to(Must, &scene_of(name), Place::Scene(scene));
+                }
             }
             Place::Shot(film, id) => {
                 let shot = &self.shots[&id].1;
@@ -297,6 +300,17 @@ const CONTENT: Step = Step::Field("content");
 const LOCATION: Step = Step::Field("location");
 const PLACEMENT: Step = Step::Field("placement");
 const STORY_SCENE: Step = Step::Field("storyScene");
+
+/// Where an entity says which scene is in this part of it.
+pub(crate) fn scene_of(part: &str) -> [Step; 4] {
+    let name = Step::Name(part.into());
+    [
+        Step::Field("parts"),
+        name,
+        Step::Field("body"),
+        Step::Field("scene"),
+    ]
+}
 
 /// What a placement points at besides that in which it stands.
 fn placed(

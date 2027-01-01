@@ -51,7 +51,17 @@ import {
 import { Value } from "./bridge/watch.ts";
 import { Do, type Doing, DoingContext } from "./Do.tsx";
 import type { Mine as Settled } from "./defaults/Panel.tsx";
-import { type Facts, fill, type Given, goesAlone, type Here, meant, whichOf, why } from "./does.ts";
+import {
+  type Facts,
+  fill,
+  type Given,
+  goesAlone,
+  type Here,
+  meant,
+  WHY,
+  whichOf,
+  why,
+} from "./does.ts";
 import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import type { Finding } from "./find/Find.tsx";
@@ -72,6 +82,8 @@ import {
   byId,
   camerasIn,
   chosenIn,
+  insideOf,
+  nextName,
   numbered,
   placementName,
   placementsOf,
@@ -150,6 +162,18 @@ type Free = {
   t: number;
 };
 
+/** Something that is made of others, on the way into it, and what was on screen before that. */
+type Into = {
+  /** The scene in it. */
+  scene: string;
+  name: string;
+  /** What was gone into. */
+  placement: string;
+  show: Show;
+  free: Free | undefined;
+  time: Time;
+};
+
 const NONE_SEEN: ReadonlySet<string> = new Set();
 /** What says which one of a project it is for, by its id. */
 const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
@@ -166,6 +190,8 @@ export function Editor() {
   /** The ids of what is chosen. The panels are about the first one. */
   const [all, setAll] = useState<string[]>([]);
   const [chosen = ""] = all;
+  /** What was gone into, from the outermost on. It counts while the last one is on screen. */
+  const [trip, setTrip] = useState<Into[]>([]);
   /** Those in a scene that hide what goes along with them. */
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   /** What the next press on the picture puts there: all of the above, or nothing. */
@@ -389,6 +415,7 @@ export function Editor() {
   const rate = seen.frames?.fps;
   const head = useEffectEvent(() => ({ n, t: rate ? startOf(n, rate) : 0 }));
   const isFree = free !== undefined && free.scene === sceneId;
+  const way = trip.at(-1)?.scene === sceneId ? trip : [];
   const shot = "shot" in look ? outline?.shots.find(({ id }) => id === look.shot) : undefined;
   /** What plays is always the film, and only a camera of the same scene can see the same. */
   const previewed =
@@ -775,8 +802,13 @@ export function Editor() {
   const atThisMoment = useSteady((command: Command): Command => {
     const { name, args } = command;
     const isTurn = name === "placement.turnBy" || name === "placement.growBy";
-    const isOne = isTurn || name === "placement.setParent" || name === "placement.delete";
+    const isOne =
+      isTurn ||
+      name === "placement.setParent" ||
+      name === "placement.delete" ||
+      name === "placement.ungroup";
     const isSome =
+      name === "entity.groupFrom" ||
       name === "placement.toGround" ||
       name === "placement.align" ||
       name === "placement.distribute" ||
@@ -856,7 +888,7 @@ export function Editor() {
         if (kept && !said.changed.length && !name.startsWith("drag.")) {
           refuse(`Nothing changed: ${kept.why}`, true);
         }
-        if (name === "placement.duplicate" || name === "drag.commit")
+        if (/^(placement\.(duplicate|ungroup)|drag\.commit)$/.test(name))
           changed.current = said.changed;
         return said;
       } catch (error) {
@@ -1288,6 +1320,7 @@ export function Editor() {
     ...{ looks, every, picked, paths, on, seenOn, bent, here, setHere, setPoints, itsAngles },
     ...{ changed, t: overTime.t, moment, atOnce, standStill, newTurn, startDrag },
     ...{ run, command, idle, refuse, choose, chooseAll, setByHand },
+    enter: (placement) => acts("view.inside", { placement }),
   });
   const adds = useAdding({
     ...{ running, outline, film: settings, seen, look, eye, inView, time, plan, moment, atOnce },
@@ -1403,6 +1436,28 @@ export function Editor() {
           : near;
       }, through ?? false),
     "view.fit": fitView,
+    "view.inside": ({ placement: one, entity: of }) => {
+      const placement = of ? undefined : byId(outline?.placements ?? [], one ?? picked[0]?.id);
+      const entity = byId(outline?.entities ?? [], of ?? placement?.entity ?? rows.entity?.id);
+      const scene = insideOf(entity);
+      if (!entity || !scene) return refused("badValue", WHY.group);
+      const from = { scene, name: entity.name, placement: placement?.id ?? entity.id };
+      setTrip([...way, { ...from, show, free, time: inScene(time) }]);
+      stop();
+      lookAt({ show: scene, camera: "" });
+      setTime(inScene);
+      choose("");
+    },
+    "view.outside": ({ steps }) => {
+      const to = way.at(-Math.max(1, steps ?? 1)) ?? way[0];
+      if (!to) return refused("badValue", WHY.inside);
+      stop();
+      lookAt(to.show);
+      setFree(to.free);
+      setTime(to.time);
+      setTrip(way.slice(0, way.indexOf(to)));
+      choose(to.placement);
+    },
     "view.back": () =>
       isFree ? lookBack(free) : refused("badValue", "nobody looked around in this scene"),
     "placement.hold": ({ entity }) =>
@@ -1558,6 +1613,8 @@ export function Editor() {
     joint: joint !== undefined && isJoined(),
     shape: rows.entity?.parts.some(({ kind }) => kind === "shape") === true,
     moves: rows.placement?.moves === true,
+    group: insideOf(rows.entity) !== undefined,
+    inside: way.length > 0,
     here: picked.length > 0 && says !== undefined,
     anyScene: scenes > 0,
     stage: inView !== undefined || (outline !== undefined && scenes === 0),
@@ -1641,6 +1698,13 @@ export function Editor() {
   /** The commands that need more than their name and what is given. */
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
     "camera.createFromView": adds.camera,
+    "entity.groupFrom": async ({ placements = picked.map(({ id }) => id), name, ...more }) => {
+      const names = outline?.entities.map(({ name }) => name) ?? [];
+      const args = { placements, name: name ?? nextName("Group", names), ...more };
+      const done = await command("entity.groupFrom", args);
+      if (done) choose(more.placement);
+      return done;
+    },
     "history.undoThis": undoThis,
     "marker.add": adds.marker,
     "scene.insertTime": ({ scene, ...more }) => {
@@ -1666,6 +1730,11 @@ export function Editor() {
       const goes = (id: string) => placementsOf(outline, [id]).some((one) => is.has(one.id));
       const is = new Set(placements);
       if (done) chooseAll(all.filter((id) => !goes(id)));
+      return done;
+    },
+    "placement.ungroup": async (args) => {
+      const done = await command("placement.ungroup", args);
+      if (done) hands.chooseNew(undefined);
       return done;
     },
     "placement.unpin": ({ placements }) => {
@@ -2160,6 +2229,7 @@ export function Editor() {
                 <Scene
                   outline={outline}
                   scene={listedScene}
+                  way={way}
                   quiet={quiet}
                   run={run}
                   all={all}
@@ -2422,7 +2492,8 @@ export function Editor() {
                   )}{" "}
                   <Do name="placement.pinOthers" aria-pressed={stillSet.length > 0}>
                     Pin all others
-                  </Do>
+                  </Do>{" "}
+                  <later.Grouped outline={outline} chosen={rows} />
                   {drawing && (
                     <later.Places count={drawing.count} path={paths[drawing.placement]} />
                   )}

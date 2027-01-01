@@ -1,11 +1,12 @@
 //! A set: what stands in a scene, as one file that can be put into any scene of any project.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::{
-    Calc, Change, Channel, Entity, EntityId, Field, Is, Json, Layer, Motion, Order, Place,
-    Placement, PlacementId, Project, SceneId, SeedId, Sky, Step, Value, is_id, number_of, own_ids,
-    raise, version_of,
+    Body, Calc, Change, Channel, Entity, EntityId, Field, Is, Json, Layer, Motion, Order, Place,
+    Placement, PlacementId, PointBody, Project, SceneId, SeedId, Sky, Step, Unfolded, Value, is_id,
+    number_of, own_ids, raise, version_of,
 };
 use kino_evaluate::{goes_somewhere, rig_shown};
 
@@ -31,16 +32,19 @@ pub struct Set {
 }
 
 /// Makes a set from a scene. The records are as they stand in the files of the project, with
-/// their ids. The same project always gives the same bytes.
+/// their ids. The same project always gives the same bytes. What stands in a group stands in the
+/// set itself, and the group is an empty thing that it goes along with.
 ///
 /// ```json
-/// {"format":"set/31", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
+/// {"format":"set/32", "name":"Blocks", "calc":{"path":1}, "sky":{"kind":"day"}, "camera":"pl_…",
 ///  "entities":[], "placements":[], "motions":[], "codes":{"cd_…":"…"}}
 /// ```
 ///
 /// # Errors
 /// When there is no such scene, or something in it points at what is not there.
 pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
+    let unfolded = project.has_groups().then(|| Unfolded::of(project));
+    let project = unfolded.as_ref().map_or(project, Unfolded::project);
     let there = project.scenes.get(&scene);
     let is = there.ok_or_else(|| format!("there is no scene {scene}"))?;
     let all = project.placements.values();
@@ -73,7 +77,9 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
             open.push(one.entity);
         }
     }
-    let mut entities: Vec<&Entity> = used.iter().map(|id| &project.entities[id]).collect();
+    let entities = used.iter().map(|id| empty(&project.entities[id]));
+    let entities: Vec<Cow<Entity>> = entities.collect();
+    let mut entities: Vec<&Entity> = entities.iter().map(AsRef::as_ref).collect();
     kino_math::sort_by(&mut entities, |a, b| {
         (&a.order, a.id).cmp(&(&b.order, b.id))
     });
@@ -121,6 +127,20 @@ pub fn set_of(project: &Project, scene: SceneId) -> Result<Set, String> {
     })
 }
 
+/// A group without what is in it.
+fn empty(entity: &Entity) -> Cow<'_, Entity> {
+    if entity.scenes().next().is_none() {
+        return Cow::Borrowed(entity);
+    }
+    let mut entity = entity.clone();
+    for part in entity.parts.values_mut() {
+        if matches!(part.body, Body::Group(_)) {
+            (part.kind, part.body) = ("point".into(), Body::Point(PointBody::default()));
+        }
+    }
+    Cow::Owned(entity)
+}
+
 fn list<T: Field>(all: &[&T]) -> Json {
     Is::List(all.iter().map(|one| one.write()).collect()).into()
 }
@@ -148,8 +168,8 @@ define! {
         scene: SceneId,
         /// The set, as `kino set` makes it.
         set: Json => [
-            r#"{"format":"set/31","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
-            r#"{"format":"set/31","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","category":"camera","forward":[0,0,-1],"parts":{"main":{"kind":"camera"}}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
+            r#"{"format":"set/32","sky":{"kind":"day"},"entities":[],"placements":[]}"#,
+            r#"{"format":"set/32","camera":"pl_00000000000000000000000001","entities":[{"id":"en_00000000000000000000000001","name":"C","order":"a0","category":"camera","forward":[0,0,-1],"parts":{"main":{"kind":"camera"}}}],"placements":[{"id":"pl_00000000000000000000000001","entity":"en_00000000000000000000000001","order":"a0","at":{"p":[1,2,3]}}],"motions":[{"placement":"pl_00000000000000000000000001","takes":[{"id":"tk_00000000000000000000000001","range":[0,9]}]}]}"#,
         ],
         /// All ids of what is new are made from this one.
         seed: SeedId = new,

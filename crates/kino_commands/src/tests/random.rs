@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use kino_document::{
     ANGLES, EntityId, FilmId, Is, Json, Kept, LayerId, MarkerId, Own, PLACES, Place, PlacementId,
-    PointId, Project, RowId, TrackId, Value,
+    PointId, Project, RowId, SceneId, TrackId, Value,
 };
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -76,6 +76,33 @@ fn inside(project: &Project, dice: &mut Dice, depth: u8) -> Option<(&'static str
     }
 }
 
+/// Something in a scene that is made of others.
+fn a_group(project: &Project, dice: &mut Dice) -> Option<(PlacementId, SceneId)> {
+    let groups = project.placements.iter().filter_map(|(id, (_, is))| {
+        let (_, scene) = project.entities.get(&is.entity)?.scenes().next()?;
+        Some((*id, scene))
+    });
+    dice.pick(&groups.collect::<Vec<_>>())
+}
+
+/// Something that is in something else, and how it is different only in one of those.
+fn only_here(project: &Project, dice: &mut Dice) -> Option<String> {
+    let (placement, scene) = a_group(project, dice)?;
+    let inside = project.placements.iter();
+    let inside = inside.filter(|(_, (at, _))| *at == scene);
+    let one = dice.pick(&inside.map(|(id, _)| *id).collect::<Vec<_>>())?;
+    let (field, value) = dice.pick(&[
+        ("show.picture", "false"),
+        ("at.p", "[1,2,3]"),
+        ("at.s", "[2,1,1]"),
+        ("label", "null"),
+    ])?;
+    let seed = dice.id("sd");
+    Some(format!(
+        r#"{{"placement":"{placement}","inside":["{one}"],"field":"{field}","value":{value},"seed":{seed}}}"#
+    ))
+}
+
 /// Arguments for this one. Nothing when it needs something the project does not have.
 pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> Option<String> {
     if of.name == "layer.mergeDown" {
@@ -98,6 +125,19 @@ pub fn some_args(of: &About, project: &Project, dice: &mut Dice, depth: u8) -> O
         let all: Vec<_> = all.collect();
         let (entity, part) = dice.pick(&all)?;
         return Some(format!(r#"{{"entity":"{entity}","part":"{part}"}}"#));
+    }
+    if of.name == "placement.ungroup"
+        && dice.below(8) > 0
+        && let Some((id, _)) = a_group(project, dice)
+    {
+        let seed = dice.id("sd");
+        return Some(format!(r#"{{"placement":"{id}","seed":{seed}}}"#));
+    }
+    if of.name == "placement.setInside"
+        && dice.below(8) > 0
+        && let Some(args) = only_here(project, dice)
+    {
+        return Some(args);
     }
     if of.name == "scene.deleteHour" && dice.below(4) > 0 {
         // Only what is there can be taken out.

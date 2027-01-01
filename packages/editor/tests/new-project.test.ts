@@ -106,6 +106,7 @@ function newProject(sky: "day" | "color"): Outline {
       follows: false,
       rig: false,
       pinned: false,
+      only: null,
       shown: true,
     };
     return { id: PLACED[id] ?? `pl_${id}`, order: id, entity: id, ...at };

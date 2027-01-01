@@ -72,6 +72,7 @@ impl Project {
             entities: self.entities.clone(),
             broken: self.broken.clone(),
             is_for_shot: true,
+            is_unfolded: self.is_unfolded,
             usual: self.usual.clone(),
             ..Self::default()
         };

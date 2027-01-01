@@ -150,7 +150,8 @@ impl Kept {
         id: PlacementId,
         time: Time,
     ) -> Result<Frame, String> {
-        self.only(project, id, time, |all, number| {
+        let (this, project) = self.all_in(project);
+        this.only(project, id, time, |all, number| {
             let turned = all.all[number].turned.as_ref();
             turned.map(|is| is.frame).map_err(Clone::clone)
         })
@@ -213,7 +214,8 @@ impl Kept {
         id: PlacementId,
         time: Time,
     ) -> Result<Rests, String> {
-        self.until_known(project, |kept| kept.rests(project, id, time))
+        let (this, project) = self.all_in(project);
+        this.until_known(project, |kept| kept.rests(project, id, time))
     }
 
     fn rests(&mut self, project: &Project, id: PlacementId, time: Time) -> Result<Rests, String> {
@@ -269,6 +271,7 @@ impl Kept {
         (id, into): (PlacementId, Option<LayerId>),
         time: Time,
     ) -> Result<RigNow, String> {
+        let (this, project) = self.all_in(project);
         let (scene, _) = project.placements.get(&id).ok_or("it is not there")?;
         let order = Order::up_to(project, *scene, id);
         let number = order.number(id).ok_or("it is not there")?;
@@ -287,7 +290,7 @@ impl Kept {
                 found
             };
             let (of, order) = ((project, *scene), (&order, &part));
-            let all = Standing::new(self, of, order, time, &mut found);
+            let all = Standing::new(this, of, order, time, &mut found);
             let stands = all.stands(number)?;
             let camera = stands.all.iter().find_map(|one| match one.what {
                 What::Camera(camera) => Some(camera),

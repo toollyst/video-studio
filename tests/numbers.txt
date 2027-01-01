@@ -44,6 +44,7 @@ crates/kino_document/src/old/* | * | agreement | what older files of projects me
 crates/kino_document/src/openpbr.rs | * | agreement | OpenPBR
 crates/kino_document/src/records.rs | FAR | precision | angles are not exact enough beyond that
 crates/kino_document/src/records.rs | KNOWN | agreement | which formulas for colors the files of a project can name
+crates/kino_document/src/unfold.rs | DEEP | budget | how many things can be in each other, so that one that is in itself ends
 crates/kino_document/src/rules/mod.rs | FAR | precision | lengths are not exact enough beyond that
 crates/kino_document/src/rules/mod.rs | MOMENT | agreement | two moments of a path are a millisecond apart
 crates/kino_document/src/rules/range.rs | RANGES | precision | where the formulas of a grade hold, and nothing is more than a picture can hold

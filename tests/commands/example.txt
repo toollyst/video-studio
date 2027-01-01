@@ -50,10 +50,10 @@ placement.drop {"scene":"$plain","entity":"$stone","p":[-10.747,-0.4,168.892],"q
 placement.drop {"scene":"$plain","entity":"$stone","p":[10.401,-0.4,172.748],"q":[-0.01533,0.10004,-0.00056,0.99487],"s":[2.58,9.066,1.518]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[-12.084,-0.4,149.938],"q":[-0.01082,-0.10083,-0.01284,0.99476],"s":[2.564,9.103,1.806]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[11.271,-0.4,150.208],"q":[-0.02461,0.07196,-0.02076,0.99689],"s":[2.159,7.762,1.558]}
-placement.drop {"scene":"$plain","entity":"$stone","p":[-12.057,-0.4,133.144],"q":[0.00801,-0.09352,-0.0048,0.99557],"s":[1.813,10.262,1.416]}
-placement.drop {"scene":"$plain","entity":"$stone","p":[12.265,-0.4,137.826],"q":[0.02062,-0.07046,-0.00594,0.99728],"s":[2.454,10.512,1.713]}
-placement.drop {"scene":"$plain","entity":"$stone","p":[-12.906,-0.4,115.102],"q":[-0.01342,0.06642,-0.01107,0.99764],"s":[1.896,11.963,1.259]}
-placement.drop {"scene":"$plain","entity":"$stone","p":[12.942,-0.4,115.041],"q":[0.0054,-0.03133,-0.0031,0.99949],"s":[2.559,10.54,1.587]}
+stone_one = placement.drop {"scene":"$plain","entity":"$stone","p":[-12.057,-0.4,133.144],"q":[0.00801,-0.09352,-0.0048,0.99557],"s":[1.813,10.262,1.416]}
+stone_two = placement.drop {"scene":"$plain","entity":"$stone","p":[12.265,-0.4,137.826],"q":[0.02062,-0.07046,-0.00594,0.99728],"s":[2.454,10.512,1.713]}
+stone_three = placement.drop {"scene":"$plain","entity":"$stone","p":[-12.906,-0.4,115.102],"q":[-0.01342,0.06642,-0.01107,0.99764],"s":[1.896,11.963,1.259]}
+stone_four = placement.drop {"scene":"$plain","entity":"$stone","p":[12.942,-0.4,115.041],"q":[0.0054,-0.03133,-0.0031,0.99949],"s":[2.559,10.54,1.587]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[-13.619,-0.4,100.447],"q":[-0.0158,0.09999,0.02387,0.99458],"s":[1.849,12.333,1.352]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[13.636,-0.4,101.437],"q":[0.02414,0.09305,0.005,0.99536],"s":[2.021,12.591,1.283]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[-14.436,-0.4,79.732],"q":[0.00935,-0.05957,0.02319,0.99791],"s":[2.196,13.469,1.435]}
@@ -64,6 +64,11 @@ placement.drop {"scene":"$plain","entity":"$stone","p":[-15.671,-0.4,45.342],"q"
 placement.drop {"scene":"$plain","entity":"$stone","p":[16.033,-0.4,47.393],"q":[0.02567,-0.10364,0.00591,0.99427],"s":[2.337,14.257,1.92]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[-17.352,-0.4,31.423],"q":[0.02124,-0.03646,0.0137,0.99902],"s":[2.501,14.963,1.897]}
 placement.drop {"scene":"$plain","entity":"$stone","p":[17.436,-0.4,29.503],"q":[0.00356,0.03056,-0.00833,0.99949],"s":[2.183,15.267,1.687]}
+# Four of them become one thing, which stands twice more out in the plain. What is changed in it
+# changes everywhere.
+four = entity.groupFrom {"name":"Four stones","placements":["$stone_one","$stone_two","$stone_three","$stone_four"],"t":0}
+placement.drop {"scene":"$plain","entity":"$four","p":[-62,0,96],"q":[0,0.25882,0,0.96593],"s":[1.2,1.2,1.2]}
+placement.drop {"scene":"$plain","entity":"$four","p":[74,0,70],"q":[0,-0.34202,0,0.93969],"s":[1.5,1.5,1.5]}
 # The gate: one ring out of many parts, three times one in the other.
 ring = entity.create {"name":"Ring","category":"prop"}
 entity.attach {"entity":"$ring","kind":"shape","part":"seg01","body":{"shape":"box","params":{"size":[3.6,4.952,3.8],"round":0.08}},"p":[26,0,0],"e":[0,0,0],"material":"metal"}

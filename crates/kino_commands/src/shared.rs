@@ -213,8 +213,9 @@ pub fn run_asked(work: &mut Work, envelope: &Envelope) -> Done {
     let did = |work: &mut Work, args: &Json| run(work, &envelope.name, args.clone());
     work.cameras = Some(Vec::new());
     did(work, &envelope.args)?;
-    // Nothing is left to choose when the camera was meant.
-    if envelope.scope == Some(Scope::All) || envelope.name == "camera.forkForShot" {
+    // Nothing is left to choose when the camera was meant, or the time of all that is in the scene.
+    let all = ["camera.forkForShot", "scene.insertTime", "scene.removeTime"];
+    if envelope.scope == Some(Scope::All) || all.contains(&&*envelope.name) {
         return Ok(());
     }
     let Some(shared) = shared(work) else {

@@ -19,7 +19,7 @@ import type {
   Point,
 } from "../bridge/messages.ts";
 import type { Given } from "../does.ts";
-import { byId, chosenIn, hasSize, placementsOf } from "../names.ts";
+import { byId, chosenIn, hasSize, insideOf, placementsOf } from "../names.ts";
 import type { Cells } from "../values/cells.ts";
 import type { Keys, Pressed, Presses } from "../view/Picture.tsx";
 import type { useSettings } from "../view/useSettings.ts";
@@ -80,6 +80,8 @@ type Needs = {
   choose: (id: string, more?: boolean) => void;
   chooseAll: (ids: string[]) => void;
   setByHand: (is: ByHand) => void;
+  /** Goes into something that is made of others. */
+  enter: (placement: string) => void;
 };
 
 /** What a hand does with the picture: it takes hold of things, moves, turns and copies them. */
@@ -87,7 +89,7 @@ export function useHands(needs: Needs) {
   const { running, outline, look, playing, drawing, later, through, layer, looks } = needs;
   const { every, picked, paths, on, seenOn, bent, here, setHere, setPoints, itsAngles } = needs;
   const { changed, moment, atOnce, standStill, newTurn, startDrag } = needs;
-  const { run, command, idle, refuse, choose, chooseAll, setByHand } = needs;
+  const { run, command, idle, refuse, choose, chooseAll, setByHand, enter } = needs;
   const { precise, asOne, snapping } = looks;
   /** What was made once more last, and of what. */
   const copied = useRef<{ from: string[]; made: string[] } | undefined>(undefined);
@@ -309,10 +311,13 @@ export function useHands(needs: Needs) {
 
   /** Chooses what there is once more now. `from` is what it is a copy of. */
   function chooseNew(from: string[] | undefined) {
-    const rows = changed.current.flatMap((one) => (one.list === "placements" ? [one.row] : []));
-    const is = new Set(rows.map((row) => row?.id));
+    const rows = changed.current.flatMap((one) =>
+      one.list === "placements" && one.row ? [one.row] : [],
+    );
+    const is = new Set(rows.map(({ id }) => id));
     // What goes along with another new one is only a part of that.
-    const made = rows.flatMap((row) => (row && !is.has(row.parent?.placement) ? [row.id] : []));
+    const isPart = ({ parent }: (typeof rows)[number]) => parent && is.has(parent.placement);
+    const made = [...new Set(rows.flatMap((row) => (isPart(row) ? [] : [row.id])))];
     if (made.length === 0) return;
     copied.current = from && { from, made };
     chooseAll(made);
@@ -360,6 +365,8 @@ export function useHands(needs: Needs) {
   }
   const parentOf = (id: string) => outline && byId(outline.placements, id)?.parent?.placement;
 
+  const isGroup = (id: string) => insideOf(chosenIn(outline, id).entity) !== undefined;
+
   /** The chosen point of a path, when the arrows are at that. */
   function pointOf({ handle }: Touched): Held | undefined {
     const { on } = newest.current;
@@ -385,7 +392,9 @@ export function useHands(needs: Needs) {
       }
       // One press on a line could be the first of two, and must not choose something else.
       if (held) return;
-      // The first of two already chose something.
+      // The first of two already chose something. Both together go into what is made of others.
+      const [first] = touched.hits;
+      if (twice && first && !more && isGroup(first.placement)) return enter(first.placement);
       if (twice) return;
       const ids = [...new Set(touched.hits.map(({ placement }) => placement))];
       // Another press at the same place takes what is behind, and after the last the first. When
@@ -434,6 +443,6 @@ export function useHands(needs: Needs) {
   const arrows = arrowsAt();
   return {
     ...{ arrows, spins: spinsAt(arrows), met, aim },
-    ...{ touch: touchAt, press: pressAt, grab, duplicate },
+    ...{ touch: touchAt, press: pressAt, grab, duplicate, chooseNew },
   };
 }

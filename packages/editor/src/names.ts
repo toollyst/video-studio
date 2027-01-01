@@ -28,6 +28,10 @@ export function placementName(outline: Outline, id: string | null | undefined): 
   return placement?.label ?? byId(outline.entities, placement?.entity)?.name ?? "";
 }
 
+/** The scene in which everything stands that this entity is made of, when it is a group. */
+export const insideOf = (entity: Lists["entities"][number] | undefined): string | undefined =>
+  entity?.parts.flatMap(({ body }) => (body && "scene" in body ? [body.scene] : []))[0];
+
 /**
  * What stands for the chosen id: an entity with everywhere it is, or a placement with its
  * entity. Nothing when it is not in the project (any more).

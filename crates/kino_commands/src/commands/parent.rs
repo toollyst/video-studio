@@ -47,7 +47,7 @@ define! {
     }
 }
 
-fn set_parent(work: &mut Work, args: SetParent) -> Done {
+pub(super) fn set_parent(work: &mut Work, args: SetParent) -> Done {
     let id = args.placement;
     let (scene, is) = work.placement(id)?;
     let (at, was) = (Place::Placement(*scene, id), is.parent.clone());

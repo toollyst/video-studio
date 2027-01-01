@@ -83,19 +83,20 @@ impl Kept {
         id: PlacementId,
         into: Option<LayerId>,
     ) -> Rc<Trace> {
-        self.catch_up(project);
-        let at = match self.traces.binary_search_by_key(&(id, into), |is| is.0) {
-            Ok(at) => return Rc::clone(&self.traces[at].1),
+        let (this, project) = self.all_in(project);
+        this.catch_up(project);
+        let at = match this.traces.binary_search_by_key(&(id, into), |is| is.0) {
+            Ok(at) => return Rc::clone(&this.traces[at].1),
             Err(at) => at,
         };
         let way = way_of(project, id, into);
-        let away = self.away(project, (id, into), &way);
+        let away = this.away(project, (id, into), &way);
         let mut line = way.line();
         for (p, away) in line.iter_mut().zip(&away) {
             *p = add(*p, *away);
         }
         let trace = Rc::new(Trace { way, line, away });
-        self.traces.insert(at, ((id, into), Rc::clone(&trace)));
+        this.traces.insert(at, ((id, into), Rc::clone(&trace)));
         trace
     }
 

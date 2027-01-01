@@ -1,8 +1,8 @@
 {
-  "format": "entity/11",
-  "id": "en_01kdvdna3qe00800000000003q",
+  "format": "entity/12",
+  "id": "en_01kdvdna3we00800000000003w",
   "name": "Camera",
-  "order": "a9",
+  "order": "aA",
   "category": "camera",
   "forward": [0,0,-1],
   "parts": {

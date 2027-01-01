@@ -1,8 +1,8 @@
 {
-  "format": "entity/11",
-  "id": "en_01kdvdna1qe00800000000001q",
+  "format": "entity/12",
+  "id": "en_01kdvdna1we00800000000001w",
   "name": "Traveller",
-  "order": "a5",
+  "order": "a6",
   "category": "person",
   "materials": {
     "flame": {

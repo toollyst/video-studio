@@ -8,13 +8,13 @@
   "grade": {"bright":0.6,"contrast":1.45,"middle":0.4},
   "audio": {
     "buses": [
-      {"id":"bu_01kdvdna5ze00800000000005z","kind":"master"},
-      {"id":"bu_01kdvdna5ye00800000000005y","kind":"music","to":"bu_01kdvdna5ze00800000000005z"},
-      {"id":"bu_01kdvdna62e008000000000062","kind":"effects","to":"bu_01kdvdna5ze00800000000005z"}
+      {"id":"bu_01kdvdna64e008000000000064","kind":"master"},
+      {"id":"bu_01kdvdna63e008000000000063","kind":"music","to":"bu_01kdvdna64e008000000000064"},
+      {"id":"bu_01kdvdna67e008000000000067","kind":"effects","to":"bu_01kdvdna64e008000000000064"}
     ],
     "tracks": [
-      {"id":"tr_01kdvdna5xe00800000000005x","name":"Music","bus":"bu_01kdvdna5ye00800000000005y","order":"a0"},
-      {"id":"tr_01kdvdna61e008000000000061","name":"Effects","bus":"bu_01kdvdna62e008000000000062","order":"a1"}
+      {"id":"tr_01kdvdna62e008000000000062","name":"Music","bus":"bu_01kdvdna63e008000000000063","order":"a0"},
+      {"id":"tr_01kdvdna66e008000000000066","name":"Effects","bus":"bu_01kdvdna67e008000000000067","order":"a1"}
     ]
   },
   "has": ["audio","markers","shots"]
