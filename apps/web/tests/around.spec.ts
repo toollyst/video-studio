@@ -173,11 +173,13 @@ for (const how of ["shot", "time"] as const) {
       page,
     }) => {
       await page.goto("/");
+      await expect(page.getByLabel("Open a project folder")).toBeEnabled();
       await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
       const time = field(page, "Timecode");
-      const shots = page.getByRole("list", { name: "Shots" }).getByRole("button");
+      const shots = page.getByRole("group", { name: "Shots" }).locator("[data-shot]");
       await expect(time).toHaveValue("00:00:00:00");
       await film(page);
+      await expect(shots).toHaveCount(2);
       const second = await shots.nth(1).elementHandle();
       await page.evaluate(
         ([how, by, second]) => {

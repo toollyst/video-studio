@@ -1,5 +1,5 @@
 import { Choice, useSteady } from "@kopfkino/ui";
-import { memo, use } from "react";
+import { memo, use, useLayoutEffect, useRef } from "react";
 import type { Engine } from "./bridge/engine.ts";
 import { newId } from "./bridge/id.ts";
 import type { Color, Command, Name, Point } from "./bridge/messages.ts";
@@ -70,15 +70,21 @@ export function ColorField(props: Props) {
 type PickedProps = Pick<Props, "label" | "does"> & { hex: string; pick: (hex: string) => void };
 
 const Picked = memo(function Picked({ label, does, hex, pick }: PickedProps) {
+  const field = useRef<HTMLInputElement>(null);
+  // It stays the same field, so that the keys after this still go there.
+  useLayoutEffect(() => {
+    if (field.current) field.current.value = hex;
+  }, [hex]);
   // What React calls a change comes with every move of the hand.
   const listen = (input: HTMLInputElement | null) => {
+    field.current = input;
     const done = () => input && pick(input.value);
     input?.addEventListener("change", done);
     return () => input?.removeEventListener("change", done);
   };
   return (
     <label>
-      {label} <input key={hex} ref={listen} type="color" data-do={does} defaultValue={hex} />
+      {label} <input ref={listen} type="color" data-do={does} defaultValue={hex} />
     </label>
   );
 });

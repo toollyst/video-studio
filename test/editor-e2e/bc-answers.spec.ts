@@ -221,10 +221,16 @@ test.describe("What only a command does", () => {
     expect(await editor.project()).toBe(was);
   });
 
-  test("calc.run and picture.save say that they are not here yet", async ({ editor }) => {
-    covers("calc.run", "picture.save");
-    for (const name of ["calc.run", "picture.save"])
-      expect(JSON.stringify(await editor.command(name)), name).toMatch(/not here yet/i);
+  test("calc.run says that it is not here yet", async ({ editor }) => {
+    covers("calc.run");
+    expect(JSON.stringify(await editor.command("calc.run"))).toMatch(/not here yet/i);
+  });
+
+  test("picture.save makes a file of the frame on screen", async ({ editor, page }) => {
+    covers("picture.save");
+    const coming = page.waitForEvent("download", { timeout: 60_000 });
+    await editor.command("picture.save");
+    expect((await coming).suggestedFilename()).toMatch(/\.png$/);
   });
 
   test("where something is, and what it stands on", async ({ editor }) => {

@@ -953,7 +953,7 @@ export class TodayFilm extends Today implements FilmEditor {
   // Files
   private box = () => this.at.locator(".export");
   private async openExport(is = true) {
-    const shown = await this.box().locator('[data-do="export.pictures"]').isVisible();
+    const shown = await this.box().locator('button[data-do="export.pictures"]').first().isVisible();
     if (shown !== is) await this.box().getByRole("button", { name: "Export", exact: true }).click();
     await this.rest();
   }
@@ -1037,7 +1037,7 @@ export class TodayFilm extends Today implements FilmEditor {
     await this.write(fields.nth(1), to);
     const second = await this.message();
     if (first || second) return first || second;
-    await this.box().locator('button[data-do="export.pictures"]').click();
+    await this.box().locator('button[data-do="export.pictures"]').first().click();
     await this.rest(700);
     return this.message();
   }

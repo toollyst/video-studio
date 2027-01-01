@@ -708,12 +708,18 @@ export function Editor() {
     if (across !== null) lookAround((is) => fitted(is, p, farFrom(across, sight), q));
   }
 
-  /** With `through` it can go through the ground. */
-  function lookAround(change: Looks["change"], through = false) {
-    if (!isFree && !isSeen()) return onceSeen({ change, through });
-    if (!inView || !(isFree || look.camera)) return refused("badValue", "no scene is seen");
-    lookNow({ change, through });
-  }
+  /**
+   * With `through` it can go through the ground. What is done to a picture that was seen like
+   * `by` can come here when another one is there already.
+   */
+  const lookAround = useSteady(
+    (change: Looks["change"], through?: boolean, by?: Look["camera"]) => {
+      if (!isFree && !isSeen()) return onceSeen({ change, through: through === true });
+      if (!inView || !(isFree || look.camera)) return refused("badValue", "no scene is seen");
+      const isOther = !isFree && by && by !== look.camera;
+      lookNow({ change, through: through === true }, isOther ? look.camera : undefined);
+    },
+  );
 
   function lookNow({ change, through }: Looks, late?: Look["camera"]) {
     if (!inView || !(isFree || look.camera)) return;

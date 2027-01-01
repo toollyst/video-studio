@@ -1,7 +1,9 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
-import { listen, made, on, start, wears } from "./help/film.ts";
+import { colors, listen, made, on, start, wears } from "./help/film.ts";
 
 test.setTimeout(120_000);
 
@@ -220,6 +222,28 @@ test.describe("what comes when it is needed", () => {
     expect(await page.title()).not.toBe("late");
     expect(asked).toHaveLength(1);
     await context.setOffline(false);
+  });
+
+  test("without the part for files the browser writes the same pictures", async ({
+    page,
+  }, info) => {
+    await page.route(PART, (route) => route.abort());
+    await start(page, info, 0, 3 * 29_400_000);
+    await on(page).make.click();
+    await expect(on(page).alert).toContainText("could not be fetched");
+    await on(page).alert.getByText("Download the pictures").click();
+    const plain = await made(info, "Two shots-pictures.zip", "plain.zip");
+    await page.unroute(PART);
+    await on(page).pictures.click();
+    const ours = await made(info, "Two shots-pictures.zip", "ours.zip");
+    const [folder, other] = [plain, ours].map((zip) => {
+      const folder = zip.replace(/\.zip$/, "");
+      execFileSync("unzip", ["-q", zip, "-d", folder]);
+      return folder;
+    }) as [string, string];
+    const all = readdirSync(folder);
+    expect(all).toHaveLength(3);
+    for (const name of all) expect(colors(join(folder, name))).toEqual(colors(join(other, name)));
   });
 
   test("panels that do not come are told, and come when somebody tries again", async ({

@@ -89,11 +89,12 @@ const lowest = ({ p }: Eye, { ground = Number.NEGATIVE_INFINITY }: Limits) =>
  * turn would leave nothing in the picture, so then it is one on the way there. Whoever holds the
  * bare ground means what stands on it, so there it is no deeper than the middle of it all.
  */
-export function pivotOf({ p, q }: Eye, held: Point, { all, ground }: Limits): Point {
+export function pivotOf(eye: Eye, held: Point, { all, ground }: Limits): Point {
   if (!all) return held;
+  const { p } = eye;
   const way = held.map((x, i) => x - (p[i] ?? 0));
   const most = Math.hypot(...p.map((x, i) => x - (all.middle[i] ?? 0))) + all.near;
-  const deep = aheadOf({ p, q }, all.middle) / aheadOf({ p, q }, held);
+  const deep = aheadOf(eye, all.middle) / aheadOf(eye, held);
   const isGround = ground !== undefined && held[1] < ground + 0.001;
   const much = Math.min(most / Math.hypot(...way), isGround && deep > 0 ? deep : 1, 1);
   return much < 1 ? (p.map((x, i) => x + much * (way[i] ?? 0)) as Point) : held;

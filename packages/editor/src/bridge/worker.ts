@@ -9,7 +9,7 @@ import type { Write } from "./keep/disk.ts";
 import { ZIP } from "./keep/zip.ts";
 import { type Codec, tooLarge } from "./media/codec.ts";
 import { type Film, MeasureWork, type Source, some, VideoWork } from "./media/export.ts";
-import { type Into, type Photos, PicturesWork } from "./media/photos.ts";
+import { type Into, type Photos, PicturesWork, PlainFile } from "./media/photos.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
 import { Sounding } from "./media/sounding.ts";
@@ -953,8 +953,15 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   const add = (make: (says: Says) => Work) =>
     jobs.add({ id, kind: "export", title, total: count }, make);
   const pictures = (into: Into) => (says: Says) => {
+    let isPlain = false;
     const open = async () => {
-      await initMedia({ module_or_path: await needMedia() });
+      try {
+        if (!isPlain) await initMedia({ module_or_path: await needMedia() });
+      } catch (error) {
+        if (kind.open || kind.deep) throw error;
+        isPlain = true;
+      }
+      if (isPlain) return new PlainFile(width, height, kind.quality);
       return new PhotoFile(width, height, kind.open, kind.deep, kind.quality);
     };
     return new PicturesWork(about, photos, says, [open, kind, into]);

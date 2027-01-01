@@ -401,7 +401,8 @@ fn the_browser_makes_the_same_of_a_picture() {
             assert!(upright == (found, levels.clone()), "{name} {wanted}");
             let mut sum = Sha256::new_with_prefix(found.line());
             levels.iter().for_each(|level| sum.update(level));
-            text += &format!("{name} {wanted} {:x}\n", sum.finalize());
+            let hex: String = sum.finalize().iter().map(|x| format!("{x:02x}")).collect();
+            text += &format!("{name} {wanted} {hex}\n");
         }
     }
     let expected = include_str!("../../../tests/values/prepared-pictures.txt");

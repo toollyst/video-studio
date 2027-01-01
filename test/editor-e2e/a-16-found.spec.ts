@@ -19,7 +19,7 @@ test("#263 two guides of the same ratio: the second stays, or says why not", asy
   await a.pick("and as", "1:1");
   expect(await a.choice("and as")).toMatch(/^1:1/);
   const offers = (await a.choices("and as")).some((one) => one.startsWith("1.85"));
-  known(263);
+  // #263, repaired
   if (offers) await a.pick("and as", "1.85");
   expect(`${await a.choice("and as")} ${await a.says()}`).not.toMatch(/^None\s*$/);
 });
@@ -36,7 +36,7 @@ test("#271 the first point of a way can be pressed in the timeline", async ({ a,
     .locator("[data-panel=timeline]")
     .getByRole("button", { name: "Is there at 00:00:00:00", exact: true });
   await expect(first).toHaveCount(1);
-  known(271);
+  // #271, repaired
   await first.click({ timeout: 3000 });
 });
 
@@ -57,7 +57,6 @@ test("#278 a size by which each one differs stays as it was typed", async ({ a }
   await a.goTo("place");
   await a.write("size \u00b1 %", "10");
   expect(await a.read("size \u00b1 %")).toBe("10");
-  known(278);
   for (const size of ["7", "14", "28", "55"]) {
     await a.write("size \u00b1 %", size);
     expect(await a.read("size \u00b1 %")).toBe(size);
@@ -72,7 +71,6 @@ test("#279 Enter answers the question for a color in Find", async ({ a, page }) 
   await find.getByRole("combobox").fill("Change the material of an entity");
   await find.getByRole("option").first().click();
   await find.locator("input[type=color]").fill("#336699");
-  known(279);
   await page.keyboard.press("Enter");
   await expect(find).toHaveCount(0);
 });
@@ -87,7 +85,6 @@ test("#281 Find does not ask for a marker when there is none", async ({ a, page 
   await find.getByRole("combobox").fill("Go along with a marker");
   const line = find.getByRole("option").and(page.locator('[data-do="motion.goWith"]'));
   await page.waitForTimeout(500);
-  known(281);
   // Not offered, switched off, or with a word about it: all of that is right.
   if (!(await line.count()) || (await line.getAttribute("aria-disabled")) === "true") return;
   await line.click();

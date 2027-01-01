@@ -674,6 +674,10 @@ test("what only has things that can be left out asks for them too", async ({ pag
   await expect(input(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await isGone(page);
+  await begins("Change the material of an entity");
+  await input(page).fill("#336699");
+  await page.keyboard.press("Enter");
+  await isGone(page);
   await begins("Go along with a marker");
   await expect(says(page)).toHaveText("Which marker? There is none yet");
 });
