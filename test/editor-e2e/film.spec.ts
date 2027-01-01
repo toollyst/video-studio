@@ -1,4 +1,4 @@
-import { expect, known, picture, test } from "./app.ts";
+import { expect, picture, test } from "./app.ts";
 
 test("plays, stops, and the first frame is as before", async ({ editor, look }) => {
   const was = await look("before");
