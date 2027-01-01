@@ -24,8 +24,9 @@ pnpm run editor
 - `KINO_PAGE=https://toollyst.github.io/video-studio/` tests the page that is online.
 - `KINO_CARD=1` uses the real graphics card.
 - `KINO_PAIRS=1` does every action after every other one. That takes hours.
+- `KINO_EVERY=1` lets `every.spec.ts` also use what appears because of a control. That takes hours too.
 
-On GitHub the workflow "Editor" shares them among ten machines and writes one summary. `seconds.json` says how long the tests take, so that every machine gets as much to do. After many new tests, take `report.json` of a run and write it anew:
+On GitHub the workflow "Editor" shares them among ten machines and writes one summary. `seconds.json` says how long the tests take, so that every machine gets as much to do. After many new tests, take `report.json` of a run and bring it up to date:
 
 ```bash
 node test/editor-e2e/took.ts report.json

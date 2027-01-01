@@ -1,0 +1,131 @@
+import { expect, known, onlyIn, test } from "./a-app.ts";
+
+/** What was found by using everything there is on the page, repaired or not. */
+onlyIn("new");
+
+test("#257 a default that is typed back leaves nothing to bring back", async ({ a }) => {
+  await a.openDefaults("editor");
+  expect(await a.canResetDefaults()).toBe(false);
+  await a.setDefault("editor/lenses", "[24]");
+  await expect.poll(() => a.canResetDefaults("editor/lenses")).toBe(true);
+  await a.setDefault("editor/lenses", "[18,25,35,50,75,100]");
+  await expect.poll(() => a.canResetDefaults("editor/lenses")).toBe(false);
+  await expect.poll(() => a.canResetDefaults()).toBe(false);
+});
+
+test("#263 two guides of the same ratio: the second stays, or says why not", async ({ a }) => {
+  await a.press("Guides");
+  await a.pick("Also as", "1.85");
+  await a.pick("and as", "1:1");
+  expect(await a.choice("and as")).toMatch(/^1:1/);
+  const offers = (await a.choices("and as")).some((one) => one.startsWith("1.85"));
+  known(263);
+  if (offers) await a.pick("and as", "1.85");
+  expect(`${await a.choice("and as")} ${await a.says()}`).not.toMatch(/^None\s*$/);
+});
+
+test("#271 the first point of a way can be pressed in the timeline", async ({ a, page }) => {
+  await a.add("Box", "Red");
+  await a.chooseNamed("Red");
+  await a.press("Go there");
+  await a.choose([0.65, 0.75]);
+  await a.choose([0.35, 0.75]);
+  await a.key("Enter");
+  await expect.poll(async () => (await a.steps()).at(-1)).toBe("motion.drawPath");
+  const first = page
+    .locator("[data-panel=timeline]")
+    .getByRole("button", { name: "Is there at 00:00:00:00", exact: true });
+  await expect(first).toHaveCount(1);
+  known(271);
+  await first.click({ timeout: 3000 });
+});
+
+test("#274 each of two markers at the same moment can be pressed", async ({ a, page }) => {
+  await a.goTo("join");
+  await a.write("Frame", "30");
+  const flags = page.locator("[data-marker]");
+  for (const count of [1, 2]) {
+    await page.getByRole("button", { name: "Add a marker", exact: true }).first().click();
+    await expect(flags).toHaveCount(count);
+  }
+  await flags.nth(1).click({ timeout: 3000 });
+  known(274);
+  await flags.nth(0).click({ timeout: 3000 });
+});
+
+test("#278 a size by which each one differs stays as it was typed", async ({ a }) => {
+  await a.goTo("place");
+  await a.write("size \u00b1 %", "10");
+  expect(await a.read("size \u00b1 %")).toBe("10");
+  known(278);
+  for (const size of ["7", "14", "28", "55"]) {
+    await a.write("size \u00b1 %", size);
+    expect(await a.read("size \u00b1 %")).toBe(size);
+  }
+});
+
+test("#279 Enter answers the question for a color in Find", async ({ a, page }) => {
+  await a.add("Box", "Red");
+  await a.chooseNamed("Red");
+  await page.keyboard.press("Control+k");
+  const find = page.getByRole("dialog");
+  await find.getByRole("combobox").fill("Change the material of an entity");
+  await find.getByRole("option").first().click();
+  await find.locator("input[type=color]").fill("#336699");
+  known(279);
+  await page.keyboard.press("Enter");
+  await expect(find).toHaveCount(0);
+});
+
+test("#281 Find does not ask for a marker when there is none", async ({ a, page }) => {
+  await a.add("Box", "Red");
+  await a.chooseNamed("Red");
+  // Only what moves can go along with a marker.
+  await a.press("Place x over time");
+  await page.keyboard.press("Control+k");
+  const find = page.getByRole("dialog");
+  await find.getByRole("combobox").fill("Go along with a marker");
+  const line = find.getByRole("option").and(page.locator('[data-do="motion.goWith"]'));
+  await page.waitForTimeout(500);
+  known(281);
+  // Not offered, switched off, or with a word about it: all of that is right.
+  if (!(await line.count()) || (await line.getAttribute("aria-disabled")) === "true") return;
+  await line.click();
+  await expect(find.getByText("Which marker")).toBeVisible({ timeout: 3000 });
+  await expect(find.getByText("0 of 0")).toHaveCount(0);
+});
+
+test.describe("Escape while something is pulled", () => {
+  // In a smaller window the panel is as narrow as it can be.
+  test.use({ viewport: { width: 1600, height: 1000 } });
+  test.beforeEach(({ a }) => a.goTo("join"));
+  test("#285 the edge of a panel goes back", async ({ page }) => {
+    const edge = page.locator("[data-edge=right]");
+    const at = async () => (await edge.boundingBox())?.x ?? Number.NaN;
+    const was = await at();
+    await page.mouse.move(was + 3, 500);
+    await page.mouse.down();
+    await page.mouse.move(was + 20, 500);
+    await page.mouse.move(was + 43, 500);
+    await expect.poll(at).toBeGreaterThan(was + 30);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    known(285);
+    await expect.poll(at).toBeCloseTo(was, 0);
+  });
+  test("#286 the ruler goes back to the moment from before", async ({ a, page }) => {
+    await a.write("Frame", "30");
+    const ruler = await page.locator("[data-panel=timeline] [data-step]").first().boundingBox();
+    if (!ruler) throw new Error("there is no ruler");
+    const y = ruler.y + ruler.height / 2;
+    await page.mouse.move(ruler.x + 500, y);
+    await page.mouse.down();
+    await page.mouse.move(ruler.x + 560, y);
+    await page.mouse.move(ruler.x + 620, y);
+    await expect.poll(() => a.read("Frame")).not.toBe("30");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    known(286);
+    await expect.poll(() => a.read("Frame")).toBe("30");
+  });
+});
