@@ -2,6 +2,8 @@
 //!
 //! Only adding, multiplying and dividing in a fixed order, so it has the same bits everywhere.
 
+use std::ops::RangeInclusive;
+
 use kino_document::{Color, Field, Handle, Is, Json, Key, Keyed, Keys, Property, Value};
 use kino_math::{FLICKS_PER_SECOND, Time};
 
@@ -336,7 +338,7 @@ fn found(t1: f64, t2: f64, long: f64, after: f64) -> f64 {
 }
 
 /// The keys that count: each comes later than the one before.
-fn in_turn<T>(keys: &[Key<T>]) -> Vec<&Key<T>> {
+pub(crate) fn in_turn<T>(keys: &[Key<T>]) -> Vec<&Key<T>> {
     let mut all: Vec<&Key<T>> = Vec::new();
     for key in keys {
         if all.last().is_none_or(|last| key.t > last.t) {
@@ -499,17 +501,10 @@ pub fn handles_as_now(keys: &[Key<Json>], keyed: Keyed, at: usize) -> Option<[Ha
     }))
 }
 
-/// Puts a key at `t`, unless there is one no more than `near` flicks away, and gives its number.
-/// The value stays what it is at every moment, also when all before or all after this key goes away
-/// then.
-pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize {
-    *keys = in_turn(keys).into_iter().cloned().collect();
-    let there = |key: &Key<Json>| key.t.flicks().abs_diff(t.flicks()) <= near;
-    let there = keys.iter().position(there);
-    let after = there.unwrap_or_else(|| keys.partition_point(|key| key.t < t));
-    // What goes by itself looks at the keys around it. So it gets handles that say the same.
-    let ends = after + usize::from(there.is_none());
-    for at in after.saturating_sub(2)..=ends {
+/// What goes by itself looks at the keys around it. From these keys on it gets handles that say the
+/// same.
+pub(crate) fn as_they_go(keys: &mut [Key<Json>], keyed: Keyed, which: RangeInclusive<usize>) {
+    for at in which {
         let goes_on =
             |shape: &str| at + 1 < keys.len() && !["line", "step", "jump"].contains(&shape);
         if !keys.get(at).is_some_and(|key| goes_on(&key.shape)) {
@@ -520,6 +515,18 @@ pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize
             (keys[at].out, keys[at + 1].r#in) = (Some(out), Some(into));
         }
     }
+}
+
+/// Puts a key at `t`, unless there is one no more than `near` flicks away, and gives its number.
+/// The value stays what it is at every moment, also when all before or all after this key goes away
+/// then.
+pub fn cut(keys: &mut Vec<Key<Json>>, keyed: Keyed, t: Time, near: u64) -> usize {
+    *keys = in_turn(keys).into_iter().cloned().collect();
+    let there = |key: &Key<Json>| key.t.flicks().abs_diff(t.flicks()) <= near;
+    let there = keys.iter().position(there);
+    let after = there.unwrap_or_else(|| keys.partition_point(|key| key.t < t));
+    let ends = after + usize::from(there.is_none());
+    as_they_go(keys, keyed, after.saturating_sub(2)..=ends);
     if there.is_some() {
         return after;
     }

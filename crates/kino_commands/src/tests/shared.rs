@@ -215,7 +215,8 @@ fn no_other_shot_changes_before_somebody_said_so() {
         );
         let entity = &world.project.entities[&world.project.placements[&own].1.entity];
         let has_lamp = entity.bodies().any(|(_, part)| part.kind != "camera");
-        if only_the_camera(&touched, &was, camera) {
+        // Several commands can also say which camera another shot has.
+        if !args.contains("shot.setCamera") && only_the_camera(&touched, &was, camera) {
             for id in &others {
                 let [then, now] = [&was, &world.project].map(|is| drawn(&pictures(is, *id)));
                 // Two cameras with a lamp on them make more light than one.

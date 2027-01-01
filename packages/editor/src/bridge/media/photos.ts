@@ -15,10 +15,44 @@ export type Photos = Pick<Source, "notShown" | "free"> & {
 
 /** What is needed here of the `PhotoFile` that writes one. */
 export type Writer = {
-  rows(points: Uint8Array): Uint8Array<ArrayBuffer>;
-  finish(): Uint8Array<ArrayBuffer>;
+  rows(points: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer>;
+  finish(): Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>;
   free(): void;
 };
+
+/**
+ * Writes one with what the browser has, for when the part with our own way cannot be fetched. That
+ * cannot be open or deep.
+ */
+export class PlainFile implements Writer {
+  #canvas: OffscreenCanvas;
+  #quality: number | undefined;
+  #written = 0;
+
+  constructor(width: number, height: number, quality: number | undefined) {
+    this.#canvas = new OffscreenCanvas(width, height);
+    this.#quality = quality;
+  }
+
+  rows(points: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    const rows = new ImageData(new Uint8ClampedArray(points), this.#canvas.width);
+    const context = this.#canvas.getContext("2d");
+    if (!context) throw new Error("the browser cannot write a picture that large");
+    context.putImageData(rows, 0, this.#written);
+    this.#written += rows.height;
+    return new Uint8Array();
+  }
+
+  async finish(): Promise<Uint8Array<ArrayBuffer>> {
+    const how =
+      this.#quality === undefined
+        ? { type: "image/png" }
+        : { type: "image/jpeg", quality: this.#quality / 100 };
+    return new Uint8Array(await (await this.#canvas.convertToBlob(how)).arrayBuffer());
+  }
+
+  free(): void {}
+}
 
 /** What kind of file a picture becomes: a JPG when it has a `quality`, and otherwise a PNG. */
 export type Kind = { open: boolean; deep: boolean; quality?: number | undefined };
@@ -132,7 +166,8 @@ export class PicturesWork extends Frames<Photos> implements Work {
 
   async #finish(now: Begun): Promise<"more" | "done"> {
     this.#now = undefined;
-    this.#add(now, now.file.finish());
+    this.#add(now, await now.file.finish());
+    if (this.freed) return "done";
     const [name, is] = [this.#name, `${numberIn(this.film.parts, this.n)}`];
     const type = name === "PNG" ? "image/png" : "image/jpeg";
     const file = new Blob(now.bytes, { type });

@@ -28,6 +28,7 @@ import type {
   Less,
   Look,
   Name,
+  Outline,
   Path,
   Point,
   Recount,
@@ -109,7 +110,7 @@ import {
   beginning,
   farFrom,
   fitted,
-  type Limits,
+  type Looks,
   nearer,
   notBelow,
   slid,
@@ -279,6 +280,8 @@ export function Editor() {
   const later = panels.here;
   /** Whether there was a picture yet, or none could be drawn. */
   const [drawn, setDrawn] = useState(false);
+  /** Which frame of which film `look` is of. */
+  const [lookOf, setLookOf] = useState("");
   /** What was pressed before its panel was here, once each. */
   const [early, setEarly] = useState<{ name: Name; given: Given }[]>([]);
   const held = useRef<Drag>(undefined);
@@ -405,8 +408,7 @@ export function Editor() {
   const until = ends && "t" in ends ? ends.t : 0;
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
   // As long as the picture is still one of before, the shot there says which scene it is.
-  const ofPicture = "shot" in look ? look.shot : undefined;
-  const isOld = ofPicture && !byId(outline?.shots ?? [], ofPicture);
+  const isOld = !("shot" in look && byId(outline?.shots ?? [], look.shot));
   const listedShot = isOld && outline && film ? shotAt(outline, film, n) : shot;
   const listedScene = film && listedShot ? (listedShot.scene ?? "") : sceneId;
   // A scene without a camera is seen all the same.
@@ -423,9 +425,9 @@ export function Editor() {
     const placements = placementsOf(outline, all).map(({ id }) => id);
     const before = onion.on ? onion : undefined;
     const marked = { placements, layer: layerId, paths: allPaths, onion: before };
+    const { n, t } = head();
     const draw = async () => {
       if (filmId) {
-        const { n, t } = head();
         // When this fails, the picture does too.
         if (still !== undefined) engine.play("play.seek", { film: filmId, t }).catch(() => {});
         return engine.lookFilm({ film: filmId, n, camera: previewed, ...marked });
@@ -437,11 +439,18 @@ export function Editor() {
       await engine.showSample(at);
       return NOTHING;
     };
+    const key = `${filmId} ${n}`;
     const fail = (error: Error) => {
       if (running.current === engine) setTrouble({ why: error.message, restart: true });
+      setLookOf(key);
     };
     draw()
-      .then((seen) => seen && setLook((old) => same(old, seen)), fail)
+      .then((seen) => {
+        // Nobody sees this one any more, and the next is on its way.
+        if (!seen) return;
+        setLook((old) => same(old, seen));
+        setLookOf(key);
+      }, fail)
       .finally(() => setDrawn(true));
   }, [
     ready,
@@ -516,20 +525,29 @@ export function Editor() {
     }
     return does();
   };
-  /** Another project on its way. Until it is here nothing is done to the one before it. */
-  const opening = useRef<Promise<unknown>>(undefined);
+  /**
+   * Another project on its way. Until it is here nothing is done to the one before it. In the
+   * end it says whether that is still the same one, which only went to another place.
+   */
+  const opening = useRef<Promise<boolean>>(undefined);
+  const isSame = useRef(false);
   const [isOpening, setOpening] = useState(false);
   /** What was pressed since. It is meant for the new one. */
   const [pressed, setPressed] = useState<{ name: Name; given: Given }[]>([]);
   const project = useProject({
     ...{ running, store, name: outline?.name, refuse, typedFirst },
     opens: (it) => {
-      const over = () => {
-        if (opening.current !== mine) return;
-        opening.current = undefined;
-        setOpening(false);
+      const films = outline?.films.map(({ id }) => id) ?? [];
+      const over = (now?: Outline) => {
+        const same = !now || now.films.some(({ id }) => films.includes(id));
+        if (opening.current === mine) {
+          opening.current = undefined;
+          isSame.current = same;
+          setOpening(false);
+        }
+        return same;
       };
-      const mine = it.then(over, over);
+      const mine = it.then(over, () => over());
       // What was pressed before this belongs to one that nobody will see.
       setPressed([]);
       opening.current = mine;
@@ -585,17 +603,64 @@ export function Editor() {
 
   /** Looks at the film that is chosen, or at a scene through one of its cameras. */
   function lookAt(to: Show) {
+    unseen.current = [];
     setFree(undefined);
     setShow(to);
   }
 
   /** As long as there is nothing to see in the film, the scene that is on screen stays. */
   function chooseFilm(id: string) {
+    const has = hasFrames(filmAt(id));
+    if (!has && !isSeen()) return onceSeen({ film: id });
     stop();
     setFilmChosen(id);
-    if (hasFrames(filmAt(id))) lookAt(THE_FILM);
+    if (has) lookAt(THE_FILM);
     else if (filmId && inView) enterScene(inView, shot?.camera ?? "", id);
   }
+
+  /** What waits for the picture of the moment that somebody went to right before it. */
+  const unseen = useRef<(Looks | { film: string })[]>([]);
+  const [, setUnseen] = useState(0);
+  /** What was typed before the first of them is still on its way. */
+  const typing = useRef(false);
+
+  /** Whether `look` is of the moment on the page, and nobody is on the way to another one. */
+  function isSeen() {
+    if (unseen.current.length > 0 || waiting || isTyping()) return false;
+    if (!film) return true;
+    return playing ? !plays.isGoing() : atOnce() === n && lookOf === `${film.id} ${n}`;
+  }
+
+  /** Does it as soon as that is so. What comes after it waits for it. */
+  function onceSeen(what: Looks | { film: string }) {
+    unseen.current.push(what);
+    if (unseen.current.length > 1) return;
+    if (playing) stop();
+    typing.current = true;
+    const sent = () => {
+      typing.current = false;
+      setUnseen((times) => times + 1);
+    };
+    typedFirst(() => {}).then(sent, sent);
+  }
+
+  const doUnseen = useEffectEvent(() => {
+    const [all, first] = [unseen.current, unseen.current[0]];
+    if (!first || typing.current || waiting) return;
+    if (film && (playing || atOnce() !== n || lookOf !== `${film.id} ${n}`)) return;
+    if ("film" in first) {
+      unseen.current = [];
+      chooseFilm(first.film);
+      unseen.current = all.slice(1);
+    } else {
+      const end = all.findIndex((one) => "film" in one);
+      const some = end < 0 ? all : all.slice(0, end);
+      for (const one of some) "change" in one && lookNow(one, look.camera);
+      unseen.current = all.slice(some.length);
+    }
+    if (unseen.current.length > 0) setUnseen((times) => times + 1);
+  });
+  useEffect(() => doUnseen());
 
   /** Shows what somebody chose: a film, or a scene through one of its cameras. */
   function chooseShow(to: Show) {
@@ -643,9 +708,21 @@ export function Editor() {
     if (across !== null) lookAround((is) => fitted(is, p, farFrom(across, sight), q));
   }
 
-  /** With `through` it can go through the ground. */
-  function lookAround(change: (from: Around, limits: Limits) => Around, through = false) {
-    if (!inView || !(isFree || look.camera)) return refused("badValue", "no scene is seen");
+  /**
+   * With `through` it can go through the ground. What is done to a picture that was seen like
+   * `by` can come here when another one is there already.
+   */
+  const lookAround = useSteady(
+    (change: Looks["change"], through?: boolean, by?: Look["camera"]) => {
+      if (!isFree && !isSeen()) return onceSeen({ change, through: through === true });
+      if (!inView || !(isFree || look.camera)) return refused("badValue", "no scene is seen");
+      const isOther = !isFree && by && by !== look.camera;
+      lookNow({ change, through: through === true }, isOther ? look.camera : undefined);
+    },
+  );
+
+  function lookNow({ change, through }: Looks, late?: Look["camera"]) {
+    if (!inView || !(isFree || look.camera)) return;
     if (!isFree) enterScene(inView, "");
     setFree((old) => {
       const from = old?.scene === inView ? old : undefined;
@@ -654,7 +731,8 @@ export function Editor() {
       const before = from?.before ?? { show, time: inScene(time) };
       const t = from ? from.t : flicks(inScene(time).seconds);
       const until = through ? { all: limits.current.all } : limits.current;
-      return { scene: inView, at: change(at, until), before, shot: from ? from.shot : seenShot, t };
+      const now = change(at, until, late ?? undefined);
+      return { scene: inView, at: now, before, shot: from ? from.shot : seenShot, t };
     });
   }
 
@@ -707,7 +785,10 @@ export function Editor() {
       try {
         // What was typed or done by hand comes before what is pressed right after it.
         if (!inTurn && !command.name.startsWith("drag.")) await idle();
-        if (opening.current) return;
+        while (opening.current) {
+          // A turn of a hand ends with the project that it was done to.
+          if (command.name.startsWith("drag.") || !(await opening.current)) return;
+        }
         const sent = inTurn ? command : atThisMoment(command);
         if (sent.name === "drag.begin") {
           inHand.current = { name: sent.args.name, seenShot: sent.seenShot } as Command;
@@ -1513,6 +1594,21 @@ export function Editor() {
     "camera.createFromView": adds.camera,
     "history.undoThis": undoThis,
     "marker.add": adds.marker,
+    "scene.insertTime": ({ scene, ...more }) => {
+      const now = moment(atOnce());
+      if (!now || more.t != null || more.T != null)
+        return command("scene.insertTime", { scene, ...more });
+      // It is the scene that is on screen by now.
+      const shown = (now.shot && byId(outline?.shots ?? [], now.shot)?.scene) || scene;
+      const args = { ...more, ...now.when, scene: shown };
+      return run({ name: "scene.insertTime", args, seenShot: now.shot } as Command);
+    },
+    "scene.removeTime": async (args) => {
+      const done = await command("scene.removeTime", args);
+      // What is there now is something else.
+      if (done && args.part) plays.does["play.setRange"]({ film: args.film ?? filmId ?? "" });
+      return done;
+    },
     "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
     "placement.pin": async ({ placements = every.map(({ id }) => id) }) => {
@@ -1576,10 +1672,7 @@ export function Editor() {
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
     // It is open a moment before the page shows it.
     if ((opening.current || isOpening || isComing) && !OF_NONE.test(name)) {
-      // What belongs to the one before is gone in a moment, unless it is the same one that only
-      // goes to another place.
-      const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
-      if (isKept) setPressed((all) => [...all, { name, given }]);
+      setPressed((all) => [...all, { name, given }]);
       return;
     }
     if (begins) {
@@ -1647,7 +1740,10 @@ export function Editor() {
   const doPressed = useEffectEvent(() => {
     for (const { name, given } of pressed) {
       const id = name === "view.choose" && "id" in given ? String(given.id) : "";
-      if (!id || chosenIn(outline, id).entity || byId(outline?.shots ?? [], id)) act(name, given);
+      const isThere = !id || chosenIn(outline, id).entity || byId(outline?.shots ?? [], id);
+      // What belongs to the one before is gone, unless it is the same one in another place.
+      const isOfOne = name !== "view.choose" && OF_ONE.test(JSON.stringify(given));
+      if (isThere && (isSame.current || !isOfOne)) act(name, given);
     }
     if (pressed.length > 0) setPressed([]);
   });
@@ -1775,6 +1871,20 @@ export function Editor() {
       part={plays.part}
       again={plays.loops}
       disabled={!ready}
+      gap={
+        later && (
+          <Safe part="More or less time" again={tries}>
+            <later.Gap
+              {...{ engine, outline, look, playing }}
+              scene={sceneId}
+              film={seen.film}
+              frames={seen.frames}
+              seconds={time.seconds}
+              part={plays.part}
+            />
+          </Safe>
+        )
+      }
       strip={
         settings && (
           <Safe part="The shots" again={tries}>

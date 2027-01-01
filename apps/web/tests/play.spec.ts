@@ -169,7 +169,8 @@ test.describe("with a hand on what the engine says", () => {
 
     const say = (missed: number) =>
       page.evaluate((missed) => {
-        const data = { film: null, at: 0, playing: false, missed, look: null };
+        const all = { rate: 0, from: null, to: null, again: false };
+        const data = { film: null, at: 0, playing: false, missed, ...all, look: null };
         const { engine } = window as never as { engine: Worker };
         engine.dispatchEvent(new MessageEvent("message", { data }));
       }, missed);

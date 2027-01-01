@@ -9,7 +9,7 @@ import type { Write } from "./keep/disk.ts";
 import { ZIP } from "./keep/zip.ts";
 import { type Codec, tooLarge } from "./media/codec.ts";
 import { type Film, MeasureWork, type Source, some, VideoWork } from "./media/export.ts";
-import { type Into, type Photos, PicturesWork } from "./media/photos.ts";
+import { type Into, type Photos, PicturesWork, PlainFile } from "./media/photos.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
 import { Sounding } from "./media/sounding.ts";
@@ -263,12 +263,10 @@ async function handle(ask: Ask): Promise<Handled> {
   }
   if (ask.do === "openToSave") {
     const why = await leave(engine);
-    // One that is saved in the browser goes into an empty folder too. Nothing else is lost then.
-    const take = !!why || place === "browser";
-    const told = await askSaver({ do: "look", folder: ask.folder, take, again: ask.again });
+    const told = await askSaver({ do: "look", folder: ask.folder, again: ask.again });
     if (told && "why" in told) throw new Error(told.why);
     if (!told || !("files" in told)) throw new Error("the part that saves stopped");
-    if (!engine.openToSave(filesOf(told.files), take, ask.lose || !why)) {
+    if (!engine.openToSave(filesOf(told.files), true, ask.lose || !why)) {
       return { value: JSON.stringify(why) };
     }
     leaves(engine);
@@ -955,8 +953,15 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   const add = (make: (says: Says) => Work) =>
     jobs.add({ id, kind: "export", title, total: count }, make);
   const pictures = (into: Into) => (says: Says) => {
+    let isPlain = false;
     const open = async () => {
-      await initMedia({ module_or_path: await needMedia() });
+      try {
+        if (!isPlain) await initMedia({ module_or_path: await needMedia() });
+      } catch (error) {
+        if (kind.open || kind.deep) throw error;
+        isPlain = true;
+      }
+      if (isPlain) return new PlainFile(width, height, kind.quality);
       return new PhotoFile(width, height, kind.open, kind.deep, kind.quality);
     };
     return new PicturesWork(about, photos, says, [open, kind, into]);

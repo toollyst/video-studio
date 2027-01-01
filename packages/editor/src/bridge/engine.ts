@@ -364,8 +364,7 @@ export class Engine {
 
   /**
    * The same for a folder that everything is saved in from now on. When no project is there,
-   * the open one goes there, and a new one begins when that is saved in a folder already. With
-   * `again` it fails instead: somebody wants what was there.
+   * the open one goes there. With `again` it fails instead: somebody wants what was there.
    */
   async openToSave(
     folder: FileSystemDirectoryHandle,

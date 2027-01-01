@@ -11,6 +11,7 @@ import {
   nearer,
   notBelow,
   pivotOf,
+  placeAt,
   slid,
   turned,
 } from "../src/view/around.ts";
@@ -126,6 +127,33 @@ test("nobody turns around what is far behind everything", () => {
   const near: Point = [1, 0, 2];
   expect(pivotOf(from.eye, near, limits)).toBe(near);
   expect(pivotOf(from.eye, far, {})).toBe(far);
+});
+
+test("the bare ground behind a thing turns the picture, and the thing stays in it", () => {
+  const limits = { ground: 0, all: { middle: [0, 0.5, 0] as Point, near: 12, far: 120 } };
+  const gone: string[] = [];
+  for (const [height, up] of [
+    [1.6, -5],
+    [1.6, -10],
+    [2.7, -20],
+  ] as const) {
+    const from = around(eye([0, height, 7], up));
+    const see = sightOf(from.eye);
+    for (const down of [40, 80, 120, 200, -60]) {
+      for (const x of [0.2, 0.5, 0.8]) {
+        const near = placeAt(see, [x, 0.6], 1);
+        // Where that is on the ground, or as far as it can be seen.
+        const drop = height - near[1];
+        const far = Math.min(drop > 0 ? height / drop : 900, 900);
+        const held = near.map((at, i) => (see.p[i] ?? 0) + far * (at - (see.p[i] ?? 0))) as Point;
+        const is = turned(from, 0, down, pivotOf(from.eye, held, limits), limits);
+        const spot = spotOf(sightOf(is.eye), [0, 0.5, 0]) ?? [];
+        const isIn = spot.length === 2 && spot.every((one) => one > 0 && one < 1);
+        if (!isIn) gone.push(`${height} m, ${up}, at ${x}, pulled by ${down}: ${spot}`);
+      }
+    }
+  }
+  expect(gone).toEqual([]);
 });
 
 test("whoever looks for all of it never ends below the ground", () => {

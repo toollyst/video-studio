@@ -2615,6 +2615,34 @@ export const TABLE = [
     example: "{\"scene\":\"sc_…\",\"t\":705600000}",
   },
   {
+    name: "scene.insertTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬에 시간 넣기", en: "Add time to a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "T", is: "a time in flicks", needed: false },
+      { name: "d", is: "a time in flicks", needed: true },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000,\"d\":1411200000,\"seed\":\"sd_…\"}",
+  },
+  {
+    name: "scene.removeTime", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "씬에서 시간 빼기", en: "Take time out of a scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "part", is: "a list of 2, each a time in flicks", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+      { name: "shots", is: "\"delete\"", needed: false },
+      { name: "seed", is: "a new sd_…", needed: true },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"from\":705600000,\"to\":1411200000,\"part\":[705600000,1411200000],\"seed\":\"sd_…\"}",
+  },
+  {
     name: "scene.resetCorners", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "구석의 어둠 처음대로", en: "Make corners as dark as at first" },
     args: [
@@ -2762,6 +2790,21 @@ export const TABLE = [
     ],
     when: ["engine", "scene"],
     example: "{\"scene\":\"sc_…\",\"t\":705600000}",
+  },
+  {
+    name: "scene.timeEffect", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "시간을 넣거나 빼면 바뀌는 샷", en: "What more or less time does to the shots" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "d", is: "a time in flicks", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "part", is: "a list of 2, each a time in flicks", needed: false },
+      { name: "film", is: "fi_…", needed: false },
+    ],
+    when: ["engine", "scene"],
+    example: "{\"scene\":\"sc_…\",\"t\":705600000,\"d\":1411200000,\"from\":705600000,\"to\":1411200000,\"part\":[705600000,1411200000]}",
   },
   {
     name: "scene.world", kind: "question", permission: "see", cost: "quick", cancel: false,

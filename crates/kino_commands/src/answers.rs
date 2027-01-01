@@ -965,6 +965,15 @@ pub(crate) const SCENE_END: Shape = named!["SceneEnds":
     t: Whole,
 ];
 
+pub(crate) const TIME_EFFECT: Shape = named!["TimeEffects":
+    /// How many shots get longer or shorter, or begin at another moment of the scene.
+    shots: Whole,
+    /// How many frames longer all films are together, or shorter when that is below 0.
+    frames: Whole,
+    /// The shots of which nothing would be left.
+    gone: List(&Text),
+];
+
 pub(crate) const FILM_WHERE: Shape = named!["FilmWhere":
     /// One for each moment, in the same order.
     moments: List(&Group(group![

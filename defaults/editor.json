@@ -26,6 +26,7 @@
   "snap": { "grid": 0, "things": true, "onto": false, "moments": true },
   "aside": { "tilt": 50, "turn": 30 },
   "fastest": 8,
+  "moreTime": 2,
   "hand": { "turn": 0.3, "away": 10, "snap": 0.016666666666666666, "time": 8 },
   "sizes": [[1280, 720], [1920, 1080], [3840, 2160]]
 }

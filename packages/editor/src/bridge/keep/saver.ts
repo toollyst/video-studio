@@ -748,7 +748,7 @@ async function answer(tell: Tell): Promise<Told | undefined> {
   // The same as `open_to_save` in the engine: where nothing is in this file, there is no project.
   const empty = !files.some(({ path, bytes }) => path === "project.json" && bytes.length > 0);
   if (empty && tell.again) throw new Error(`no project is in the folder ${disk.folder} any more`);
-  if (empty && tell.take) {
+  if (empty) {
     // The open project is about to go there. All that its records name has to be there first.
     // What is gone already is not left behind.
     const { all, lost } = await assets();

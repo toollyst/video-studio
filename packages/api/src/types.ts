@@ -109,6 +109,8 @@ export type CommandName =
   | "scene.create"
   | "scene.deleteFog"
   | "scene.deleteHour"
+  | "scene.insertTime"
+  | "scene.removeTime"
   | "scene.resetCorners"
   | "scene.setCorners"
   | "scene.setDaylight"
@@ -194,6 +196,7 @@ export type QuestionName =
   | "scene.end"
   | "scene.fog"
   | "scene.sky"
+  | "scene.timeEffect"
   | "scene.world"
   | "shot.seen"
   | "time.read"
@@ -2463,7 +2466,7 @@ export type Args = {
   };
   /** Opens the film that comes with this program, as new as the first time. */
   "project.openExample": Record<string, never>;
-  /** Lets somebody choose a folder. From then on everything is saved there. */
+  /** Lets somebody choose a folder. From then on everything is saved there. The open project goes along into an empty one, and where it was before it stays as it is. */
   "project.openFolder": Record<string, never>;
   /** Everything that is in the project, one list for every kind of record. */
   "project.outline": Record<string, never>;
@@ -2593,6 +2596,36 @@ export type Args = {
     scene: string;
     /** The moment of the scene. */
     t: number;
+  };
+  /** Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes. */
+  "scene.insertTime": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene after which there is more time. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, as the shot on screen shows it. */
+    T?: number | null | undefined;
+    /** How much longer it takes. */
+    d: number;
+    /** The ids of new points come from this. */
+    seed: string;
+  };
+  /** Takes a part out of a scene. Up to where that begins nothing changes, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. */
+  "scene.removeTime": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene at which it begins. */
+    from?: number | null | undefined;
+    /** The first moment of the scene that stays. */
+    to?: number | null | undefined;
+    /** Instead of both a part of a film that shows nothing but this scene: when its first frame begins, and when its last one ends. */
+    part?: [number, number] | null | undefined;
+    /** The film of which that is a part. Without it the first one. */
+    film?: string | null | undefined;
+    /** Whether shots that show nothing else go away too. Without it nothing happens when there are some. */
+    shots?: "delete" | null | undefined;
+    /** The ids of new points come from this. */
+    seed: string;
   };
   /** Makes corners as dark as in a new scene, or takes out only what `scene.setCorners` said for one moment. When nothing else is said about it then, it stays as it was at that moment. */
   "scene.resetCorners": {
@@ -2748,6 +2781,23 @@ export type Args = {
     scene: string;
     /** The moment of the scene. */
     t: number;
+  };
+  /** What `scene.insertTime` or `scene.removeTime` would do to the shots of all films. */
+  "scene.timeEffect": {
+    /** The scene. */
+    scene: string;
+    /** The moment of the scene after which there is more time. */
+    t?: number | null | undefined;
+    /** How much longer it takes. Without it a part is taken out. */
+    d?: number | null | undefined;
+    /** The moment of the scene at which the part begins that is taken out. */
+    from?: number | null | undefined;
+    /** The first moment of the scene after that. */
+    to?: number | null | undefined;
+    /** Instead of both a part of a film. */
+    part?: [number, number] | null | undefined;
+    /** The film of which that is a part. Without it the first one. */
+    film?: string | null | undefined;
   };
   /** What the sky at an hour is made of in a scene, where its suns are at a moment, and when they come up. As long as a scene has no such sky it is what it would be made of. */
   "scene.world": {
@@ -3857,6 +3907,8 @@ export type Answers = {
   "scene.deleteHour": Done | Refused;
   "scene.end": SceneEnds | Refused;
   "scene.fog": FogNow | Refused;
+  "scene.insertTime": Done | Refused;
+  "scene.removeTime": Done | Refused;
   "scene.resetCorners": Done | Refused;
   "scene.setCorners": Done | Refused;
   "scene.setDaylight": Done | Refused;
@@ -3868,6 +3920,7 @@ export type Answers = {
   "scene.setSky": Done | Refused;
   "scene.setSkyPhoto": Done | Refused;
   "scene.sky": SkyNow | Refused;
+  "scene.timeEffect": TimeEffects | Refused;
   "scene.world": WorldNow | Refused;
   "shot.add": Done | Refused;
   "shot.again": Done | Refused;
@@ -5523,6 +5576,15 @@ export type SurfaceValue = {
 
 export type SurfaceValues = {
   all: SurfaceValue[];
+};
+
+export type TimeEffects = {
+  /** How many shots get longer or shorter, or begin at another moment of the scene. */
+  shots: number;
+  /** How many frames longer all films are together, or shorter when that is below 0. */
+  frames: number;
+  /** The shots of which nothing would be left. */
+  gone: string[];
 };
 
 export type TimeRead = {

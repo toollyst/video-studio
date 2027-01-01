@@ -19,6 +19,7 @@ test("#263 two guides of the same ratio: the second stays, or says why not", asy
   await a.pick("and as", "1:1");
   expect(await a.choice("and as")).toMatch(/^1:1/);
   const offers = (await a.choices("and as")).some((one) => one.startsWith("1.85"));
+  // #263, repaired
   if (offers) await a.pick("and as", "1.85");
   expect(`${await a.choice("and as")} ${await a.says()}`).not.toMatch(/^None\s*$/);
 });
@@ -35,6 +36,7 @@ test("#271 the first point of a way can be pressed in the timeline", async ({ a,
     .locator("[data-panel=timeline]")
     .getByRole("button", { name: "Is there at 00:00:00:00", exact: true });
   await expect(first).toHaveCount(1);
+  // #271, repaired
   await first.click({ timeout: 3000 });
 });
 
@@ -61,7 +63,7 @@ test("#278 a size by which each one differs stays as it was typed", async ({ a }
   }
 });
 
-test("#279, #297 Enter answers the question for a color in Find", async ({ a, page }) => {
+test("#279 Enter answers the question for a color in Find", async ({ a, page }) => {
   await a.add("Box", "Red");
   await a.chooseNamed("Red");
   await page.keyboard.press("Control+k");
@@ -69,7 +71,6 @@ test("#279, #297 Enter answers the question for a color in Find", async ({ a, pa
   await find.getByRole("combobox").fill("Change the material of an entity");
   await find.getByRole("option").first().click();
   await find.locator("input[type=color]").fill("#336699");
-  known(297);
   await page.keyboard.press("Enter");
   await expect(find).toHaveCount(0);
 });

@@ -14,8 +14,8 @@ use crate::answers::{
     FILM_WHERE, FOCUSED, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS,
     LEGS, LENS, MEASURED, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES,
     PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
-    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_READ, TURNING, UNDER,
-    VIEWS, WHERE, WORLD_AT,
+    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_EFFECT, TIME_READ,
+    TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -496,6 +496,26 @@ define! {
         scene: SceneId,
     }
 
+    /// What `scene.insertTime` or `scene.removeTime` would do to the shots of all films.
+    Question "scene.timeEffect" -> Either(&[TIME_EFFECT, REFUSED]), See, Quick,
+        ["시간을 넣거나 빼면 바뀌는 샷", "What more or less time does to the shots"],
+    TimeEffect {
+        /// The scene.
+        scene: SceneId,
+        /// The moment of the scene after which there is more time.
+        t: Option<Time> => ["705600000"],
+        /// How much longer it takes. Without it a part is taken out.
+        d: Option<Time> => ["1411200000"],
+        /// The moment of the scene at which the part begins that is taken out.
+        from: Option<Time> => ["705600000"],
+        /// The first moment of the scene after that.
+        to: Option<Time> => ["1411200000"],
+        /// Instead of both a part of a film.
+        part: Option<[Time; 2]> => ["[705600000,1411200000]"],
+        /// The film of which that is a part. Without it the first one.
+        film: Option<FilmId>,
+    }
+
     /// When what moves, in the time of a film, or of one of its scenes alone.
     Question "timeline.rows" -> Either(&[ROWS, REFUSED]), See, Quick,
         ["타임라인의 줄", "The rows of the timeline"],
@@ -855,7 +875,8 @@ define! {
     App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"] when ["engine"],
     OpenProject {}
 
-    /// Lets somebody choose a folder. From then on everything is saved there.
+    /// Lets somebody choose a folder. From then on everything is saved there. The open project goes
+    /// along into an empty one, and where it was before it stays as it is.
     App "project.openFolder" -> NOTHING, Person, Long,
         ["폴더 열고 저장", "Open a folder to save in"] when ["engine", "folder"],
     OpenFolder {}

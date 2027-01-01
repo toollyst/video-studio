@@ -10,6 +10,7 @@ mod differs;
 mod few;
 mod film;
 mod frame;
+mod gap;
 mod kept;
 mod layers;
 mod look;
@@ -38,6 +39,8 @@ pub use film::{
     time_in_shot,
 };
 pub use frame::{Frame, apart, leaning, swapped, times, undone, volume};
+pub use gap::shot::InGap;
+pub use gap::{BRIEF, Gap};
 pub use kept::Kept;
 pub use layers::bake::{
     About, Fit, Four, Sight, Which, bake_axes, bake_keys, bake_path, bake_turn, just_within,

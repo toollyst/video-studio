@@ -166,6 +166,63 @@ test("a hand stays above the ground, moves along, and finds the way back", async
   expect(far).toBeLessThan(all * 20);
 });
 
+// In one go, so that the picture of that moment cannot be there yet.
+for (const how of ["shot", "time"] as const) {
+  for (const by of ["wheel", "hand"] as const) {
+    test(`who goes to a moment by the ${how} and looks around by the ${by} at once stays there`, async ({
+      page,
+    }) => {
+      await page.goto("/");
+      await expect(page.getByLabel("Open a project folder")).toBeEnabled();
+      await page.getByLabel("Open a project folder").setInputFiles("tests/projects/two-shots");
+      const time = field(page, "Timecode");
+      const shots = page.getByRole("group", { name: "Shots" }).locator("[data-shot]");
+      await expect(time).toHaveValue("00:00:00:00");
+      await film(page);
+      await expect(shots).toHaveCount(2);
+      const second = await shots.nth(1).elementHandle();
+      await page.evaluate(
+        ([how, by, second]) => {
+          const time = document.querySelector<HTMLInputElement>("[aria-label=Timecode]");
+          const canvas = document.querySelector("[data-panel=view] canvas");
+          if (!time || !canvas || !second) throw new Error("not there");
+          if (how === "shot") (second as HTMLElement).click();
+          else {
+            time.focus();
+            const { set } =
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+            set?.call(time, "00:00:02:12");
+            time.dispatchEvent(new InputEvent("input", { bubbles: true }));
+            const enter = { key: "Enter", bubbles: true, cancelable: true };
+            time.dispatchEvent(new KeyboardEvent("keydown", enter));
+          }
+          const { x, y, width, height } = canvas.getBoundingClientRect();
+          const at = (by: number) => ({
+            ...{ clientX: x + width / 2 + by, clientY: y + height / 2, bubbles: true },
+            ...{ button: 2, buttons: 2, pointerId: 1, isPrimary: true, pointerType: "mouse" },
+          });
+          if (by === "wheel")
+            canvas.dispatchEvent(new WheelEvent("wheel", { ...at(0), deltaY: 40 }));
+          else {
+            canvas.dispatchEvent(new PointerEvent("pointerdown", at(0)));
+            canvas.dispatchEvent(new PointerEvent("pointermove", at(30)));
+            canvas.dispatchEvent(new PointerEvent("pointermove", at(60)));
+            canvas.dispatchEvent(new PointerEvent("pointerup", at(60)));
+          }
+        },
+        [how, by, second] as const,
+      );
+      await expect(page.getByText("Free view")).toBeVisible();
+      // The moment of the scene that the second shot begins with.
+      const its = JSON.parse(await call(page, "project.outline")).shots[1];
+      expect(its.length).toBeGreaterThan(0);
+      await press(page, "Back");
+      await expect(page.getByText("Free view")).toHaveCount(0);
+      await expect(time).toHaveValue("00:00:02:12");
+    });
+  }
+}
+
 test("whoever comes nearer stays in front of what is there, also when the mouse did not move", async ({
   page,
 }) => {

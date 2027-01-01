@@ -1,6 +1,6 @@
 // What the newest changes of the editor promise, and what was repaired with them.
 import { onlyIn, same } from "./a-app.ts";
-import { test as base, expect, known, type Part, picture, type Seen } from "./app.ts";
+import { test as base, expect, type Part, picture, type Seen } from "./app.ts";
 import type { UpdatesEditor } from "./updates-editor.ts";
 import { TodayUpdates } from "./updates-today.ts";
 
@@ -101,8 +101,7 @@ test.describe("While another project opens", () => {
     const there = seen.filter(({ top }) => EXAMPLE.test(top));
     expect(there.length, "the control").toBeGreaterThan(20);
     const gone = there.filter(({ noScene }) => noScene);
-    // This goes when the issue is closed.
-    if (gone.length > 0) known(287);
+    // #287, repaired.
     expect(gone, 'it says "No scene here"').toEqual([]);
   });
 });

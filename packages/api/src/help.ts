@@ -1772,7 +1772,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {},
   },
   "project.openFolder": {
-    help: "Lets somebody choose a folder. From then on everything is saved there.",
+    help: "Lets somebody choose a folder. From then on everything is saved there. The open project goes along into an empty one, and where it was before it stays as it is.",
     args: {},
   },
   "project.outline": {
@@ -1900,6 +1900,28 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       t: "The moment of the scene.",
     },
   },
+  "scene.insertTime": {
+    help: "Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene after which there is more time.",
+      T: "Instead of `t` the moment of the film, as the shot on screen shows it.",
+      d: "How much longer it takes.",
+      seed: "The ids of new points come from this.",
+    },
+  },
+  "scene.removeTime": {
+    help: "Takes a part out of a scene. Up to where that begins nothing changes, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it.",
+    args: {
+      scene: "The scene.",
+      from: "The moment of the scene at which it begins.",
+      to: "The first moment of the scene that stays.",
+      part: "Instead of both a part of a film that shows nothing but this scene: when its first frame begins, and when its last one ends.",
+      film: "The film of which that is a part. Without it the first one.",
+      shots: "Whether shots that show nothing else go away too. Without it nothing happens when there are some.",
+      seed: "The ids of new points come from this.",
+    },
+  },
   "scene.resetCorners": {
     help: "Makes corners as dark as in a new scene, or takes out only what `scene.setCorners` said for one moment. When nothing else is said about it then, it stays as it was at that moment.",
     args: {
@@ -2014,6 +2036,18 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {
       scene: "The scene.",
       t: "The moment of the scene.",
+    },
+  },
+  "scene.timeEffect": {
+    help: "What `scene.insertTime` or `scene.removeTime` would do to the shots of all films.",
+    args: {
+      scene: "The scene.",
+      t: "The moment of the scene after which there is more time.",
+      d: "How much longer it takes. Without it a part is taken out.",
+      from: "The moment of the scene at which the part begins that is taken out.",
+      to: "The first moment of the scene after that.",
+      part: "Instead of both a part of a film.",
+      film: "The film of which that is a part. Without it the first one.",
     },
   },
   "scene.world": {

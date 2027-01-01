@@ -114,11 +114,26 @@ export function useEngine(ended: () => void, shows: () => void) {
   /** Whoever is here for the first time sees a film at once. Gives why not. */
   async function showExample(started: Engine): Promise<string> {
     const { files, assets } = await example();
+    const empty = store.saving.value?.project;
     // Nothing was done to the empty project yet, so nothing is in the way.
     if (typeof (await started.open(files, false, assets, true)) === "string") return "";
-    if (started.keeps) setShown();
+    // Whoever closes the page before the film is kept sees it again the next time.
+    if (started.keeps) onceKept(empty, setShown);
     shows();
     return "";
+  }
+
+  /** Does something when all of the project that is open is saved, and that is not this one. */
+  function onceKept(not: string | undefined, does: () => void) {
+    const { saving } = store;
+    const look = () => {
+      const { state, project } = saving.value ?? {};
+      if (state !== "saved" || project === not) return;
+      stop();
+      does();
+    };
+    const stop = saving.subscribe(look);
+    look();
   }
 
   const begin = useEffectEvent(start);

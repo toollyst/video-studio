@@ -226,6 +226,13 @@ test.describe("What only a command does", () => {
     expect(JSON.stringify(await editor.command("calc.run"))).toMatch(/not here yet/i);
   });
 
+  test("picture.save makes a file of the frame on screen", async ({ editor, page }) => {
+    covers("picture.save");
+    const coming = page.waitForEvent("download", { timeout: 60_000 });
+    await editor.command("picture.save");
+    expect((await coming).suggestedFilename()).toMatch(/\.png$/);
+  });
+
   test("where something is, and what it stands on", async ({ editor }) => {
     await editor.makeBox("Blue", "#1010d0");
     await editor.makeBox("Red", "#d01010");

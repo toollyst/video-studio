@@ -25,6 +25,7 @@ pub use args::Args;
 pub use commands::early::early_of;
 pub use commands::entity::{part_of, slot_of};
 pub use commands::facing::looking_at;
+pub use commands::gap::time_effect;
 pub use commands::merge::try_as;
 pub use commands::part::bodies;
 pub use commands::project::other_calc;

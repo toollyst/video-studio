@@ -79,7 +79,7 @@ test.describe("Looking around in the picture", () => {
     test.skip(kind === "example", "the light and the hills are everywhere there");
     await editor.lookAround([0, 120], "right", [0.2, 0.6]);
     const is = await look("after");
-    known(239);
+    // #239, repaired
     picture.hasContent(is);
   });
 

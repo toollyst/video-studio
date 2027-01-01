@@ -102,35 +102,48 @@ fn good(engine: &mut Engine, pictures: u32) {
     engine.set_quality(&how).unwrap();
 }
 
-#[test]
-fn nobody_sees_where_its_parts_meet() {
-    for (name, film, pictures) in [
-        ("plain", String::new(), 1),
-        ("soft", SOFT.into(), 1),
-        ("moving", MOVES.into(), 1),
-        ("all", format!("{SOFT}{MOVES}{FOG}"), 3),
-    ] {
-        let Some((mut engine, id)) = opened(&film) else {
-            return;
-        };
-        good(&mut engine, pictures);
-        let (one, photo) = whole(&mut engine, id, usual(4096));
-        assert_eq!(photo.parts(), [1, 1]);
-        for tile in [128, 200, 333] {
-            let (other, photo) = whole(&mut engine, id, usual(tile));
-            assert_eq!(
-                photo.parts(),
-                [600_u32.div_ceil(tile), 400_u32.div_ceil(tile)]
-            );
-            // At the edge of a thing one of its samples can fall on the other side of it: a card
-            // has only so many digits for where a corner is.
-            let off = differs(&one, &other, 1);
-            assert!(off <= 8, "{name} in parts of {tile}: {off}");
-        }
+/// Draws it as a whole and in parts of several sizes, with everything in `film`.
+fn nobody_sees_where_its_parts_meet(film: &str, pictures: u32) {
+    let Some((mut engine, id)) = opened(film) else {
+        return;
+    };
+    good(&mut engine, pictures);
+    let (one, photo) = whole(&mut engine, id, usual(4096));
+    assert_eq!(photo.parts(), [1, 1]);
+    for tile in [128, 200, 333] {
+        let (other, photo) = whole(&mut engine, id, usual(tile));
+        assert_eq!(
+            photo.parts(),
+            [600_u32.div_ceil(tile), 400_u32.div_ceil(tile)]
+        );
+        // At the edge of a thing one of its samples can fall on the other side of it: a card has
+        // only so many digits for where a corner is.
+        let off = differs(&one, &other, 1);
+        assert!(off <= 8, "in parts of {tile}: {off}");
     }
 }
 
-/// So the test above sees when what is around a part is not enough.
+#[test]
+fn nobody_sees_where_parts_meet() {
+    nobody_sees_where_its_parts_meet("", 1);
+}
+
+#[test]
+fn nobody_sees_where_parts_out_of_focus_meet() {
+    nobody_sees_where_its_parts_meet(SOFT, 1);
+}
+
+#[test]
+fn nobody_sees_where_parts_that_move_meet() {
+    nobody_sees_where_its_parts_meet(MOVES, 1);
+}
+
+#[test]
+fn nobody_sees_where_parts_with_everything_meet() {
+    nobody_sees_where_its_parts_meet(&format!("{SOFT}{MOVES}{FOG}"), 3);
+}
+
+/// So the tests above see when what is around a part is not enough.
 #[test]
 fn with_less_around_them_its_parts_differ() {
     let Some((mut engine, id)) = opened(SOFT) else {

@@ -131,6 +131,26 @@ async function look(page: Page, milliseconds: number): Promise<[frame: number, h
   }, milliseconds);
 }
 
+/** Where it is something else than it should be, and what it is there. */
+function unlike(is: Float32Array, should: Float32Array): string[] {
+  const all: string[] = [];
+  const isRight = (n: number, by = 0) => is[n] === (should[n + by] ?? 0);
+  const many = [...Array(40).keys()];
+  for (let n = SOFT; n < is.length; n++) {
+    if (isRight(n)) continue;
+    const from = n;
+    // One sample can be right by chance.
+    while (n < is.length && !many.every((more) => isRight(n + more))) n++;
+    const these = is.subarray(from, n);
+    const late = [...Array(19_200).keys()]
+      .map((by) => by - 9600)
+      .find((by) => many.every((more) => isRight(from + SOFT + more, by)));
+    const what = these.every((x) => x === 0) ? "silent" : `${-(late ?? Number.NaN)} samples late`;
+    all.push(`${from} to ${n}: ${what}`);
+  }
+  return all;
+}
+
 test("a film that plays is heard as its file is, and its pictures go along", async ({ page }) => {
   const { file, samples } = noise(3);
   await open(page, file);
@@ -139,11 +159,7 @@ test("a film that plays is heard as its file is, and its pictures go along", asy
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
   const is = await heard(page);
   // All of it from its first sample on, each at its place, and then nothing more.
-  const wrong = [];
-  for (let n = SOFT; n < is.samples.length; n++) {
-    if (is.samples[n] !== (samples[n] ?? 0)) wrong.push(n);
-  }
-  expect(wrong.slice(0, 5)).toEqual([]);
+  expect(unlike(is.samples, samples)).toEqual([]);
   expect(is.samples.length).toBeGreaterThan(samples.length);
   // A machine that draws without a card is late with some, but never with all of them.
   const off = seen

@@ -9,7 +9,7 @@ use kino_evaluate::{
     handles_of, is_alone, laid_at, place_for, place_in_path, rests, scene_time, time_in_shot,
     under_rig,
 };
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time, add, atan2, length, split, subtract, unit};
+use kino_math::{FrameRate, Time, add, atan2, length, split, subtract, unit};
 
 use super::early::{self, begins_here};
 use super::follow::{all_of, pull, says_where};
@@ -468,8 +468,7 @@ impl When {
     }
 }
 
-/// Less than a millisecond apart is the same moment for everybody.
-pub const BRIEF: i64 = FLICKS_PER_SECOND / 1000 - 1;
+pub use kino_evaluate::BRIEF;
 
 fn earlier(a: Time, b: Time) -> bool {
     a.flicks().saturating_add(BRIEF) < b.flicks()

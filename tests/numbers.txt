@@ -28,7 +28,6 @@ crates/kino_commands/src/commands/draw.rs | FILM | agreement | how many frames a
 crates/kino_commands/src/commands/draw.rs | MIDDLE | fact | where the middle of a cubic curve is
 crates/kino_commands/src/commands/entity.rs | AHEAD | fact | a camera looks and a light shines along -z
 crates/kino_commands/src/commands/merge.rs | * | precision | how often a value is looked at that is written anew, and room for two keys
-crates/kino_commands/src/commands/motion.rs | BRIEF | agreement | two moments of a path are a millisecond apart
 crates/kino_commands/src/commands/pace.rs | MOMENT | agreement | two moments of a path are a millisecond apart
 crates/kino_commands/src/commands/spin.rs | * | precision | what is so little only comes from rounding, and nothing gets as small as nothing
 crates/kino_commands/src/commands/trim.rs | ROUNDED | precision | moments that are the same one
@@ -69,6 +68,8 @@ crates/kino_engine/src/live.rs | WHOLE | precision | how close to a whole sample
 crates/kino_engine/src/pace.rs | * | precision | of how many pieces the time that is left is guessed
 crates/kino_engine/src/sample.rs | * | fact | the scene for trying out the engine
 crates/kino_engine/src/sounds.rs | PIECE | budget | how much sound is mixed at once
+crates/kino_evaluate/src/gap.rs | BRIEF | agreement | two moments of a path are a millisecond apart
+crates/kino_evaluate/src/gap/way.rs | MOST | fact | a cubic curve that never goes back ends at most three times as fast as it is on average
 crates/kino_evaluate/src/layers/bake.rs | * | precision | how finely a movement is looked at that is written as keys
 crates/kino_evaluate/src/look/bodies.rs | STILL SAME | fact | the axes themselves: nothing is turned, moved or made larger
 crates/kino_evaluate/src/look/color.rs | LARGE | limit | what numbers of 32 bits can hold after everything was added up

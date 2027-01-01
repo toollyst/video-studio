@@ -1,7 +1,7 @@
 // What somebody does right after something else counts as much as what was done before. These go
 // wrong only now and then, so each test tries until it does, or is good often enough.
 import { TodayAtOnce } from "./at-once-today.ts";
-import { expect, known, onlyInNew, test } from "./bc-app.ts";
+import { expect, onlyInNew, test } from "./bc-app.ts";
 
 test.describe("One thing right after another", () => {
   onlyInNew();
@@ -24,8 +24,7 @@ test.describe("One thing right after another", () => {
       expect(await editor.isSaid("Free view"), "the control: it looks around").toBe(true);
       await editor.press("Back");
     }
-    // This goes when the issue is closed.
-    if (is !== moment) known(288);
+    // #288, repaired.
     expect(is).toBe(moment);
   });
 
@@ -45,8 +44,7 @@ test.describe("One thing right after another", () => {
       is = await hand.nameInList();
       expect(await hand.nameInField(), "the field says the same").toBe(is);
     }
-    // This goes when the issue is closed.
-    if (is !== wanted) known(289);
+    // #289, repaired.
     expect(is).toBe(wanted);
   });
 });

@@ -15,6 +15,16 @@ export type Limits = {
   all?: { middle: Point; near: number; far: number } | undefined;
 };
 
+/**
+ * What a hand does to where somebody looks from. With `late` it was done before the picture of
+ * that moment was there, which is seen like this. What lay under the hand was of another one.
+ */
+export type Looks = {
+  change: (from: Around, limits: Limits, late?: Sight) => Around;
+  /** Whether it can go through the ground. */
+  through: boolean;
+};
+
 /** What is nearer than 0.1 m cannot be seen, and neither can the ground when one is that low. */
 const NEAREST = 0.12;
 /** What is further away than this is not what somebody looks at. */
@@ -75,14 +85,18 @@ const lowest = ({ p }: Eye, { ground = Number.NEGATIVE_INFINITY }: Limits) =>
   p[1] > ground ? Math.min(ground + NEAREST, p[1]) : Number.NEGATIVE_INFINITY;
 
 /**
- * What somebody turns around who holds this. Around a place of the ground that is far behind
- * everything a little turn would leave nothing in the picture, so then it is one on the way there.
+ * What somebody turns around who holds this. Around a place that is far behind everything a little
+ * turn would leave nothing in the picture, so then it is one on the way there. Whoever holds the
+ * bare ground means what stands on it, so there it is no deeper than the middle of it all.
  */
-export function pivotOf({ p }: Eye, held: Point, { all }: Limits): Point {
+export function pivotOf(eye: Eye, held: Point, { all, ground }: Limits): Point {
   if (!all) return held;
+  const { p } = eye;
   const way = held.map((x, i) => x - (p[i] ?? 0));
   const most = Math.hypot(...p.map((x, i) => x - (all.middle[i] ?? 0))) + all.near;
-  const much = Math.min(most / Math.hypot(...way), 1);
+  const deep = aheadOf(eye, all.middle) / aheadOf(eye, held);
+  const isGround = ground !== undefined && held[1] < ground + 0.001;
+  const much = Math.min(most / Math.hypot(...way), isGround && deep > 0 ? deep : 1, 1);
   return much < 1 ? (p.map((x, i) => x + much * (way[i] ?? 0)) as Point) : held;
 }
 

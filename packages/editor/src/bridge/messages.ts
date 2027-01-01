@@ -500,11 +500,10 @@ export type Tell =
   /** That one is open now, or what is there instead of it. */
   | { do: "opened" }
   /**
-   * For what is in a folder, which can be used after that. With `take` the open project goes there
-   * when no other is there, so all its files are brought there first. With `again` one has to be
-   * there.
+   * For what is in a folder, which can be used after that. The open project goes there when no
+   * other is there, so all its files are brought there first. With `again` one has to be there.
    */
-  | { do: "look"; folder: FileSystemDirectoryHandle; take: boolean; again: boolean }
+  | { do: "look"; folder: FileSystemDirectoryHandle; again: boolean }
   /**
    * Puts these into a new place in the browser, which is the next one that is used, and all of them
    * or none. With an empty list the place that was made for others is gone. `ours` are those of the
