@@ -25,15 +25,8 @@
   "nothing happens: scene: Put in a set · Ground · 0:0 (button history.goTo)": "It is the last step, where one is already.",
   "\"abc\" stays in the field: scene: Scene number (input scene.setNumber)": "A number of a scene or a shot can have letters, such as 12A.",
   "\"abc\" stays in the field: values: Number (input shot.setNumber)": "A number of a scene or a shot can have letters, such as 12A.",
-  "nothing happens: timeline: New film (button film.create) → timeline: Back to the film (button view.scene)": 262,
   "nothing happens: timeline: Key at 0:0:0 (button view.choose)": "It chooses the thing that has the key, and that one is chosen already.",
   "nothing happens: timeline: 0 0-0 0.0 s again · Camera A 0:0:0 · 0 s · 0 f (button view.frame)": "It goes to the beginning of the shot that was made right now, where one is already.",
-  "cannot be used: timeline: Is there at 0:0:0 (button view.choose)": "The first point of a way lies under the arrow of its row. That is issue 271, which has a test of its own.",
-  "nothing happens: find Choose the part to repeat (play.setRange)": 275,
-  "nothing happens: find Cut off the plan (plan.cut)": 275,
-  "nothing happens: find Choose the quality on screen (view.quality)": 275,
-  "nothing happens: find Choose the kind of video file (export.how)": 275,
-  "nothing happens: find Unfold a row of the timeline (view.unfold)": 275,
   "nothing happens: find Reset the defaults (defaults.reset)": "No default is changed, so there is nothing to bring back.",
   "nothing happens: find List the defaults (defaults.list)": "It is a question for programs, and its answer is not for the page.",
   "nothing happens: find Get what reads pictures and writes videos (part.fetch)": "It fetches something of the app that nobody sees.",
@@ -46,8 +39,6 @@
   "nothing happens: find Look through a camera (view.camera)": "There is one camera, and one looks through it already.",
   "nothing happens: find Cut to another camera (shot.cutTo)": "There is one camera, and the shot has it already.",
   "nothing happens: find Show what is too bright (view.setStripes)": "Nothing in this picture is too bright.",
-  "nothing happens: find Make each one differ (placement.vary)": 280,
-  "nothing happens: find Move the plan (plan.pan)": 280,
   "nothing happens: find Choose a film (film.choose)": "There is one film, and it is chosen already.",
   "nothing happens: find Choose the camera of a shot (shot.setCamera)": "There is one camera, and the shot has it already.",
   "nothing happens: find What a line has room for (view.setLane)": "It fits a line of the timeline that was zoomed, and no line is open.",
@@ -65,6 +56,6 @@
   "nothing happens: key Shift+Z (view.setTimeline)": "The whole timeline is shown already.",
   "nothing happens: key Ctrl+Shift+Z (history.redo)": "Nothing was undone.",
   "nothing happens: find Choose what of the film to export (export.part)": "One sees it only in Export, which is not open.",
-  "nothing to choose from: find Open an earlier project (project.openEarlier)": 281,
-  "nothing happens: sounds: As it says (button play.setSound)": "It takes away the delay, and there is none."
+  "nothing happens: sounds: As it says (button play.setSound)": "It takes away the delay, and there is none.",
+  "nothing happens: find Choose the kind of video file (export.how)": "It is chosen for \"Export\", and that window is closed then. Open it, and it is there."
 }
