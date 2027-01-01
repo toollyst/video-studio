@@ -1,6 +1,6 @@
 // What the newest changes of the editor promise, and what was repaired with them.
 import { onlyIn, same } from "./a-app.ts";
-import { test as base, expect, type Part, picture, type Seen } from "./app.ts";
+import { test as base, expect, known, type Part, picture, type Seen } from "./app.ts";
 import type { UpdatesEditor } from "./updates-editor.ts";
 import { TodayUpdates } from "./updates-today.ts";
 
