@@ -257,6 +257,10 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   ],
   "shot.cutTo": ofShot,
   "shot.setCamera": ofShot,
+  "shot.setCalc": () => [
+    pick("name", "What is calculated", words(["color", "light", "shadow", "sky"])),
+    { arg: "to", label: "Number of the way. 1 is the first there was", type: "number" },
+  ],
   "view.camera": (here) => camera("id", here, here.scene, here.now["view.camera"]),
   "film.create": ({ outline }) => called("Film", outline?.films),
   "scene.create": ({ outline }) => called("Scene", outline?.scenes),

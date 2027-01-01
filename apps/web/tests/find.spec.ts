@@ -444,6 +444,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.reorder": [(page) => page.locator("[data-shot]").nth(1).click(), drags, ["beginning"]],
   "shot.split": [at10, presses("Cut here")],
   "shot.cutTo": [at10, clicks("[aria-label='Cut to'] button >> nth=1"), ["2"]],
+  "shot.setCalc": [shot, { name: "light", to: 1 }, ["light", "1"]],
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
   "shot.trim": [shot, types("How long", "3s"), ["end", "0.5s"]],

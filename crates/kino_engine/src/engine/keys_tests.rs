@@ -8,6 +8,7 @@ use kino_document::{
 };
 use kino_evaluate::{evaluate_scene, said};
 use kino_frame::Light;
+use kino_math::FrameRate;
 
 use super::play::tests::engine;
 use super::*;

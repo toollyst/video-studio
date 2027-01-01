@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kino_document::Field;
+use kino_math::FrameRate;
 
 use super::choose_tests::{Dice, drop, engine, open, placements};
 use super::*;

@@ -219,13 +219,14 @@ fn change_every(entities: bool, least_set: usize, least_out: usize) {
             ("en_", "kind"),
             ("pl_", "placement"),
             ("project", "calc"),
+            ("sh_", "calc"),
             ("project", "has"),
             ("en_", "has"),
             ("fi_", "has"),
             ("sc_", "has"),
             ("pl_", "moves"),
         ];
-        let fixed = path.len() == 1
+        let fixed = (path.len() == 1 || first == Some("calc"))
             && fixed.iter().any(|(kind, name)| {
                 let moves = of.ends_with("/motion") == (*name == "placement");
                 of.starts_with(kind) && moves && first == Some(name)

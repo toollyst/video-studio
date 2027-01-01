@@ -242,7 +242,7 @@ pub fn has_place(to: &Path) -> Result<(), Stop> {
     Err(no_place(folder, "there is no such folder"))
 }
 
-fn no_place(folder: &Path, why: &str) -> Stop {
+pub fn no_place(folder: &Path, why: &str) -> Stop {
     let what = format!("nothing can be put into {}", folder.display());
     let fix = "make that folder, or give another place behind -o";
     Stop::unable(what, why, fix)
@@ -321,7 +321,7 @@ impl Film {
     }
 
     /// The shots with these numbers or ids.
-    fn shots(&self, text: &str) -> Result<Vec<ShotId>, Stop> {
+    pub fn shots(&self, text: &str) -> Result<Vec<ShotId>, Stop> {
         let mut found = Vec::new();
         let there: Vec<_> = self.frames.shots.iter().map(|shot| shot.shot).collect();
         let number = |id: &ShotId| &self.project.shots[id].1.number;
@@ -562,7 +562,7 @@ fn drawn<E, T>(
 }
 
 /// Opens the card. `whole` is how large a picture is that is drawn in one piece.
-fn start(film: &Film, whole: Option<[u32; 2]>, look: &Look) -> Result<Engine, Stop> {
+pub fn start(film: &Film, whole: Option<[u32; 2]>, look: &Look) -> Result<Engine, Stop> {
     let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)
@@ -594,6 +594,12 @@ pub fn not_written(to: &Path, why: &str) -> Stop {
     let what = format!("{} cannot be written", to.display());
     let fix = "make room, close the program that has it open, or give another place";
     Stop::unable(what, why, fix)
+}
+
+/// A whole picture as a PNG with the 8 bits of a screen.
+pub fn write_png(to: &Path, picture: &Picture) -> Result<(), String> {
+    let (is_deep, is_open) = (false, false);
+    write(to, picture, PhotoFormat::Png { is_deep, is_open })
 }
 
 type Writer = PhotoWriter<BufWriter<File>>;

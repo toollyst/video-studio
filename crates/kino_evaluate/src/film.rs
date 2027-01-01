@@ -18,7 +18,7 @@ use kino_math::{FrameRate, Time};
 
 use crate::film::time_map::scene_time;
 use crate::kept::Kept;
-use crate::look::color::{finish_of, grey, shown};
+use crate::look::color::{finish_in, grey, shown};
 use crate::scene::SceneMoment;
 
 /// How the frames of a film are spread over its shots.
@@ -252,7 +252,7 @@ impl Kept {
                 Ok((scene, at)) => (None, scene, at),
                 Err(why) => (Some(why), None, only(grey())),
             };
-        at.moment.finish = finish_of(project.films.get(film));
+        at.moment.finish = finish_in(project, Some(*film), Some(id));
         Some(FilmMoment {
             shot: id,
             k,

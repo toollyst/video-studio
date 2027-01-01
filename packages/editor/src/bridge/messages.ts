@@ -247,10 +247,14 @@ export type Picture = {
 
 /**
  * What a small picture is of: the middle frame of a shot, an entity alone, or what a camera sees
- * at a moment of its scene, in a shot or without any.
+ * at a moment of its scene, in a shot or without any. With `n` it is that frame of the shot, larger,
+ * and `calc` are the numbers of other ways to calculate it.
  */
 export type SmallOf =
-  { shot: string } | { entity: string } | { camera: string; t: number; shot?: string | undefined };
+  | { shot: string }
+  | { shot: string; n: number; calc?: Record<string, number> }
+  | { entity: string }
+  | { camera: string; t: number; shot?: string | undefined };
 
 /** A small picture, with four bytes a point. As long as `print` is the same, so is the picture. */
 export type SmallPicture = {

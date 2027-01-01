@@ -67,14 +67,14 @@ test("a project of an older version says so until it is saved", async ({ page },
   );
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const saved = Object.values(await filesIn(page, "kino"));
-  expect(saved.filter((text) => text.includes('"format": "project/4"'))).toHaveLength(1);
+  expect(saved.filter((text) => text.includes('"format": "project/5"'))).toHaveLength(1);
   expect(saved.filter((text) => text.includes('"format": "project/1"'))).toHaveLength(0);
 
   await page.getByText("Ways of calculating").click();
   const ways = page.getByRole("table", { name: "Ways of calculating" }).getByRole("row");
-  await expect(ways).toHaveCount(7);
+  await expect(ways).toHaveCount(11);
   // The ones that are only for tests are not here.
-  await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(5);
+  await expect(ways.getByRole("cell", { name: "newest" })).toHaveCount(9);
   const newer = ways.filter({ has: page.getByRole("button", { name: /^Use the new way/ }) });
   await expect(newer).toHaveText([
     /^Where it looks.*Use the new way \(5\)$/,
@@ -117,17 +117,17 @@ test("one that is saved where it was says what its first change does", async ({ 
   await expect(note(page)).toHaveCount(0);
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const now = await filesIn(page, "films");
-  expect(now["project.json"]).toContain('"project/4"');
+  expect(now["project.json"]).toContain('"project/5"');
   expect(now[".history/old/project-1/project.json"]).toBe(old["project.json"]);
 
   // In the browser there is no folder to look for the old files in.
   await open(page, "format-1");
   await expect(page.locator("[data-saved]")).toHaveText("Saved");
   const kept = Object.entries(await filesIn(page, "kino"));
-  const [path] = kept.find(([, text]) => text.includes('"format": "project/4"')) ?? [""];
+  const [path] = kept.find(([, text]) => text.includes('"format": "project/5"')) ?? [""];
   await write(page, "kino", { [path]: old["project.json"] ?? "" });
   await page.reload();
-  await expect(note(page)).toHaveText(says("project/1", "project/4"));
+  await expect(note(page)).toHaveText(says("project/1", "project/5"));
 });
 
 test("a project of a newer version can only be looked at", async ({ page }, info) => {

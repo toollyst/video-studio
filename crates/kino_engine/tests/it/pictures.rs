@@ -78,8 +78,13 @@ pub fn compare_filtered(name: &str, picture: &Picture, other_points: usize, card
     });
 }
 
+/// The folder of the repository.
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
 fn compare_by(name: &str, picture: &Picture, wrong: impl Fn(&Picture) -> Option<String>) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let root = root();
     let expected = root.join("tests/images").join(name).with_extension("png");
     if std::env::var_os("KINO_ACCEPT").is_some() {
         return write(&expected, picture);
@@ -100,6 +105,24 @@ fn compare_by(name: &str, picture: &Picture, wrong: impl Fn(&Picture) -> Option<
             actual.display()
         );
     }
+}
+
+/// Why that is not the picture in a file. The card that made the file has to hit every point, and
+/// with any other one the squares have to be alike.
+pub fn compared(file: &PathBuf, picture: &Picture, card: &str) -> Option<String> {
+    let Some(expected) = read(file) else {
+        return Some("there is none to compare it with".to_owned());
+    };
+    if card.contains("llvmpipe") {
+        // One step is not a different picture at one point, but it is at many. Processors do not
+        // round alike either, which is seen at some few.
+        let other = different_points(&expected, picture);
+        let any = points_off_by_more(0, &expected, picture);
+        let few = picture.rgba.len() / 4 / 100;
+        return (other > 0 || any > few).then(|| format!("{any} points are different"));
+    }
+    let (other, all) = different_squares(&expected, picture);
+    (other * 100 > all).then(|| format!("{other} of {all} squares are different"))
 }
 
 /// How many squares of ten by ten points differ by more than two steps out of 255 on average,
@@ -145,11 +168,15 @@ fn another_filter_is_forgiven_and_a_mistake_is_not() {
 
 /// How many points are not the same.
 pub fn different_points(a: &Picture, b: &Picture) -> usize {
+    points_off_by_more(ALLOWED_DIFFERENCE, a, b)
+}
+
+fn points_off_by_more(allowed: u8, a: &Picture, b: &Picture) -> usize {
     if (a.width, a.height) != (b.width, b.height) {
         return usize::MAX;
     }
     let (a, b) = (a.rgba.as_chunks::<4>().0, b.rgba.as_chunks::<4>().0);
-    let same = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= ALLOWED_DIFFERENCE;
+    let same = |(a, b): (&u8, &u8)| a.abs_diff(*b) <= allowed;
     let pairs = a.iter().zip(b);
     pairs.filter(|(a, b)| !a.iter().zip(*b).all(same)).count()
 }
@@ -163,7 +190,7 @@ fn read(path: &PathBuf) -> Option<Picture> {
     })
 }
 
-fn write(path: &PathBuf, picture: &Picture) {
+pub fn write(path: &PathBuf, picture: &Picture) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let file = BufWriter::new(File::create(path).unwrap());
     let mut png = PngWriter::new(file, picture.width, picture.height).unwrap();

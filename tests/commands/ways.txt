@@ -1,0 +1,146 @@
+# What a way of calculating pictures looks like: one film for each, named like the way, and in it
+# as little as can be that is calculated in another one. The pictures are in tests/images/ways.
+seed 1767225600000
+project.rename {"name":"Ways"}
+eye = entity.create {"name":"Camera","kind":"camera"}
+ball = entity.create {"name":"Ball","kind":"shape","body":{"shape":"ball","params":{"radius":1}}}
+box = entity.create {"name":"Box","kind":"shape","body":{"shape":"box","params":{"size":[1.6,2.4,1.6],"round":0.1}}}
+bead = entity.create {"name":"Bead","kind":"shape","body":{"shape":"ball","params":{"radius":0.5}}}
+floor = entity.create {"name":"Floor","kind":"shape","category":"background","body":{"shape":"plane","params":{"size":[40,40]}}}
+entity.setMaterial {"entity":"$ball","values":{"base_color":{"space":"srgb","v":[0.8,0.3,0.15]},"specular_roughness":0.3}}
+entity.setMaterial {"entity":"$box","values":{"base_color":{"space":"srgb","v":[0.7,0.7,0.75]},"base_metalness":1,"specular_roughness":0.45}}
+entity.setMaterial {"entity":"$bead","values":{"base_color":{"space":"srgb","v":[0.2,0.35,0.8]},"specular_roughness":0.02,"coat_weight":0.8,"coat_roughness":0.2}}
+entity.setMaterial {"entity":"$floor","values":{"base_color":{"space":"srgb","v":[0.3,0.45,0.35]},"base_diffuse_roughness":0.7,"specular_weight":0.5}}
+
+# Plates that only shine, in four colors and from dark to very bright, in a film that changes them
+# in every way.
+color_film = film.create {"name":"color"}
+film.setGrade {"film":"$color_film","transform":"aces2","bright":0.4,"contrast":1.3,"middle":0.3,"temperature":5200,"tint":12}
+color_set = scene.create {"name":"Color","sky":{"kind":"color","color":{"space":"srgb","v":[0.9,0.45,0.2]}}}
+scene.setExposure {"scene":"$color_set","ev":6}
+plate_00 = entity.create {"name":"Plate 00","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_00","values":{"base_weight":0,"specular_weight":0,"emission_luminance":0.3,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_00","p":[-3,1.5,-6]}
+plate_01 = entity.create {"name":"Plate 01","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_01","values":{"base_weight":0,"specular_weight":0,"emission_luminance":1,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_01","p":[-2,1.5,-6]}
+plate_02 = entity.create {"name":"Plate 02","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_02","values":{"base_weight":0,"specular_weight":0,"emission_luminance":3,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_02","p":[-1,1.5,-6]}
+plate_03 = entity.create {"name":"Plate 03","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_03","values":{"base_weight":0,"specular_weight":0,"emission_luminance":8,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_03","p":[0,1.5,-6]}
+plate_04 = entity.create {"name":"Plate 04","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_04","values":{"base_weight":0,"specular_weight":0,"emission_luminance":20,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_04","p":[1,1.5,-6]}
+plate_05 = entity.create {"name":"Plate 05","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_05","values":{"base_weight":0,"specular_weight":0,"emission_luminance":60,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_05","p":[2,1.5,-6]}
+plate_06 = entity.create {"name":"Plate 06","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_06","values":{"base_weight":0,"specular_weight":0,"emission_luminance":250,"emission_color":{"space":"linear","v":[1,1,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_06","p":[3,1.5,-6]}
+plate_10 = entity.create {"name":"Plate 10","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_10","values":{"base_weight":0,"specular_weight":0,"emission_luminance":0.3,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_10","p":[-3,0.5,-6]}
+plate_11 = entity.create {"name":"Plate 11","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_11","values":{"base_weight":0,"specular_weight":0,"emission_luminance":1,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_11","p":[-2,0.5,-6]}
+plate_12 = entity.create {"name":"Plate 12","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_12","values":{"base_weight":0,"specular_weight":0,"emission_luminance":3,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_12","p":[-1,0.5,-6]}
+plate_13 = entity.create {"name":"Plate 13","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_13","values":{"base_weight":0,"specular_weight":0,"emission_luminance":8,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_13","p":[0,0.5,-6]}
+plate_14 = entity.create {"name":"Plate 14","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_14","values":{"base_weight":0,"specular_weight":0,"emission_luminance":20,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_14","p":[1,0.5,-6]}
+plate_15 = entity.create {"name":"Plate 15","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_15","values":{"base_weight":0,"specular_weight":0,"emission_luminance":60,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_15","p":[2,0.5,-6]}
+plate_16 = entity.create {"name":"Plate 16","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_16","values":{"base_weight":0,"specular_weight":0,"emission_luminance":250,"emission_color":{"space":"linear","v":[1,0.3,0.1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_16","p":[3,0.5,-6]}
+plate_20 = entity.create {"name":"Plate 20","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_20","values":{"base_weight":0,"specular_weight":0,"emission_luminance":0.3,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_20","p":[-3,-0.5,-6]}
+plate_21 = entity.create {"name":"Plate 21","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_21","values":{"base_weight":0,"specular_weight":0,"emission_luminance":1,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_21","p":[-2,-0.5,-6]}
+plate_22 = entity.create {"name":"Plate 22","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_22","values":{"base_weight":0,"specular_weight":0,"emission_luminance":3,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_22","p":[-1,-0.5,-6]}
+plate_23 = entity.create {"name":"Plate 23","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_23","values":{"base_weight":0,"specular_weight":0,"emission_luminance":8,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_23","p":[0,-0.5,-6]}
+plate_24 = entity.create {"name":"Plate 24","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_24","values":{"base_weight":0,"specular_weight":0,"emission_luminance":20,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_24","p":[1,-0.5,-6]}
+plate_25 = entity.create {"name":"Plate 25","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_25","values":{"base_weight":0,"specular_weight":0,"emission_luminance":60,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_25","p":[2,-0.5,-6]}
+plate_26 = entity.create {"name":"Plate 26","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_26","values":{"base_weight":0,"specular_weight":0,"emission_luminance":250,"emission_color":{"space":"linear","v":[0.2,1,0.3]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_26","p":[3,-0.5,-6]}
+plate_30 = entity.create {"name":"Plate 30","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_30","values":{"base_weight":0,"specular_weight":0,"emission_luminance":0.3,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_30","p":[-3,-1.5,-6]}
+plate_31 = entity.create {"name":"Plate 31","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_31","values":{"base_weight":0,"specular_weight":0,"emission_luminance":1,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_31","p":[-2,-1.5,-6]}
+plate_32 = entity.create {"name":"Plate 32","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_32","values":{"base_weight":0,"specular_weight":0,"emission_luminance":3,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_32","p":[-1,-1.5,-6]}
+plate_33 = entity.create {"name":"Plate 33","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_33","values":{"base_weight":0,"specular_weight":0,"emission_luminance":8,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_33","p":[0,-1.5,-6]}
+plate_34 = entity.create {"name":"Plate 34","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_34","values":{"base_weight":0,"specular_weight":0,"emission_luminance":20,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_34","p":[1,-1.5,-6]}
+plate_35 = entity.create {"name":"Plate 35","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_35","values":{"base_weight":0,"specular_weight":0,"emission_luminance":60,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_35","p":[2,-1.5,-6]}
+plate_36 = entity.create {"name":"Plate 36","kind":"shape","body":{"shape":"box","params":{"size":[0.9,0.9,0.1]}}}
+entity.setMaterial {"entity":"$plate_36","values":{"base_weight":0,"specular_weight":0,"emission_luminance":250,"emission_color":{"space":"linear","v":[0.15,0.3,1]}}}
+placement.drop {"scene":"$color_set","entity":"$plate_36","p":[3,-1.5,-6]}
+color_at = placement.drop {"scene":"$color_set","entity":"$eye"}
+color_shot = shot.add {"film":"$color_film","scene":"$color_set","camera":"$color_at","length":29400000}
+
+# A day and its fog, with nothing in it.
+sky_film = film.create {"name":"sky"}
+film.setGrade {"film":"$sky_film","transform":"plain"}
+sky_set = scene.create {"name":"Sky","sky":{"kind":"hour"}}
+scene.setHour {"scene":"$sky_set","time":30600,"date":"2026-06-21","haze":2,"clouds":0.4}
+scene.setExposure {"scene":"$sky_set","ev":14}
+scene.setFog {"scene":"$sky_set","sight":3000,"height":20,"falloff":60}
+sky_at = placement.drop {"scene":"$sky_set","entity":"$eye","p":[0,8,0],"q":[0.13,0,0,0.991]}
+sky_shot = shot.add {"film":"$sky_film","scene":"$sky_set","camera":"$sky_at","length":29400000}
+
+# A sun, a lamp, light from all around, and no shadows.
+light_film = film.create {"name":"light"}
+film.setGrade {"film":"$light_film","transform":"plain"}
+light_set = scene.create {"name":"Light","sky":{"kind":"color","color":{"space":"srgb","v":[0.25,0.3,0.4]}}}
+scene.setCorners {"scene":"$light_set","amount":0}
+lamp = entity.create {"name":"Lamp","kind":"light","body":{"shape":"point","params":{"power":3000}}}
+sun = entity.create {"name":"Sun","kind":"light","body":{"shape":"sun"}}
+one = placement.drop {"scene":"$light_set","entity":"$ball","p":[-1.3,1,0]}
+two = placement.drop {"scene":"$light_set","entity":"$box","p":[1.4,1.2,0],"q":[0,0.3,0,0.954]}
+three = placement.drop {"scene":"$light_set","entity":"$bead","p":[0.1,0.5,1.6]}
+under = placement.drop {"scene":"$light_set","entity":"$floor"}
+over = placement.drop {"scene":"$light_set","entity":"$lamp","p":[0,2.5,1.5]}
+placement.drop {"scene":"$light_set","entity":"$sun","p":[0,9,0],"q":[-0.35,0.3,0.12,0.879]}
+placement.setShow {"placements":["$one","$two","$three","$under","$over"],"shadow":false}
+light_at = placement.drop {"scene":"$light_set","entity":"$eye","p":[0,2.2,7],"q":[-0.08,0,0,0.9968]}
+light_shot = shot.add {"film":"$light_film","scene":"$light_set","camera":"$light_at","length":29400000}
+
+# The same with shadows and dark corners.
+shadow_film = film.create {"name":"shadow"}
+film.setGrade {"film":"$shadow_film","transform":"plain"}
+shadow_set = scene.create {"name":"Shadow","sky":{"kind":"color","color":{"space":"srgb","v":[0.25,0.3,0.4]}}}
+scene.setCorners {"scene":"$shadow_set","amount":1.5,"reach":1}
+placement.drop {"scene":"$shadow_set","entity":"$ball","p":[-1.3,1,0]}
+placement.drop {"scene":"$shadow_set","entity":"$box","p":[1.4,1.2,0],"q":[0,0.3,0,0.954]}
+placement.drop {"scene":"$shadow_set","entity":"$bead","p":[0.1,0.5,1.6]}
+placement.drop {"scene":"$shadow_set","entity":"$floor"}
+placement.drop {"scene":"$shadow_set","entity":"$sun","p":[0,9,0],"q":[-0.35,0.3,0.12,0.879]}
+shadow_at = placement.drop {"scene":"$shadow_set","entity":"$eye","p":[0,2.2,7],"q":[-0.08,0,0,0.9968]}
+shadow_shot = shot.add {"film":"$shadow_film","scene":"$shadow_set","camera":"$shadow_at","length":29400000}

@@ -169,6 +169,16 @@ fn a_word_that_is_none_of_those_there_are_is_refused() {
         };
         assert_eq!(words, kino_document::WAYS.map(|way| way.name), "{name}");
     }
+    // A shot can have its own of those that are about pictures.
+    let own = kino_document::WAYS.iter().filter(|way| way.pictures);
+    let own: Vec<_> = own.map(|way| way.name).collect();
+    for name in ["shot.setCalc", "shot.compareCalc"] {
+        let one = about().find(|one| one.name == name).unwrap();
+        let Shape::Word(words) = one.args[1].is else {
+            panic!("{name}")
+        };
+        assert_eq!(words, own, "{name}");
+    }
 }
 
 #[test]

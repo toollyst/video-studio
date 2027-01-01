@@ -19,3 +19,7 @@ path = "src/main.rs"
 kino_engine.workspace = true
 kino_media = { workspace = true, features = ["av1"] }
 pollster.workspace = true
+
+[dev-dependencies]
+# The tests also look at a second way of calculating, which no project gets.
+kino_engine = { workspace = true, features = ["trial"] }

@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::field::{Field, Notes, Plain, Read, object};
+use crate::film_records::OwnCalc;
 use crate::json::{Is, Json, Problem};
 
 /// Something that is calculated, and could be in another way.
@@ -16,6 +17,9 @@ pub struct Way {
     pub new: i64,
     /// All that can be calculated here, from the oldest to the newest.
     pub knows: &'static [i64],
+    /// Whether it only changes what a picture looks like, and not where anything is. Then a shot
+    /// can have another number than the project.
+    pub pictures: bool,
 }
 
 const fn first(name: &'static str, title: [&'static str; 2]) -> Way {
@@ -25,11 +29,20 @@ const fn first(name: &'static str, title: [&'static str; 2]) -> Way {
         title,
         new,
         knows,
+        pictures: false,
+    }
+}
+
+/// One that only changes pictures.
+const fn seen(name: &'static str, title: [&'static str; 2]) -> Way {
+    Way {
+        pictures: true,
+        ..first(name, title)
     }
 }
 
 /// All of them, in the order of the file. One that is new here needs a new number of `project`.
-pub const WAYS: [Way; 7] = [
+pub const WAYS: [Way; 11] = [
     first("path", ["길의 모양", "The shape of a path"]),
     Way {
         // A second one that nobody gets, to test how one is changed.
@@ -63,6 +76,20 @@ pub const WAYS: [Way; 7] = [
         knows: &[1, 2],
         ..first("lens", ["렌즈와 센서", "Lenses and sensors"])
     },
+    // From here on it is about pictures. What turns light into the colors of a screen has its own
+    // number in each film, and this is all before that.
+    seen("color", ["색과 밝기", "Colors and brightness"]),
+    Way {
+        // A second one that nobody gets, to test how one is changed.
+        knows: if cfg!(feature = "trial") {
+            &[1, 2]
+        } else {
+            &[1]
+        },
+        ..seen("light", ["겉에 닿는 빛", "Light on surfaces"])
+    },
+    seen("shadow", ["그림자와 구석", "Shadows and dark corners"]),
+    seen("sky", ["하늘과 안개", "Skies and fog"]),
 ];
 
 /// Which number of each formula a project is made with. All of them are always written, because
@@ -118,6 +145,15 @@ impl Calc {
         calc
     }
 
+    /// What a shot is calculated with that has numbers of its own.
+    #[must_use]
+    pub fn in_shot(&self, own: &OwnCalc) -> Self {
+        own.all()
+            .into_iter()
+            .filter_map(|(name, is)| Some((name, is?)))
+            .fold(self.clone(), |calc, (name, is)| calc.with(name, is))
+    }
+
     /// All that a project can have been made with, first what is new.
     #[must_use]
     pub fn every() -> Vec<Self> {
@@ -145,6 +181,34 @@ impl Calc {
     pub(crate) fn strange(&self) -> Option<(&'static str, i64)> {
         let all = WAYS.iter().map(|way| (way.name, self.is(way.name)));
         all.into_iter().find(|(name, is)| self.way(name) != *is)
+    }
+}
+
+impl OwnCalc {
+    /// Each of them by its name.
+    #[must_use]
+    pub fn all(&self) -> [(&'static str, Option<i64>); 4] {
+        [
+            ("color", self.color),
+            ("light", self.light),
+            ("shadow", self.shadow),
+            ("sky", self.sky),
+        ]
+    }
+
+    /// The same with another number for one of them, or with that of the project. `None` when it
+    /// is not one that a shot can have for itself.
+    #[must_use]
+    pub fn with(&self, name: &str, to: Option<i64>) -> Option<Self> {
+        let mut own = self.clone();
+        *match name {
+            "color" => &mut own.color,
+            "light" => &mut own.light,
+            "shadow" => &mut own.shadow,
+            "sky" => &mut own.sky,
+            _ => return None,
+        } = to;
+        Some(own)
     }
 }
 

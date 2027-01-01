@@ -49,14 +49,22 @@ impl Engine {
         let name = if gone.is_some() { "" } else { &*name };
         let shot = (name == "shot.seen").then(|| self.seen_in_shot(question));
         let meter = (name == "view.meter").then(|| self.meter(question));
-        let no = shot.is_none() && meter.is_none() && gone.is_none();
+        let compared = (name == "shot.compareCalc").then(|| self.compare(question));
+        let no = [
+            shot.is_none(),
+            meter.is_none(),
+            compared.is_none(),
+            gone.is_none(),
+        ];
+        let no = no == [true; 4];
         let other = no.then(|| self.in_box(question));
         async move {
-            match (shot, meter, other) {
+            match (shot, meter, compared, other) {
                 (Some(shot), ..) => shot.await,
-                (_, Some(meter), _) => meter.await,
+                (_, Some(meter), ..) => meter.await,
+                (_, _, Some(compared), _) => compared.await,
                 (.., Some(other)) => other.await,
-                (None, None, None) => {
+                (None, None, None, None) => {
                     Ok(gone.map_or_else(String::new, |gone| line(&refused(gone))))
                 }
             }

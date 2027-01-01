@@ -69,6 +69,10 @@ fn may_change(at: Place, path: &[Step]) -> Done {
             let why = "\"calc\" cannot change here, because things would be somewhere else";
             Err(Refusal::bad(why).fix("project.setCalc changes it"))
         }
+        (Place::Shot(..), [Step::Field("calc"), ..]) => {
+            let why = "\"calc\" cannot change here, because not every number is known";
+            Err(Refusal::bad(why).fix("shot.setCalc changes it"))
+        }
         (Place::Motion(..) | Place::WithinMotion(..), [Step::Field(name @ "placement")])
         | (Place::Entity(_), [Step::Field(name @ "kind")])
         | (_, [.., Step::Field(name @ "id")]) => {

@@ -18,6 +18,34 @@ pub struct Finish {
     /// Whether there are stripes where all is white and nothing can be seen any more. Only for
     /// whoever makes the picture.
     pub stripes: bool,
+    /// How all of the light before that is calculated.
+    pub ways: Ways,
+}
+
+/// By which of its ways each thing is calculated that is seen. The first one is 1, and one that
+/// came later does not make it look the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ways {
+    /// Colors and brightness, before the last step.
+    pub color: u32,
+    /// The light on surfaces.
+    pub light: u32,
+    /// Shadows, and how dark it is in corners.
+    pub shadow: u32,
+    /// Skies and fog.
+    pub sky: u32,
+}
+
+impl Default for Ways {
+    fn default() -> Self {
+        let (color, light, shadow, sky) = (1, 1, 1, 1);
+        Self {
+            color,
+            light,
+            shadow,
+            sky,
+        }
+    }
 }
 
 /// The ways from light to colours.
@@ -42,6 +70,7 @@ impl Default for Finish {
             tint: 0.0,
             compress: false,
             stripes: false,
+            ways: Ways::default(),
         }
     }
 }

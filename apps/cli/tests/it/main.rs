@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod compare;
 mod defaults;
 #[path = "../../../../tests/ffmpeg.rs"]
 mod ffmpeg;
@@ -633,7 +634,7 @@ fn it_lists_every_frame_of_a_film() {
     };
     let live = r#""kind":"live","scene":"sc_01kdvdna02e008000000000002""#;
     let text = [
-        "{\"format\":\"shots/2\"}\n".into(),
+        "{\"format\":\"shots/3\"}\n".into(),
         shot(1, 29_400_000, live),
         shot(2, 2_940_000, live),
         shot(3, 29_400_000, r#""kind":"blank""#),
@@ -685,7 +686,7 @@ fn a_scene_becomes_a_set() {
             .2
             .as_ref()
             .unwrap()
-            .starts_with(b"{\n  \"format\": \"set/30\",")
+            .starts_with(b"{\n  \"format\": \"set/31\",")
     );
     // One that is there already is replaced.
     fs::write(folder.join("b.json"), "old").unwrap();

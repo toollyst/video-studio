@@ -20,3 +20,4 @@ mod shapes;
 mod sky;
 mod sky_photo;
 mod surfaces;
+mod ways;

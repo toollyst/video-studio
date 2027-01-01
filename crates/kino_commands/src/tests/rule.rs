@@ -495,7 +495,7 @@ batch pl 5000 3 {"placement":"ID"}"#;
         }
     }
     files.insert(format!("scenes/{scene}/placements.jsonl"), placed.into());
-    let mut shots = "{\"format\":\"shots/2\"}\n".to_string();
+    let mut shots = "{\"format\":\"shots/3\"}\n".to_string();
     for n in 0..2_000 {
         shots += &format!(
             "{{\"id\":\"{}\",\"order\":\"a{n:05}V\",\"number\":\"{n}\",\"kind\":\"live\",\"scene\":\"{scene}\",\"length\":705600000}}\n",

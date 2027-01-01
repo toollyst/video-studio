@@ -325,7 +325,10 @@ async function handle(ask: Ask): Promise<Handled> {
     const drawn = engine;
     const draw = () => drawn.askDrawn(ask.question);
     // Without a card it says so.
-    return { value: (await unlessLost(draw)) ?? (await draw()) };
+    const value = (await unlessLost(draw)) ?? (await draw());
+    // What it did not find is there when it is asked for again.
+    readPictures(engine);
+    return { value };
   }
   if (ask.do === "play") {
     const value = engine.play(ask.command);

@@ -2,6 +2,7 @@
 
 mod args;
 mod check;
+mod compare;
 mod defaults;
 mod help;
 mod mesh;
@@ -61,6 +62,14 @@ kino <command>
   check <project folder>
         what is wrong in the project: the file, the line, which rule it breaks, why, and what to
         do about it. It ends with 1 when there is anything. The project stays as it is.
+
+  compare <project folder> --calc <name>=<number> [--shots <which>] [-o <folder>]
+        how different the shots of the first film would look with another way of calculating, the
+        most different ones first. The project stays as it is.
+        <name> is color, light, shadow or sky. \"kino run\" with project.setCalc changes all of
+        them, and with shot.setCalc one. With -o there are two pictures of the frame that
+        changes most in each of these shots: as it is, and as it would be.
+        The number goes from 0, where nobody sees a difference, to 1.
 
   mesh <file.kinomesh> [--json]
         what a shape is made of: how many points, faces, parts and more, and its size in metres.
@@ -225,6 +234,7 @@ fn main() -> ExitCode {
         },
         Some("info") => info(&args[1..]),
         Some("check") => check::check(&args[1..]),
+        Some("compare") => compare::compare(&args[1..]),
         Some("mesh") => mesh::mesh(&args[1..]),
         Some("help") => match &args[1..] {
             [] => {

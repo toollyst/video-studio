@@ -186,13 +186,16 @@ fn what_a_newer_version_wrote_is_shown() {
             ("film", 3),
             ("location", 5),
             ("placements", 6),
-            ("shots", 2),
+            ("shots", 3),
         ] {
             text = text.replace(&format!("\"{kind}/1\""), &format!("\"{kind}/{is}\""));
         }
         // One of then saw all of the width of a sensor, and says so.
-        text = text.replace("project/2", "project/4");
-        text = text.replace(r#""expr":1}"#, r#""expr":1,"lens":1}"#);
+        text = text.replace("project/2", "project/5");
+        text = text.replace(
+            r#""expr":1}"#,
+            r#""expr":1,"lens":1,"color":1,"light":1,"shadow":1,"sky":1}"#,
+        );
         *is = text.into_bytes();
     }
     // Now each says which files belong to it as well. Nobody did then.
@@ -211,7 +214,7 @@ fn what_a_newer_version_wrote_is_shown() {
     let (project, _) = Project::open(&files("format-1")).unwrap();
     let mut said = String::new();
     raised(&project).write_line(&mut said);
-    let wanted = r#"[{"from":"entity/1","to":"entity/11","files":5},{"from":"film/1","to":"film/3","files":1},{"from":"location/1","to":"location/5","files":1},{"from":"motion/1","to":"motion/13","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/4","files":1},{"from":"scene/1","to":"scene/12","files":1},{"from":"shots/1","to":"shots/2","files":1}]"#;
+    let wanted = r#"[{"from":"entity/1","to":"entity/11","files":5},{"from":"film/1","to":"film/3","files":1},{"from":"location/1","to":"location/5","files":1},{"from":"motion/1","to":"motion/13","files":1},{"from":"placements/1","to":"placements/6","files":1},{"from":"project/1","to":"project/5","files":1},{"from":"scene/1","to":"scene/12","files":1},{"from":"shots/1","to":"shots/3","files":1}]"#;
     assert_eq!(said.trim(), wanted);
 }
 

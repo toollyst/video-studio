@@ -227,6 +227,7 @@ fn the_grade_does_what_it_says() {
                     tint,
                     compress: true,
                     stripes: false,
+                    ..Finish::default()
                 };
                 let ours = light.iter().map(|one| finish(*one, &how));
                 assert!(ours.flatten().all(|x| (0.0..=1.0).contains(&x)), "{how:?}");

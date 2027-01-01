@@ -1,0 +1,7 @@
+Calc
+  path progress facing layers evalOrder expr lens color light shadow sky
+Settings
+  name *text
+  shotNumbers text "tens"
+  calc *Calc
+  has set of text []

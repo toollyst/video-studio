@@ -43,6 +43,7 @@ mod placements_5;
 mod project_1;
 mod project_2;
 mod project_3;
+mod project_4;
 mod scene_1;
 mod scene_10;
 mod scene_11;
@@ -77,6 +78,7 @@ mod set_27;
 mod set_28;
 mod set_29;
 mod set_3;
+mod set_30;
 mod set_4;
 mod set_5;
 mod set_6;
@@ -84,6 +86,7 @@ mod set_7;
 mod set_8;
 mod set_9;
 mod shots_1;
+mod shots_2;
 
 use crate::field::object;
 use crate::files::version_of;
@@ -104,7 +107,7 @@ struct Raise {
     fits: bool,
 }
 
-const ALL: [Raise; 79] = [
+const ALL: [Raise; 82] = [
     project_1::RAISE,
     motion_1::RAISE,
     motion_2::RAISE,
@@ -184,6 +187,9 @@ const ALL: [Raise; 79] = [
     set_28::RAISE,
     entity_10::RAISE,
     set_29::RAISE,
+    project_4::RAISE,
+    shots_2::RAISE,
+    set_30::RAISE,
 ];
 
 fn steps(kind: &str, from: u32) -> impl Iterator<Item = Option<&'static Raise>> {

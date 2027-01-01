@@ -246,7 +246,7 @@ test("a film without a shot has its settings too", async ({ page }, info) => {
   cpSync("tests/projects/two-shots", folder, { recursive: true });
   writeFileSync(
     `${folder}/films/fi_01kdvdna01e008000000000001/shots.jsonl`,
-    '{"format":"shots/2"}\n',
+    '{"format":"shots/3"}\n',
   );
   await page.getByLabel("Open a project folder").setInputFiles(folder);
   await expect(page.getByRole("status")).toHaveText("Two shots");

@@ -19,6 +19,16 @@ use crate::{fog, open};
 pub(crate) static REST: LazyLock<String> =
     LazyLock::new(|| primaries() + fog::WAYS + kino_shade::wgsl!("scene_pass.wgsl"));
 
+/// What calculates the light on a surface in the way that has this number. One that was given out
+/// stays as it is, and what makes it better is another one.
+fn light_by(way: u32) -> &'static str {
+    match way {
+        // Nobody gets it. It is there to test how one way becomes another.
+        2 if cfg!(feature = "trial") => PLAIN,
+        _ => LIGHT,
+    }
+}
+
 /// A paint that cannot be used. Things that have it are grey squares.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WrongPaint {
@@ -64,6 +74,8 @@ pub(crate) struct Way {
     pub(crate) holes: bool,
     /// How many samples each point of the picture has.
     pub(crate) samples: u32,
+    /// In which way the light is calculated, see [`light_by`].
+    pub(crate) by: u32,
 }
 
 impl Way {
@@ -305,6 +317,7 @@ impl Paints {
                             pictured: false,
                             holes: does[1],
                             samples: *samples,
+                            by: 1,
                         };
                         State::Ready(vec![(way, pipeline.clone())])
                     }
@@ -391,7 +404,7 @@ impl Paints {
     fn more(&self, gpu: &Gpu, (name, text): (&str, &str), way: Way) -> wgpu::RenderPipeline {
         let (name, text) = (name.into(), text.into());
         let paint = Paint { name, text };
-        let programs = paint.programs(LIGHT, &REST, way.pictured);
+        let programs = paint.programs(light_by(way.by), &REST, way.pictured);
         let whole = programs.map(|programs| programs.whole).unwrap_or_default();
         let shader = shader(gpu, &paint.name, whole);
         let point = Some((point(way.holes), Some(self.0.format)));

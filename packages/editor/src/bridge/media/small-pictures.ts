@@ -27,6 +27,7 @@ class One extends Value<Small | undefined> {
 
 function idOf(of: SmallOf): string {
   if ("camera" in of) return `${of.camera} ${of.t} ${of.shot ?? ""}`;
+  if ("n" in of) return `${of.shot} ${of.n} ${JSON.stringify(of.calc ?? {})}`;
   return "shot" in of ? of.shot : of.entity;
 }
 

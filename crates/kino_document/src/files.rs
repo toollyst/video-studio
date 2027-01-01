@@ -64,16 +64,16 @@ pub(crate) const KINDS: [&str; 29] = [
 #[must_use]
 pub fn version_of(kind: &str) -> u32 {
     match kind {
-        "set" => 30,
+        "set" => 31,
         "motion" => 13,
         "entity" => 11,
         "placements" => 6,
         "scene" => 12,
-        "project" => 4,
+        "project" => 5,
         "audio" => 3,
         "location" => 5,
         "film" => 3,
-        "shots" => 2,
+        "shots" => 3,
         _ => 1,
     }
 }
@@ -323,7 +323,10 @@ impl Project {
             let is = format!("a newer version wrote what was done last ({format})");
             why.push(is + ", so the last commands may be missing");
         }
-        if let Some((name, is)) = self.settings.calc.strange() {
+        let calc = &self.settings.calc;
+        let shots = self.shots.values();
+        let mut strange = shots.filter_map(|(_, shot)| calc.in_shot(&shot.calc).strange());
+        if let Some((name, is)) = calc.strange().or_else(|| strange.next()) {
             let is = format!("it is made with \"{name}\" {is}, which is not known here");
             why.push(is + ", so positions may differ");
         }

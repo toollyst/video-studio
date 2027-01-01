@@ -56,7 +56,7 @@ pub use layers::stack::{
     order_of, place_for, tells, that_count, that_faces, that_lean, value_for,
 };
 pub use layers::{LAYERS, Said, TIME, angles_of, said, stays, wins};
-pub use look::color::{aspect_of, chosen_finish, finish_of, first_film};
+pub use look::color::{aspect_of, chosen_finish, finish_in, finish_of, first_film};
 pub use look::corners::corners_at;
 pub use look::exposed::{Daylight, daylight_of, ev_at, ev_said, exposed, exposed_at};
 pub use look::fog::fog_at;

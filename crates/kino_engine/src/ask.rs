@@ -184,7 +184,8 @@ pub struct Around<'a> {
 ///               "with":[], "file":"scenes/…", "line":14, "stops":true}]}
 ///
 /// {"name":"project.calc"}
-/// {"ways":[{"name":"progress", "title":"…", "is":1, "newest":1, "known":[1]}]}
+/// {"ways":[{"name":"progress", "title":"…", "is":1, "newest":1, "known":[1], "pictures":false,
+///           "shots":[]}]}
 ///
 /// {"name":"project.tryCalc", "args":{"name":"progress", "to":1}}
 /// {"far":1.284, "at":{"placement":"pl_…", "scene":"sc_…", "time":1411200000}, "turn":0,
@@ -213,7 +214,7 @@ pub struct Around<'a> {
 /// picture shows it, the moment of the scene and the camera as in `film.rs`. Instead of a film
 /// and `n`, `view.pick` takes `scene`, `t`, and `camera` or `view`. Of the `paths` it says what a
 /// hand would take there: a handle of the point `open`, or a point, or the line. `view.inBox` is
-/// answered by `Engine::ask_drawn`, as `shot.seen` and `view.meter` are: of all that is `covered` it knows only when that is asked for.
+/// answered by `Engine::ask_drawn`, as `shot.seen`, `view.meter` and `shot.compareCalc` are: of all that is `covered` it knows only when that is asked for.
 /// `under` is about
 /// the place on which something stands, and has `null` when it hangs in the air.
 ///
@@ -273,7 +274,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "view.step" => answer_step(project, around.kept, StepOf::read(args)?),
         "view.snap" => answer_snap(project, around.kept, SnapOf::read(args)?),
         // They take pictures that have to be drawn first, see `Engine::ask_drawn`.
-        "view.inBox" | "shot.seen" | "view.meter" => {
+        "view.inBox" | "shot.seen" | "view.meter" | "shot.compareCalc" => {
             Err(Refusal::bad("the answer to that has to be waited for"))
         }
         "under" => {
@@ -313,12 +314,19 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         "project.calc" => {
             args.end()?;
             let ways = WAYS.iter().map(|way| {
+                let own = project.shots.values().filter_map(|(_, shot)| {
+                    let mut all = shot.calc.all().into_iter();
+                    let (_, is) = all.find(|(name, _)| *name == way.name)?;
+                    Some(object([("shot", shot.id.write()), ("is", is?.write())]))
+                });
                 object([
                     ("name", text(way.name)),
                     ("title", text(way.title[1])),
                     ("is", project.settings.calc.is(way.name).write()),
                     ("newest", way.newest().write()),
                     ("known", way.knows.to_vec().write()),
+                    ("pictures", way.pictures.write()),
+                    ("shots", Is::List(own.collect()).into()),
                 ])
             });
             Ok(object([("ways", Is::List(ways.collect()).into())]))

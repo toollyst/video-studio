@@ -7,7 +7,7 @@ use kino_document::{Override, Place, PlacementId, Project, SceneId, Shot, ShotId
 use kino_math::Time;
 
 use crate::kept::Kept;
-use crate::look::color::chosen_finish;
+use crate::look::color::finish_in;
 use crate::look::exposed::exposed;
 use crate::scene::{SceneMoment, Through};
 
@@ -191,7 +191,11 @@ impl Kept {
         through: Through,
     ) -> SceneMoment {
         if !self.shot_of(project, shot) {
-            return self.evaluate_scene(project, scene, through, time);
+            let mut all = self.evaluate_scene(project, scene, through, time);
+            if shot.is_some() {
+                all.moment.finish = finish_in(project, None, shot);
+            }
+            return all;
         }
         let Some(own) = &mut self.shot else {
             unreachable!("it was made just now");
@@ -199,7 +203,7 @@ impl Kept {
         own.kept.no_light = self.no_light;
         let mut all = own.kept.evaluate_scene(&own.is, scene, through, time);
         // Its copy has no film.
-        all.moment.finish = chosen_finish(project, None);
+        all.moment.finish = finish_in(project, None, shot);
         all.left_out.extend(own.say.iter().cloned());
         all
     }

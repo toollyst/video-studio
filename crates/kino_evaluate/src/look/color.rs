@@ -2,7 +2,7 @@
 
 use kino_document::range::RANGES;
 use kino_document::{Color, Film, FilmId, Json, Output, Project, ShotId};
-use kino_frame::{Finish, Transform};
+use kino_frame::{Finish, Transform, Ways};
 use kino_math::color::Space;
 
 /// The color of a blank shot or of a sky without a day, as a screen shows it. Black when there is
@@ -60,10 +60,38 @@ pub(crate) fn film_of(project: &Project, shot: Option<ShotId>) -> Option<&Film> 
 pub fn chosen_finish(project: &Project, film: Option<FilmId>) -> Finish {
     let film = film.filter(|film| project.films.contains_key(film));
     let film = film.or_else(|| first_film(project));
-    finish_of(film.and_then(|film| project.films.get(&film)))
+    Finish {
+        ways: ways_of(project, None),
+        ..finish_of(film.and_then(|film| project.films.get(&film)))
+    }
 }
 
-/// How the light of a film becomes a picture. Without one it is as in a new film.
+/// The same for this shot, which can be calculated in ways of its own. It is in this film.
+#[must_use]
+pub fn finish_in(project: &Project, film: Option<FilmId>, shot: Option<ShotId>) -> Finish {
+    Finish {
+        ways: ways_of(project, shot),
+        ..chosen_finish(project, film)
+    }
+}
+
+/// The ways in which pictures are calculated, in this shot or anywhere else.
+fn ways_of(project: &Project, shot: Option<ShotId>) -> Ways {
+    let shot = shot.and_then(|shot| project.shots.get(&shot));
+    let all = &project.settings.calc;
+    let calc = shot.map(|(_, shot)| all.in_shot(&shot.calc));
+    let calc = calc.as_ref().unwrap_or(all);
+    let way = |name| u32::try_from(calc.way(name)).unwrap_or(1);
+    Ways {
+        color: way("color"),
+        light: way("light"),
+        shadow: way("shadow"),
+        sky: way("sky"),
+    }
+}
+
+/// How the light of a film becomes a picture, without the ways of its project. Without one it is
+/// as in a new film.
 #[must_use]
 pub fn finish_of(film: Option<&Film>) -> Finish {
     let new = Film {
@@ -95,6 +123,7 @@ pub fn finish_of(film: Option<&Film>) -> Finish {
         tint,
         compress: compress && transform != Transform::Plain,
         stripes: false,
+        ways: Ways::default(),
     }
 }
 

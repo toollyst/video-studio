@@ -9,8 +9,8 @@ use kino_math::Time;
 
 use crate::about::define;
 use crate::answers::{
-    AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, CONVERTED, CORNERS_AT, CURVES, DEFAULTS, DIFFERS,
-    EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_MARKERS, FILM_SOUNDS,
+    AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, COMPARED, CONVERTED, CORNERS_AT, CURVES, DEFAULTS,
+    DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_MARKERS, FILM_SOUNDS,
     FILM_WHERE, FOCUSED, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS,
     LEGS, LENS, MEASURED, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES,
     PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
@@ -333,6 +333,21 @@ define! {
         /// How many points the picture has. What is smaller than one of them is not seen. Without
         /// it the longer side has 960.
         size: Option<[u32; 2]> => ["[960,540]"],
+    }
+
+    /// How different a shot would look with another way of calculating, in its first frame, its
+    /// last one and the one in the middle. Nothing is changed. `project.setCalc` changes all shots
+    /// that have no number of their own, and `shot.setCalc` one. It is about what is seen: how far
+    /// another way moves things is in `project.tryCalc`.
+    Question "shot.compareCalc" -> Either(&[COMPARED, REFUSED]), See, Long,
+        ["계산법 바꾸면 달라 보이는 것", "What a shot looks like with another way"],
+    CompareCalc {
+        /// The shot.
+        shot: ShotId,
+        /// What is calculated.
+        name: String where ["color", "light", "shadow", "sky"],
+        /// The number of the way.
+        to: i64 => ["1"],
     }
 
     /// Where an entity comes to be when a hand lets go of it at a point of the picture. It stands
@@ -739,7 +754,7 @@ define! {
         ["계산법 바꾸면 달라지는 것", "What another way of calculating changes"],
     TryCalc {
         /// What is calculated.
-        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr", "lens"],
+        name: String where ["path", "progress", "facing", "layers", "evalOrder", "expr", "lens", "color", "light", "shadow", "sky"],
         /// The number of the way.
         to: i64 => ["1"],
     }

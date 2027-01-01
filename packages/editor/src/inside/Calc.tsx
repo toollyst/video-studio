@@ -4,6 +4,7 @@ import type { Answers, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import { byId, placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
+import { Compare } from "./Compare.tsx";
 
 /** In flicks. */
 const SECOND = 705_600_000;
@@ -19,6 +20,8 @@ export function Calc({ engine, outline }: Props) {
   const steps = useWatch(engine, "history.list", { last: 1 });
   const [asked, setAsked] = useState<{ name: string; steps: typeof steps; said?: Said }>();
   const tried = asked?.steps === steps ? asked : undefined;
+  const [seen, setSeen] = useState<string>();
+  const looks = ways.find(({ name }) => name === seen);
   const look = async (name: string, to: number) => {
     const now = { name, steps };
     setAsked(now);
@@ -27,39 +30,76 @@ export function Calc({ engine, outline }: Props) {
     if (said) setAsked((asked) => (asked === now ? { ...now, said } : asked));
   };
   return (
-    <table aria-label="Ways of calculating">
-      <tbody>
-        {ways.map(({ name, title, is, newest }) => (
-          <tr key={name}>
-            <th scope="row">{title}</th>
-            <td>{is}</td>
-            <td>
-              {is === newest && "newest"}
-              {is !== newest && !outline.readOnly && (
-                <Do name="project.tryCalc" onClick={() => look(name, newest)}>
-                  Use the new way ({newest})
-                </Do>
-              )}
-              {tried?.name === name && (
-                <div>
-                  <output>{tried.said ? words(outline, tried.said) : "Looking…"}</output>{" "}
-                  {tried.said && !("refused" in tried.said) && (
-                    <>
-                      <Do name="project.setCalc" given={{ name, to: newest }}>
-                        Change
-                      </Do>{" "}
-                      <Do name="project.tryCalc" onClick={() => setAsked(undefined)}>
-                        Leave it
-                      </Do>
-                    </>
-                  )}
-                </div>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <>
+      <table aria-label="Ways of calculating">
+        <tbody>
+          {ways.map(({ name, title, is, newest, pictures, shots }) => (
+            <tr key={name}>
+              <th scope="row">{title}</th>
+              <td>{is}</td>
+              <td>
+                {is === newest && "newest"}
+                {pictures && (is !== newest || shots.length > 0) && (
+                  <Seen
+                    {...{ outline, name, is, newest, shots }}
+                    looks={name === seen}
+                    onLook={setSeen}
+                  />
+                )}
+                {!pictures && is !== newest && !outline.readOnly && (
+                  <Do name="project.tryCalc" onClick={() => look(name, newest)}>
+                    Use the new way ({newest})
+                  </Do>
+                )}
+                {tried?.name === name && (
+                  <div>
+                    <output>{tried.said ? words(outline, tried.said) : "Looking…"}</output>{" "}
+                    {tried.said && !("refused" in tried.said) && (
+                      <>
+                        <Do name="project.setCalc" given={{ name, to: newest }}>
+                          Change
+                        </Do>{" "}
+                        <Do name="project.tryCalc" onClick={() => setAsked(undefined)}>
+                          Leave it
+                        </Do>
+                      </>
+                    )}
+                  </div>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {looks && <Compare {...{ engine, outline }} name={looks.name} to={looks.newest} />}
+    </>
+  );
+}
+
+type SeenProps = { outline: Outline; looks: boolean; onLook: (name?: string) => void } & Pick<
+  Answers["project.calc"]["ways"][number],
+  "name" | "is" | "newest" | "shots"
+>;
+
+/** For what only changes pictures, those are the answer. */
+function Seen({ outline, name, is, newest, shots, looks, onLook }: SeenProps) {
+  const own = shots.map(({ shot, is }) => `${byId(outline.shots, shot)?.number} (${is})`);
+  return (
+    <>
+      {own.length > 0 && <div>On their own: {own.join(", ")}</div>}
+      <Do
+        name="shot.compareCalc"
+        aria-pressed={looks}
+        onClick={() => onLook(looks ? undefined : name)}
+      >
+        Look at every shot ({newest})
+      </Do>{" "}
+      {looks && is !== newest && !outline.readOnly && (
+        <Do name="project.setCalc" given={{ name, to: newest }}>
+          Use the new way
+        </Do>
+      )}
+    </>
   );
 }
 

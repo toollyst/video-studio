@@ -126,7 +126,7 @@ export type Line = Pick<Worker, "postMessage" | "terminate"> & {
 
 /** For some of them the engine draws something that nobody sees. */
 const askOf = (name: string) =>
-  /^(view\.inBox|view\.meter|shot\.seen)$/.test(name) ? "askDrawn" : "ask";
+  /^(view\.inBox|view\.meter|shot\.seen|shot\.compareCalc)$/.test(name) ? "askDrawn" : "ask";
 
 /**
  * The engine as the editor sees it. It runs in a worker, so a heavy picture never makes a

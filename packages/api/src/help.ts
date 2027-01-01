@@ -2077,6 +2077,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       camera: "The camera of its scene that the new one is taken with.",
     },
   },
+  "shot.compareCalc": {
+    help: "How different a shot would look with another way of calculating, in its first frame, its last one and the one in the middle. Nothing is changed. `project.setCalc` changes all shots that have no number of their own, and `shot.setCalc` one. It is about what is seen: how far another way moves things is in `project.tryCalc`.",
+    args: {
+      shot: "The shot.",
+      name: "What is calculated.",
+      to: "The number of the way.",
+    },
+  },
   "shot.cutTo": {
     help: "Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot.",
     args: {
@@ -2138,6 +2146,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       n: "From which of its frames on. Without it from the first one, which is 0.",
       every: "Only every so manieth frame, to know most of it soon. Without it every one.",
       size: "How many points the picture has. What is smaller than one of them is not seen. Without it the longer side has 960.",
+    },
+  },
+  "shot.setCalc": {
+    help: "Calculates the pictures of one shot in another way than those of its project, so that what is done stays as it is while the rest goes on. `shot.compareCalc` shows what that changes.",
+    args: {
+      shot: "The shot.",
+      name: "What is calculated.",
+      to: "The number of the way. Without it the shot has that of its project.",
     },
   },
   "shot.setCamera": {

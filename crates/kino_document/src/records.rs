@@ -10,8 +10,8 @@ use crate::entity_records::{
 };
 use crate::field::{Field, Inside, Names, Notes, Plain, Read, Record, called, made, record};
 use crate::film_records::{
-    Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, Panel, Parked, Performed, Pin,
-    Print, Section, ShotLayer, Source, StoryPart,
+    Alternate, Audio, BasedOn, Framing, GradeStep, LayerRow, Lock, OwnCalc, Panel, Parked,
+    Performed, Pin, Print, Section, ShotLayer, Source, StoryPart,
 };
 use crate::id::{
     EntityId, FilmId, LayerId, LineId, LocationId, PlacementId, PointId, SceneId, ShotId, SourceId,
@@ -296,13 +296,14 @@ record! {
     /// A `live` shot shows its scene, `panels` its `sketch`, and what any other kind shows is in
     /// `content`. One that is `off` is not in the film, but keeps its place among the shots.
     /// `alternates` are the ways to make it that are not used now. `fingerprint` is what the
-    /// picture was made of when somebody last looked at it, and `handles` are frames.
+    /// picture was made of when somebody last looked at it, and `handles` are frames. `calc` are
+    /// the formulas for its pictures where they are others than those of the project.
     Shot {
         id: ShotId, order: Order, number: String, origin: Option<Origin> = None, kind: String,
         scene: Option<SceneId> = None, camera: Option<PlacementId> = None, length: Time,
         time: Vec<Span> = usual_time(), skip: Time = Time::default(),
         content: Content = Content::default(), name: String = String::new(),
-        note: String = String::new(), off: bool = false,
+        note: String = String::new(), off: bool = false, calc: OwnCalc = OwnCalc::default(),
         camera_clock as "cameraClock": String = "scene".into() => asleep,
         changes: Vec<Override> = vec![], pins: Vec<Pin> = vec![] => asleep,
         takes: Vec<Performed> = vec![] => asleep, stage: String = String::new() => asleep,

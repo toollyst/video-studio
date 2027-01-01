@@ -181,7 +181,24 @@ pub(crate) const CALC: Shape = named!["Calc":
         newest: Whole,
         /// All that can be calculated here.
         known: List(&Whole),
+        /// Whether it only changes what pictures look like. Then a shot can have its own.
+        pictures: Yes,
+        /// The shots that do.
+        shots: List(&Group(group![shot: Text, is: Whole])),
     ])),
+];
+
+pub(crate) const COMPARED: Shape = named!["Compared":
+    /// The number that the shot is made with now, and whether that is its own.
+    is: Whole,
+    own: Yes,
+    /// How different the most different of its frames looks: 0 is the same, and 1 as much as there
+    /// can be. It is the mean of FLIP over the picture.
+    far: Number,
+    frames: List(&Group(group![n: Whole, far: Number])),
+    /// Whether photos that are seen in it have to be read first. Then there are no frames yet, and
+    /// it has to be asked again a little later.
+    waits: Yes,
 ];
 
 const SOMEWHERE: Shape = Group(group![placement: Text, scene: Text, time: Whole]);

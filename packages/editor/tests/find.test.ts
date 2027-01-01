@@ -105,7 +105,7 @@ test("the best comes first, then what can be done, what was done last, and what 
   expect(order("make").indexOf("film.create")).toBeGreaterThan(0);
   expect(order("make", ["film.create"])[0]).toBe("film.create");
   // It is the shortest of all that fit equally well, but it cannot be done.
-  expect(order("calculate").at(-1)).toBe("calc.run");
+  expect(order("calcu").slice(0, 2)).toEqual(["shot.setCalc", "calc.run"]);
   // The first in the table is another one, but "Delete data" is the shortest.
   expect(order("delete")[0]).toBe("data.delete");
   // With its whole name even what cannot be done is the first, together with why.

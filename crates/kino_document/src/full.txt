@@ -81,7 +81,7 @@
   "has": ["shots"]
 }
 === films/fi_00000000000000000000000001/shots.jsonl
-{"format":"shots/2","sorted":true}
+{"format":"shots/3","sorted":true}
 {"id":"sh_00000000000000000000000001","order":"a0","number":"001-0010","origin":{"shot":"sh_00000000000000000000000009","at":-5},"kind":"live","scene":"sc_00000000000000000000000001","camera":"pl_00000000000000000000000002","length":1764000000,"time":[{"u":0,"len":10,"rate":[1,2],"to":[-1,1],"t":3}],"skip":7,"name":"Door","note":"hold\na little","off":true}
 {"id":"sh_00000000000000000000000002","order":"a1","number":"","kind":"blank","length":1,"content":{"color":{"space":"srgb","v":[0.5,0,0]}}}
 {"id":"sh_00000000000000000000000003","order":"a2","number":"","kind":"panels","length":1,"content":{"at":[1.0,null],"rows":2}}
@@ -95,10 +95,10 @@
 }
 === project.json
 {
-  "format": "project/4",
+  "format": "project/5",
   "name": "Every field",
   "shotNumbers": "letters",
-  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1,"lens":1}
+  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1,"lens":1,"color":1,"light":1,"shadow":1,"sky":1}
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
 {

@@ -270,7 +270,7 @@ fn only_the_pieces_that_were_read_last_stay_in_memory() {
 fn where_nothing_may_be_written_no_piece_is() {
     let mut files = two_shots();
     let project = String::from_utf8(files["project.json"].clone()).unwrap();
-    let project = project.replace("project/4", "project/99");
+    let project = project.replace("project/5", "project/99");
     files.insert("project.json".into(), project.into_bytes());
     let mut life = Life::new(Memory::new(files));
     let why = life.store.put_parts(1, 1, &[b"abc"]).unwrap_err();

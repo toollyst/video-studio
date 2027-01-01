@@ -944,3 +944,20 @@ main .rows [data-lanes] > div > [data-box] {
   border: 1px solid rgb(80 120 255);
   pointer-events: none;
 }
+
+/* A shot as it is, and next to it as another way of calculating would make it. */
+main .compared {
+  padding: 0;
+  list-style: none;
+}
+main .compared figure {
+  display: inline-block;
+  width: 49%;
+  margin: 0;
+}
+main .compared figure + figure {
+  margin-left: 2%;
+}
+main .compared canvas {
+  width: 100%;
+}

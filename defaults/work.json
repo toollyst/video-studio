@@ -11,6 +11,7 @@
     "aside": 35,
     "around": 1.1
   },
+  "compare": { "wide": 480, "degree": 67, "most": 20 },
   "photo": {
     "tile": 2048,
     "around": 512,

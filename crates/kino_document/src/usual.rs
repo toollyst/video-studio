@@ -38,7 +38,7 @@ record! {
     /// How this program works, whatever the project is. What is not louder than `quiet`, in dB
     /// below the loudest there is, counts as silent at the beginning of a sound.
     Working {
-        undo: Undoing, save: Saving, play: Playing, timeline: Rows, small: Small, photo: Photos,
+        undo: Undoing, save: Saving, play: Playing, timeline: Rows, small: Small, compare: Compared, photo: Photos,
         quiet: f64,
     }
     /// How many steps can be taken back: never more than `most`, and beyond the last `always` ones
@@ -59,6 +59,9 @@ record! {
     /// `sensor` and `lens` in millimeters, so many degrees from `above` and from the side, and so
     /// far away that there is `around` times as much room as it needs.
     Small { wide: i64, sensor: [f64; 2], lens: f64, above: f64, aside: f64, around: f64, }
+    /// How two ways of calculating are compared: in pictures so `wide` in points, of which an eye
+    /// has so many in one `degree`. The `most` different ones are shown.
+    Compared { wide: i64, degree: f64, most: i64, }
     /// How a photo is made: drawn in parts of so many points across and down, with at most so many
     /// `around` each and `drawn` at once, and written as a JPEG with this quality when nobody says one. Who works with
     /// the app can ask for one with up to so many points on a side as `most` says. `sizes` are what
@@ -355,6 +358,7 @@ impl Working {
             &is.timeline.unknown,
             &small.unknown,
             &is.photo.unknown,
+            &is.compare.unknown,
         ])?;
         if undo.most < 1 || undo.always < 0 || undo.bytes < 0 || undo.reopened < 0 {
             let say = "\"undo\": \"most\" is 1 or more, and the others are not below 0";
@@ -380,6 +384,15 @@ impl Working {
         }
         if !(1..=4096).contains(&small.wide) {
             return Err("\"small\": \"wide\" goes from 1 to 4096 points".into());
+        }
+        let compare = &is.compare;
+        if !(1..=4096).contains(&compare.wide)
+            || !(1.0..=1000.0).contains(&compare.degree)
+            || !(0..=1000).contains(&compare.most)
+        {
+            let say = "\"compare\": \"wide\" goes from 1 to 4096 points, \"degree\" from 1 to 1000, \
+                and \"most\" from 0 to 1000";
+            return Err(say.into());
         }
         let camera = small.sensor.into_iter().chain([small.lens]);
         if !camera.into_iter().all(range::is_of_camera) {

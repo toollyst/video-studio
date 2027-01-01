@@ -2476,7 +2476,7 @@ export const TABLE = [
     name: "project.setCalc", kind: "command", permission: "person", cost: "quick", cancel: false,
     title: { ko: "계산법 바꾸기", en: "Change a way of calculating" },
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\"", needed: true },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\" or \"color\" or \"light\" or \"shadow\" or \"sky\"", needed: true },
       { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],
@@ -2502,7 +2502,7 @@ export const TABLE = [
     name: "project.tryCalc", kind: "question", permission: "see", cost: "long", cancel: false,
     title: { ko: "계산법 바꾸면 달라지는 것", en: "What another way of calculating changes" },
     args: [
-      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\"", needed: true },
+      { name: "name", is: "\"path\" or \"progress\" or \"facing\" or \"layers\" or \"evalOrder\" or \"expr\" or \"lens\" or \"color\" or \"light\" or \"shadow\" or \"sky\"", needed: true },
       { name: "to", is: "a whole number", needed: true },
     ],
     when: ["engine"],
@@ -2547,7 +2547,7 @@ export const TABLE = [
       { name: "camera", is: "pl_…", needed: false },
     ],
     when: ["engine", "scene"],
-    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/30\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
+    example: "{\"scene\":\"sc_…\",\"set\":{\"format\":\"set/31\",\"sky\":{\"kind\":\"day\"},\"entities\":[],\"placements\":[]},\"seed\":\"sd_…\"}",
   },
   {
     name: "scene.corners", kind: "question", permission: "see", cost: "quick", cancel: false,
@@ -2843,6 +2843,17 @@ export const TABLE = [
     example: "{\"id\":\"sh_…\",\"shot\":\"sh_…\",\"camera\":\"pl_…\"}",
   },
   {
+    name: "shot.compareCalc", kind: "question", permission: "see", cost: "long", cancel: false,
+    title: { ko: "계산법 바꾸면 달라 보이는 것", en: "What a shot looks like with another way" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "name", is: "\"color\" or \"light\" or \"shadow\" or \"sky\"", needed: true },
+      { name: "to", is: "a whole number", needed: true },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"name\":\"color\",\"to\":1}",
+  },
+  {
     name: "shot.cutTo", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "다른 카메라로 자르기", en: "Cut to another camera" },
     args: [
@@ -2928,6 +2939,17 @@ export const TABLE = [
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"n\":0,\"every\":1,\"size\":[960,540]}",
+  },
+  {
+    name: "shot.setCalc", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "샷의 계산법", en: "Calculate a shot in its own way" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "name", is: "\"color\" or \"light\" or \"shadow\" or \"sky\"", needed: true },
+      { name: "to", is: "a whole number", needed: false },
+    ],
+    when: ["engine", "shot"],
+    example: "{\"shot\":\"sh_…\",\"name\":\"color\",\"to\":1}",
   },
   {
     name: "shot.setCamera", kind: "command", permission: "edit", cost: "quick", cancel: false,

@@ -11,6 +11,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# See kino_document.
+trial = []
+
 [dependencies]
 kino_frame.workspace = true
 kino_gpu.workspace = true

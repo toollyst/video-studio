@@ -125,7 +125,7 @@ fn a_copy_in_another_place_is_new_from_the_beginning() {
         store.begin(&mut project, &mut History::default()).unwrap();
         let files: Files = store.disk().clone().into();
         let text = std::str::from_utf8(&files["project.json"]).unwrap();
-        assert!(text.contains("\"project/4\"") && !files.keys().any(|path| path.contains("/old/")));
+        assert!(text.contains("\"project/5\"") && !files.keys().any(|path| path.contains("/old/")));
         // After it had a place already, that is about something that was left.
         let formats = &project.formats;
         assert_eq!((formats.here, !formats.raised.is_empty()), (false, says_so));
@@ -166,7 +166,7 @@ fn the_first_change_makes_old_files_new_and_keeps_them() {
     let old = |path: &&String| path.contains("/old/");
     assert_eq!(now.keys().filter(old).count(), before.len());
     let text = String::from_utf8(now["project.json"].clone()).unwrap();
-    assert!(text.contains("\"project/4\"") && text.contains("\"calc\""));
+    assert!(text.contains("\"project/5\"") && text.contains("\"calc\""));
     life.again();
     assert!(life.project.formats.raised.is_empty());
 

@@ -147,20 +147,20 @@
   "order": "a0"
 }
 === films/fi_00000000000000000000000001/shots.jsonl
-{"format":"shots/2"}
+{"format":"shots/3"}
 {"id":"sh_00000000000000000000000001","order":"a0","number":"1","origin":null,"kind":"live","scene":null,"camera":null,"length":1,"time":[{"u":0,"t":0}],"skip":0,"content":{},"name":"","note":"","off":false}
 {"id":"sh_00000000000000000000000002","order":"a1","number":"2","origin":{"shot":"sh_00000000000000000000000001","at":null},"kind":"live","length":1,"time":[{"u":0,"len":null,"rate":[1,1],"to":null,"t":null}]}
 --->
-{"format":"shots/2"}
+{"format":"shots/3"}
 {"id":"sh_00000000000000000000000001","order":"a0","number":"1","kind":"live","length":1}
 {"id":"sh_00000000000000000000000002","order":"a1","number":"2","origin":{"shot":"sh_00000000000000000000000001"},"kind":"live","length":1,"time":[{"u":0}]}
 === project.json
-{"format":"project/4","name":"Usual","shotNumbers":"tens","calc":{}}
+{"format":"project/5","name":"Usual","shotNumbers":"tens","calc":{}}
 --->
 {
-  "format": "project/4",
+  "format": "project/5",
   "name": "Usual",
-  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1,"lens":1}
+  "calc": {"path":1,"progress":1,"facing":1,"layers":1,"evalOrder":1,"expr":1,"lens":1,"color":1,"light":1,"shadow":1,"sky":1}
 }
 === scenes/sc_00000000000000000000000001/motion/pl_00000000000000000000000001.json
 {"format":"motion/13","placement":"pl_00000000000000000000000001","active":null,"takes":[{"id":"tk_00000000000000000000000001","name":"","range":[0,1],"layers":[{"id":"ly_00000000000000000000000001","from":"hand","mode":"over","position":null,"facing":null,"weight":1,"fields":[],"on":true,"solo":false,"locked":false},{"id":"ly_00000000000000000000000002","position":{"path":{"points":[]}},"facing":{"along":{"reach":2.5,"backwards":false,"tilt":true}}},{"id":"ly_00000000000000000000000003","position":{"path":{"points":[{"id":"pt_00000000000000000000000001","name":null,"p":[0,0,0],"t":null}]}}}]},{"id":"tk_00000000000000000000000002","range":[0,1],"layers":[]}]}

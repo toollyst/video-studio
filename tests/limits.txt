@@ -310,6 +310,7 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.rename | a name can be anything
 - | shot.reorder | the place among the others is not written as a number
 - | shot.roll | what it writes comes from the shots that were there
+- | shot.setCalc | a newer version can know more formulas
 - | shot.setCamera | V-08 looks at the camera
 - | shot.setEnabled | it is yes or no
 - | shot.setNote | a note can be anything

@@ -74,6 +74,11 @@ fn only_its_own_command_changes_a_way_of_calculating() {
         ("project.setCalc", r#"{"name":"walk","to":1}"#, "progress"),
         (
             "value.set",
+            r#"{"of":"sh_01kdvdna0pe00800000000000p","path":["calc","light"],"to":9}"#,
+            "shot.setCalc",
+        ),
+        (
+            "value.set",
             r#"{"of":"project","path":["calc"],"to":{"path":1}}"#,
             "project.setCalc",
         ),
@@ -88,4 +93,44 @@ fn only_its_own_command_changes_a_way_of_calculating() {
         assert!(fix_is.contains(fix), "{args}: {refused:?}");
         assert_eq!(world.steps(), steps);
     }
+}
+
+#[test]
+fn a_shot_keeps_its_own_way_in_a_file_and_when_it_is_cut_or_copied() {
+    let mut world = World::new();
+    let id = "sh_01kdvdna0pe00800000000000p";
+    let before = world.project.to_files();
+    let own = |to: &str| format!(r#"{{"shot":"{id}","name":"light"{to}}}"#);
+    world.run("shot.setCalc", &own(r#","to":2"#)).unwrap();
+    let after = world.project.to_files();
+    let text = after.values().map(|is| String::from_utf8_lossy(is));
+    let with = text.filter(|text| text.contains(r#""calc":{"light":2}"#));
+    assert_eq!(with.count(), 1);
+    assert!(Project::open(&after).unwrap().0 == world.project);
+    world.run("history.undo", "{}").unwrap();
+    assert!(world.project.to_files() == before);
+    world.run("history.redo", "{}").unwrap();
+    // The same once more is no step.
+    let steps = world.steps();
+    world.run("shot.setCalc", &own(r#","to":2"#)).unwrap();
+    assert_eq!(world.steps(), steps);
+
+    let film = "fi_01kdvdna01e008000000000001";
+    let new = r#""id":"sh_01kdvdna0xe00800000000000x""#;
+    for (name, args) in [
+        ("shot.duplicate", format!(r#"{{{new},"shot":"{id}"}}"#)),
+        (
+            "shot.split",
+            format!(r#"{{{new},"film":"{film}","t":705600000}}"#),
+        ),
+    ] {
+        world.run(name, &args).unwrap();
+        let all = world.project.shots.values();
+        let own = all.filter(|(_, shot)| shot.calc.light == Some(2));
+        assert_eq!(own.count(), 2, "{name}");
+        world.run("history.undo", "{}").unwrap();
+    }
+
+    world.run("shot.setCalc", &own("")).unwrap();
+    assert!(world.project.to_files() == before);
 }

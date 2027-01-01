@@ -130,6 +130,7 @@ export type CommandName =
   | "shot.rename"
   | "shot.reorder"
   | "shot.roll"
+  | "shot.setCalc"
   | "shot.setCamera"
   | "shot.setEnabled"
   | "shot.setNote"
@@ -198,6 +199,7 @@ export type QuestionName =
   | "scene.sky"
   | "scene.timeEffect"
   | "scene.world"
+  | "shot.compareCalc"
   | "shot.seen"
   | "time.read"
   | "timeline.curves"
@@ -2484,7 +2486,7 @@ export type Args = {
   /** Calculates in another way from now on, and so moves things. `project.tryCalc` says how far before it is done. */
   "project.setCalc": {
     /** What is calculated. */
-    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens";
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens" | "color" | "light" | "shadow" | "sky";
     /** The number of the way. `project.calc` says which ones there are. */
     to: number;
   };
@@ -2498,7 +2500,7 @@ export type Args = {
   /** How much `project.setCalc` would change, without doing it: the greatest distance and turn, 24 times a second and at every moment of a path. More in between is not found. */
   "project.tryCalc": {
     /** What is calculated. */
-    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens";
+    name: "path" | "progress" | "facing" | "layers" | "evalOrder" | "expr" | "lens" | "color" | "light" | "shadow" | "sky";
     /** The number of the way. */
     to: number;
   };
@@ -2832,6 +2834,15 @@ export type Args = {
     /** The camera of its scene that the new one is taken with. */
     camera: string;
   };
+  /** How different a shot would look with another way of calculating, in its first frame, its last one and the one in the middle. Nothing is changed. `project.setCalc` changes all shots that have no number of their own, and `shot.setCalc` one. It is about what is seen: how far another way moves things is in `project.tryCalc`. */
+  "shot.compareCalc": {
+    /** The shot. */
+    shot: string;
+    /** What is calculated. */
+    name: "color" | "light" | "shadow" | "sky";
+    /** The number of the way. */
+    to: number;
+  };
   /** Goes on with another camera of the scene, from the frame that is on screen at this moment to the end of the shot. */
   "shot.cutTo": {
     /** The new shot, which has the rest. */
@@ -2901,6 +2912,15 @@ export type Args = {
     every?: number | null | undefined;
     /** How many points the picture has. What is smaller than one of them is not seen. Without it the longer side has 960. */
     size?: [number, number] | null | undefined;
+  };
+  /** Calculates the pictures of one shot in another way than those of its project, so that what is done stays as it is while the rest goes on. `shot.compareCalc` shows what that changes. */
+  "shot.setCalc": {
+    /** The shot. */
+    shot: string;
+    /** What is calculated. */
+    name: "color" | "light" | "shadow" | "sky";
+    /** The number of the way. Without it the shot has that of its project. */
+    to?: number | null | undefined;
   };
   /** Takes a shot with another camera of its scene, or with none. */
   "shot.setCamera": {
@@ -3924,6 +3944,7 @@ export type Answers = {
   "scene.world": WorldNow | Refused;
   "shot.add": Done | Refused;
   "shot.again": Done | Refused;
+  "shot.compareCalc": Compared | Refused;
   "shot.cutTo": Done | Refused;
   "shot.delete": Done | Refused;
   "shot.duplicate": Done | Refused;
@@ -3938,6 +3959,7 @@ export type Answers = {
     /** How many frames the shot has. */
     frames: number;
   } | Refused;
+  "shot.setCalc": Done | Refused;
   "shot.setCamera": Done | Refused;
   "shot.setEnabled": Done | Refused;
   "shot.setNote": Done | Refused;
@@ -4149,6 +4171,13 @@ export type Calc = {
     newest: number;
     /** All that can be calculated here. */
     known: number[];
+    /** Whether it only changes what pictures look like. Then a shot can have its own. */
+    pictures: boolean;
+    /** The shots that do. */
+    shots: {
+      shot: string;
+      is: number;
+    }[];
   }[];
 };
 
@@ -4208,6 +4237,20 @@ export type Color = {
   v: Point;
   /** How bright 1 is on a screen, which is 100 when it is missing. */
   nits?: number;
+};
+
+export type Compared = {
+  /** The number that the shot is made with now, and whether that is its own. */
+  is: number;
+  own: boolean;
+  /** How different the most different of its frames looks: 0 is the same, and 1 as much as there can be. It is the mean of FLIP over the picture. */
+  far: number;
+  frames: {
+    n: number;
+    far: number;
+  }[];
+  /** Whether photos that are seen in it have to be read first. Then there are no frames yet, and it has to be asked again a little later. */
+  waits: boolean;
 };
 
 export type CornersNow = {

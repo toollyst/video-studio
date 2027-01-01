@@ -79,6 +79,11 @@ record! {
 
     /// The release of an entity, or of a location, that a shot holds on to.
     Pin { of: Option<Target> = None, location: Option<LocationId> = None, release: i64, }
+    /// The formulas of a shot where it has others than the project, each by its number.
+    OwnCalc {
+        color: Option<i64> = None, light: Option<i64> = None, shadow: Option<i64> = None,
+        sky: Option<i64> = None,
+    }
     /// From here to there it shows the takes that were made together under this name.
     Performed { range: [Time; 2], performance: String, }
     /// A drawing. One without a length shares what is left with the others.

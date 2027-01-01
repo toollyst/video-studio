@@ -21,7 +21,7 @@ mod surface;
 
 pub use camera::{Camera, Flat, Part};
 pub use exposure::{Exposure, possible, white_at};
-pub use finish::{Finish, Transform};
+pub use finish::{Finish, Transform, Ways};
 pub use focus::Sharp;
 use kino_math::{Mat3, pow};
 pub use picture::{Maps, PictureKey, PictureKind, PictureShape, Repeat, Slot, Take};

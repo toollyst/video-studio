@@ -4,17 +4,17 @@ use std::sync::Arc;
 
 use kino_commands::{Args, Code, History, Refusal, newer};
 use kino_document::{
-    EntityId, Files, FilmId, Given, Json, LayerId, PlacementId, PlainDay, Project, Remark, SceneId,
-    ShotId, View,
+    EntityId, Files, FilmId, Given, Json, LayerId, OwnCalc, PlacementId, PlainDay, Project, Remark,
+    SceneId, ShotId, View,
 };
 use kino_evaluate::{
     DOWN, FilmFrames, FilmMoment, Hour, Kept, SceneMoment, Through, WholeFrame, above,
-    chosen_finish, evaluate_entity, shapes_in,
+    chosen_finish, evaluate_entity, finish_in, shapes_in,
 };
 use kino_finish::{Finishing, LIGHT, Nth};
 use kino_frame::{Behind, MeshKey, Moment};
 use kino_gpu::{Gpu, GpuError, Picture, wgpu};
-use kino_math::{FLICKS_PER_SECOND, FrameRate, Time};
+use kino_math::{FLICKS_PER_SECOND, Time};
 use kino_mesh::Mesh;
 use kino_render::{Levels, Marked, Meshes, Needs, Pictures, Quality, ScenePass, Skipped, TestCard};
 use kino_session::{Clock, Drag, Play};
@@ -38,6 +38,10 @@ mod card_tests;
 mod choose;
 #[cfg(test)]
 mod choose_tests;
+mod compare;
+pub use compare::Other;
+#[cfg(test)]
+mod compare_tests;
 pub mod export;
 #[cfg(test)]
 mod exposure_tests;
@@ -221,6 +225,9 @@ struct Begun {
 pub enum Small {
     /// The frame in the middle of this shot.
     Shot(ShotId),
+    /// This frame of a shot, so large that two ways of calculating can be told apart. With these
+    /// numbers it is as another way would make it.
+    Frame(ShotId, i64, Other),
     /// This one alone.
     Entity(EntityId),
     /// What this camera of a scene sees at a moment of that, in a shot or without any.
@@ -229,7 +236,7 @@ pub enum Small {
 
 impl Small {
     /// Reads `{"shot":"sh_…"}`, `{"entity":"en_…"}` or `{"camera":"pl_…","t":0}`, which can have
-    /// a `shot` too.
+    /// a `shot` too. A shot can have a frame `n`, and then `calc`, such as `{"light":2}`.
     ///
     /// # Errors
     /// When it is neither.
@@ -237,7 +244,13 @@ impl Small {
         let mut args = Args::new(Json::read(text, 1)?)?;
         let of = match (args.maybe("camera")?, args.maybe("shot")?) {
             (Some(camera), shot) => Self::Camera(camera, args.take("t")?, shot),
-            (None, Some(shot)) => Self::Shot(shot),
+            (None, Some(shot)) => match args.maybe("n")? {
+                Some(n) => {
+                    let calc: Option<OwnCalc> = args.maybe("calc")?;
+                    Self::Frame(shot, n, calc.unwrap_or_default().all().map(|(_, is)| is))
+                }
+                None => Self::Shot(shot),
+            },
             (None, None) => Self::Entity(args.take("entity")?),
         };
         args.end()?;
@@ -885,18 +898,21 @@ impl Engine {
         of: Small,
         known: Option<u64>,
     ) -> Option<(u64, impl Future<Output = Drawn> + use<>)> {
-        let look = |project: &Project, _: &[_]| match of {
+        let look = |project: &Project, _: &[_]| match &of {
             Small::Shot(shot) => {
-                let (film, of) = project.shots.get(&shot)?;
-                let film = project.films.get(film)?;
-                let rate = FrameRate::new(film.fps[0], film.fps[1])?;
-                let middle = rate.frame_at(of.length) / 2;
+                let middle = |frames: i64| frames / 2;
+                compare::frame_of(project, &mut self.kept.borrow_mut(), *shot, middle)
+            }
+            Small::Frame(shot, n, calc) => {
                 let mut kept = self.kept.borrow_mut();
-                let is = kept.evaluate_shot(project, shot, rate, middle, 0.0)?;
-                Some((film.size, is.at, is.scene.is_some()))
+                let (size, mut at, is) = compare::frame_of(project, &mut kept, *shot, |_| *n)?;
+                let ways = &mut at.moment.finish.ways;
+                *ways = compare::with(*ways, *calc);
+                Some((size, at, is))
             }
             Small::Camera(id, t, shot) => {
-                let (scene, _) = project.placements.get(&id)?;
+                let (t, shot) = (*t, *shot);
+                let (scene, _) = project.placements.get(id)?;
                 let film = shot.and_then(|shot| project.shots.get(&shot));
                 let film = film.map(|(film, _)| *film).or(self.film);
                 let films = &project.films;
@@ -905,29 +921,34 @@ impl Engine {
                     .or(films.values().next());
                 let size = size.map_or([16, 9], |film| film.size);
                 let mut kept = self.kept.borrow_mut();
-                let mut at = kept.evaluate_in_shot(project, shot, (*scene, t), Some(id));
-                at.moment.finish = chosen_finish(project, film);
+                let mut at = kept.evaluate_in_shot(project, shot, (*scene, t), Some(*id));
+                at.moment.finish = finish_in(project, film, shot);
                 Some((size, at, true))
             }
             Small::Entity(id) => {
-                let there = project.entities.contains_key(&id);
-                there.then(|| ([1, 1], evaluate_entity(project, id, 1.0), true))
+                let there = project.entities.contains_key(id);
+                there.then(|| ([1, 1], evaluate_entity(project, *id, 1.0), true))
             }
         };
         let is = self.drag.look(Arc::make_mut(&mut self.project), look);
-        let ([width, height], mut at, is_scene) = is?;
-        let (width, height) = (u64::from(width.max(1)), u64::from(height));
-        let small = &self.project.usual.work().small;
-        let wide = u32::try_from(small.wide).unwrap_or(1);
-        let height = (u64::from(wide) * height + width / 2) / width;
-        let height = u32::try_from(height.max(1)).unwrap_or(u32::MAX);
-        let size = fitting([wide, height], self.gpu.largest_side()).unwrap_or([1, 1]);
+        let (size, mut at, is_scene) = is?;
+        let work = self.project.usual.work();
+        let wide = match of {
+            Small::Frame(..) => work.compare.wide,
+            _ => work.small.wide,
+        };
+        let size = compare::so_wide(size, wide, self.gpu.largest_side());
         // It is asked for again when they are there.
         self.ready(&mut at, is_scene);
         self.pictures_for(&Who::Away, &at.moment, size)?;
         if !self.has_pictures(at.all_pictures()) {
             return None;
         }
+        // What is compared looks as in a file.
+        let quality = match of {
+            Small::Frame(..) => self.off.files.how,
+            _ => self.off.small,
+        };
         // The moment is the same whether its pictures can be drawn or not.
         let Quality {
             samples,
@@ -941,7 +962,7 @@ impl Engine {
             widest,
             streaks,
             longest,
-        } = self.off.small;
+        } = quality;
         let how = u64::from(samples - 1) << 48 | u64::from(blur) << 32 | u64::from(ways);
         let how = how | u64::from(streaks) << 16;
         let how = [within, shadows, soft, lamps, faint, widest, longest]
@@ -952,7 +973,7 @@ impl Engine {
         let print = at.moment.fingerprint(size) ^ self.not_drawn(at.all_pictures()) ^ how;
         (known != Some(print)).then(|| {
             (print, {
-                let who = (&Who::Away, self.off.small);
+                let who = (&Who::Away, quality);
                 self.picture_with(who, &at.moment, Marked::default(), size)
             })
         })

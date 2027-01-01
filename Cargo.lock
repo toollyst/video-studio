@@ -675,6 +675,7 @@ dependencies = [
  "kino_audio",
  "kino_commands",
  "kino_document",
+ "kino_engine",
  "kino_evaluate",
  "kino_finish",
  "kino_frame",

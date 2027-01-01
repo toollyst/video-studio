@@ -4,6 +4,7 @@ use kino_document::{
 use kino_math::{FrameRate, Time};
 
 use crate::about::define;
+use crate::commands::project::known_way;
 use crate::commands::set::born_again;
 use crate::commands::shot_number::{new_number, small};
 use crate::envelope::{Code, Refusal};
@@ -109,6 +110,19 @@ define! {
         shot: ShotId,
         /// One line, which no other shot of the film has or had.
         number: String,
+    }
+
+    /// Calculates the pictures of one shot in another way than those of its project, so that what
+    /// is done stays as it is while the rest goes on. `shot.compareCalc` shows what that changes.
+    Command "shot.setCalc" => set_calc, Edit, Quick,
+        ["샷의 계산법", "Calculate a shot in its own way"],
+    SetShotCalc {
+        /// The shot.
+        shot: ShotId,
+        /// What is calculated.
+        name: String where ["color", "light", "shadow", "sky"],
+        /// The number of the way. Without it the shot has that of its project.
+        to: Option<i64> => ["1"],
     }
 }
 
@@ -384,6 +398,18 @@ fn set_note(work: &mut Work, SetNote { shot, note }: SetNote) -> Done {
 
 fn set_enabled(work: &mut Work, SetEnabled { shot, enabled }: SetEnabled) -> Done {
     set(work, shot, "off", &!enabled)
+}
+
+fn set_calc(work: &mut Work, SetShotCalc { shot, name, to }: SetShotCalc) -> Done {
+    if let Some(to) = to {
+        known_way(&name, to)?;
+    }
+    let (_, now) = work.shot(shot)?;
+    let calc = now.calc.with(&name, to).ok_or_else(|| {
+        let why = format!("a shot has no \"{name}\" of its own, because it moves things");
+        Refusal::bad(why).fix("use project.setCalc, which is for all of the project")
+    })?;
+    set(work, shot, "calc", &calc)
 }
 
 fn set(work: &mut Work, id: ShotId, field: &'static str, to: &dyn Field) -> Done {

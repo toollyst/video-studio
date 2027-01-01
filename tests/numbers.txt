@@ -54,6 +54,7 @@ crates/kino_document/src/scene_records.rs | SIGHT | agreement | how far one sees
 crates/kino_document/src/world.rs | FAR LIGHT ANGLE TAKES LONG | limit | numbers that can still be calculated with
 crates/kino_document/src/world.rs | MOST | budget | how many suns a card is told about
 crates/kino_engine/src/curves.rs | COLUMNS | limit | more steps than any screen has points are a mistake
+crates/kino_engine/src/differ.rs | XYZ EYE EDGE STEEP SMALL | agreement | the numbers of the paper, with which everybody gets the same difference
 crates/kino_engine/src/engine.rs | SWEEP | fact | the test card
 crates/kino_engine/src/engine/choose.rs | * | budget | how much is looked at in one go
 crates/kino_engine/src/engine/lamps.rs | ROUND | precision | of how many pieces a circle is

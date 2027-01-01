@@ -126,6 +126,7 @@ fn one_layer_is_what_it_always_was() {
                 ", ev: 15.0",
                 ", flat: None",
                 ", stripes: false",
+                ", ways: Ways { color: 1, light: 1, shadow: 1, sky: 1 }",
                 ", all_across: false",
                 ", across: None, cut: None, brighter: 0.0",
             ]

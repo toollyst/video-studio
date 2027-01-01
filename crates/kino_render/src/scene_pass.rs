@@ -580,6 +580,7 @@ impl ScenePass {
                             pictured: !list.is_empty(),
                             holes: one.holes,
                             samples,
+                            by: moment.finish.ways.light,
                         };
                         if last != Some(way) {
                             last = Some(way);
