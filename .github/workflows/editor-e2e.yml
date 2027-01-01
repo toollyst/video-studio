@@ -139,7 +139,9 @@ jobs:
         run: node test/editor-e2e/coverage.ts test-results/all
       - if: env.KINO_PAIRS != ''
         run: node test/editor-e2e/pairs.ts test-results/all
-      - run: node test/editor-e2e/summary.ts test-results/report.json
+      # Also when a function has no test yet.
+      - if: ${{ !cancelled() }}
+        run: node test/editor-e2e/summary.ts test-results/report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
