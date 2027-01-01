@@ -33,6 +33,8 @@ type Needs = {
   /** What is chosen in the scene that is on screen. */
   chosen: () => string[];
   act: Doing["act"];
+  /** Before it goes to that frame. Gives which one it is by then. */
+  leads: (n: number) => number;
 };
 
 /** Everything about a film that plays, and about going to another moment of it. */
@@ -99,7 +101,10 @@ export function usePlaying(needs: Needs) {
     if (running.current) untilThen(running.current.play("play.stop"));
   }
 
-  function go(to: Partial<Time>) {
+  function go(where: Partial<Time>) {
+    const wanted = rate && where.moment !== undefined ? nearestFrame(where.moment, rate) : 0;
+    const is = needs.leads(wanted);
+    const to = rate && is !== wanted ? { ...where, moment: startOf(is, rate) } : where;
     setTime((old) => ({ ...old, ...to }));
     const engine = running.current;
     if (!engine || !film || !rate || !frames || to.moment === undefined) return;

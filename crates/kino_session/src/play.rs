@@ -154,9 +154,14 @@ impl Play {
             self.missed = 0;
         }
         let mut going = Going::new(rate, speed);
-        if same && self.playing() {
-            // Everything for its pictures is there already.
-            going.rehearsal = Rehearsal::Over;
+        if let Some(old) = self.going.as_ref().filter(|_| same) {
+            // Who asks twice for the same, before it began, still waits for its pictures. Else
+            // everything for them is there already.
+            going.rehearsal = if old.speed == speed {
+                old.rehearsal
+            } else {
+                Rehearsal::Over
+            };
         }
         self.film = Some(film);
         self.going = Some(going);

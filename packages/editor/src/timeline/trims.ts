@@ -79,6 +79,23 @@ export function shownAt(frames: FilmFrames, cut: Cut, side: Side, by: number): n
 export const longerBy = (side: Side, by: number): number =>
   side === "both" ? 0 : side === "front" ? by : -by;
 
+/**
+ * Where frame `n` of the film is that was `tried` frames longer or shorter there, when it is only
+ * `by`. What is gone then was at the cut.
+ */
+export function movedTo(
+  n: number,
+  frames: FilmFrames,
+  cut: Cut,
+  side: Side,
+  [tried, by]: [tried: number, by: number],
+): number {
+  const gone = longerBy(side, tried) - longerBy(side, by);
+  const at = frameOf(frames, cut) + (side === "front" ? by : 0);
+  if (n < at || gone <= 0) return n;
+  return n >= at + gone ? n - gone : side === "front" ? at - 1 : at;
+}
+
 /** What the engine will say of the film after that. */
 export function after(frames: FilmFrames, cut: Cut, side: Side, by: number): FilmFrames {
   const more = longerBy(side, by);

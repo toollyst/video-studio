@@ -19,6 +19,7 @@ import {
   frameOf,
   limitsOf,
   longerBy,
+  movedTo,
   placeOf,
   type Side,
   shownAt,
@@ -37,6 +38,8 @@ export type Trimmer = Pick<App, "trim.go" | "trim.side" | "trim.by" | "trim.arou
   finish: () => void;
   /** What was repeated before is repeated again. */
   leave: () => void;
+  /** Somebody goes to this frame. Gives which one it is when the cut goes along no more. */
+  goes: (n: number) => number;
   /** Whether what a hand holds right now is this. */
   holds: () => boolean;
   /** The number that is typed next says how much. */
@@ -75,6 +78,10 @@ type Turn = {
   by: number;
   /** As long as it plays and the cut goes along: how far it was opened for that. */
   opened?: number | undefined;
+  /** Whether it was told to play already. What played before that was something else. */
+  plays?: boolean;
+  /** Until the engine has said how everything is without this. A step back can be on its way. */
+  sure?: Promise<void>;
   /** Whether the film is to begin again at its end when that is over. */
   loops?: boolean;
   rests?: ReturnType<typeof setTimeout>;
@@ -152,9 +159,32 @@ export function Trimming(props: Props) {
     return turn.current;
   }
   const tell = (by: number) => setTold((old) => old && { ...old, by });
+  /** All that was done before is done by now, and nothing of this is tried yet. */
+  async function look(is: Turn) {
+    const said = await engine?.ask("film.frames", { film: film.id }).catch(() => undefined);
+    if (!said || !("shots" in said)) return;
+    const old = is.base;
+    const long = ({ shots }: FilmFrames) => shots.map(({ shot, frames }) => [shot, frames]).join();
+    if (long(said) === long(old)) return;
+    is.base = said;
+    const [least, most] = limitsOf(said, is.cut, is.side);
+    const within = (by: number) => Math.min(Math.max(by, least), most);
+    if (is.opened !== undefined) is.opened = within(is.opened);
+    is.by = within(is.by);
+    setTold((told) => (told?.base === old ? { ...told, base: said, by: is.by } : told));
+    if (turn.current !== is) return;
+    setTried(after(said, is.cut, is.side, is.opened ?? is.by));
+    if (is.opened === undefined && !before) show(is.by, is);
+  }
   function put(is: Turn, by: number) {
-    const time = Math.sign(by) * startOf(Math.abs(by), fps);
-    is.drag.update({ ...edgeOf(is.cut, is.side)[1], by: time });
+    is.by = by;
+    is.drag.update(async () => {
+      is.sure ??= look(is);
+      await is.sure;
+      const by = is.opened ?? is.by;
+      const time = Math.sign(by) * startOf(Math.abs(by), fps);
+      return { ...edgeOf(is.cut, is.side)[1], by: time };
+    });
     setTried(after(is.base, is.cut, is.side, by));
   }
 
@@ -181,8 +211,7 @@ export function Trimming(props: Props) {
     const is = turn.current ?? begin();
     if (!is) return refused("badValue", "This film has no shots yet");
     const [least, most] = limitsOf(is.base, is.cut, is.side);
-    is.by = Math.min(Math.max(is.by + frames, least), most);
-    put(is, is.by);
+    put(is, Math.min(Math.max(is.by + frames, least), most));
     tell(is.by);
     if (before) void repeat(is.by, is);
     else show(is.by, is);
@@ -263,7 +292,9 @@ export function Trimming(props: Props) {
     const there = frameOf(is.base, is.cut);
     const from = is.side === "back" ? there - is.opened : there - 1;
     await plays.does["play.seek"]({ film: film.id, t: startOf(Math.max(from, 0), fps) });
-    if (turn.current === is && is.opened !== undefined) plays.shuttle(way, false);
+    if (turn.current !== is || is.opened === undefined) return;
+    is.plays = true;
+    plays.shuttle(way, false);
   }
   /** How far the cut can go along with what plays. */
   const reach = (is: Turn) => {
@@ -284,11 +315,17 @@ export function Trimming(props: Props) {
     const to = Math.min(Math.max(at, from), most);
     stopThere(is);
     is.opened = undefined;
-    is.by = to;
     put(is, to);
     tell(to);
     show(to, is);
     settle();
+  });
+  const goes = useSteady((n: number) => {
+    const is = turn.current;
+    if (!is || is.opened === undefined) return n;
+    const { base, cut, side, opened } = is;
+    finish();
+    return movedTo(n, base, cut, side, [opened, is.by]);
   });
   const followed = useSteady((_: number, playing: boolean) => {
     const is = turn.current;
@@ -296,6 +333,7 @@ export function Trimming(props: Props) {
       went.current = false;
       return;
     }
+    if (!is.plays) return;
     if (playing) went.current = true;
     else if (!went.current) return;
     // The page can hear of the longer film only after it began to play.
@@ -347,7 +385,7 @@ export function Trimming(props: Props) {
       "trim.side": takeSide,
       "trim.by": ({ frames }) => by(frames),
       "trim.around": around,
-      ...{ shuttle, settle, cancel },
+      ...{ shuttle, settle, cancel, goes },
       finish: () => {
         finish();
         settle();
@@ -362,7 +400,7 @@ export function Trimming(props: Props) {
         input?.select();
       },
     }),
-    [step, takeSide, by, around, shuttle, settle, cancel, leave, finish],
+    [step, takeSide, by, around, shuttle, settle, cancel, goes, leave, finish],
   );
 
   if (!is) return <div data-trimming>This film has no shots yet</div>;

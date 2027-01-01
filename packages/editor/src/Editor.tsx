@@ -416,6 +416,7 @@ export function Editor() {
     ...{ setTime, setLook, setTrouble },
     chosen: () => picked.map(({ id }) => id),
     act: acts,
+    leads: (n) => trimmer.current?.goes(n) ?? n,
   });
   const { playing, stop, go, standStill, atOnce } = plays;
   // A film that plays shows its frames by itself. Only what else is new has to be asked for.
@@ -557,7 +558,8 @@ export function Editor() {
       begin("told");
       const end = () => toBegin.current === "told" && begin(false);
       // When this fails the engine is gone, and says so itself.
-      engine.play("play.toggle", { film: filmId }).then(end, end);
+      // Another one can come right after this, and that has to play as well and not to stop.
+      engine.play("play.shuttle", { film: filmId, rate: 1 }).then(end, end);
     };
     play();
     document.addEventListener("visibilitychange", play);

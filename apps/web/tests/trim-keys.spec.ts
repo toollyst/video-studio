@@ -219,6 +219,89 @@ test("Esc while it plays is as if nothing had been", async ({ page }) => {
   await expect(history(page)).toHaveCount(begin);
 });
 
+for (const { what, of, goes, at } of [
+  { what: "the last frame", of: "[", goes: "End", at: (by: number) => 95 + by },
+  { what: "the first frame", of: "]", goes: "Home", at: () => 0 },
+]) {
+  test(`who goes to ${what} while the cut goes along does not trim with that, ${of}`, async ({
+    page,
+  }) => {
+    const keys = page.keyboard;
+    await goTo(page, 60);
+    await keys.press("t");
+    await keys.press(of);
+    await keys.press("l");
+    const went = /(\d+) frames? later/;
+    const by = async () => Number(went.exec(await says(page).innerText())?.[1] ?? 0);
+    await expect.poll(by).toBeGreaterThan(3);
+    await keys.press(goes);
+    await expect(page.locator('[data-do="play.toggle"]')).toHaveText("Play");
+    await settled(page);
+    const is = await by();
+    expect(is).toBeGreaterThan(3);
+    await expect(frame(page)).toHaveValue(`${at(is)}`);
+    await keys.press("Escape");
+    const [first = 0, second = 0] = await long(page);
+    // No shot is shorter than one frame, and nothing jumped by the ten seconds it was opened.
+    expect([first, second]).toEqual(of === "[" ? [60 + is, 36] : [60, 36 - is]);
+    expect(first).toBeLessThan(200);
+  });
+}
+
+test("another shot pressed while the cut goes along is where somebody is then", async ({
+  page,
+}) => {
+  const keys = page.keyboard;
+  await goTo(page, 60);
+  await keys.press("t");
+  await keys.press("[");
+  await keys.press("l");
+  await expect(says(page)).toContainText("later");
+  await blocks(page).nth(1).click();
+  await settled(page);
+  const [first = 0, second] = await long(page);
+  expect(first).toBeLessThan(200);
+  expect(second).toBe(36);
+  await expect(page.locator("[data-now-shot]")).toHaveAttribute("data-now-shot", /0qe008/);
+});
+
+test("L while it plays around the cut goes on beyond it", async ({ page }) => {
+  const keys = page.keyboard;
+  await goTo(page, 60);
+  await keys.press("t");
+  await keys.press("]");
+  await keys.press("/");
+  const button = page.locator('[data-do="play.toggle"]');
+  await expect(button).toHaveText("Stop");
+  await keys.press("l");
+  await expect(says(page)).toContainText(/\d+ frames later/);
+  await expect(button).toHaveText("Stop");
+  await keys.press("k");
+  await expect(button).toHaveText("Play");
+  const [first, second = 0] = await long(page);
+  expect(first).toBe(60);
+  expect(second).toBeLessThan(36);
+});
+
+test("a key right after Undo says what is true then", async ({ page }) => {
+  await goTo(page, 60);
+  await page.keyboard.press("t");
+  await page.keyboard.press("[");
+  await expect(frame(page)).toHaveValue("59");
+  await page.evaluate(() => {
+    const press = (key: string, ctrlKey = false) =>
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey, bubbles: true }));
+    press(",");
+    press("z", true);
+    press(",");
+  });
+  await expect(says(page)).toHaveText(
+    "1 frame earlier · 001-0010: 2.5 s · 60 f → 2.458 s · 59 f · film −1 frame",
+  );
+  await expect(frame(page)).toHaveValue("58");
+  await expect.poll(() => long(page)).toEqual([59, 36]);
+});
+
 test("what is around the cut is played again and again, also when it moves", async ({ page }) => {
   const keys = page.keyboard;
   const part = async () => JSON.parse(await call(page, "play.state", {}));

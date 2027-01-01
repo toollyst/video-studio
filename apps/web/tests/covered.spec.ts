@@ -69,6 +69,29 @@ test("however soon the next layer comes, it has its own name", async ({ page }) 
   await expect(names).toHaveText(["Layer 3", "Layer 2", "Layer 1"]);
 });
 
+test("a button that moves away while it is held down is pressed all the same", async ({ page }) => {
+  await open(page, "Camera A");
+  await field(page, "Arm length m").click();
+  await page.keyboard.type("1");
+  const button = page.getByRole("button", { name: "New layer" });
+  await button.scrollIntoViewIfNeeded();
+  const { x = 0, y = 0, width = 0, height = 0 } = (await button.boundingBox()) ?? {};
+  const [midX, midY] = [x + width / 2, y + height / 2];
+  await page.mouse.move(midX, midY);
+  await page.mouse.down();
+  const names = page.locator("[data-layer] strong");
+  await expect(names).toHaveText(["Layer 1"]);
+  await page.mouse.up();
+  await expect(names).toHaveText(["Layer 2", "Layer 1"]);
+  // Who takes the mouse away before letting go did not want it.
+  await button.hover();
+  await page.mouse.down();
+  await page.mouse.move(midX, 5);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(names).toHaveText(["Layer 2", "Layer 1"]);
+});
+
 test("a covered number shows what its layer says", async ({ page }) => {
   await open(page, "Camera A");
   const lens = field(page, "Lens");

@@ -8,6 +8,7 @@ import {
   frameOf,
   limitsOf,
   longerBy,
+  movedTo,
   placeOf,
   shownAt,
   sideAt,
@@ -95,4 +96,32 @@ test("one frame is left of each shot, and the frame that is shown belongs to wha
     expect(long(then)).toEqual(now);
     expect(then.frames).toBe(35 + longerBy(side, -3));
   }
+});
+
+test("a frame stays the same one when a shot is shorter again than it was tried", () => {
+  const two = film(10, 20, 5);
+  const cut = { front: "a", back: "b" };
+  // What each frame shows, as the shot and how far before its end or after its beginning it is.
+  for (const side of ["front", "back", "both"] as const)
+    for (const [tried, by] of [
+      [side === "back" ? -7 : 7, 2],
+      [side === "back" ? -7 : 7, -3],
+    ] as const) {
+      const shown = (n: number, by: number) => {
+        const all = after(two, cut, side, by).shots;
+        const is = all.findLast(({ first }) => first <= n);
+        const inIt = n - (is?.first ?? 0);
+        // A beginning that moved counts from where it was.
+        return [is?.shot, inIt + (is?.shot === "b" && side !== "front" ? by : 0)];
+      };
+      const whole = after(two, cut, side, tried).frames;
+      let same = 0;
+      for (let n = 0; n < whole; n++) {
+        const then = movedTo(n, two, cut, side, [tried, by]);
+        if (side === "both") expect(then).toBe(n);
+        else if (`${shown(then, by)}` === `${shown(n, tried)}`) same++;
+      }
+      // All but those that are gone.
+      if (side !== "both") expect(same).toBe(whole - Math.abs(tried - by));
+    }
 });

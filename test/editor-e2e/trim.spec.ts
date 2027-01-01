@@ -5,7 +5,6 @@ import {
   covers,
   expect,
   film,
-  known,
   onlyInExample,
   onlyInNew,
   refuses,
@@ -282,7 +281,7 @@ test.describe("Frame by frame", () => {
     const [says, frame] = [await trim.says(), await editor.frame()];
     expect(await lengths(editor)).toEqual([47, 24, 48]);
     expect(says).toContain("1 frame earlier");
-    known(313);
+    // #313, repaired
     expect(says).toContain("48 f → 1.958 s · 47 f");
     expect(frame).toBe(46);
   });
@@ -485,7 +484,7 @@ test.describe("The cut goes along with what plays", () => {
       await trim.rest(1000);
       await trim.end();
       const [long = 0] = await lengths(editor);
-      known(311);
+      // #311, repaired
       expect(long, "about where it was").toBeLessThan(48 + before + 60);
       expect(long).toBeGreaterThan(47);
     });
@@ -559,7 +558,7 @@ test.describe("What is around the cut again and again", () => {
       const plays = await editor.isPlaying();
       await trim.stops();
       const is = await lengths(editor);
-      known(312);
+      // #312, repaired
       expect(plays).toBe(true);
       expect(is.reduce((a, b) => a + b)).toBeLessThan(160);
       expect(is).not.toEqual([48, 24, 48]);

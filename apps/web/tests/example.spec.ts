@@ -190,6 +190,20 @@ test("the project that was asked for last is open in the end", async ({ page }) 
   }
 });
 
+test("the example plays also when it is asked for while it comes by itself", async ({ page }) => {
+  await page.addInitScript(() => {
+    const look = () => {
+      const all = [...document.querySelectorAll("button")];
+      const its = all.find(({ textContent }) => textContent?.trim() === "Open the example");
+      if (its && !its.disabled) its.click();
+      else requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.goto("/");
+  await expect.poll(() => frame(page), SLOW).toBeGreaterThan(30);
+});
+
 // It is about to play by itself, and both buttons still say what they do when nothing plays.
 for (const [pressed, then] of [
   ["Play", "Stop"],
