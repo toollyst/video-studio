@@ -1,4 +1,4 @@
-import { Choice, Texts } from "@kopfkino/ui";
+import { allSent, Choice, Texts } from "@kopfkino/ui";
 import { type KeyboardEvent, useRef, useState } from "react";
 import type { Drag } from "../bridge/drag.ts";
 import type { Engine } from "../bridge/engine.ts";
@@ -90,7 +90,8 @@ export function Layers(props: Props) {
   };
   const add = () => {
     const next = async () => {
-      // Those that are seen here can be older than what somebody did just before.
+      // Those that are seen here can be older than what somebody did or typed just before.
+      await allSent();
       const now = await engine?.ask("motion.layers", { placement, t: t ?? 0 });
       const its = layerNames(layersIn(now)).map(({ name }) => name);
       const [id, name] = [newId("ly"), nextName("Layer", its)];

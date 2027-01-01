@@ -1,4 +1,4 @@
-import { expect, known, picture, test } from "./app.ts";
+import { expect, picture, test } from "./app.ts";
 
 test("plays, stops, and the first frame is as before", async ({ editor, look }) => {
   const was = await look("before");
@@ -11,15 +11,13 @@ test("plays, stops, and the first frame is as before", async ({ editor, look }) 
 });
 
 test("plays from its first frames, also right after it was opened", async ({ editor, kind }) => {
-  // #225, repaired. The example begins by itself.
+  // #225 and #294, repaired. The example begins by itself.
   const seen = await editor.watchFrames();
   if (kind === "example") await editor.openExampleAgain();
   else await editor.play();
   const first = async () => (await seen()).find((frame) => frame > 0) ?? 0;
   await expect.poll(first, { timeout: 30_000 }).toBeGreaterThan(0);
   const is = await first();
-  // Only now and then, and more often on a slow machine.
-  if (kind === "example" && is >= 30) known(294);
   // A slow machine leaves frames out later on, and that is meant.
   expect(is, `seen: ${(await seen()).slice(0, 8)}`).toBeLessThan(30);
 });

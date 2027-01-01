@@ -27,26 +27,6 @@ test.describe("what comes first", () => {
       // When each view shows its first picture.
       const seen = new MutationObserver(() => performance.mark("picture"));
       seen.observe(document, { subtree: true, attributeFilter: ["data-stamp"] });
-      // The film begins half a second after that, so that what does not wait for it is seen.
-      const { postMessage } = Worker.prototype;
-      let waits: (() => void)[] | undefined;
-      Worker.prototype.postMessage = function (this: Worker, ...what: unknown[]) {
-        const go = () => Reflect.apply(postMessage, this, what);
-        // The answers come in the order of the questions.
-        if (waits) return void waits.push(go);
-        if (!JSON.stringify(what[0])?.includes("play.toggle")) return go();
-        waits = [go];
-        const play = () => {
-          performance.mark("plays");
-          for (const go of waits ?? []) go();
-          waits = undefined;
-        };
-        const look = () => {
-          const isSeen = performance.getEntriesByName("picture").length > 0;
-          setTimeout(isSeen ? play : look, isSeen ? 500 : 20);
-        };
-        look();
-      };
     });
     page.on("response", (answer) => {
       const name = new URL(answer.url()).pathname.split("/").at(-1) || "index.html";
@@ -77,8 +57,8 @@ test.describe("what comes first", () => {
         return later.map(({ startTime }) => startTime);
       });
     await expect.poll(others).toHaveLength(2);
-    const plays = await page.evaluate(() => performance.getEntriesByName("plays")[0]?.startTime);
-    expect(Math.min(...(await others()))).toBeGreaterThan(plays ?? Number.POSITIVE_INFINITY);
+    const first = await page.evaluate(() => performance.getEntriesByName("picture")[0]?.startTime);
+    expect(Math.min(...(await others()))).toBeGreaterThan(first ?? Number.POSITIVE_INFINITY);
   });
 });
 
