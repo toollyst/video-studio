@@ -875,7 +875,8 @@ define! {
     App "project.open" -> NOTHING, Person, Long, ["프로젝트 열기", "Open a project"] when ["engine"],
     OpenProject {}
 
-    /// Lets somebody choose a folder. From then on everything is saved there.
+    /// Lets somebody choose a folder. From then on everything is saved there. The open project goes
+    /// along into an empty one, and where it was before it stays as it is.
     App "project.openFolder" -> NOTHING, Person, Long,
         ["폴더 열고 저장", "Open a folder to save in"] when ["engine", "folder"],
     OpenFolder {}

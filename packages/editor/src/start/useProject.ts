@@ -39,7 +39,7 @@ type Needs = {
   /** Another one is asked for, so what was said of this one is over. */
   leaves: () => void;
   /** From here on nothing is done to the one that is open, until `it` is over. */
-  opens: (it: Promise<unknown>) => void;
+  opens: (it: Promise<Outline | undefined>) => void;
   /** Another one is open now. */
   came: () => void;
   /** The example is open now. */
@@ -166,7 +166,7 @@ export function useProject(needs: Needs) {
 
   /**
    * From here on everything that is done is saved in the folder, and what was done so far as
-   * well when it is empty.
+   * well when it is empty. Where it was before it stays as it is now.
    */
   async function openToSave() {
     // Nothing is said when nobody chose one.

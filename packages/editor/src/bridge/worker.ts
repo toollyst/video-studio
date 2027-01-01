@@ -263,12 +263,10 @@ async function handle(ask: Ask): Promise<Handled> {
   }
   if (ask.do === "openToSave") {
     const why = await leave(engine);
-    // One that is saved in the browser goes into an empty folder too. Nothing else is lost then.
-    const take = !!why || place === "browser";
-    const told = await askSaver({ do: "look", folder: ask.folder, take, again: ask.again });
+    const told = await askSaver({ do: "look", folder: ask.folder, again: ask.again });
     if (told && "why" in told) throw new Error(told.why);
     if (!told || !("files" in told)) throw new Error("the part that saves stopped");
-    if (!engine.openToSave(filesOf(told.files), take, ask.lose || !why)) {
+    if (!engine.openToSave(filesOf(told.files), true, ask.lose || !why)) {
       return { value: JSON.stringify(why) };
     }
     leaves(engine);

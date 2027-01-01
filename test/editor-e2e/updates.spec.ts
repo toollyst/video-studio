@@ -101,8 +101,7 @@ test.describe("While another project opens", () => {
     const there = seen.filter(({ top }) => EXAMPLE.test(top));
     expect(there.length, "the control").toBeGreaterThan(20);
     const gone = there.filter(({ noScene }) => noScene);
-    // This goes when the issue is closed.
-    if (gone.length > 0) known(287);
+    // #287, repaired.
     expect(gone, 'it says "No scene here"').toEqual([]);
   });
 });

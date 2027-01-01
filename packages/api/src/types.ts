@@ -2466,7 +2466,7 @@ export type Args = {
   };
   /** Opens the film that comes with this program, as new as the first time. */
   "project.openExample": Record<string, never>;
-  /** Lets somebody choose a folder. From then on everything is saved there. */
+  /** Lets somebody choose a folder. From then on everything is saved there. The open project goes along into an empty one, and where it was before it stays as it is. */
   "project.openFolder": Record<string, never>;
   /** Everything that is in the project, one list for every kind of record. */
   "project.outline": Record<string, never>;

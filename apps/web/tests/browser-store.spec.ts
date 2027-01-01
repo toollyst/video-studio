@@ -397,9 +397,17 @@ test("where a project goes when a folder is opened", async ({ page: first }) => 
   await expect(entity(page)).toHaveText("Box (prop)");
   await expect(saved(page)).toHaveText("Saved");
 
-  // From a folder where it is saved: into an empty one goes nothing, and nobody asks.
+  // From a folder where it is saved into an empty one: all of it goes there too, and what is
+  // done from then on does not change the one that it was in.
   await open("two");
-  await expect(title(page)).toHaveText("Untitled");
+  await isIn("in the folder two · this project");
+  await expect(entity(page)).toHaveText("Box (prop)");
+  await rename(page, "In two");
+  await expect(saved(page)).toHaveText("Saved");
+  await open("one");
+  await expect(entity(page)).toHaveText("Box (prop)");
+  await open("two");
+  await expect(entity(page)).toHaveText("In two (prop)");
   await open("one");
   await expect(entity(page)).toHaveText("Box (prop)");
   expect(asked).toEqual([]);
@@ -476,6 +484,50 @@ const isIn = async (page: Page, where: string) => {
   await expect(page.locator("[data-used]")).toContainText(where);
   await saved(page).click();
 };
+
+test("a name that is typed while the project goes to a folder is not lost", async ({ page }) => {
+  await folders(page);
+  await begin(page);
+  await rename(page, "Before");
+  for (const [at, folder] of ["one", "two", "three"].entries()) {
+    await page.evaluate((folder) => Object.assign(window, { folder }), folder);
+    await page.evaluate(async (name) => {
+      const choose = Reflect.get(window, "showDirectoryPicker") as () => Promise<unknown>;
+      const field = document.querySelector<HTMLInputElement>(
+        "[data-panel=values] [aria-label=Name]",
+      );
+      const button = [...document.querySelectorAll("button")].find(
+        ({ textContent }) => textContent?.trim() === "Open a folder",
+      );
+      if (!field || !button) throw new Error("not there");
+      const chosen = new Promise((done) => {
+        const showDirectoryPicker = async () => {
+          const it = await choose();
+          done(it);
+          return it;
+        };
+        Object.assign(window, { showDirectoryPicker });
+      });
+      button.click();
+      await chosen;
+      Object.assign(window, { showDirectoryPicker: choose });
+      // By now the page has asked for it, and the answer needs longer.
+      await new Promise((done) => setTimeout(done));
+      field.focus();
+      const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value") ?? {};
+      set?.call(field, name);
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      const enter = { key: "Enter", bubbles: true, cancelable: true };
+      field.dispatchEvent(new KeyboardEvent("keydown", enter));
+    }, `After ${at}`);
+    await saved(page).click();
+    await expect(page.locator("[data-used]")).toContainText(`in the folder ${folder}`);
+    await saved(page).click();
+    await expect(entity(page)).toHaveText(`After ${at} (prop)`);
+    await expect(page.getByLabel("Name")).toHaveValue(`After ${at}`);
+    await expect(saved(page)).toHaveText("Saved");
+  }
+});
 
 test("what was done in a folder is one press away the next time", async ({ page: first }, info) => {
   let page = first;

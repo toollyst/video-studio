@@ -121,6 +121,29 @@ test("another project takes the place of this one without moving what is below",
   await expect(page.locator("body")).toHaveAttribute("data-said", /^\+ Shot \d+$/);
 });
 
+test("the list of the scene stays while the example begins to play", async ({ page }) => {
+  await page.goto("/");
+  await plays(page);
+  await button(page, "New: 3D").click();
+  await expect(page.getByRole("heading", { name: "In 001 Scene 1" })).toBeVisible();
+  await expect(page.locator("main")).toHaveAttribute("data-state", "ready");
+  await page.evaluate(() => {
+    const said = new Set<string>();
+    const look = () => {
+      for (const { textContent } of document.querySelectorAll("h2")) {
+        if (/^(No scene|In 0)/.test(textContent ?? "")) said.add(textContent ?? "");
+      }
+      document.body.dataset.said = [...said].join();
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await button(page, "Open the example").click();
+  await plays(page);
+  await page.waitForTimeout(1500);
+  await expect(page.locator("body")).toHaveAttribute("data-said", /^In 001 Scene 1,In 001 [^,]+$/);
+});
+
 test("the project that was asked for last is open in the end", async ({ page }) => {
   await page.goto("/");
   await plays(page);

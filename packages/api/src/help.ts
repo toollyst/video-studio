@@ -1772,7 +1772,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     args: {},
   },
   "project.openFolder": {
-    help: "Lets somebody choose a folder. From then on everything is saved there.",
+    help: "Lets somebody choose a folder. From then on everything is saved there. The open project goes along into an empty one, and where it was before it stays as it is.",
     args: {},
   },
   "project.outline": {

@@ -102,8 +102,14 @@ export function usePlaying(needs: Needs) {
   function go(to: Partial<Time>) {
     setTime((old) => ({ ...old, ...to }));
     const engine = running.current;
-    if (!playing || !engine || !film || !rate || to.moment === undefined) return;
-    heard.current = nearestFrame(to.moment, rate);
+    if (!engine || !film || !rate || !frames || to.moment === undefined) return;
+    const there = nearestFrame(to.moment, rate);
+    if (!playing) {
+      const shown = Math.min(Math.max(there, 0), Math.max(frames.frames - 1, 0));
+      went.current = shown === n ? undefined : shown;
+      return;
+    }
+    heard.current = there;
     untilThen(engine.play("play.seek", { film, t: to.moment }));
   }
 
@@ -126,8 +132,6 @@ export function usePlaying(needs: Needs) {
     if (!frames) return refused("badValue", "No film is seen now");
     if (playing) stop();
     const there = Math.min(Math.max(to, 0), frames.frames - 1);
-    // Nothing is drawn anew when it is there already.
-    if (there !== n) went.current = there;
     go({ moment: startOf(there, frames.fps) });
   }
 
@@ -229,6 +233,8 @@ export function usePlaying(needs: Needs) {
     go,
     standStill,
     atOnce,
+    /** Whether somebody went elsewhere while it plays, and that is not on screen yet. */
+    isGoing: () => going.current > 0,
     shuttle,
     letGo,
     does,

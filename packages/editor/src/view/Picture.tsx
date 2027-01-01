@@ -17,16 +17,7 @@ import type { Met } from "../move/snap.ts";
 import { placementName } from "../names.ts";
 import type { Marks as MarksOf } from "../plan/Marks.tsx";
 import type { Planned } from "../plan/usePlan.ts";
-import {
-  type Around,
-  aheadOf,
-  type Limits,
-  nearer,
-  pivotOf,
-  placeAt,
-  slid,
-  turned,
-} from "./around.ts";
+import { aheadOf, type Looks, nearer, pivotOf, placeAt, slid, turned } from "./around.ts";
 import type { useBelow } from "./below.ts";
 import { Canvas, shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";
@@ -45,7 +36,7 @@ export type Shared = {
   /** From where the plan is seen. */
   plan: Planned;
   /** Looks from somewhere else, seen from where one looks now. Changes nothing in the project. */
-  lookAround: (change: (from: Around, limits: Limits) => Around, through?: boolean) => void;
+  lookAround: (change: Looks["change"], through?: boolean) => void;
   /** Finds out what a press meets. It is its turn until it is done. */
   touch: (
     spot: Spot,
@@ -191,14 +182,16 @@ export function Picture(props: Props) {
       is.gone = is.at;
       const { held, keys } = is;
       if (!isPlan) {
-        lookAround((at, limits) => {
+        lookAround((at, limits, late) => {
           if (is.button === RIGHT && !keys.whole) {
             // It stays the same one until the hand lets go.
+            if (late) is.pivot ??= at.middle;
             if (held) is.pivot ??= pivotOf(at.eye, held, limits);
             return turned(at, right, down, is.pivot ?? at.middle, limits);
           }
-          const deep = held && aheadOf(at.eye, held);
-          return sight ? slid(at, sight, [from, spot], deep, limits) : at;
+          const deep = late ? undefined : held && aheadOf(at.eye, held);
+          const by = late ?? sight;
+          return by ? slid(at, by, [from, spot], deep, limits) : at;
         }, keys.alone);
       } else if (is.button === RIGHT && plan.plan?.tilt) plan.around(right, down);
       else plan.draw(from, spot);
@@ -372,9 +365,10 @@ export function Picture(props: Props) {
     const goTo = (under?: Point) => {
       const { by, through } = wheeled.current;
       wheeled.current = { by: 0, through, waits: false };
-      lookAround((from, limits) => {
+      lookAround((from, limits, late) => {
         // What is there now and not what was there when the page was drawn.
-        const to = under ?? placeAt({ ...sight, p: from.eye.p }, at, from.far);
+        const place = () => placeAt({ ...(late ?? sight), p: from.eye.p }, at, from.far);
+        const to = late ? place() : (under ?? place());
         return nearer(from, by, to, limits);
       }, through);
     };
