@@ -116,7 +116,16 @@ export class TodayFilm extends Today implements FilmEditor {
         .getByLabel(name, { exact: true })
         .and(this.at.locator("input, select, textarea"))
         .first();
-    const panels = ["values", "sounds", "grade", "timeline", "scene", "beside", "library"];
+    const panels = [
+      "values",
+      "sounds",
+      "grade",
+      "timeline",
+      "scene",
+      "beside",
+      "library",
+      "markers",
+    ];
     const at = panels.map((is) => `[data-panel=${is}]`).join(", ");
     return this.at
       .locator(at)
@@ -130,7 +139,16 @@ export class TodayFilm extends Today implements FilmEditor {
   private list = (label: string) => {
     const [row, name] = this.ofPoint(label);
     if (row) return row.getByRole("combobox", { name, exact: true }).first();
-    const panels = ["values", "sounds", "grade", "timeline", "scene", "beside", "library"];
+    const panels = [
+      "values",
+      "sounds",
+      "grade",
+      "timeline",
+      "scene",
+      "beside",
+      "library",
+      "markers",
+    ];
     const at = panels.map((is) => `[data-panel=${is}]`).join(", ");
     return this.at.locator(at).getByRole("combobox", { name, exact: true }).first();
   };
@@ -944,9 +962,10 @@ export class TodayFilm extends Today implements FilmEditor {
     await this.rest();
   }
   private async file(button: Locator): Promise<File> {
-    const coming = this.at.waitForEvent("download", { timeout: 240_000 });
-    await button.click();
-    const got = await coming;
+    const [got] = await Promise.all([
+      this.at.waitForEvent("download", { timeout: 240_000 }),
+      button.click(),
+    ]);
     const from = await got.createReadStream();
     const parts: Buffer[] = [];
     for await (const part of from) parts.push(part as Buffer);
@@ -1310,6 +1329,75 @@ export class TodayFilm extends Today implements FilmEditor {
     }, name);
   savedIn = async () =>
     (await this.at.locator("[data-saved]").first().getAttribute("data-in")) ?? "";
+  async hangs(ms: number) {
+    const saver = this.at.workers().find((one) => /saver/.test(one.url()));
+    if (!saver) throw new Error("nothing saves here");
+    await saver.evaluate((ms) => {
+      setTimeout(() => {
+        for (const end = performance.now() + ms; performance.now() < end; );
+      });
+    }, ms);
+  }
+  async howLong() {
+    await this.openExport();
+    await this.box().getByRole("button", { name: "How long does it take?" }).click();
+    const said = this.box().getByLabel("How long", { exact: true });
+    await expect(said).toContainText("About", { timeout: 120_000 });
+    return said.innerText();
+  }
+  private markerRows = (list: string) =>
+    this.at.locator("[data-panel=markers]").getByRole("list", { name: list }).getByRole("listitem");
+  async markers() {
+    return this.markerRows("All markers").evaluateAll((all) =>
+      all.map((row) => {
+        const [name, when] = [...row.querySelectorAll("button")].map((is) => is.textContent ?? "");
+        return { name: (name ?? "").trim(), when: (when ?? "").trim() };
+      }),
+    );
+  }
+  lostMarkers = async () =>
+    (await this.markerRows("Lost markers").locator("button").allInnerTexts()).map((is) =>
+      is.trim(),
+    );
+  private flag = (name: string) =>
+    this.at.locator(".flags").getByRole("button", { name, exact: true }).first();
+  flags = async () =>
+    await this.at
+      .locator(".flags [data-marker]")
+      .evaluateAll((all) =>
+        all
+          .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)
+          .map((is) => is.getAttribute("aria-label") ?? ""),
+      );
+  pressFlag = (name: string) => this.pressHere(this.flag(name));
+  async pullFlag(name: string, frames: number, givenUp = false) {
+    const [flag, all] = [
+      await this.boxOf(this.flag(name)),
+      await this.boxOf(this.at.locator(".flags").first()),
+    ];
+    const by = (frames * all.width) / (await this.wholeFrames());
+    const [x, y] = [flag.x + Math.min(8, flag.width / 2), flag.y + flag.height / 2];
+    await this.at.mouse.move(x, y);
+    await this.at.mouse.down();
+    await this.at.mouse.move(x + 5 * Math.sign(by), y);
+    // It begins after four pixels, and counts from there.
+    await this.at.mouse.move(x + by + 4 * Math.sign(by), y, { steps: 8 });
+    await this.rest(500);
+    if (givenUp) await this.at.keyboard.press("Escape");
+    await this.at.mouse.up();
+    await this.rest(600);
+  }
+  async pullMark(point: number, [right, down]: Way) {
+    const mark = this.at.locator("[data-panel=view] [data-point]").nth(point - 1);
+    const box = await this.boxOf(mark.locator("rect, circle").last());
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const { mouse } = this.at;
+    await mouse.move(x, y);
+    await mouse.down();
+    await mouse.move(x + right, y + down, { steps: 10 });
+    await mouse.up();
+    await this.rest();
+  }
   async comeTo() {
     await this.at.goto("");
     await this.isReady();
@@ -1339,9 +1427,7 @@ export class TodayFilm extends Today implements FilmEditor {
     const name = { picture: "Picture", timeline: "Timeline", library: "Library" }[part];
     const button = this.at.locator('button[data-do="window.second"]').filter({ hasText: name });
     if (!(await button.isVisible())) await fold.click();
-    const coming = this.at.context().waitForEvent("page");
-    await button.click();
-    const there = await coming;
+    const [there] = await Promise.all([this.at.context().waitForEvent("page"), button.click()]);
     const find = {
       picture: "canvas",
       timeline: "[data-panel=timeline]",
@@ -1426,9 +1512,8 @@ export class TodayFilm extends Today implements FilmEditor {
     await this.rest();
   }
   private async choosing(button: Locator, give: (files: FileChooser) => Promise<void>) {
-    const coming = this.at.waitForEvent("filechooser");
-    await button.click();
-    await give(await coming);
+    const [files] = await Promise.all([this.at.waitForEvent("filechooser"), button.click()]);
+    await give(files);
   }
   private async isReady() {
     await this.rest(1000);

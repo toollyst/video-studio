@@ -242,8 +242,11 @@ test.describe("Which film is shown", () => {
     await editor.enter("shoot");
     await editor.lookAround([300, 40]);
     await editor.addCamera();
-    await editor.press("Hide");
+    // In a smaller window the small picture of this room covers that button (#253).
+    await editor.enter("place");
     await editor.press("Back to the film");
+    await editor.enter("shoot");
+    await editor.press("Hide");
     const first = await look("Camera A");
     await editor.play();
     await expect.poll(() => editor.frame()).toBeGreaterThan(2);

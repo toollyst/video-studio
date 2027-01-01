@@ -261,11 +261,14 @@ test.describe("The example", () => {
     await editor.change(2, "name", "Middle");
     await editor.toShot("next");
     const frame = await editor.frame();
+    // The page comes back in this room (#198), and the small picture is not over the other one here.
+    await editor.enter("place");
     const [was, seen] = [await editor.project(), await look("before")];
     await editor.comeBack();
     await editor.stopIfPlaying();
     expect(await editor.project()).toBe(was);
     expect((await editor.shots()).length).toBe(shots.length);
+    await editor.enter("place");
     await editor.goToFrame(frame);
     film.isSame(await look("after"), seen);
   });

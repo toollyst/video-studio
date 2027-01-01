@@ -226,4 +226,49 @@ test.describe("What only a command does", () => {
     for (const name of ["calc.run", "picture.save"])
       expect(JSON.stringify(await editor.command(name)), name).toMatch(/not here yet/i);
   });
+
+  test("where something is, and what it stands on", async ({ editor }) => {
+    await editor.makeBox("Blue", "#1010d0");
+    await editor.makeBox("Red", "#d01010");
+    await editor.chooseNamed("Red");
+    await editor.type("x", "0.2");
+    await editor.type("y", "1.5");
+    const all = await ask(editor, "project.outline");
+    const idOf = (name: string) => {
+      const { id } = all.entities.find((one: Any) => one.name === name);
+      return all.placements.find((one: Any) => one.entity === id).id as string;
+    };
+    const red = await ask(editor, "where", { placement: idOf("Red"), t: 0 });
+    expect(red.p).toEqual([0.2, 1.5, 0]);
+    expect(red.top).toBeCloseTo(2, 5);
+    expect((await ask(editor, "where", { placement: idOf("Blue"), t: 0 })).top).toBeCloseTo(1, 5);
+    const on = async (name: string) =>
+      (await ask(editor, "under", { placement: idOf(name), t: 0 })).at;
+    expect((await on("Red"))[1], "on the blue box").toBeCloseTo(1, 5);
+    expect((await on("Blue"))[1], "on the ground").toBeCloseTo(0, 5);
+    expect(await on("Sun"), "nothing is below the sun").toBeNull();
+  });
+
+  test("several commands are one step, and all or none of them", async ({ editor }) => {
+    covers("batch");
+    await editor.makeBox("Red", "#d01010");
+    const was = await editor.project();
+    const rename = { name: "project.rename", args: { name: "Mine" } };
+    const no = await editor.command("batch", {
+      name: "Both",
+      commands: [rename, { name: "placement.move", args: {} }],
+    });
+    expect(JSON.stringify(no), "it says which one is wrong").toContain("command 2");
+    expect((await editor.project()) === was, "and did none of them").toBe(true);
+    const all = await ask(editor, "project.outline");
+    const { id } = all.entities.find((one: Any) => one.name === "Red");
+    await editor.command("batch", {
+      name: "Both",
+      commands: [rename, { name: "entity.rename", args: { entity: id, name: "Green" } }],
+    });
+    expect(await editor.name()).toBe("Mine");
+    expect(await editor.things()).toContain("Green");
+    await editor.undo();
+    expect((await editor.project()) === was, "one step back").toBe(true);
+  });
 });

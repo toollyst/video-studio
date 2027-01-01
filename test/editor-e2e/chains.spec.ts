@@ -99,13 +99,10 @@ test.describe("One after another", () => {
       for (let i = 0; i < 30; i++) {
         const action = all[random(all.length)] as Action;
         const { after, why, says, done } = await tries(editor, action, now);
+        // The same value may be there already, and a button for something that is done goes away.
+        const isThere = action.again === false && (!why || did.includes(action.name));
         did.push(action.name);
-        // The same value may be there already.
-        if (
-          !done &&
-          !action.notAfter?.some((name) => did.includes(name)) &&
-          (why || action.again !== false)
-        )
+        if (!done && !isThere && !action.notAfter?.some((name) => did.includes(name)))
           missed.push(`${i + 1} ${action.name}: ${why || "nothing happened"} / ${says}`);
         now = after;
       }

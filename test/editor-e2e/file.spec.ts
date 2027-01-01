@@ -21,7 +21,7 @@ test("the lantern lights the ground, in every quality, without dots", async ({ f
   test.setTimeout(400_000);
   const draft = await file("Draft", GROUND);
   const fast = await file("Fast", GROUND);
-  known(222);
+  // #222, repaired
   // Red and green light, and not only the evening.
   expect(draft.mean, "Draft: the ground is not lit").toBeGreaterThan(20);
   picture.isAsBright(fast, draft);
@@ -29,4 +29,19 @@ test("the lantern lights the ground, in every quality, without dots", async ({ f
   const steps = fast.rgb.filter((_, i) => i % 3 === 0);
   const rough = steps.slice(1).reduce((sum, x, i) => sum + Math.abs(x - (steps[i] ?? 0)), 0);
   expect(rough / steps.length, "Fast: dots in the light").toBeLessThan(3);
+});
+
+test("the light of the lantern gets weaker without an edge", async ({ file, kind }) => {
+  test.skip(kind === "new", "only the example has a lantern");
+  test.setTimeout(400_000);
+  // Ground left of the lantern, from top to bottom, where no shadow of anything falls.
+  const is = await file("Draft", [0.57, 0.8, 0.6, 0.86]);
+  const rows = Array.from({ length: 90 }, (_, y) => {
+    const red = is.rgb.slice(y * 160 * 3, (y + 1) * 160 * 3).filter((_, i) => i % 3 === 0);
+    return red.reduce((a, b) => a + b) / red.length;
+  });
+  const falls = rows.slice(6).map((x, y) => x / (rows[y] ?? x));
+  expect(Math.max(...rows), "the control: it is lit").toBeGreaterThan(40);
+  known(251);
+  expect(Math.min(...falls), "how much is left a few points further").toBeGreaterThan(0.8);
 });

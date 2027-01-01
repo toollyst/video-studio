@@ -177,7 +177,10 @@ test.describe("What is chosen in Export", () => {
       }
       // Also a sum, as in all other fields.
       const half = (min + max) / 2;
-      const whole = Number.isInteger(min) && Number.isInteger(max) ? Math.round(half) : half;
+      const middle = Number.isInteger(min) && Number.isInteger(max) ? Math.round(half) : half;
+      // Edges can only be 1 or 4, and not what is between them.
+      const whole = what === "Edges" ? [min, max].find((one) => `${one}` !== was) : middle;
+      if (whole === undefined) throw new Error("nothing else can be typed");
       expect(Number(await editor.typeForExport(what, `${whole}*2/2`)), "a sum").toBeCloseTo(
         whole,
         3,
@@ -185,6 +188,15 @@ test.describe("What is chosen in Export", () => {
       await editor.typeForExport(what, was);
       expect(await editor.typeAndEscape(what, `${min}`), "Escape").toBe(was);
     });
+
+  test("how long it takes is said before, for the whole film and for a part", async ({
+    editor,
+  }) => {
+    const all = await editor.howLong();
+    expect(all).toMatch(/^About .+ for 240 frames$/);
+    await editor.change(1, "length", "24f");
+    expect(await editor.howLong()).toMatch(/^About .+ for 24 frames$/);
+  });
 
   for (const list of ["Size", "File", "Codec", "Its sound"])
     test(`each choice of ${list} can be taken, or says why not`, async ({ editor }) => {
@@ -224,11 +236,13 @@ test.describe("Jobs", () => {
     // A sound is made so fast that it would not be there any more.
     await editor.beginExport("pictures");
     await editor.beginExport("video");
+    await expect
+      .poll(async () => (await editor.jobs()).length, { message: "both wait", timeout: 20_000 })
+      .toBe(2);
     const was = await editor.jobs();
-    expect(was.length).toBeGreaterThan(1);
     const second = was[1] as string;
     await editor.job(second, "↑");
-    expect((await editor.jobs())[0]).toBe(second);
+    await expect.poll(async () => (await editor.jobs())[0], { timeout: 20_000 }).toBe(second);
     for (const name of await editor.jobs()) await editor.job(name, "Cancel");
     expect(await editor.jobs()).toEqual([]);
   });

@@ -76,17 +76,11 @@ test.describe("Points by hand", () => {
     const at = film.redIsAt(await look("at its second point"));
     await editor.toStart();
     await editor.chooseNamed("Red");
-    // The second point is the one that is furthest to the left, and its mark is some pixels wide.
-    // Right beside it stands the one of the line, where a pull would make a new point.
-    const way = drawn(await look("the way"));
-    const left = Math.min(...way.map(([x]) => x));
-    const mark = way.filter(([x]) => x <= left + 1.5 / 160);
-    const mean = (n: 0 | 1) => mark.reduce((sum, spot) => sum + spot[n], 0) / mark.length;
     const count = await editor.countOf("Choose point");
     await changes(
       editor,
       "pulled",
-      () => editor.drag([mean(0), mean(1)], [0, -40]),
+      () => editor.pullMark(2, [0, -40]),
       async () => {
         expect(await editor.countOf("Choose point"), "no new point").toBe(count);
         await editor.chooseNothing();

@@ -89,8 +89,23 @@ export interface FilmEditor extends Editor {
   addPhoto(button: string, name: string): Promise<void>;
   /** How many buttons there are whose words begin like this. */
   countOf(button: string): Promise<number>;
+  /** Pulls the mark that a point of what is chosen has in the picture. */
+  pullMark(point: number, way: Way): Promise<void>;
   /** Pulls the edge between the picture and a panel, so that the panel gets larger. */
   dragEdge(edge: "left" | "right" | "bottom", by: number): Promise<void>;
+
+  /** The markers of the film that are somewhere in it, and when the first time is. */
+  markers(): Promise<{ name: string; when: string }[]>;
+  lostMarkers(): Promise<string[]>;
+  /** Their flags in the timeline, from left to right. */
+  flags(): Promise<string[]>;
+  pressFlag(name: string): Promise<void>;
+  pullFlag(name: string, frames: number, givenUp?: boolean): Promise<void>;
+
+  /** Lets what saves this tab hang for so long. */
+  hangs(ms: number): Promise<void>;
+  /** Asks how long a film takes, and gives the words of the answer. */
+  howLong(): Promise<string>;
 
   // Layers and keys of what is chosen
   /** Their names, the uppermost first. */

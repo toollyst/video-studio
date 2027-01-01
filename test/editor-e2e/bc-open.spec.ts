@@ -1,4 +1,4 @@
-import { expect, known, onlyInNew, test } from "./bc-app.ts";
+import { expect, known, onlyInExample, onlyInNew, test } from "./bc-app.ts";
 
 /**
  * Errors that have an issue and are open. Each test first proves that it stands where the error can
@@ -81,7 +81,7 @@ test.describe("Open errors", () => {
     await editor.type("x", "abc");
     expect(await editor.message(), "the control").not.toBe("");
     expect(await editor.shown("x")).toBe("1.5");
-    known(221);
+    // #221, repaired
     await editor.type("x", "1.5");
     expect(await editor.message()).toBe("");
   });
@@ -90,7 +90,7 @@ test.describe("Open errors", () => {
     await editor.enter("join");
     await editor.goToFrame(12);
     expect(await editor.shown("Frame"), "the control").toBe("12");
-    known(226);
+    // #226, repaired
     expect(await editor.typeAndGiveUp("Frame", "77")).toBe("12");
   });
 
@@ -117,4 +117,52 @@ test.describe("Open errors", () => {
     await editor.undo();
     expect(await editor.isFilmShown()).toBe(true);
   });
+
+  test("a sum that gives the number that is there shows that number", async ({ editor }) => {
+    await editor.makeBox("Red", RED);
+    await editor.chooseNamed("Red");
+    await editor.type("x", "3");
+    await editor.type("x", "1+1");
+    expect(await editor.shown("x"), "the control: another number").toBe("2");
+    known(252);
+    await editor.type("x", "1+1");
+    expect(await editor.shown("x")).toBe("2");
+  });
+
+  test("Back to the film can be pressed in a window of 1280 x 720", async ({ editor, page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await editor.makeBox("Red", RED);
+    await editor.enter("shoot");
+    await editor.lookAround([300, 40]);
+    await editor.addCamera();
+    await editor.enter("place");
+    expect(await editor.canPress("Back to the film"), "the control").toBe(true);
+    await editor.press("Back to the film");
+    await editor.pressCamera(2);
+    await editor.enter("shoot");
+    page.setDefaultTimeout(5000);
+    known(253);
+    await editor.press("Back to the film");
+  });
+});
+
+test.describe("What is pressed while the example opens", () => {
+  onlyInExample();
+
+  for (const [button, plays] of [
+    ["Play", true],
+    ["First frame", false],
+  ] as const)
+    test(`${button}: the film ${plays ? "plays" : "stands"} after it`, async ({ editor, page }) => {
+      await editor.openExampleAgain();
+      await expect
+        .poll(() => editor.isPlaying(), { message: "the control: it begins by itself" })
+        .toBe(true);
+      await editor.press("First frame");
+      await editor.openExampleAgain(button);
+      // It begins as soon as its first pictures are there.
+      await page.waitForTimeout(8000);
+      known(250);
+      expect(await editor.isPlaying()).toBe(plays);
+    });
 });

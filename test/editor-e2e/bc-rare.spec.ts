@@ -116,6 +116,34 @@ test.describe("Two tabs with one project", () => {
     await other.makeBox("Blue", "#1010d0");
     await expect.poll(() => editor.things(), { timeout: 20_000 }).toContain("Blue");
   });
+
+  for (const button of ["Follow the other tab", "Keep mine as a new project"])
+    test(`what was done in a tab that hung: ${button}`, async ({ editor, context }) => {
+      await editor.makeBox("Red", RED);
+      await editor.waitUntilSaved();
+      const name = await editor.name();
+      const { TodayFilm } = await import("./bc-today.ts");
+      const other = new TodayFilm(await context.newPage());
+      await other.comeTo();
+      await editor.hangs(12_000);
+      await editor.makeBox("Late", "#d0d010");
+      await other.press("Edit here");
+      await expect.poll(() => editor.isSaid("Another tab took"), { timeout: 30_000 }).toBe(true);
+      expect(await editor.things(), "it is still here").toContain("Late");
+      expect(await other.things(), "and not there").not.toContain("Late");
+      await editor.press(button);
+      if (button.startsWith("Keep")) {
+        await expect.poll(() => editor.isSaid("Another tab took"), { timeout: 20_000 }).toBe(false);
+        expect(await editor.things()).toContain("Late");
+        await editor.makeBox("More", "#10d010");
+        expect(await other.things()).not.toContain("More");
+      } else {
+        await expect.poll(() => editor.things(), { timeout: 20_000 }).not.toContain("Late");
+        expect(await editor.name()).toBe(name);
+        await other.makeBox("Blue", "#1010d0");
+        await expect.poll(() => editor.things(), { timeout: 20_000 }).toContain("Blue");
+      }
+    });
 });
 
 test.describe("A folder on the computer", () => {

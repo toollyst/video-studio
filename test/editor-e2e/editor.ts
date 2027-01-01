@@ -62,6 +62,9 @@ export interface Editor {
   /** Undoes everything, and says how many steps that were. */
   undoAll(): Promise<number>;
 
+  /** Opens the example once more, and presses this button as soon as it is on its way. */
+  openExampleAgain(meanwhile?: string): Promise<void>;
+  isPlaying(): Promise<boolean>;
   play(): Promise<void>;
   stop(): Promise<void>;
   toStart(): Promise<void>;

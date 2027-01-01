@@ -1,4 +1,4 @@
-import { expect, known, picture, test } from "./app.ts";
+import { expect, picture, test } from "./app.ts";
 
 test("plays, stops, and the first frame is as before", async ({ editor, look }) => {
   const was = await look("before");
@@ -11,13 +11,13 @@ test("plays, stops, and the first frame is as before", async ({ editor, look }) 
 });
 
 test("plays from its first frames, also right after it was opened", async ({ editor, kind }) => {
-  await editor.play();
+  // #225, repaired. The example begins by itself.
+  if (kind === "example") await editor.openExampleAgain();
+  else await editor.play();
   let frame = 0;
   await expect
     .poll(async () => (frame = await editor.frame()), { timeout: 30_000, intervals: [50] })
     .toBeGreaterThan(0);
-  // With a graphics card this may be right already. Then it says so here.
-  known(225, kind === "example");
   expect(frame, "the frames before were not seen").toBeLessThan(30);
 });
 

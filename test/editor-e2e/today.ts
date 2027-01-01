@@ -35,10 +35,43 @@ export class Today implements Editor {
     else await expect.poll(this.plays, { timeout: 60_000 }).toBe(true);
     await this.toStart();
     await expect.poll(this.plays).toBe(false);
+    await this.untilItStands();
+  }
+  /** What was on its way when it stopped can still come, and a slow machine needs long for it. */
+  private async untilItStands() {
+    const now = async () =>
+      (await this.page.screenshot({ clip: await this.shows("picture") })).toString("base64");
+    let last = await now();
+    for (let same = 0, i = 0; same < 3 && i < 40; i++) {
+      await this.page.waitForTimeout(400);
+      const is = await now();
+      same = is === last ? same + 1 : 0;
+      last = is;
+    }
   }
   /** Whether the film or the scene plays now. */
   protected plays = () =>
     this.page.getByRole("button", { name: "Stop", exact: true }).first().isVisible();
+  isPlaying = () => this.plays();
+  async openExampleAgain(meanwhile = "") {
+    // Within the page, because it is often there before a mouse could be anywhere.
+    await this.page.evaluate(async (meanwhile) => {
+      const press = (name: string) =>
+        [...document.querySelectorAll("button")]
+          .find((button) => button.textContent?.trim() === name)
+          ?.click();
+      const isOnItsWay = () =>
+        document.querySelector("[data-panel=top] [role=status]")?.textContent === "Opening…";
+      press("Open the example");
+      if (!meanwhile) return;
+      for (let i = 0; i < 1000 && !isOnItsWay(); i++) await new Promise((yes) => setTimeout(yes));
+      if (!isOnItsWay()) throw new Error("it was open before anybody could press anything");
+      press(meanwhile);
+    }, meanwhile);
+    await expect(this.page.locator("[data-panel=top]").getByRole("status").first()).toHaveText(
+      "First light",
+    );
+  }
   async reload() {
     // It saves by itself, a moment after the last change.
     await this.page.waitForTimeout(1500);
@@ -354,15 +387,35 @@ export class Today implements Editor {
   }
   /** Pulls what is chosen, wherever it is in the picture. */
   async dragChosen(way: Way) {
-    // Its arrow up begins on top of it.
-    const arrow = this.page.locator('[data-panel=view] svg [data-arrow="y"] path').first();
-    const [x = 0, y = 0] = await arrow.evaluate((path) => {
-      const at = (path as SVGPathElement).getPointAtLength(0);
-      const svg = (path as SVGPathElement).ownerSVGElement?.viewBox.baseVal;
-      return svg ? [at.x / svg.width, at.y / svg.height] : [];
-    });
-    await this.pull("picture", [x, y + 0.05], way, "left");
+    const isSeen = (at: Spot) => at.every((x) => x > 0.03 && x < 0.97);
+    let at = await this.bodyOfChosen();
+    // What a camera does not show is looked for first, and that changes nothing of the project.
+    const isAway = !at || !isSeen(at);
+    if (isAway) {
+      // The button is only there for who has looked around.
+      await this.lookAround([40, 0]);
+      await this.press("See the chosen");
+      await this.page.waitForTimeout(700);
+      at = await this.bodyOfChosen();
+    }
+    if (!at) throw new Error("nothing is chosen that can be pulled");
+    await this.pull("picture", at, way, "left");
     await this.chooseNothing();
+    if (isAway) await this.lookThroughCamera();
+  }
+  /** Where a hand takes what is chosen: below its arrow up and the ring that turns it. */
+  private async bodyOfChosen(): Promise<Spot | undefined> {
+    const ring = this.page.locator('[data-panel=view] svg [data-spin="turn y"]').first();
+    const [box, is] = [
+      await this.shows("picture"),
+      (await ring.count()) && (await ring.boundingBox()),
+    ];
+    if (!is) return undefined;
+    const down = is.height / 2 + Math.max(is.width * 0.35, 22);
+    return [
+      (is.x + is.width / 2 - box.x) / box.width,
+      (is.y + is.height / 2 + down - box.y) / box.height,
+    ];
   }
   async type(field: string, value: string) {
     const at = this.page
@@ -416,9 +469,12 @@ export class Today implements Editor {
     this.page.locator("[data-panel=top]").getByRole("status").first().innerText();
   canUndo = () => this.button("Undo").isEnabled();
   async project() {
-    const download = this.page.waitForEvent("download");
-    await this.press("Download the project");
-    const files = unzip(readFileSync(await (await download).path()));
+    // Both are waited for together, or a button that cannot be pressed fails the test at another place.
+    const [download] = await Promise.all([
+      this.page.waitForEvent("download"),
+      this.press("Download the project"),
+    ]);
+    const files = unzip(readFileSync(await download.path()));
     // The way there is no part of what is there: undo leaves steps to do again.
     const all = [...files].filter(([name]) => name && !name.endsWith("/") && !/history/.test(name));
     return all
