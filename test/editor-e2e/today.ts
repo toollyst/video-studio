@@ -211,6 +211,20 @@ export class Today implements Editor {
   async frame() {
     return Number(await this.page.getByLabel("Frame", { exact: true }).first().inputValue());
   }
+  async watchFrames() {
+    const all = await this.page.evaluateHandle(() => {
+      const all: number[] = [];
+      const look = () => {
+        const field = document.querySelector<HTMLInputElement>('input[aria-label="Frame"]');
+        const is = Number(field?.value ?? 0);
+        if (all.at(-1) !== is) all.push(is);
+        requestAnimationFrame(look);
+      };
+      look();
+      return all;
+    });
+    return () => all.jsonValue();
+  }
 
   async showMoments() {
     await this.press("All of the scene");

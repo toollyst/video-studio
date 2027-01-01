@@ -69,6 +69,8 @@ export interface Editor {
   stop(): Promise<void>;
   toStart(): Promise<void>;
   frame(): Promise<number>;
+  /** Writes down from now on every frame that is shown, however short. Says them when it is asked. */
+  watchFrames(): Promise<() => Promise<number[]>>;
 
   /** Shows when everything in the scene happens. */
   showMoments(): Promise<void>;

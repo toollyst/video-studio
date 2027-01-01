@@ -355,7 +355,7 @@ export interface FilmEditor extends Editor {
   cutOffVideos(): Promise<() => Promise<void>>;
   openJobList(): Promise<void>;
   /** Presses something that gives a file. */
-  saveBy(button: string): Promise<File>;
+  saveBy(button: string, within?: number): Promise<File>;
   idInBrowser(): Promise<string>;
   /** Cuts the files of a project that is kept in the browser in half. */
   damage(id: string): Promise<void>;

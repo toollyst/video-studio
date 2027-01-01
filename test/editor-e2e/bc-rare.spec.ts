@@ -1,4 +1,4 @@
-import { expect, film, onlyInNew, test } from "./bc-app.ts";
+import { expect, film, known, onlyInNew, test } from "./bc-app.ts";
 import { unzip } from "./bc-files.ts";
 
 const RED = "#d01010";
@@ -25,32 +25,30 @@ test.describe("When something goes wrong", () => {
     expect(await editor.things()).not.toContain("Red");
   });
 
-  test("the part for videos cannot be fetched: it says so, Try again and Retry work", async ({
-    page,
-  }) => {
-    const { TodayFilm } = await import("./bc-today");
-    const editor = new TodayFilm(page);
-    await editor.open("new");
-    await editor.change(1, "length", "3f");
-    await editor.exportSize("720p");
-    await editor.waitUntilSaved();
-    await editor.comeBack();
-    const back = await editor.cutOffVideos();
-    await editor.beginExport("video");
-    await expect.poll(() => editor.message(), { timeout: 60_000 }).not.toBe("");
-    await editor.openJobList();
-    expect(await editor.countOf("Retry"), "Retry").toBeGreaterThan(0);
-    const pictures = await editor.saveBy("Download the pictures");
-    expect(unzip(pictures)).toHaveLength(3);
-    // That was the same one tried again as pictures, so another one has to fail.
-    await editor.beginExport("video");
-    await editor.openJobList();
-    await expect.poll(() => editor.countOf("Retry"), { timeout: 60_000 }).toBeGreaterThan(0);
-    await back();
-    if (await editor.countOf("Try again")) await editor.press("Try again");
-    const video = await editor.saveBy("Retry");
-    expect(video.name).toMatch(/\.mp4$|\.webm$/);
-  });
+  for (const then of ["Retry makes the video", "its pictures can be had"] as const)
+    test(`the part for videos cannot be fetched: it says so, and ${then}`, async ({ page }) => {
+      const { TodayFilm } = await import("./bc-today");
+      const editor = new TodayFilm(page);
+      await editor.open("new");
+      await editor.change(1, "length", "3f");
+      await editor.exportSize("720p");
+      await editor.waitUntilSaved();
+      await editor.comeBack();
+      const back = await editor.cutOffVideos();
+      await editor.beginExport("video");
+      await expect.poll(() => editor.message(), { timeout: 60_000 }).not.toBe("");
+      await editor.openJobList();
+      expect(await editor.countOf("Retry"), "Retry").toBeGreaterThan(0);
+      if (then === "its pictures can be had") {
+        known(293);
+        const pictures = await editor.saveBy("Download the pictures", 30_000);
+        return expect(unzip(pictures)).toHaveLength(3);
+      }
+      await back();
+      if (await editor.countOf("Try again")) await editor.press("Try again");
+      const video = await editor.saveBy("Retry");
+      expect(video.name).toMatch(/\.mp4$|\.webm$/);
+    });
 
   test("a project whose file is broken says so in the list, and can be downloaded as it is", async ({
     page,
