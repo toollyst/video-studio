@@ -18,19 +18,27 @@ export class Today implements Editor {
   async open(kind: Kind) {
     await this.page.goto("");
     await this.ready();
-    await this.press(kind === "new" ? "New: 3D" : "Open the example");
     const traveller = this.page.getByText("Traveller", { exact: true }).first();
-    // For a moment the old project is still there and can be used, and what is made in it is lost (#220).
+    // The example comes by itself, and what is pressed before it is there can go another way (#250).
+    await expect(traveller).toBeVisible({ timeout: 60_000 });
     if (kind === "new") {
+      await this.press("New: 3D");
       await expect(this.page.locator("[data-panel=top]").getByRole("status").first()).toContainText(
         "Untitled",
+        { timeout: 30_000 },
       );
-      await expect(traveller).toBeHidden();
+      await expect(traveller).toBeHidden({ timeout: 30_000 });
       await this.anotherPicture();
-    } else await expect(traveller).toBeVisible();
-    await this.page.waitForTimeout(1000);
+      await this.page.waitForTimeout(1000);
+    }
+    // It begins to play with its first pictures, however late they come, and would go on in the test.
+    else await expect.poll(this.plays, { timeout: 60_000 }).toBe(true);
     await this.toStart();
+    await expect.poll(this.plays).toBe(false);
   }
+  /** Whether the film or the scene plays now. */
+  protected plays = () =>
+    this.page.getByRole("button", { name: "Stop", exact: true }).first().isVisible();
   async reload() {
     // It saves by itself, a moment after the last change.
     await this.page.waitForTimeout(1500);
@@ -278,7 +286,7 @@ export class Today implements Editor {
     const first = await now();
     for (let i = 0; i < 12 && (await now()) === first; i++) await this.page.waitForTimeout(300);
   }
-  private async ready() {
+  async ready() {
     await this.page.waitForFunction(
       () => document.querySelector("main")?.dataset.state === "ready",
       null,
@@ -404,6 +412,8 @@ export class Today implements Editor {
     await this.press("Redo");
     await this.page.waitForTimeout(120);
   }
+  nameOfProject = () =>
+    this.page.locator("[data-panel=top]").getByRole("status").first().innerText();
   canUndo = () => this.button("Undo").isEnabled();
   async project() {
     const download = this.page.waitForEvent("download");

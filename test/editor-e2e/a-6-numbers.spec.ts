@@ -281,7 +281,7 @@ test("the message about a refused number goes when the field is right again", as
   expect(await a.says()).not.toBe("");
   await a.write("x", "1.5");
   expect(await a.read("x")).toBe("1.5");
-  known(221);
+  // Repaired: issue 221.
   expect(await a.says()).toBe("");
 });
 

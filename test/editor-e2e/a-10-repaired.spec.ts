@@ -460,7 +460,6 @@ test.describe("Found on the newest version", () => {
   test("#226 Escape takes back a number typed into Frame", async ({ a }) => {
     await a.write("Frame", "50", null);
     await a.keyInField("Escape");
-    known(226);
     expect(await a.read("Frame")).toBe("0");
   });
   test("#224 the wheel does not go into a thing", async ({ a, look }) => {

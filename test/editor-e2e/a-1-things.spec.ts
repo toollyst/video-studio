@@ -80,15 +80,6 @@ test.describe("Making things", () => {
     expect(await a.read("Name of the new one")).toBe(letters);
   });
 
-  /** Whether it comes within some seconds. */
-  const appears = (is: () => Promise<boolean>) =>
-    expect
-      .poll(is)
-      .toBe(true)
-      .then(
-        () => true,
-        () => false,
-      );
   test('what is made right after "New: 3D" is not lost', async ({ a, page }) => {
     const isOld = async () => (await a.made()).join().includes("Traveller");
     await a.press("Open the example");
@@ -98,11 +89,9 @@ test.describe("Making things", () => {
     await page.keyboard.press("Enter");
     await expect.poll(isOld, { timeout: 30_000 }).toBe(false);
     await expect.poll(async () => (await a.made()).join()).toContain("Floor");
-    const isThere = async () => (await a.made()).join().includes("Red (prop)");
-    // It is lost only when the new project comes at a certain moment, and no hand can choose that
-    // one. So it counts as known only when it was seen. Once 220 is closed, this line goes.
-    if (!(await appears(isThere))) known(220);
-    expect(await isThere()).toBe(true);
+    // Repaired: issue 220.
+    await expect.poll(async () => (await a.made()).join()).toContain("Red (prop)");
+    expect(await a.says()).toBe("");
   });
 });
 

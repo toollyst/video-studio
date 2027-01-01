@@ -374,7 +374,8 @@ test.describe("Going somewhere", () => {
     };
     const was = await arrives();
     await a.write("Speed", String(Number(await a.read("Speed")) * 2));
-    expect(await arrives()).toBeLessThan(was);
+    // It sets off at 0, so the moment it arrives is how long it takes.
+    await expect.poll(arrives).toBeCloseTo(was / 2, 1);
   });
   test("Reverse, Mirror, Longer and Later", async ({ a }) => {
     await walk(a);

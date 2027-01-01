@@ -63,7 +63,7 @@ jobs:
   editor:
     needs: page
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       # Leaves some of the twenty machines that GitHub gives at once to CI.

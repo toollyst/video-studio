@@ -4,7 +4,7 @@
  */
 export type Kind = "example" | "new";
 export type Where = "picture" | "plan";
-export type Room = "move" | "shoot" | "join" | "sound" | "place";
+export type Room = "make" | "move" | "shoot" | "join" | "sound" | "place" | "color";
 /** From 0 to 1, from the left and from the top. */
 export type Spot = [x: number, y: number];
 /** In points of the screen. */

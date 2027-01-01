@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import type { EditorA, GivenFile, Handle, Moments, Place, Written } from "./a-editor.ts";
-import type { Kind, Spot, Way } from "./editor.ts";
+import type { Spot, Way } from "./editor.ts";
 import { Today } from "./today.ts";
 
 const PANELS = [
@@ -22,20 +22,6 @@ export class TodayA extends Today implements EditorA {
     super(p);
   }
 
-  async open(kind: Kind) {
-    await this.p.goto("");
-    const top = this.panel("top").getByRole("status");
-    const example = this.p.getByText("Traveller", { exact: true }).first();
-    // The example comes by itself. What is pressed before it is there can be lost (#220).
-    await expect(example).toBeVisible({ timeout: 60_000 });
-    if (kind === "new") {
-      await this.named("New: 3D").click();
-      await expect(top).toHaveText(/^Untitled/, { timeout: 30_000 });
-      await expect(example).toBeHidden({ timeout: 30_000 });
-      await expect(this.panel("scene").getByText("Floor", { exact: true }).first()).toBeVisible();
-    } else await this.stop().catch(() => {});
-    await this.toStart();
-  }
   drawFast = async () => {
     await this.p
       .locator('[data-panel=view] select[data-do="view.quality"]')
@@ -622,5 +608,11 @@ export class TodayA extends Today implements EditorA {
     }
   }
   /** The page answers a moment later. */
-  private settled = () => this.p.waitForTimeout(300);
+  /** The page has shown what was done. On a busy machine it draws late, and so this takes longer. */
+  private async settled() {
+    await this.p.waitForTimeout(300);
+    await this.p.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+  }
 }
