@@ -1,0 +1,160 @@
+name: Editor
+
+# Uses the page as a person does, in every way there is. Apart from CI, because it says what the
+# editor has to do and not whether a change may go in, and because known errors are a part of it.
+on:
+  push:
+    # Another branch that begins like this tries tests before they go in.
+    branches: [main, "editor-*"]
+    paths-ignore: ["**.md", "LICENSE-*", ".github/ISSUE_TEMPLATE/**"]
+  schedule:
+    # Every action after every other one, once a night in Korea.
+    - cron: "41 16 * * *"
+  workflow_dispatch:
+    inputs:
+      pairs:
+        description: Every action after every other one, instead of the usual tests
+        type: boolean
+        default: false
+      only:
+        description: Only the files whose names have this in them, such as every.spec
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# Only the newest page counts.
+concurrency:
+  group: editor-${{ github.ref }}-${{ github.event_name == 'schedule' || inputs.pairs }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+  ONLY: ${{ inputs.only }}
+  KINO_EVERY: ${{ inputs.only }}
+  KINO_PAIRS: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
+
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # CI keeps it, from the job that builds the same page.
+          shared-key: web
+          save-if: false
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: cargo xtask wasm
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page
+          path: apps/web/dist
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+  editor:
+    needs: page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      # Leaves some of the twenty machines that GitHub gives at once to CI.
+      max-parallel: 10
+      matrix:
+        part: ${{ fromJSON((github.event_name == 'schedule' || inputs.pairs) && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]' || '[1,2,3,4,5,6,7,8,9,10]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: page
+          path: apps/web/dist
+      - id: browser
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ steps.browser.outputs.version }}
+      - run: pnpm exec playwright install --no-shell chromium
+      - run: |
+          pnpm exec playwright test --config test/editor-e2e --list ${ONLY:+"$ONLY"} > list.txt
+          node test/editor-e2e/share.ts "$PART/$PARTS" list.txt > mine.txt
+          pnpm run editor --test-list mine.txt
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: editor-${{ matrix.part }}
+          path: |
+            test-results/editor-e2e/blob
+            test-results/editor-e2e/pressed
+            test-results/editor-e2e/pairs
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  # What all machines found, as one page to look at and one list to read.
+  together:
+    if: ${{ !cancelled() && needs.page.result == 'success' }}
+    needs: [page, editor]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: editor-*
+          path: test-results/all
+      - run: |
+          mkdir -p test-results/blobs
+          find test-results/all -name '*.zip' -exec cp -t test-results/blobs {} +
+          pnpm exec playwright merge-reports --reporter html,json test-results/blobs
+        env:
+          PLAYWRIGHT_HTML_OPEN: never
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/report.json
+      - if: env.KINO_PAIRS == '' && env.ONLY == ''
+        run: node test/editor-e2e/coverage.ts test-results/all
+      - if: env.KINO_PAIRS != ''
+        run: node test/editor-e2e/pairs.ts test-results/all
+      # Also when a function has no test yet.
+      - if: ${{ !cancelled() }}
+        run: node test/editor-e2e/summary.ts test-results/report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: report
+          path: |
+            playwright-report
+            test-results/report.json
+          retention-days: 14
+          overwrite: true
