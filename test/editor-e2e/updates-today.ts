@@ -38,7 +38,8 @@ export class TodayUpdates extends TodayA implements UpdatesEditor {
         const begin = performance.now();
         let there = 0;
         while (performance.now() - begin < 60_000) {
-          await new Promise((yes) => requestAnimationFrame(yes));
+          // A machine without a graphics card draws only a few pictures in a second.
+          await new Promise((yes) => setTimeout(yes, 20));
           const now = top();
           all.push({ top: now, noScene: isThere() });
           if (!there && now !== was && !now.startsWith("Opening")) there = performance.now();
