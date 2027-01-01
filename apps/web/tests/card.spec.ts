@@ -75,7 +75,19 @@ test(
     const project = info.outputPath("project");
     cpSync("tests/projects/two-shots", project, { recursive: true });
     wears(project, BOX, "bricks.png", readFileSync(BRICKS));
+    // What reads it comes only when somebody saw that it is missing. Otherwise the picture could
+    // be taken before anything says so.
+    let go = () => {};
+    const isSeen = new Promise<void>((done) => {
+      go = done;
+    });
+    await page.route("**/media_bg*", async (route) => {
+      await isSeen;
+      await route.continue();
+    });
     await open(page, MEMORY + LATER, project);
+    await expect(page.getByText("Preparing 1 pictures…")).toBeVisible();
+    go();
     await expect(page.getByText("Preparing")).toHaveCount(0);
     const before = await still(canvas(page));
     const same = () =>

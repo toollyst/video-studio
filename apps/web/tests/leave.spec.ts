@@ -382,7 +382,10 @@ test("a part that fails fails alone", async ({ page }) => {
   await page.evaluate(() => {
     const { toReversed } = Array.prototype;
     const isLayer = (one: unknown) => typeof one === "object" && one !== null && "addBy" in one;
-    const broken = (all: unknown[]) => all.some(isLayer) && !("mended" in window);
+    // Not before somebody changes something. The part could also be drawn anew by itself.
+    let isOn = false;
+    window.addEventListener("keydown", ({ key }) => (isOn ||= key === "Enter"), true);
+    const broken = (all: unknown[]) => isOn && all.some(isLayer) && !("mended" in window);
     Array.prototype.toReversed = function (this: unknown[]) {
       if (broken(this)) throw new Error("broken on purpose");
       return toReversed.call(this);
