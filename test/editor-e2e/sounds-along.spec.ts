@@ -300,4 +300,36 @@ test.describe("What a sound goes along with is chosen", () => {
     expect(await editor.sounds()).toEqual(["stairs"]);
     expect(await heard(editor), "the first film").toBe(film(40, [12]));
   });
+
+  test("a marker of the scene, pulled in a second film, goes where the hand is", async ({
+    editor,
+  }) => {
+    await editor.goToFrame(72);
+    await editor.key("m");
+    await editor.pressFlag("Marker 1");
+    await editor.pick("Goes along with", WITH.scene);
+    const frame = async () => {
+      await editor.enter("join");
+      const when = (await editor.markers()).find(({ name }) => name === "Marker 1")?.when ?? "";
+      expect(when, JSON.stringify(await editor.markers())).toMatch(/^\d\d:/);
+      const [hours = 0, minutes = 0, seconds = 0, frames = 0] = when
+        .slice(0, 11)
+        .split(":")
+        .map(Number);
+      return ((hours * 60 + minutes) * 60 + seconds) * 24 + frames;
+    };
+    expect(await frame()).toBe(72);
+    const [first = ""] = await editor.films();
+    await editor.newFilm();
+    await editor.addShot();
+    await editor.change(1, "length", "96f");
+    await expect.poll(frame, "a new shot begins at the moment that is on screen").toBe(0);
+    await editor.pullFlag("Marker 1", 24);
+    const is = await frame();
+    expect(Math.abs(is - 24), `one second later: ${is}`).toBeLessThan(2);
+    await editor.chooseFilm(first);
+    expect(await frame(), "the same moment of the scene").toBe(is + 72);
+    await editor.undo();
+    expect(await frame(), "Undo").toBe(72);
+  });
 });
