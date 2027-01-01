@@ -1,5 +1,5 @@
 import { type Slide, useHand, useSteady } from "@kopfkino/ui";
-import { use, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
@@ -30,6 +30,12 @@ type Props = {
   go: (t: number) => void;
 };
 type Seen = { id: string; is: Marker; at: number };
+
+/**
+ * Whoever had some keeps the place for them, so that nothing below moves away from a hand when
+ * another project comes. Nobody else gives a line of the timeline for that.
+ */
+const place = { stays: false };
 
 /** The markers of a film or a scene, right where they are. A hand takes them elsewhere. */
 export function Flags(props: Props) {
@@ -77,8 +83,12 @@ export function Flags(props: Props) {
   // One that a hand has stays in it, also when the film shows it elsewhere for now.
   const rest = every.filter(({ id, at }) => id !== held?.id && at >= from && at <= to);
   const seen = held ? [...rest, held] : rest;
-  // Its place stays, so that nothing below moves away from a hand when the first one comes.
-  if (seen.length === 0 || whole <= 0) {
+  const isEmpty = seen.length === 0 || whole <= 0;
+  useEffect(() => {
+    if (!isEmpty) place.stays = true;
+  }, [isEmpty]);
+  if (isEmpty) {
+    if (!place.stays) return null;
     return (
       <Wide>
         <div className="flags" />

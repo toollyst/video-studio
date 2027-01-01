@@ -368,6 +368,10 @@ main .sound .pin select {
 main .lanes [data-quiet] {
   opacity: 0.5;
 }
+/* Two words take turns there, and what comes after it stays where it is. */
+main [data-do="play.toggle"] {
+  min-width: 3.6em;
+}
 main .flags {
   position: relative;
   height: 16px;
