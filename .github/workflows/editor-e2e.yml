@@ -4,7 +4,8 @@ name: Editor
 # editor has to do and not whether a change may go in, and because known errors are a part of it.
 on:
   push:
-    branches: [main, editor-e2e]
+    # Another branch that begins like this tries tests before they go in.
+    branches: [main, "editor-*"]
     paths-ignore: ["**.md", "LICENSE-*", ".github/ISSUE_TEMPLATE/**"]
   schedule:
     # Every action after every other one, once a night.
@@ -15,6 +16,10 @@ on:
         description: Every action after every other one, instead of the usual tests
         type: boolean
         default: false
+      only:
+        description: Only the files whose names have this in them, such as every.spec
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -27,6 +32,8 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
+  ONLY: ${{ inputs.only }}
+  KINO_EVERY: ${{ inputs.only }}
   KINO_PAIRS: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
 
 jobs:
@@ -91,7 +98,7 @@ jobs:
           key: playwright-${{ steps.browser.outputs.version }}
       - run: pnpm exec playwright install --no-shell chromium
       - run: |
-          pnpm exec playwright test --config test/editor-e2e --list > list.txt
+          pnpm exec playwright test --config test/editor-e2e --list ${ONLY:+"$ONLY"} > list.txt
           node test/editor-e2e/share.ts "$PART/$PARTS" list.txt > mine.txt
           pnpm run editor --test-list mine.txt
         env:
@@ -135,7 +142,7 @@ jobs:
         env:
           PLAYWRIGHT_HTML_OPEN: never
           PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/report.json
-      - if: env.KINO_PAIRS == ''
+      - if: env.KINO_PAIRS == '' && env.ONLY == ''
         run: node test/editor-e2e/coverage.ts test-results/all
       - if: env.KINO_PAIRS != ''
         run: node test/editor-e2e/pairs.ts test-results/all
