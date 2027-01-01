@@ -62,7 +62,8 @@ export class TodayAtOnce {
     const place = await this.middle(at);
     await this.page.keyboard.type(text);
     if (enter) await this.page.keyboard.press("Enter");
-    await this.page.mouse.click(...place);
+    // As long as a hand holds it.
+    await this.page.mouse.click(...place, { delay: 100 });
   }
   nameInList = async () =>
     ((await this.inList().first().textContent()) ?? "").replace("(prop)", "").trim();

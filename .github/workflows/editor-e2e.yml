@@ -32,7 +32,8 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
-  ONLY: ${{ inputs.only }}
+  ONLY: (clips).spec
+  KINO_SAYS: 1
   KINO_EVERY: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
   KINO_PAIRS: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
 

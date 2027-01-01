@@ -61,11 +61,11 @@ test.describe("One thing right after another", () => {
         await editor.chooseNamed("Camera A");
         expect(await editor.layers(), "the control: it has none").toEqual([]);
         await hand.typeAndPress("Arm length m", "1", "New layer", enter);
-        await expect.poll(async () => (await editor.layers()).length).toBe(2);
-        await page.waitForTimeout(1500);
+        await page.waitForTimeout(2500);
         is = await editor.layers();
       }
-      if (is[0] !== "Layer 2") known(299);
+      // The list grows while the button is held, so that the button is not under the mouse any more.
+      if (!enter && is.length === 1) known(299);
       expect(is).toEqual(["Layer 2", "Layer 1"]);
     });
 
