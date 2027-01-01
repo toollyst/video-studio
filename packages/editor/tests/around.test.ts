@@ -79,11 +79,12 @@ test("what a hand holds stays where it is in the picture, whatever the hand does
 test("nobody gets through the ground without wanting it", () => {
   const any = dice(3);
   let is = around(eye([0, 1.6, 6]));
-  const ground = 0.4;
+  const height = 0.4;
   for (let i = 0; i < 20_000; i++) {
     const kind = any();
     const sight = sightOf(is.eye);
-    const limits = { ground };
+    // Where the ground is comes out a little differently every time.
+    const limits = { ground: height + (any() - 0.5) * 2e-5 };
     if (kind < 0.4) is = turned(is, any() * 200 - 100, any() * 300 - 150, undefined, limits);
     else if (kind < 0.7) is = nearer(is, any() * 600 - 300, undefined, limits);
     else
@@ -97,7 +98,7 @@ test("nobody gets through the ground without wanting it", () => {
         undefined,
         limits,
       );
-    expect(is.eye.p[1]).toBeGreaterThan(ground + 0.1);
+    expect(is.eye.p[1]).toBeGreaterThan(height + 0.1);
   }
   const low = around(eye([0, 1.6, 6], -10));
   const under = turned(low, 0, -200);

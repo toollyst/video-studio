@@ -69,9 +69,10 @@ function most(good: (much: number) => boolean): number {
 const ahead = (p: Point, q: Eye["q"], far: number) =>
   p.map((x, i) => tidy(x + far * (forwardOf(q)[i] ?? 0))) as Point;
 
-/** How low it can go. Whoever is below that already is there on purpose. */
+/** How low it can go. Whoever is in the ground already is there on purpose. */
 const lowest = ({ p }: Eye, { ground = Number.NEGATIVE_INFINITY }: Limits) =>
-  p[1] >= ground + NEAREST ? ground + NEAREST : Number.NEGATIVE_INFINITY;
+  // Where the ground is comes out a little differently every time, and one can be there already.
+  p[1] > ground ? Math.min(ground + NEAREST, p[1]) : Number.NEGATIVE_INFINITY;
 
 /**
  * What somebody turns around who holds this. Around a place of the ground that is far behind

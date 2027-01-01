@@ -78,10 +78,25 @@ export function usePlaying(needs: Needs) {
     if (engine) engine.onplay = (now) => hear(now);
   }, [engine]);
 
+  /** Until this is answered the time is what somebody made it, and not where it played. */
+  function untilThen(answer: Promise<unknown>) {
+    going.current++;
+    const there = () => {
+      going.current--;
+    };
+    answer.then(there, there);
+  }
+
   /** What is not looked at does not play. */
   function stop() {
     wants.current.rate = 0;
     running.current?.play("play.stop").catch(() => {});
+  }
+
+  /** It can have begun to play just now, and the page has not heard of it. */
+  function stopBefore() {
+    wants.current.rate = 0;
+    if (running.current) untilThen(running.current.play("play.stop"));
   }
 
   function go(to: Partial<Time>) {
@@ -89,11 +104,7 @@ export function usePlaying(needs: Needs) {
     const engine = running.current;
     if (!playing || !engine || !film || !rate || to.moment === undefined) return;
     heard.current = nearestFrame(to.moment, rate);
-    going.current++;
-    const there = () => {
-      going.current--;
-    };
-    engine.play("play.seek", { film, t: to.moment }).then(there, there);
+    untilThen(engine.play("play.seek", { film, t: to.moment }));
   }
 
   /** What plays stops at the moment in which a hand took something. */
@@ -214,6 +225,7 @@ export function usePlaying(needs: Needs) {
     ...is,
     ended: () => setPlaying(false),
     stop,
+    stopBefore,
     go,
     standStill,
     atOnce,

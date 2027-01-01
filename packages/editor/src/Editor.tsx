@@ -1588,7 +1588,7 @@ export function Editor() {
       if (/^play\.(stop|shuttle|seek|step|to)/.test(name)) {
         begin(false);
         // It can have been told to just now.
-        stop();
+        plays.stopBefore();
       }
     }
     const no = why(name, facts.value, given);
