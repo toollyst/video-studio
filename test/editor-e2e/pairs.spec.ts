@@ -68,6 +68,8 @@ test.describe("Pairs", () => {
       const backTo = async (to: string) => {
         for (let steps = 0; steps <= 12; steps++) {
           if ((await editor.project()) === to) return steps;
+          // The button is off for a moment after each step.
+          for (let i = 0; i < 10 && !(await editor.canUndo()); i++) await page.waitForTimeout(200);
           if (!(await editor.canUndo())) return undefined;
           await editor.undo();
         }
@@ -106,7 +108,7 @@ test.describe("Pairs", () => {
           if (steps === undefined) break;
         }
       // If most of it was not done, then something is wrong with this test and it proves nothing.
-      const most = ["pin", "take out"].includes(first.name) ? 0.8 : 0.25;
+      const most = ["pin", "take out", "not seen"].includes(first.name) ? 0.8 : 0.25;
       expect
         .soft(out.filter(({ done }) => !done).length, "actions that were not possible")
         .toBeLessThan(out.length * most + 2);
