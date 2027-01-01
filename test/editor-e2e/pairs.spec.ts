@@ -11,15 +11,46 @@ import { Today } from "./today.ts";
 test.use({ viewport: { width: 1600, height: 1000 } });
 test.describe.configure({ timeout: 3_600_000 });
 
-type Any = { name: string; on?: string | undefined; run: (page: Page) => Promise<unknown> };
+type Names = Record<string, string>;
+type Any = {
+  name: string;
+  on?: string | undefined;
+  run: (page: Page, now: Names) => Promise<unknown>;
+};
+/** What the things that the actions know are called now, or which ones stand in for them. */
+const NOW: Record<string, Names> = {
+  "another name": { Red: "Redder" },
+  "take out": { Red: "Blue", Blue: "Grey" },
+  "entity deleted": { Red: "Blue", Blue: "Grey" },
+};
+/** They take the only shot away, and then there is no film to do anything with. */
+const NEEDS_SHOT = ["take a shot out", "shot out of the film"];
+/** The same editor, for which the things are called as they are now. */
+function calling<E extends object>(editor: E, now: Names): E {
+  const named = (x: unknown) => (typeof x === "string" ? (now[x] ?? x) : x);
+  return new Proxy(editor, {
+    get(it, key) {
+      const is: unknown = Reflect.get(it, key, it);
+      return typeof is === "function" ? (...all: unknown[]) => is.apply(it, all.map(named)) : is;
+    },
+  });
+}
 /** All actions of all areas, each with the editor that knows how to do it. */
 const all: Any[] = [
-  ...actions.map((x) => ({ name: x.name, on: x.on, run: (page: Page) => x.do(new Today(page)) })),
-  ...actionsA.map((x) => ({ name: x.name, on: x.on, run: (page: Page) => x.do(new TodayA(page)) })),
+  ...actions.map((x) => ({
+    name: x.name,
+    on: x.on,
+    run: (page: Page, now: Names) => x.do(calling(new Today(page), now)),
+  })),
+  ...actionsA.map((x) => ({
+    name: x.name,
+    on: x.on,
+    run: (page: Page, now: Names) => x.do(calling(new TodayA(page), now)),
+  })),
   ...filmActions.map((x) => ({
     name: x.name,
     on: "Red",
-    run: (page: Page) => x.do(new TodayFilm(page)),
+    run: (page: Page, now: Names) => x.do(calling(new TodayFilm(page), now)),
   })),
 ].filter(({ name }, at, them) => them.findIndex((x) => x.name === name) === at);
 
@@ -42,8 +73,11 @@ test.describe("Pairs", () => {
         }
         return is;
       };
-      const does = async (action: Any, before: string) => {
+      // What is said at the picture is no alert, such as that a turn does not show.
+      const told = () => page.locator("[data-panel=view] p").allInnerTexts();
+      const does = async (action: Any, before: string, now: Names = {}) => {
         let why = "";
+        const were = await told();
         try {
           // An action may leave the page in another view, such as a scene without its film.
           if (!(await page.getByRole("button", { name: "First frame", exact: true }).count())) {
@@ -56,14 +90,15 @@ test.describe("Pairs", () => {
           await editor.goTo("place");
           await editor.toStart();
           await editor.chooseNothing();
-          if (action.on) await editor.chooseNamed(action.on);
-          await action.run(page);
+          if (action.on) await editor.chooseNamed(now[action.on] ?? action.on);
+          await action.run(page, now);
           await editor.answerForAllShots();
         } catch (error) {
           why = (error as Error).message.split("\n").slice(0, 3).join(" ");
         }
         const after = await rests(before);
-        return { why, after, done: after !== before, says: await editor.says() };
+        const says = [await editor.says(), ...(await told()).filter((x) => !were.includes(x))];
+        return { why, after, done: after !== before, says: says.filter(Boolean).join(" / ") };
       };
       const backTo = async (to: string) => {
         for (let steps = 0; steps <= 12; steps++) {
@@ -75,9 +110,15 @@ test.describe("Pairs", () => {
         }
         return undefined;
       };
+      const now = NOW[first.name] ?? {};
+      if (now.Blue) {
+        await editor.add("Box", now.Blue);
+        await editor.type("x", "-4");
+      }
       await editor.add("Box", "Blue");
       await editor.type("x", "-2");
       await editor.add("Box", "Red");
+      if (NEEDS_SHOT.includes(first.name)) await editor.press("+ Shot");
       editor.isQuick();
       page.setDefaultTimeout(4000);
       const begin = await editor.project();
@@ -88,7 +129,7 @@ test.describe("Pairs", () => {
           Number(process.env.KINO_FROM ?? 0),
           Number(process.env.KINO_TO ?? all.length),
         )) {
-          const both = await does(second, one.after);
+          const both = await does(second, one.after, now);
           const steps = await backTo(one.after);
           let bad = "";
           if (steps === undefined) bad = "undo does not bring back what was before";
@@ -108,7 +149,7 @@ test.describe("Pairs", () => {
           if (steps === undefined) break;
         }
       // If most of it was not done, then something is wrong with this test and it proves nothing.
-      const most = ["pin", "take out", "not seen"].includes(first.name) ? 0.8 : 0.25;
+      const most = first.name === "pin" ? 0.8 : 0.25;
       expect
         .soft(out.filter(({ done }) => !done).length, "actions that were not possible")
         .toBeLessThan(out.length * most + 2);

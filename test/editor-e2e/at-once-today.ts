@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 /** A hand that does one thing right after another, without looking whether the first is done. */
 export class TodayAtOnce {
@@ -15,6 +15,17 @@ export class TodayAtOnce {
     const box = await what.boundingBox();
     if (!box) throw new Error("it is not on the page");
     return [box.x + box.width / 2, box.y + box.height / 2];
+  }
+
+  /**
+   * A hand holds a button for about 100 ms. What was typed is there sooner on a fast computer and
+   * later on a slow one, so a test waits until the page did what it does.
+   */
+  private async untilItMoves(button: Locator, [, y]: [number, number]) {
+    for (const end = Date.now() + 2000; Date.now() < end; ) {
+      if (Math.abs((await this.middle(button))[1] - y) > 20) return;
+      await this.page.waitForTimeout(20);
+    }
   }
 
   /** Types a moment of the film, and turns the wheel over the picture at once. */
@@ -57,12 +68,20 @@ export class TodayAtOnce {
     const at = this.page.getByRole("button", { name: button, exact: true }).first();
     await this.page.getByLabel(field, { exact: true }).first().click();
     await this.page.keyboard.press("Control+a");
-    // Nothing is scrolled between the last key and the press.
-    await at.scrollIntoViewIfNeeded();
+    // Nothing is scrolled between the last key and the press. In the middle, what is above the button
+    // is seen, too: otherwise the browser scrolls by itself when that grows, and hides that it does.
+    await at.evaluate((is) => is.scrollIntoView({ block: "center" }));
     const place = await this.middle(at);
     await this.page.keyboard.type(text);
-    if (enter) await this.page.keyboard.press("Enter");
-    await this.page.mouse.click(...place);
+    if (enter) {
+      await this.page.keyboard.press("Enter");
+      await at.click({ delay: 100 });
+      return;
+    }
+    await this.page.mouse.move(...place);
+    await this.page.mouse.down();
+    await this.untilItMoves(at, place);
+    await this.page.mouse.up();
   }
   nameInList = async () =>
     ((await this.inList().first().textContent()) ?? "").replace("(prop)", "").trim();

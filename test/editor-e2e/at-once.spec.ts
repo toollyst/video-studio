@@ -53,6 +53,7 @@ test.describe("One thing right after another", () => {
       editor,
       page,
     }) => {
+      await page.setViewportSize({ width: 1600, height: 1000 });
       const hand = new TodayAtOnce(page);
       let is = ["Layer 2", "Layer 1"];
       for (let i = 0; i < 8 && is[0] === "Layer 2"; i++) {
@@ -61,11 +62,10 @@ test.describe("One thing right after another", () => {
         await editor.chooseNamed("Camera A");
         expect(await editor.layers(), "the control: it has none").toEqual([]);
         await hand.typeAndPress("Arm length m", "1", "New layer", enter);
-        await expect.poll(async () => (await editor.layers()).length).toBe(2);
-        await page.waitForTimeout(1500);
+        await page.waitForTimeout(2500);
         is = await editor.layers();
       }
-      // #299, repaired
+      // #299 and #314, repaired
       expect(is).toEqual(["Layer 2", "Layer 1"]);
     });
 
