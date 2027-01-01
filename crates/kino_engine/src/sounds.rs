@@ -9,7 +9,7 @@ use kino_audio::{
 };
 use kino_commands::Refusal;
 use kino_document::{Field, FilmId, Is, Json, Project, Value};
-use kino_evaluate::{Parts, heard_of, sounds_of};
+use kino_evaluate::{Parts, Ring, heard_of, sounds_of};
 use kino_frame::{Heard, Joined, Sounding};
 use kino_math::{FLICKS_PER_SECOND, Time, pow};
 use kino_store::sum;
@@ -73,6 +73,16 @@ fn time_of(frames: i64, rate: u32) -> Time {
     Time::from_flicks(i64::try_from(flicks).unwrap_or(i64::MAX))
 }
 
+/// One time that a sound is heard.
+fn time(ring: &Ring) -> Json {
+    object([
+        ("start", ring.start.write()),
+        ("end", ring.end.write()),
+        ("late", ring.late.write()),
+        ("shot", or_nothing(ring.shot)),
+    ])
+}
+
 /// The answer to `film.sounds`, see `ask.rs`.
 pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
     // What is only heard while somebody works does not matter here.
@@ -108,11 +118,16 @@ pub fn answer_sounds(project: &Project, id: FilmId) -> Result<Json, Refusal> {
             ("kind", text(&sound.kind)),
             ("asset", or_nothing(sound.asset.as_ref())),
             ("shot", or_nothing(one.shot)),
-            ("start", one.start.write()),
-            ("end", one.end.write()),
+            ("start", one.start().write()),
+            ("end", one.end().write()),
+            (
+                "times",
+                Is::List(one.rings.iter().map(time).collect()).into(),
+            ),
             ("from", sound.from.write()),
             ("len", sound.len.write()),
             ("to", text(&sound.anchor.to)),
+            ("of", or_nothing(sound.anchor.of.as_ref())),
             ("at", sound.anchor.offset.write()),
             ("gain", gain.write()),
             ("fadeIn", sound.fade_in.write()),
@@ -316,6 +331,7 @@ impl SoundFile {
             to.all([one.len.unwrap_or(-1)]);
             to.all(one.fades);
             to.all(one.faded);
+            to.all(one.soft);
             to.all([one.bus as i64]);
             to.count(one.gain.len());
             for (at, gain) in &one.gain {
@@ -357,7 +373,8 @@ impl SoundFile {
         for _ in 0..from.number()? {
             let file = from.text()?;
             let [number, start, begins, len] = from.all()?;
-            let (fades, faded, [bus]) = (from.all()?, from.all()?, from.all()?);
+            let (fades, faded, soft) = (from.all()?, from.all()?, from.all()?);
+            let [bus] = from.all()?;
             let mut one = Sounding {
                 number: number as usize,
                 file,
@@ -367,6 +384,7 @@ impl SoundFile {
                 gain: Vec::new(),
                 fades,
                 faded,
+                soft,
                 bus: bus as usize,
             };
             for _ in 0..from.number()? {

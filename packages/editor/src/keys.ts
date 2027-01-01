@@ -8,6 +8,8 @@ export const KEYS = {
   "history.undo": "Ctrl+Z",
   "history.redo": "Ctrl+Shift+Z",
   "history.undoThis": "Ctrl+Alt+Z",
+  "marker.add": "M",
+  "marker.delete": "Delete",
   "motion.deletePoints": "Delete",
   "motion.drawPath": "P",
   "motion.setPointAt": "Shift+P",
@@ -48,7 +50,7 @@ export function keyOf(name: Name): string | undefined {
 }
 
 /** The key of `shot.delete` stands for these too. */
-type Too = "audio.deleteClip" | "shot.join" | "motion.deletePoints";
+type Too = "audio.deleteClip" | "marker.delete" | "shot.join" | "motion.deletePoints";
 /**
  * `camera` is its number, from 1 to 9. `way` is 1 on, -1 back and 0 neither, `far` whether it is a
  * bigger step, and `end` which end of a part is meant, or that there is none any more.
@@ -138,6 +140,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return { does: "placement.pinOthers" };
   }
   if (is("z") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "view.setTimeline" };
+  if (is("m") && alone) return { does: "marker.add" };
   if (is("n") && alone) return { does: "view.setSnap" };
   if (is("v") && alone) return { does: "view.swap" };
   if (is("p") && alone) return { does: "motion.drawPath" };

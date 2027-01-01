@@ -1,9 +1,11 @@
 import { Choice, useHand, useSteady } from "@kopfkino/ui";
-import { memo, type PointerEvent, use, useEffect, useRef, useState } from "react";
+import { memo, type PointerEvent, type ReactNode, use, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
-import type { Args, Command } from "../bridge/messages.ts";
+import type { Args, Command, Outline } from "../bridge/messages.ts";
 import { countOf, timeText } from "../bridge/time.ts";
 import { Do, DoingContext } from "../Do.tsx";
+import { GoesWith } from "../markers/GoesWith.tsx";
+import { byId } from "../names.ts";
 import { useWatch } from "../use.ts";
 import { labelOf, SHAPES } from "../values/labels.ts";
 import { short } from "../values/Numbers.tsx";
@@ -42,6 +44,7 @@ export type Copied = { from: string; keys: ReturnType<typeof KeysOf> };
 type Props = FromLine &
   Pick<Hands, "find"> & {
     engine: Engine | undefined;
+    outline: Outline;
     scene: string | undefined;
     /** Whose row it is. Nothing for that of all cameras. */
     placement?: string;
@@ -136,7 +139,20 @@ export function Unfolded(props: Props) {
         does_();
       }}
     >
-      <Bar {...{ picked, does, copied: more.copied }} />
+      <Bar {...{ picked, does, copied: more.copied }}>
+        {picked[0] && (
+          <GoesWith
+            {...{ engine, film: film.id }}
+            scene={byId(props.outline.placements, picked[0].key.placement)?.scene}
+            marker={
+              picked.every(({ key }) => key.marker === picked[0]?.key.marker)
+                ? picked[0].key.marker
+                : undefined
+            }
+            choose={does.goWith}
+          />
+        )}
+      </Bar>
       {lanes?.length === 0 && <span>Nothing of it changes with time in this part</span>}
       {lanes?.map((lane) => (
         <OneLane
@@ -183,6 +199,28 @@ function doing(
       all("Take keys away", (is) =>
         is.lane.field === null ? [] : [{ name: "motion.deleteKeys", args: its(is) }],
       ),
+    goWith: (marker: string | null) => {
+      const by = Map.groupBy(picked, ({ key }) => key.placement);
+      const all = [...by].map(([of, all]): Each => {
+        const points = all.flatMap(({ key }) => key.point ?? []);
+        const fields = Map.groupBy(
+          all.filter(({ lane }) => lane.field !== null),
+          ({ lane }) => lane.field ?? "",
+        );
+        const keys = [...fields].map(([field, all]) => ({
+          field,
+          at: all.map(({ key }) => key.own),
+        }));
+        const args = {
+          ...{ of, marker },
+          ...(points.length > 0 && { points: [...new Set(points)] }),
+          ...(keys.length > 0 && { keys }),
+        };
+        return { name: "motion.goWith", args };
+      });
+      const whole = together("Go along with a marker", all);
+      if (whole) run(whole);
+    },
     copy: () => {
       const from = picked.find(({ lane }) => lane.field !== null)?.key.placement;
       const keys = keysOf(picked.filter(({ key }) => key.placement === from));
@@ -196,10 +234,15 @@ function doing(
 const paceOf = (side: LaneKey["side"]) =>
   side === "leave" ? "motion.setLeave" : "motion.setArrive";
 
-type BarProps = { picked: Picked[]; does: Does; copied: Copied | undefined };
+type BarProps = {
+  picked: Picked[];
+  does: Does;
+  copied: Copied | undefined;
+  children: ReactNode;
+};
 
 /** What can be done with the chosen keys. */
-function Bar({ picked, does, copied }: BarProps) {
+function Bar({ picked, does, copied, children }: BarProps) {
   const values = picked.filter(({ lane }) => lane.field !== null);
   const speeds = picked.filter(({ lane }) => lane.field === null);
   const off = values.length > 0 ? undefined : "Press a key of a value first";
@@ -243,7 +286,8 @@ function Bar({ picked, does, copied }: BarProps) {
         onClick={does.paste}
       >
         Paste here
-      </Do>
+      </Do>{" "}
+      {children}
     </div>
   );
 }

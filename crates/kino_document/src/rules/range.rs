@@ -890,6 +890,11 @@ pub(super) fn look(project: &Project, at: Place, out: &mut Vec<Broken>) {
             say(&[], fade("fadeIn", is.fade_in));
             say(&[], fade("fadeOut", is.fade_out));
         }
+        Place::Row(_, id) if let Some((_, Row::Marker(is))) = project.rows.get(&id) => {
+            if is.color.is_some() {
+                say(&[field("color")], sky(is.color.as_ref()));
+            }
+        }
         Place::Data(id) if let Some(data) = project.data.get(&id) => {
             say(&[], word(data.word));
             say(&[], item(&data.parts, data.item));

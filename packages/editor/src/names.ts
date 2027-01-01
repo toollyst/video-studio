@@ -5,6 +5,8 @@ import { nearestFrame } from "./bridge/time.ts";
 type Placement = Lists["placements"][number];
 
 const found = new WeakMap<object, Map<unknown, unknown>>();
+const ofEntity = new WeakMap<object, Map<string, Placement[]>>();
+const filmed = new WeakMap<object, Map<unknown, Placement[]>>();
 
 /** The row with this id. A scene can have thousands, and whoever lists them asks for each. */
 export function byId<R extends { id: string }>(
@@ -38,7 +40,13 @@ export function chosenIn(
   const placement = byId(outline.placements, id);
   const entity = byId(outline.entities, placement?.entity ?? id);
   if (placement) return { entity, placements: [placement] };
-  return { entity, placements: outline.placements.filter((one) => entity && one.entity === id) };
+  // With every picture of a film that plays somebody asks again.
+  let all = ofEntity.get(outline.placements);
+  if (!all) {
+    all = Map.groupBy(outline.placements, (one) => one.entity);
+    ofEntity.set(outline.placements, all);
+  }
+  return { entity, placements: (entity && all.get(id)) ?? [] };
 }
 
 /** All that stands for these ids, each once and in this order. */
@@ -91,7 +99,14 @@ export function nextName(kind: string, names: string[]): string {
  * counted from 1, and the first nine have a key.
  */
 export function camerasIn(outline: Outline, scene: string | null | undefined): Placement[] {
-  return outline.placements.filter((one) => one.scene === scene && films(outline, one.entity));
+  const all = filmed.get(outline) ?? new Map<unknown, Placement[]>();
+  filmed.set(outline, all);
+  let its = all.get(scene);
+  if (!its) {
+    its = outline.placements.filter((one) => one.scene === scene && films(outline, one.entity));
+    all.set(scene, its);
+  }
+  return its;
 }
 
 /** The cameras with their names. Those that are called the same get numbers. */

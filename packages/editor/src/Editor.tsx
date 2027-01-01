@@ -174,6 +174,8 @@ export function Editor() {
   const [joint, setJoint] = useState<Joint>();
   /** The sound of the film that is chosen when nothing else is. */
   const [sound, setSound] = useState("");
+  /** The same for a marker. */
+  const [marker, setMarker] = useState("");
   /** Whether a press on the strip cuts there. */
   const [tool, setTool] = useState(false);
   const [time, setTime] = useState(BEGINNING);
@@ -985,17 +987,26 @@ export function Editor() {
     });
     setJoint(undefined);
     setSound("");
+    setMarker("");
   }, []);
   /** Chooses these and nothing else. All is about the first one. */
   const chooseAll = useCallback((ids: string[]) => {
     setAll(ids);
     setJoint(undefined);
     setSound("");
+    setMarker("");
   }, []);
   const chooseSound = useCallback(
     (id: string) => {
       chooseAll([]);
       setSound(id);
+    },
+    [chooseAll],
+  );
+  const chooseMarker = useCallback(
+    (id: string) => {
+      chooseAll([]);
+      setMarker(id);
     },
     [chooseAll],
   );
@@ -1121,6 +1132,7 @@ export function Editor() {
     layer,
     film: film &&
       inShot && { id: film.id, first: inShot.first, last: inShot.first + inShot.frames - 1 },
+    timeline: settings?.id,
     toFrame: goInFilm,
     toSeconds: (seconds: number) => go({ seconds }),
   };
@@ -1141,7 +1153,8 @@ export function Editor() {
   });
   const adds = useAdding({
     ...{ running, outline, film: settings, seen, look, eye, inView, time, plan, moment, atOnce },
-    ...{ tracked: sound, chosen, panels, later, run, choose, chooseSound, goInFilm },
+    ...{ tracked: sound, chosen, panels, later, run, choose, chooseSound, chooseMarker, goInFilm },
+    isOfScene: every.length > 0,
     // Who looked around in the film sees the same moment of it by the new camera.
     same: isFree && free.shot !== undefined && flicks(time.seconds) === free.t,
     came: (scene, camera, isSame) => {
@@ -1153,7 +1166,7 @@ export function Editor() {
   });
   const isPoint = on !== undefined;
   const front = useKeys(second?.window, {
-    ...{ held, outline, film, plays, joint, sound, isPoint, act: acts },
+    ...{ held, outline, film, plays, joint, sound, marker, isPoint, act: acts },
     frames: seen.frames,
     whole: ready && filmId !== undefined,
     callOff: () => {
@@ -1198,6 +1211,7 @@ export function Editor() {
       typedFirst(() => settings && engine?.export({ film: settings.id, as: "listen" })),
     "view.choose": ({ id, more }) => {
       if (id.startsWith("au_")) return chooseSound(id);
+      if (id.startsWith("mk_")) return chooseMarker(id);
       const { entity } = chosenIn(outline, id);
       if (id && !entity && !byId(outline?.shots ?? [], id)) return unknownId(id);
       if (elsewhere(id)) return refused("badValue", "it is in another film", "film.choose first");
@@ -1449,6 +1463,12 @@ export function Editor() {
       const said = engine?.watch("film.sounds", { film: settings.id }).value;
       return said && "tracks" in said ? said : undefined;
     },
+    marker,
+    get markers() {
+      if (!has("timeline") || !settings) return undefined;
+      const said = engine?.watch("film.markers", { film: settings.id }).value;
+      return said && "markers" in said ? said.markers : undefined;
+    },
     now: {
       "film.choose": filmNow,
       "view.scene": filmId ?? sceneId ?? "",
@@ -1462,6 +1482,7 @@ export function Editor() {
   const own: { [N in Name]?: (args: Args[N]) => unknown } = {
     "camera.createFromView": adds.camera,
     "history.undoThis": undoThis,
+    "marker.add": adds.marker,
     "motion.drawPath": drawPath,
     "motion.setPointAt": placeHere,
     "placement.pin": async ({ placements = every.map(({ id }) => id) }) => {
@@ -1510,7 +1531,7 @@ export function Editor() {
   /** Runs a command. What is new is chosen from then on, and what is gone no more. */
   async function command(name: Name, args: Given) {
     const done = await run({ name, args } as Command);
-    if (done && /^(shot\.(delete|join)|audio\.delete.*)$/.test(name)) choose("");
+    if (done && /^(shot\.(delete|join)|(audio|marker)\.delete.*)$/.test(name)) choose("");
     if (done && /^(entity\.create|shot\.duplicate)$/.test(name)) choose(String(args.id));
     if (done && name === "film.create") chooseFilm(String(args.id));
     return done;
@@ -1524,8 +1545,10 @@ export function Editor() {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
     if (opening.current && !OF_NONE.test(name)) {
-      // What belongs to the one before is gone in a moment.
-      if (!OF_ONE.test(JSON.stringify(given))) setPressed((all) => [...all, { name, given }]);
+      // What belongs to the one before is gone in a moment, unless it is the same one that only
+      // goes to another place.
+      const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
+      if (isKept) setPressed((all) => [...all, { name, given }]);
       return;
     }
     const no = why(name, facts.value, given);
@@ -1582,7 +1605,10 @@ export function Editor() {
     if (early.length > 0) setEarly([]);
   });
   const doPressed = useEffectEvent(() => {
-    for (const { name, given } of pressed) act(name, given);
+    for (const { name, given } of pressed) {
+      const id = name === "view.choose" && "id" in given ? String(given.id) : "";
+      if (!id || chosenIn(outline, id).entity || byId(outline?.shots ?? [], id)) act(name, given);
+    }
     if (pressed.length > 0) setPressed([]);
   });
   useEffect(() => {
@@ -1610,7 +1636,7 @@ export function Editor() {
   };
   const [left, right] = [
     has("library") || has("scene"),
-    has("values") || has("sounds") || has("grade"),
+    has("values") || has("sounds") || has("markers") || has("grade"),
   ];
   const entity = chosenIn(outline, chosen).entity?.id;
   const beyond: What | undefined = small === "above" ? "above" : entity ? { entity } : undefined;
@@ -1679,6 +1705,13 @@ export function Editor() {
   /** When its shots begin, and when the last one ends. */
   const cutsOf = (is: typeof seen.frames) =>
     is ? [...is.shots.map(({ first }) => first), is.frames].map((n) => startOf(n, is.fps)) : [];
+  const flagsOf = (film: NonNullable<typeof settings>) => ({
+    ...{ engine, film, chosen: marker, choose: chooseMarker },
+    at: startOf(n, film.fps),
+    cuts: cutsOf(seen.frames),
+    snaps: snapping.moments,
+    go: (t: number) => goInFilm(nearestFrame(t, film.fps)),
+  });
   /** Stands where a panel comes. */
   const soon = coming !== "failed" && <p>Getting this part…</p>;
   const timeline = outline && (
@@ -1704,6 +1737,9 @@ export function Editor() {
       strip={
         settings && (
           <Safe part="The shots" again={tries}>
+            {later && seen.film?.id === settings.id && (
+              <later.Flags {...flagsOf(settings)} whole={whole} />
+            )}
             <Strip
               key={settings.id}
               engine={engine}
@@ -1720,6 +1756,7 @@ export function Editor() {
                 chooseAll([]);
                 setJoint(joint);
               }}
+              meets={() => (snapping.moments ? (now.markers ?? []).flatMap(({ at }) => at) : [])}
               tool={tool}
               cut={adds.cut}
               go={goInFilm}
@@ -1761,6 +1798,8 @@ export function Editor() {
             run={run}
             cuts={cutsOf(seen.frames)}
             snaps={snapping.moments}
+            marker={marker}
+            chooseMarker={chooseMarker}
             {...{ unfolded, rooms }}
             choose={(placement, point, more) => {
               choose(placement, more);
@@ -2087,8 +2126,20 @@ export function Editor() {
                   {...{ engine, run }}
                   film={settings}
                   chosen={sound}
+                  at={seen.film && startOf(n, seen.film.fps)}
                   added={adds.added}
                   jobs={list}
+                />
+              </Safe>
+            )}
+            {/* It has its own rooms, and where values are it is there as long as one is chosen. */}
+            {(has("markers") || (has("values") && marker)) && later && (
+              <Safe part="The markers" again={tries}>
+                <later.Markers
+                  {...{ engine, run }}
+                  film={settings}
+                  chosen={marker}
+                  at={seen.film && startOf(n, seen.film.fps)}
                 />
               </Safe>
             )}

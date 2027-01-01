@@ -155,15 +155,19 @@ const aValue = (here: Here): Step[] => {
 };
 /** Asks which track or sound is meant, and what about it. Nobody knows them where none is seen. */
 const heard =
-  (arg: "track" | "clip", more?: NonNullable<Way["ask"]>) =>
+  (arg: "track" | "clip" | "marker", more?: NonNullable<Way["ask"]>) =>
   (here: Here, given: Given): (Step | undefined)[] => {
     const { tracks = [], sounds = [] } = here.sounds ?? {};
-    const all: Options =
-      arg === "track"
-        ? tracks.map(({ track, name }) => [track, name || track])
-        : sounds.map(({ sound, name }) => [sound, name || sound]);
+    const all: Options = {
+      track: () => tracks.map(({ track, name }): [string, string] => [track, name || track]),
+      clip: () => sounds.map(({ sound, name }): [string, string] => [sound, name || sound]),
+      marker: () => (here.markers ?? []).map((is): [string, string] => [is.marker, is.name]),
+    }[arg]();
     if (all.length === 0 && !(arg in given)) return [undefined];
-    return [pick(arg, arg === "track" ? "Track" : "Sound", all), ...(more?.(here, given) ?? [])];
+    return [
+      pick(arg, { track: "Track", clip: "Sound", marker: "Marker" }[arg], all),
+      ...(more?.(here, given) ?? []),
+    ];
   };
 const inRow = ({ state }: Job) => state !== "done" && state !== "failed";
 
@@ -474,6 +478,13 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   "audio.setClip": heard("clip", which("audio.setClip")),
   "audio.trimClip": heard("clip", which("audio.trimClip")),
   "audio.deleteClip": heard("clip"),
+  "marker.set": heard("marker", which("marker.set")),
+  "marker.delete": heard("marker"),
+  "motion.goWith": (here) => {
+    const all = (here.markers ?? []).filter(({ scene }) => scene !== null);
+    const options = all.map((is): [string, string] => [is.marker, is.name]);
+    return [pick("marker", "Which marker", options)];
+  },
   "film.choose": ({ outline, now }) => [
     pick("id", "Film", listed(outline?.films, byName), now["film.choose"]),
   ],

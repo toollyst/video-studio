@@ -142,18 +142,26 @@ sky.color | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":
 sky.color | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.color | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[1,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0]}}
 sky.color | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[1,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[1,0]}}}
+sky.color | marker.add {"id":"$new_mk","film":"$film","t":0,"color":{"space":"srgb","v":[1,0]}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[1,0]}}
+sky.color | marker.set {"marker":"$marker","color":{"space":"srgb","v":[1,0]}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[1,0]}}
 sky.nits | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}}
 sky.nits | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[1,0,0],"nits":0}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
 sky.nits | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
 sky.nits | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[1,0,0],"nits":0}}}
+sky.nits | marker.add {"id":"$new_mk","film":"$film","t":0,"color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
+sky.nits | marker.set {"marker":"$marker","color":{"space":"srgb","v":[1,0,0],"nits":0}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[1,0,0],"nits":0}}
 sky.least | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}}
 sky.least | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"linear","v":[1,-1,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"linear","v":[1,-1,0]}}
 sky.least | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"linear","v":[1,-1,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"linear","v":[1,-1,0]}}
 sky.least | scene.setFog {"scene":"$scene","color":{"space":"linear","v":[1,-1,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"linear","v":[1,-1,0]}}}
+sky.least | marker.add {"id":"$new_mk","film":"$film","t":0,"color":{"space":"linear","v":[1,-1,0]}} | {"of":"$marker","path":["color"],"to":{"space":"linear","v":[1,-1,0]}}
+sky.least | marker.set {"marker":"$marker","color":{"space":"linear","v":[1,-1,0]}} | {"of":"$marker","path":["color"],"to":{"space":"linear","v":[1,-1,0]}}
 sky.most | scene.create {"id":"$new_sc","name":"New","location":"$place","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky"],"to":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}}
 sky.most | scene.setSky {"scene":"$scene","sky":{"kind":"color","color":{"space":"srgb","v":[2,0,0]}}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[2,0,0]}}
 sky.most | scene.setSkyPhoto {"scene":"$scene","asset":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","color":{"space":"srgb","v":[2,0,0]}} | {"of":"$scene","path":["sky","color"],"to":{"space":"srgb","v":[2,0,0]}}
 sky.most | scene.setFog {"scene":"$scene","color":{"space":"srgb","v":[2,0,0]}} | {"of":"$scene","path":["fog"],"to":{"color":{"space":"srgb","v":[2,0,0]}}}
+sky.most | marker.add {"id":"$new_mk","film":"$film","t":0,"color":{"space":"srgb","v":[2,0,0]}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[2,0,0]}}
+sky.most | marker.set {"marker":"$marker","color":{"space":"srgb","v":[2,0,0]}} | {"of":"$marker","path":["color"],"to":{"space":"srgb","v":[2,0,0]}}
 value.color | entity.create {"id":"$new_en","name":"New","kind":"point","body":{"color":"red"}} | {"of":"$goal","path":["parts","main","body"],"to":{"color":"red"}}
 value.color | entity.attach {"entity":"$goal","kind":"point","body":{"color":"red"}} | {"of":"$goal","path":["parts","main","body"],"to":{"color":"red"}}
 value.color | entity.setBody {"entity":"$goal","body":{"color":"red"}} | {"of":"$goal","path":["parts","main","body"],"to":{"color":"red"}}
@@ -240,12 +248,14 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | layer.mergeDown | it writes only what is seen already, and refuses what cannot be written
 - | layer.reorder | "index" is not written
 - | layer.set | how much of it counts can be any number
+- | marker.delete | it only takes a record away
 - | motion.clear | "p" can be anywhere
 - | motion.clearPointTime | it only takes a moment away
 - | motion.deleteKeys | what it leaves behind is a value that was there
 - | motion.deletePoints | what it writes comes from the path that was there
 - | motion.drawPath | V-15 looks at how far away its points are
 - | motion.evenSpeed | too little time is about all points, and no value of one
+- | motion.goWith | it says what a point goes along with, and never when it is
 - | motion.mirror | V-15 looks at how far away its points are
 - | motion.copyKeys | what it writes is what other keys say already
 - | motion.moveKeys | it looks at a value like motion.setValueKey, and itself at the moments

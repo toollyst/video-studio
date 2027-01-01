@@ -2,15 +2,16 @@
 
 use kino_document::range;
 use kino_document::{
-    Anchor, Bus, BusId, Change, Field, FilmId, Home, Json, Map, Place, Row, RowId, ShotId, Sound,
-    SoundId, Step, Track, TrackId, Value,
+    Anchor, Bus, BusId, Change, Field, FilmId, Home, Json, Map, MarkerId, Place, Row, RowId,
+    SceneId, ShotId, Sound, SoundId, Step, Track, TrackId, Value,
 };
-use kino_evaluate::{FilmFrames, begins};
+use kino_evaluate::{FilmFrames, Found, begins, scene_of, seen_by};
 use kino_math::Time;
 
 use crate::about::define;
 use crate::args::within;
 use crate::commands::cut::add;
+use crate::commands::marker::{after, at_moment, attached, no_two};
 use crate::envelope::Refusal;
 use crate::names::Called;
 use crate::work::{Done, Work, at_the_end, there};
@@ -98,10 +99,16 @@ define! {
         track: Option<TrackId>,
         /// What it is called from now on.
         name: Option<Called>,
-        /// What it goes along with from now on: the shot that is seen when it begins, or only
-        /// the film. That alone changes nothing that is heard.
-        to: Option<String> where ["shot", "film"],
-        /// The moment of the film, or how long after the first picture of its shot.
+        /// What it goes along with from now on: only the film, a shot, a moment of a scene or a
+        /// marker. It begins when it did. With a scene it is heard whenever that moment is seen.
+        to: Option<String> where ["film", "shot", "scene", "marker"],
+        /// Which shot, scene or marker that is. Without it the shot, or the scene, that is seen
+        /// when it begins.
+        of: Option<String> => ["\"mk_…\""],
+        /// The moment of the film at which it begins from now on.
+        t: Option<Time> => ["705600000"],
+        /// Instead of `t` the moment of the film, or how long after the beginning of what it goes
+        /// along with.
         at: Option<Time>,
         /// How much louder it is than in the file, in dB. -6 is about half.
         gain: Option<f64> => ["-6"],
@@ -109,9 +116,9 @@ define! {
         fade_in as "fadeIn": Option<Time>,
         /// How long it takes to go away before its end.
         fade_out as "fadeOut": Option<Time>,
-        /// What happens at the end of the shot that it goes along with: it goes on, or it ends
-        /// there too.
-        on_shot_end as "onShotEnd": Option<String> where ["goOn", "cut"],
+        /// What happens at the end of the shot that it goes along with, or when the film goes on
+        /// to another scene: it goes on, it ends there too, or it ends with the next shot.
+        on_shot_end as "onShotEnd": Option<String> where ["goOn", "cut", "next"],
     }
 
     /// Lets a sound begin or end elsewhere in its file. What is heard of it stays where it is, and
@@ -324,19 +331,11 @@ fn set_clip(work: &mut Work, args: SetClip) -> Done {
         place(work, film, track)?;
         work.set(at, &[Step::Field("track")], &track)?;
     }
-    if let Some(to) = args.to {
-        let begins = begins(work.project, film, &is).map_err(Refusal::bad)?;
-        let anchor = match to.as_str() {
-            "shot" => on_shot(work, film, begins)?,
-            _ => Anchor {
-                to,
-                offset: begins,
-                ..Anchor::default()
-            },
-        };
-        work.set(at, &[Step::Field("anchor")], &anchor)?;
-    }
-    if let Some(offset) = args.at {
+    no_two(args.t, args.at)?;
+    let (mut is, new) = (is, [args.to.as_deref(), args.of.as_deref()]);
+    if new != [None; 2] || args.t.is_some() {
+        attach(work, film, (at, &mut is), new, (args.t, args.at))?;
+    } else if let Some(offset) = args.at {
         let path = [Step::Field("anchor"), Step::Field("offset")];
         work.set(at, &path, &offset)?;
     }
@@ -363,17 +362,163 @@ fn set_clip(work: &mut Work, args: SetClip) -> Done {
     set_given(work, at, &[], &all)
 }
 
-/// Attached to the shot that is seen at this moment of the film.
-fn on_shot(work: &Work, film: FilmId, t: Time) -> Done<Anchor> {
+/// Lets a sound go along with something else, or begin at another moment, or both.
+fn attach(
+    work: &mut Work,
+    film: FilmId,
+    (place, is): (Place, &mut Sound),
+    [to, of]: [Option<&str>; 2],
+    (t, at): (Option<Time>, Option<Time>),
+) -> Done {
+    if let (Some(at), Some(_)) = (at, of) {
+        return work.set(place, &ANCHOR, &after(work, [to, of], at)?);
+    }
     let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
-    let shot = frames.at(frames.rate.frame_at(t)).map(|(shot, _)| shot);
-    let none = || {
-        let why = Refusal::bad("no shot is seen when the sound begins");
-        why.fix("let it begin elsewhere first, by \"at\"")
+    let heard = begins(work.project, film, is);
+    let mut own = work.project.root(&is.anchor).ok();
+    own = own.filter(|own| own.to == "scene");
+    let scene = own
+        .as_ref()
+        .and_then(|own| SceneId::parse(own.of.as_deref()?));
+    let scene = own.zip(scene).map(|(own, scene)| (scene, own.offset));
+    let mut found = match (t, &heard) {
+        (Some(t), _) => at_moment(work, &frames, t),
+        (None, Ok(ring)) => Found {
+            scene: scene.or_else(|| at_moment(work, &frames, ring.start).scene),
+            ..at_moment(work, &frames, ring.start)
+        },
+        (None, Err(why)) => {
+            let why = Refusal::bad(why.clone());
+            return Err(why.fix("say with \"t\" at which moment of the film it begins"));
+        }
     };
-    let shot = shot.ok_or_else(none)?;
-    let first = frames.rate.start_of(shot.first);
-    Ok(on(shot.shot, apart(t, first)))
+    let kept = is.anchor.of.clone();
+    let as_was = match is.anchor.to.as_str() {
+        "map" => "shot",
+        to => to,
+    };
+    let to = to.unwrap_or(as_was);
+    let is_same = to == as_was && of.is_none();
+    if let (Some(t), Some((scene, _)), true) = (t, scene, is_same)
+        && found.scene.is_none_or(|(seen, _)| seen != scene)
+    {
+        // Before and after the shots that show its scene, it is as if the nearest went on.
+        let near = |shot: &ShotId| {
+            let is = frames.shots.iter().find(|one| one.shot == *shot);
+            let ends = is.map(|is| [is.first, is.first + is.frames]);
+            let ends = ends.map(|ends| ends.map(|at| frames.rate.start_of(at)));
+            ends.map(|[a, b]| apart(a, t).max(apart(t, b)))
+        };
+        let shots = frames.shots.iter().map(|one| one.shot).filter(|shot| {
+            let shot = work.project.shots.get(shot);
+            shot.is_some_and(|(_, shot)| scene_of(work.project, shot) == Some(scene))
+        });
+        let shot = shots.min_by_key(near);
+        let there = shot.and_then(|shot| seen_by(work.project, &frames, shot, t));
+        found.scene = there.map(|there| (scene, there));
+    }
+    let of = of.or(kept.as_deref().filter(|_| is_same && to != "film"));
+    let mut anchor = attached(work, film, &frames, [Some(to), of], &found)?;
+    if let Some(at) = at {
+        anchor.offset = at;
+    }
+    let is_of_scene = |anchor: &Anchor| {
+        let root = work.project.root(anchor);
+        root.is_ok_and(|root| root.to == "scene")
+    };
+    let late = heard.map_or(NO_TIME, |ring| ring.late);
+    if t.is_none() && at.is_none() && late > NO_TIME && !is_of_scene(&anchor) {
+        // Only what was heard of it goes along with something else.
+        let len = is.len.map(|len| apart(len, late).max(MOMENT));
+        (is.from, is.len, is.faded[0]) = (add(is.from, late), len, add(is.faded[0], late));
+        work.set(place, &[Step::Field("from")], &is.from)?;
+        work.set(place, &LEN, &is.len)?;
+        work.set(place, &FADED, &is.faded)?;
+    }
+    work.set(place, &ANCHOR, &anchor)
+}
+
+/// Some sounds end with a shot, and it is about to be cut or to become longer. What ends with the
+/// next one, or goes along with a marker of this one, ends where it did all the same.
+fn keep_ends(work: &mut Work, film: FilmId, front: ShotId) -> Done {
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let number = frames.shots.iter().position(|one| one.shot == front);
+    let before = number.and_then(|n| n.checked_sub(1));
+    let before = before.map(|n| frames.shots[n].shot);
+    let rows = work.project.rows.iter();
+    let all = rows.filter_map(|(id, (home, row))| {
+        let Row::Sound(sound) = row else { return None };
+        let root = work.project.root(&sound.anchor).ok()?;
+        let shot = ShotId::parse(root.of.as_deref()?)?;
+        let ends = match sound.on_shot_end.as_str() {
+            "next" => shot == front || Some(shot) == before,
+            "cut" => shot == front && sound.anchor.to == "marker",
+            _ => false,
+        };
+        let ring = begins(work.project, film, sound).ok().filter(|_| ends)?;
+        Some((Place::Row(*home, *id), apart(ring.end?, ring.start)))
+    });
+    for (at, len) in all.collect::<Vec<_>>() {
+        work.set(at, &LEN, &Some(len.max(MOMENT)))?;
+        work.set(at, &[Step::Field("onShotEnd")], &String::from("goOn"))?;
+    }
+    Ok(())
+}
+
+/// A shot goes away. The sounds that go along with it go too, or along with the shot before it.
+pub(super) fn leave(work: &mut Work, film: FilmId, shot: ShotId, before: bool) -> Done {
+    let all = along(work, shot);
+    if !before {
+        return all.into_iter().try_for_each(|(at, _)| work.delete(at));
+    }
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let number = frames.shots.iter().position(|one| one.shot == shot);
+    let front = number.and_then(|n| frames.shots.get(n.checked_sub(1)?));
+    let front = front.ok_or_else(|| {
+        let why = Refusal::bad("there is no shot before it that its sounds could go along with");
+        why.fix("let them stay or delete them, by \"sounds\"")
+    })?;
+    let first = frames.rate.start_of(front.first);
+    for (at, is) in all {
+        let Ok(ring) = begins(work.project, film, &is) else {
+            continue;
+        };
+        if let Some(end) = ring
+            .end
+            .filter(|_| !matches!(&is.on_shot_end[..], "" | "goOn"))
+        {
+            work.set(at, &LEN, &Some(apart(end, ring.start).max(MOMENT)))?;
+            work.set(at, &[Step::Field("onShotEnd")], &String::from("goOn"))?;
+        }
+        work.set(at, &ANCHOR, &on(front.shot, apart(ring.start, first)))?;
+    }
+    Ok(())
+}
+
+/// What went along with a marker goes along with what that one did, so it is heard as before.
+pub(super) fn without(work: &mut Work, id: MarkerId, was: &Anchor) -> Done {
+    let id = id.to_string();
+    let rows = work.project.rows.iter();
+    let all = rows.filter_map(|(at, (home, row))| match row {
+        Row::Sound(sound)
+            if sound.anchor.to == "marker" && sound.anchor.of.as_ref() == Some(&id) =>
+        {
+            Some((Place::Row(*home, *at), sound.anchor.offset))
+        }
+        _ => None,
+    });
+    for (at, offset) in all.collect::<Vec<_>>() {
+        let offset = add(was.offset, offset);
+        work.set(
+            at,
+            &ANCHOR,
+            &Anchor {
+                offset,
+                ..was.clone()
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// All sounds that go along with a shot.
@@ -402,7 +547,13 @@ pub(super) fn shift(work: &mut Work, shot: ShotId, by: Time) -> Done {
             work.set(at, &path, &apart(is.anchor.offset, by))?;
         }
     }
-    Ok(())
+    super::marker::along(work, shot, |is| match is.to.as_str() {
+        "shot" => Ok(Anchor {
+            offset: apart(is.offset, by),
+            ..is
+        }),
+        _ => Ok(is),
+    })
 }
 
 /// What goes along with a shot is heard so long after its first picture as `to` makes of what
@@ -416,16 +567,20 @@ pub(super) fn carry(work: &mut Work, shot: ShotId, to: impl Fn(Time) -> Done<Tim
             tracks.any(|track| track.id == id && track.locked)
         })
     };
+    let later = |is: &Anchor| -> Done<Time> {
+        let own = if is.to == "map" { skip } else { NO_TIME };
+        Ok(add(to(apart(is.offset, own))?, own))
+    };
     let mut all = along(work, shot);
     all.retain(|(_, sound)| !locked(sound.track));
     for (at, is) in all {
-        // One of them is counted in the own time of the shot.
-        let own = if is.anchor.to == "map" { skip } else { NO_TIME };
-        let offset = add(to(apart(is.anchor.offset, own))?, own);
         let path = [Step::Field("anchor"), Step::Field("offset")];
-        work.set(at, &path, &offset)?;
+        work.set(at, &path, &later(&is.anchor)?)?;
     }
-    Ok(())
+    super::marker::along(work, shot, |is| {
+        let offset = later(&is)?;
+        Ok(Anchor { offset, ..is })
+    })
 }
 
 /// Attached to a shot, so long after its beginning.
@@ -448,6 +603,29 @@ pub(super) fn split(
     back: ShotId,
 ) -> Done {
     let skip = work.shot(front)?.1.skip;
+    let part = |is: &Anchor| {
+        // How long after its beginning the shot is cut.
+        let before = apart(from, is.offset);
+        let before = if is.to == "map" {
+            add(before, skip)
+        } else {
+            before
+        };
+        // The second part has the same own time.
+        let offset = if is.to == "map" {
+            is.offset
+        } else {
+            apart(is.offset, from)
+        };
+        let of = Some(back.to_string());
+        let is = is.clone();
+        (before, Anchor { of, offset, ..is })
+    };
+    keep_ends(work, film, front)?;
+    super::marker::along(work, front, |is| match part(&is) {
+        (before, there) if before <= NO_TIME => Ok(there),
+        _ => Ok(is),
+    })?;
     let all = along(work, front);
     if all.is_empty() {
         return Ok(());
@@ -463,23 +641,12 @@ pub(super) fn split(
         )
     });
     for (n, (at, is)) in (0..).zip(all) {
-        // How long after its beginning the shot is cut.
-        let before = apart(from, is.anchor.offset);
-        let before = match is.anchor.to.as_str() {
-            "shot" => before,
-            "map" => add(before, skip),
-            _ => continue,
-        };
+        if !matches!(is.anchor.to.as_str(), "shot" | "map") {
+            continue;
+        }
+        let (before, there) = part(&is.anchor);
         if before <= NO_TIME {
-            let anchor = match is.anchor.to.as_str() {
-                "shot" => on(back, apart(is.anchor.offset, from)),
-                // The second part has the same own time.
-                _ => Anchor {
-                    of: Some(back.to_string()),
-                    ..is.anchor
-                },
-            };
-            work.set(at, &ANCHOR, &anchor)?;
+            work.set(at, &ANCHOR, &there)?;
         } else if is.on_shot_end == "cut" && is.len.is_none_or(|len| len > before) {
             let id = SoundId::parse(&back.nth(n, "au")).unwrap_or_default();
             let len = is.len.map(|len| apart(len, before).max(MOMENT));
@@ -515,9 +682,29 @@ pub(super) fn split(
     Ok(())
 }
 
+/// What goes along with the second one is at the same moment of the film as before.
+fn join_markers(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
+    let skip = work.shot(back)?.1.skip;
+    let frames = FilmFrames::of(work.project, film).map_err(Refusal::bad)?;
+    let first = |shot| {
+        let is = frames.shots.iter().find(|one| one.shot == shot);
+        is.map(|is| frames.rate.start_of(is.first))
+    };
+    let Some((front_is, back_is)) = first(front).zip(first(back)) else {
+        return Ok(());
+    };
+    super::marker::along(work, back, |is| {
+        let own = if is.to == "map" { skip } else { NO_TIME };
+        let later = add(apart(is.offset, own), apart(back_is, front_is));
+        Ok(on(front, later))
+    })
+}
+
 /// Two shots become one. What goes along with the second one has to go along with the first one
 /// then, and is heard when it was.
 pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -> Done {
+    keep_ends(work, film, front)?;
+    join_markers(work, film, front, back)?;
     let [ends, mut moves] = [front, back].map(|shot| along(work, shot));
     if ends.is_empty() && moves.is_empty() {
         return Ok(());
@@ -533,7 +720,7 @@ pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -
         let Ok(begins) = begins(work.project, film, &is) else {
             continue;
         };
-        let heard = apart(cut, begins).max(MOMENT);
+        let heard = apart(cut, begins.start).max(MOMENT);
         if is.on_shot_end != "cut" || is.len.is_some_and(|len| len <= heard) {
             continue;
         }
@@ -561,14 +748,25 @@ pub(super) fn join(work: &mut Work, film: FilmId, front: ShotId, back: ShotId) -
     }
     for (at, is) in moves {
         if let Ok(begins) = begins(work.project, film, &is) {
-            work.set(at, &ANCHOR, &on(front, apart(begins, first)))?;
+            work.set(at, &ANCHOR, &on(front, apart(begins.start, first)))?;
         }
     }
     Ok(())
 }
 
+/// How much of its scene goes by where a sound begins, while the film goes on by that much. A
+/// shot can show it slower, or backwards.
+fn later(work: &Work, film: FilmId, is: &Sound, by: Time) -> Option<Time> {
+    let root = work.project.root(&is.anchor).ok();
+    root.filter(|root| root.to == "scene")?;
+    let frames = FilmFrames::of(work.project, film).ok()?;
+    let ring = begins(work.project, film, is).ok()?;
+    let seen = |t| seen_by(work.project, &frames, ring.shot?, t);
+    Some(apart(seen(add(ring.start, by))?, seen(ring.start)?))
+}
+
 fn trim_clip(work: &mut Work, TrimClip { clip, start, len }: TrimClip) -> Done {
-    let (_, at, is) = sound(work, clip)?;
+    let (film, at, is) = sound(work, clip)?;
     let mut left = is.len;
     if let Some(start) = start {
         if add(is.from, start) < NO_TIME {
@@ -576,7 +774,8 @@ fn trim_clip(work: &mut Work, TrimClip { clip, start, len }: TrimClip) -> Done {
             return Err(Refusal::range(why).fix("\"from\" of the sound says how much there is"));
         }
         let path = [Step::Field("anchor"), Step::Field("offset")];
-        work.set(at, &path, &add(is.anchor.offset, start))?;
+        let later = later(work, film, &is, start).unwrap_or(start);
+        work.set(at, &path, &add(is.anchor.offset, later))?;
         work.set(at, &[Step::Field("from")], &add(is.from, start))?;
         left = left.map(|len| apart(len, start));
     }

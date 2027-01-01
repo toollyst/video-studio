@@ -28,6 +28,8 @@ export type StripProps = {
   choose: (id: string, more?: boolean) => void;
   joint: Joint | undefined;
   chooseJoint: (joint: Joint) => void;
+  /** Moments of the film that the edge of a shot can meet. */
+  meets: () => number[];
   /** Whether a press on a block cuts there. */
   tool: boolean;
   /** Cuts the film right before this frame. */
@@ -68,13 +70,16 @@ export function Strip(props: StripProps) {
     run({ name: "shot.reorder", args });
   });
   const drag = use(CellsContext)?.drag;
-  const trim = useSteady((edge: Edge) => {
+  const trim = useSteady((edge: Edge, wide: number) => {
     const rolls = "back" in edge;
     const its = (id: string) => frames?.shots.find(({ shot }) => shot === id);
     const is = its(rolls ? edge.back : edge.shot);
     const started = is && drag?.(rolls ? "shot.roll" : "shot.trim");
     if (!started) return undefined;
     const before = seen.n;
+    const at = is.first + ("edge" in edge && edge.edge === "end" ? is.frames : 0);
+    const others = props.meets().map((t) => nearestFrame(t, film.fps) - at);
+    const reach = nearestFrame((defaults.value.editor.hand.time / wide) * whole, film.fps);
     /** The frame at the edge: what is on screen says best where to cut. */
     const show = (n: number) => isSeen && !playing && props.go(n);
     const end = (how: () => Promise<void>) => () => {
@@ -87,7 +92,10 @@ export function Strip(props: StripProps) {
         const front = rolls ? its(edge.front) : edge.edge === "end" ? is : undefined;
         const back = rolls || edge.edge === "start" ? is.frames - 1 : Number.POSITIVE_INFINITY;
         const least = front ? 1 - front.frames : Number.NEGATIVE_INFINITY;
-        const more = Math.max(Math.min(nearestFrame(part * whole, film.fps), back), least);
+        const hand = nearestFrame(part * whole, film.fps);
+        const far = (other: number) => Math.abs(other - hand);
+        const [met = hand] = others.toSorted((a, b) => far(a) - far(b));
+        const more = Math.max(Math.min(far(met) <= reach ? met : hand, back), least);
         const by = Math.sign(more) * startOf(Math.abs(more), film.fps);
         started.update({ ...edge, by });
         if (rolls) show(is.first + more);
@@ -138,6 +146,7 @@ export function Strip(props: StripProps) {
         </div>
       </Wide>
       <Do name="shot.add">+ Shot</Do> <Do name="shot.split">Cut here</Do>{" "}
+      <Do name="marker.add">+ Marker</Do>{" "}
       <Do name="view.tool" aria-pressed={tool}>
         Cut tool
       </Do>{" "}

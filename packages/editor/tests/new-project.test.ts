@@ -226,9 +226,10 @@ test("only the one camera of a single color is not spoken of", () => {
   expect(quietCamera(only("color", "cam", "floor"), SCENE)).toBeUndefined();
   expect(quietCamera(only("color", "cam", "sun"), SCENE)).toBeUndefined();
   const [camera] = flat.placements as [Outline["placements"][number]];
-  flat.placements.push({ ...camera, id: "pl_2" });
-  expect(quietCamera(flat, SCENE)).toBeUndefined();
+  // An outline in which something is new is another one.
+  const two = { ...flat, placements: [camera, { ...camera, id: "pl_2" }] };
+  expect(quietCamera(two, SCENE)).toBeUndefined();
   // One that somebody put there.
-  flat.placements = [{ ...camera, id: newId("pl") }];
-  expect(quietCamera(flat, SCENE)).toBeUndefined();
+  const own = { ...flat, placements: [{ ...camera, id: newId("pl") }] };
+  expect(quietCamera(own, SCENE)).toBeUndefined();
 });

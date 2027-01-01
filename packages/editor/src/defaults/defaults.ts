@@ -282,6 +282,14 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (!(hand.time >= 0 && hand.time <= 100)) return '"editor/hand/time" goes from 0 to 100';
   if (!(all.editor.fastest >= 1)) return '"editor/fastest" is 1 or more';
   if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';
+  for (const { along, end } of Object.values(all.editor.sounds)) {
+    if (!["film", "shot", "scene"].includes(along)) {
+      return '"along" in "editor/sounds" is one of film, shot, scene';
+    }
+    if (!["goOn", "cut", "next"].includes(end)) {
+      return '"end" in "editor/sounds" is one of goOn, cut, next';
+    }
+  }
   if (!ratios.every((is) => ratioOf(is))) return '"editor/ratios" has some like "16:9" or "2.39"';
   const kinds = Object.values(library.categories).map(({ as }) => as);
   const names: [string | undefined, object, string][] = [

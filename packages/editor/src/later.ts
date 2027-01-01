@@ -19,6 +19,8 @@ export { Help } from "./help/Help.tsx";
 export { AllFields, Inside } from "./inside/Inside.tsx";
 export { Jobs } from "./jobs/Jobs.tsx";
 export { Vary } from "./library/Vary.tsx";
+export { Flags } from "./markers/Flags.tsx";
+export { Markers } from "./markers/Markers.tsx";
 export { carry } from "./move/carry.ts";
 export { Drawing, Places } from "./move/Drawing.tsx";
 export { draw } from "./move/draw.ts";

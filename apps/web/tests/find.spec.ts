@@ -177,6 +177,11 @@ const three = both(two, and("Floor"));
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
+/** A marker that goes along with the scene is there, and chosen. */
+const marked = both(both(box, at10), async (page) => {
+  await page.keyboard.press("m");
+  await expect(page.locator("[data-marker]")).toHaveAttribute("aria-pressed", "true");
+});
 const precisely = both(box, (page) => page.getByText("Precisely", { exact: true }).click());
 const point2 = both(box, presses("Choose point 2"));
 /** Something at the second point. How it passes that is chosen first, when that is needed. */
@@ -458,6 +463,14 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "audio.trimClip": inList({ clip: SOUND, len: 705600000 }),
   "audio.deleteClip": inList({ clip: SOUND }),
   "audio.deleteTrack": inList({ track: TRACK }),
+  "marker.add": [at10, key("m")],
+  "marker.set": [marked, types("Marker name", "Boom"), ["Name", "Boom"]],
+  "marker.delete": [marked, key("Delete")],
+  "motion.goWith": [
+    both(marked, point2),
+    (page) => page.getByRole("combobox", { name: "Goes with" }).selectOption({ label: "Marker 1" }),
+    ["Marker 1"],
+  ],
   "value.set": [null, {}, both((page) => isGone(page), presses("Do"))],
 };
 

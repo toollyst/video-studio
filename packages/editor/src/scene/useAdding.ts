@@ -4,11 +4,11 @@ import { chooseFile, type Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Args, Command, Eye, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import type { Part } from "../bridge/parts.ts";
-import { FLICKS_PER_SECOND, nearestFrame, startOf } from "../bridge/time.ts";
+import { FLICKS_PER_SECOND, flicks, nearestFrame, startOf } from "../bridge/time.ts";
 import { defaults } from "../defaults/defaults.ts";
 import type { Moment } from "../move/hand.ts";
 import { meets } from "../move/plane.ts";
-import { nextName } from "../names.ts";
+import { nextName, shotAt } from "../names.ts";
 import { placeOf } from "../place.ts";
 import type { usePlan } from "../plan/usePlan.ts";
 import type { Seen } from "../seen.ts";
@@ -42,7 +42,10 @@ type Needs = {
   run: (command: Command) => Promise<boolean>;
   choose: (id: string) => void;
   chooseSound: (id: string) => void;
+  chooseMarker: (marker: string) => void;
   goInFilm: (n: number) => void;
+  /** Whether something in the scene is chosen. */
+  isOfScene: boolean;
   /** Whether a new camera sees the same moment that is on screen. */
   same: boolean;
   /** There is a new camera in this scene. */
@@ -52,7 +55,8 @@ type Needs = {
 /** Puts something new into the scene, the film or its sound, where somebody is right now. */
 export function useAdding(needs: Needs) {
   const { running, outline, film, seen, look, eye, inView, time, plan, moment, atOnce } = needs;
-  const { tracked, chosen, panels, later, run, choose, chooseSound, goInFilm, came } = needs;
+  const { tracked, chosen, panels, later, run, choose, chooseSound, chooseMarker } = needs;
+  const { goInFilm, came } = needs;
   /** Something is on its way into a scene. Until it is there, a second press waits. */
   const [putting, setPutting] = useState(false);
   /** How long the one that was added last is silent at its beginning. */
@@ -150,8 +154,9 @@ export function useAdding(needs: Needs) {
       const its = all.sounds.find((one) => one.sound === tracked)?.track;
       const more = { tracks: all.tracks, track: track ?? its };
       const isShot = "frames" in shots && at < shots.frames;
+      const isScene = !!(outline && shotAt(outline, needs.film, at)?.scene);
       const t = startOf(at, fps);
-      if (!(await run(putSound({ id, film, file: is, t, isShot, ...more })))) return;
+      if (!(await run(putSound({ id, film, file: is, t, isShot, isScene, ...more })))) return;
       chooseSound(id);
       setAdded({ sound: id, silence: is.silence });
     } catch (error) {
@@ -159,6 +164,29 @@ export function useAdding(needs: Needs) {
     } finally {
       done();
     }
+  }
+
+  /**
+   * Gives the moment somebody sees a name. It goes along with the scene when that is seen alone
+   * or something in it is chosen, and otherwise it stays there in the film.
+   */
+  async function marker({ id, film: of, ...given }: Args["marker.add"]) {
+    if (!film) return;
+    const { fps } = film;
+    const all = await running.current?.ask("film.markers", { film: of });
+    const names = all && "markers" in all ? all.markers.map(({ name }) => name) : [];
+    const t = startOf(seen.film ? atOnce() : nearestFrame(time.moment, fps), fps);
+    const inScene = {
+      ...{ to: "scene" as const, of: inView },
+      at: startOf(nearestFrame(flicks(time.seconds), fps), fps),
+    };
+    const isSaid = given.t != null || given.at != null || given.to != null;
+    const showsScene = seen.film && outline && shotAt(outline, seen.film, atOnce())?.scene;
+    const inFilm = { t, ...(showsScene && needs.isOfScene && { to: "scene" as const }) };
+    const where = isSaid ? {} : !seen.film && inView ? inScene : inFilm;
+    const args = { id, name: nextName("Marker", names), ...where, ...given, film: of };
+    if (await run({ name: "marker.add", args })) chooseMarker(id);
+    else return false;
   }
 
   /** Cuts right before a frame. From there on the shot has this camera, when one is meant. */
@@ -183,5 +211,5 @@ export function useAdding(needs: Needs) {
       goInFilm(nearestFrame(lengthOf(row.slice(0, before)), film.fps));
   }
 
-  return { putting, added, put, drop, camera, carryCamera, sound, cut, shot };
+  return { putting, added, put, drop, camera, carryCamera, sound, marker, cut, shot };
 }

@@ -177,13 +177,14 @@ test("everything of a film can be found and written", async ({ page }) => {
     ["Sections", 2],
     ["Lines on top", 4],
     ["Transitions", 2],
-    ["Markers", 1],
     // Not the sound that says nothing but what is heard.
     ["Sound", 4],
   ] as const) {
     await fold(name).click();
     await expect(list(name).getByRole("listitem")).toHaveCount(count);
   }
+  // Markers have a list of their own, in which all of them can be changed.
+  await expect(fold("Markers")).toHaveCount(0);
   await list("Shots of the film").getByText("In the shot").nth(1).click();
   for (const name of ["Layers", "Notes", "Alternates", "Sources"]) await fold(name).click();
   await expect(list("Layers").getByRole("listitem")).toHaveText(["1", "Glow"]);

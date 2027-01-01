@@ -68,6 +68,9 @@ define! {
     Remove {
         /// The shot.
         shot: ShotId,
+        /// What becomes of the sounds that go along with it: they stay and wait for another
+        /// place, they go too, or they go along with the shot before it.
+        sounds: Option<String> where ["stay", "delete", "before"],
     }
 
     /// Gives a shot a name besides its number.
@@ -356,8 +359,11 @@ fn spread(
     spread(&all[half + 1..], Some(&order), next, set)
 }
 
-fn delete(work: &mut Work, Remove { shot: id }: Remove) -> Done {
+fn delete(work: &mut Work, Remove { shot: id, sounds }: Remove) -> Done {
     let (film, shot) = work.shot(id)?.clone();
+    if let Some(sounds) = sounds.filter(|sounds| sounds != "stay") {
+        super::audio::leave(work, film, id, sounds == "before")?;
+    }
     work.delete(Place::Shot(film, id))?;
     retire(work, film, shot.number)
 }

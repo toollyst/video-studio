@@ -230,7 +230,7 @@ fn what_is_heard_stays_with_the_picture() {
             let rows = project.rows.values();
             let all = rows.map(|(_, row)| {
                 let Row::Sound(sound) = row else { panic!() };
-                let at = begins(project, id, sound).unwrap().flicks();
+                let at = begins(project, id, sound).unwrap().start.flicks();
                 let shot = sound.anchor.of.as_deref().and_then(ShotId::parse);
                 let picture =
                     shot.map(|of| start(project, of) - project.shots[&of].1.skip.flicks());

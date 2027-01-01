@@ -29,7 +29,7 @@
               "field": "body.exposure.brighter",
               "keys": [
                 {"t":10591056000,"v":-3},
-                {"t":15523200000,"v":-3.8}
+                {"t":15523200000,"v":-3.8,"anchor":{"to":"marker","of":"mk_01kdvdna5ve00800000000005v"}}
               ]
             }
           ]

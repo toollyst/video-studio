@@ -3,6 +3,7 @@
 //! A shot counts its pictures from its own beginning. So whatever happens to the shots before
 //! it, its pictures stay the same.
 
+pub(crate) mod anchors;
 pub(crate) mod film_time;
 pub(crate) mod in_shot;
 pub(crate) mod longer;

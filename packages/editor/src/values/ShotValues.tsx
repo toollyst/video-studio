@@ -1,10 +1,12 @@
 import { Choice, useTyped } from "@kopfkino/ui";
 import { use, useState } from "react";
+import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { timeText } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { byId, camerasIn, numbered } from "../names.ts";
+import { useSounds } from "../sound/Lanes.tsx";
 import { timeOf } from "../timeline/Blocks.tsx";
 import { lengthOf } from "../timeline/Strip.tsx";
 import { CellsContext } from "./cells.ts";
@@ -13,19 +15,21 @@ import { TimeField } from "./TimeField.tsx";
 import { ValueRows } from "./ValueRows.tsx";
 
 type Props = {
+  engine: Engine | undefined;
   outline: Outline;
   shot: Outline["shots"][number];
   run: (command: Command) => Promise<boolean>;
 };
 
 /** What there is to know and to change about a shot. */
-export function ShotValues({ outline, shot, run }: Props) {
+export function ShotValues({ engine, outline, shot, run }: Props) {
   const is = { shot: shot.id };
   const film = byId(outline.films, shot.film);
   const row = outline.shots.filter((one) => one.film === shot.film);
   const start = shot.off ? undefined : lengthOf(row.slice(0, row.indexOf(shot)));
   const cells = use(CellsContext);
   const [keep, setKeep] = useState("action");
+  const sounds = useSounds(engine, shot.film)?.sounds.filter((one) => one.shot === shot.id);
   const cameras = numbered(outline, camerasIn(outline, shot.scene));
   const isShared = row.some(({ id, camera }) => camera && camera === shot.camera && id !== shot.id);
   const trim = (by: number) => run({ name: "shot.trim", args: { ...is, edge: "end", by } });
@@ -113,6 +117,22 @@ export function ShotValues({ outline, shot, run }: Props) {
       <Do name="shot.delete" given={is}>
         Take out
       </Do>{" "}
+      {!!sounds?.length && (
+        <Choice
+          label="Take out, and its sounds"
+          does="shot.delete"
+          value=""
+          options={[
+            ["", "…"],
+            ["stay", "wait for another place"],
+            ["before", "go along with the shot before"],
+            ["delete", "go too"],
+          ]}
+          choose={(sounds) => {
+            if (sounds) run({ name: "shot.delete", args: { ...is, sounds } } as Command);
+          }}
+        />
+      )}{" "}
     </>
   );
 }

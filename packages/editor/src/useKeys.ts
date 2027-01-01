@@ -23,6 +23,7 @@ type Needs = {
   isPoint: boolean;
   joint: Joint | undefined;
   sound: string;
+  marker: string;
   act: Doing["act"];
   /** Calls off what the next press on the page was to do. Gives whether that was anything. */
   callOff: () => boolean;
@@ -35,8 +36,8 @@ type Needs = {
  * pressed last.
  */
 export function useKeys(other: Window | undefined, needs: Needs) {
-  const { held, outline, film, frames, plays, whole, isPoint, joint, sound, act } = needs;
-  const { callOff, chooseLess } = needs;
+  const { held, outline, film, frames, plays, whole, isPoint, joint, act } = needs;
+  const { sound, marker, callOff, chooseLess } = needs;
   const { wants, atOnce, shuttle, letGo } = plays;
   /** The window in which something was pressed last. What is typed next goes there. */
   const front = useRef(document);
@@ -44,9 +45,9 @@ export function useKeys(other: Window | undefined, needs: Needs) {
   /** What a key does here. Only those that play or change a film need one to be shown. */
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
-    const deletes = pressed?.does === "shot.delete" && isPoint;
+    const deletes = pressed?.does === "shot.delete" && (isPoint || marker);
     const always =
-      deletes || /^(history|motion|placement|plan|find|help|view)/.test(pressed?.does ?? "");
+      deletes || /^(history|marker|motion|placement|plan|find|help|view)/.test(pressed?.does ?? "");
     return always || whole ? pressed : undefined;
   }
 
@@ -85,6 +86,7 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     if (does === "plan.fit") return act(does, { what: "chosen" });
     if (does === "view.nextLens") return act(does, { back: way < 0 });
     if (does === "shot.delete" && joint) return act("shot.join");
+    if (does === "shot.delete" && marker) return act("marker.delete", { marker });
     if (does === "shot.delete" && sound) return act("audio.deleteClip", { clip: sound });
     if (!camera) return act(does);
     const shot = outline && film && shotAt(outline, film, atOnce());

@@ -50,6 +50,9 @@ export type CommandName =
   | "layer.reorder"
   | "layer.set"
   | "location.setEarth"
+  | "marker.add"
+  | "marker.delete"
+  | "marker.set"
   | "motion.clear"
   | "motion.clearPointTime"
   | "motion.copyKeys"
@@ -57,6 +60,7 @@ export type CommandName =
   | "motion.deletePoints"
   | "motion.drawPath"
   | "motion.evenSpeed"
+  | "motion.goWith"
   | "motion.insertPoint"
   | "motion.mirror"
   | "motion.moveKeys"
@@ -165,6 +169,7 @@ export type QuestionName =
   | "film.at"
   | "film.frames"
   | "film.framesAt"
+  | "film.markers"
   | "film.sounds"
   | "film.where"
   | "history.list"
@@ -412,9 +417,13 @@ export type Args = {
     track?: string | null | undefined;
     /** What it is called from now on. */
     name?: string | null | undefined;
-    /** What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard. */
-    to?: "shot" | "film" | null | undefined;
-    /** The moment of the film, or how long after the first picture of its shot. */
+    /** What it goes along with from now on: only the film, a shot, a moment of a scene or a marker. It begins when it did. With a scene it is heard whenever that moment is seen. */
+    to?: "film" | "shot" | "scene" | "marker" | null | undefined;
+    /** Which shot, scene or marker that is. Without it the shot, or the scene, that is seen when it begins. */
+    of?: string | null | undefined;
+    /** The moment of the film at which it begins from now on. */
+    t?: number | null | undefined;
+    /** Instead of `t` the moment of the film, or how long after the beginning of what it goes along with. */
     at?: number | null | undefined;
     /** How much louder it is than in the file, in dB. -6 is about half. */
     gain?: number | null | undefined;
@@ -422,8 +431,8 @@ export type Args = {
     fadeIn?: number | null | undefined;
     /** How long it takes to go away before its end. */
     fadeOut?: number | null | undefined;
-    /** What happens at the end of the shot that it goes along with: it goes on, or it ends there too. */
-    onShotEnd?: "goOn" | "cut" | null | undefined;
+    /** What happens at the end of the shot that it goes along with, or when the film goes on to another scene: it goes on, it ends there too, or it ends with the next shot. */
+    onShotEnd?: "goOn" | "cut" | "next" | null | undefined;
   };
   /** Changes a track. Only what is given changes. */
   "audio.setTrack": {
@@ -1245,6 +1254,11 @@ export type Args = {
     /** The moments of the scene. */
     moments: number[];
   };
+  /** The markers of a film, and those of other films at a moment of a scene that it shows. */
+  "film.markers": {
+    /** The film. */
+    film: string;
+  };
   /** Changes the size, the frame rate or the first timecode of a film. Only what is given changes. */
   "film.setFormat": {
     /** The film. */
@@ -1473,6 +1487,51 @@ export type Args = {
     /** How many hours the clocks there are ahead of those in Greenwich. As long as nobody says it the sun is highest at about 12. */
     zone?: number | null | undefined;
   };
+  /** Gives a moment a name. It stays where it is in the film, or goes along with a shot, with a moment of a scene or with another marker, whatever happens to the film. */
+  "marker.add": {
+    /** The new marker. */
+    id: string;
+    /** The film. */
+    film: string;
+    /** What it is called. */
+    name?: string | null | undefined;
+    /** The moment of the film. */
+    t?: number | null | undefined;
+    /** What it goes along with. Without it only the film. */
+    to?: "film" | "shot" | "scene" | "marker" | null | undefined;
+    /** Which shot, scene or marker that is. Without it the shot, or the scene, that is seen at `t`. */
+    of?: string | null | undefined;
+    /** Instead of `t` how long after the beginning of that it is. */
+    at?: number | null | undefined;
+    /** Its color. */
+    color?: unknown | null | undefined;
+    /** What somebody has to say about it. */
+    note?: string | null | undefined;
+  };
+  /** Deletes a marker. What went along with it stays where it is. */
+  "marker.delete": {
+    /** The marker. */
+    marker: string;
+  };
+  /** Changes a marker. Only what is given changes. When it goes along with something else it stays at the same moment, and when it moves, all that goes along with it moves too. */
+  "marker.set": {
+    /** The marker. */
+    marker: string;
+    /** What it is called from now on. */
+    name?: string | null | undefined;
+    /** The moment of the film at which it is from now on. */
+    t?: number | null | undefined;
+    /** What it goes along with from now on. */
+    to?: "film" | "shot" | "scene" | "marker" | null | undefined;
+    /** Which shot, scene or marker that is. Without it the shot, or the scene, that is seen then. */
+    of?: string | null | undefined;
+    /** Instead of `t` how long after the beginning of that it is. */
+    at?: number | null | undefined;
+    /** Its color, or `null` for the usual one. */
+    color?: unknown | null | undefined;
+    /** What somebody has to say about it. */
+    note?: string | null | undefined;
+  };
   /** What is written about surfaces and is not seen in pictures. */
   "material.notDrawn": {
     /** Only this entity, and otherwise all of them. */
@@ -1609,6 +1668,24 @@ export type Args = {
     /** The moment of the scene. */
     t: number;
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
+    into?: string | null | undefined;
+  };
+  /** Lets points and keys go along with a marker of their scene. They stay where they are, and move by as much as the marker from then on. */
+  "motion.goWith": {
+    /** What moves. */
+    of: string;
+    /** Which points of its path. Each has a moment. */
+    points?: string[] | null | undefined;
+    /** Which keys of its values, by their own time. */
+    keys?: {
+      /** The way to the value. */
+      field: string;
+      /** When the keys are in its own time, as `value.overTime` lists it. */
+      at: number[];
+    }[] | null | undefined;
+    /** The marker, or `null` for none any more. */
+    marker: string | null;
+    /** The layer with the keys. Without it the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
   /** Puts a point between two others that only bends the path. The path stays as it is, or the new point goes somewhere at once. */
@@ -2682,6 +2759,8 @@ export type Args = {
   "shot.delete": {
     /** The shot. */
     shot: string;
+    /** What becomes of the sounds that go along with it: they stay and wait for another place, they go too, or they go along with the shot before it. */
+    sounds?: "stay" | "delete" | "before" | null | undefined;
   };
   /** Makes a second shot like this one, with a number of its own. */
   "shot.duplicate": {
@@ -3577,6 +3656,7 @@ export type Answers = {
     /** Their numbers in the film, from the first one on. */
     frames: number[];
   } | Refused;
+  "film.markers": FilmMarkers | Refused;
   "film.setFormat": Done | Refused;
   "film.setGrade": Done | Refused;
   "film.setLastShotAuto": Done | Refused;
@@ -3614,6 +3694,9 @@ export type Answers = {
   "layer.set": Done | Refused;
   "layout.resize": Record<string, never> | Refused;
   "location.setEarth": Done | Refused;
+  "marker.add": Done | Refused;
+  "marker.delete": Done | Refused;
+  "marker.set": Done | Refused;
   "material.notDrawn": NotDrawn | Refused;
   "material.values": SurfaceValues | Refused;
   "motion.clear": Done | Refused;
@@ -3626,6 +3709,7 @@ export type Answers = {
   "motion.facing": Facing | Refused;
   "motion.follow": Follow | Refused;
   "motion.gimbal": Overlap | Refused;
+  "motion.goWith": Done | Refused;
   "motion.insertPoint": Done | Refused;
   "motion.layers": Layers | Refused;
   "motion.legs": Legs | Refused;
@@ -4233,6 +4317,39 @@ export type FilmFrames = {
   lastShotAuto: boolean;
 };
 
+export type FilmMarker = {
+  marker: string;
+  /** The film that it is written in. */
+  film: string;
+  name: string;
+  /** `null` for the usual one. */
+  color: unknown | null;
+  note: string;
+  /** What it goes along with: `film`, `shot`, `scene` or `marker`, or something that it cannot go along with yet. */
+  to: string;
+  /** Which one that is. */
+  of: string | null;
+  /** How long after the beginning of that it is. */
+  after: number;
+  /** The scene that it belongs to in the end, and at which moment of that it is. */
+  scene: string | null;
+  t: number | null;
+  shot: string | null;
+  /** The moments of the film at which that is seen: none, one, or several. */
+  at: number[];
+  /** Whether that with which it goes along is gone. */
+  lost: boolean;
+  /** Why it is not seen in the film, for people. */
+  say: string | null;
+  /** How many points and keys go along with it. */
+  moves: number;
+};
+
+export type FilmMarkers = {
+  /** From the first one in the film on. Those that are not seen come last. */
+  markers: FilmMarker[];
+};
+
 export type FilmRow = {
   id: string;
   order: string;
@@ -4287,12 +4404,21 @@ export type FilmSounds = {
     start: number | null;
     /** `null` when that is where its file ends. */
     end: number | null;
+    /** Every time that it is heard: with a scene that is whenever its moment is seen. `late` is how much of it was over by then, and `shot` the one that is seen when it begins. */
+    times: {
+      start: number;
+      end: number | null;
+      late: number;
+      shot: string | null;
+    }[];
     /** Where in its file it begins. */
     from: number;
     /** `null` when it goes on to the end of its file. */
     len: number | null;
-    /** `shot` or `film`, or what it cannot go along with yet. */
+    /** `film`, `shot`, `scene` or `marker`, or what it cannot go along with yet. */
     to: string;
+    /** Which one that is. */
+    of: string | null;
     /** How long after the beginning of that. */
     at: number;
     /** In dB. `null` when it changes with time. */
@@ -4301,7 +4427,7 @@ export type FilmSounds = {
     fadeOut: number;
     /** How much of the first of them was over before it begins, and how much of the second one comes after its end. A sound that was cut there has the rest. */
     faded: number[];
-    /** `goOn` or `cut`. */
+    /** `goOn`, `cut` or `next`. */
     onShotEnd: string;
     heard: boolean;
     /** What is not as it should be, for people. */
@@ -4536,6 +4662,8 @@ export type LaneKey = {
   side: "arrive" | "leave" | null;
   pace: string | number | null;
   most: number | null;
+  /** The marker that it goes along with. */
+  marker: string | null;
 };
 
 export type LayerNow = {
@@ -4571,7 +4699,7 @@ export type Layers = {
 export type Left = {
   /** Whose it is. */
   placement: string;
-  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn" | "keys";
+  what: "target" | "value" | "camera" | "focus" | "path" | "parent" | "ground" | "turn" | "keys" | "marker";
   /** For people. */
   why: string;
 };
@@ -4816,6 +4944,8 @@ export type Path = {
     t: number | null;
     /** The same in its own time, which is how it is written. */
     own: number | null;
+    /** The marker that it goes along with. */
+    marker: string | null;
     /** How the path goes through it: `auto` is smoothly, `corner` straight in and out, and `free` as its handles say. */
     shape: string;
     /** How far from the point its handle on the way in is, whoever made it. In meters. */

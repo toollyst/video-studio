@@ -92,6 +92,10 @@ fn apply_look(work: &mut Work, args: ApplyLook) -> Done {
         let show = [Step::Field("show"), Step::Field("picture")];
         work.set(Place::Placement(id, light), &show, &is)?;
     }
+    if let Some(light) = there.filter(|_| !moon) {
+        let turn = [Step::Field("at"), Step::Field("q")];
+        work.set(Place::Placement(id, light), &turn, &lying(up, aside).q)?;
+    }
     if there.is_none() {
         add(work, entity, name, light(), light(), body)?;
         put(work, placement, id, entity, lying(up, aside))?;

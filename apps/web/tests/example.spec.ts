@@ -155,7 +155,11 @@ test("the example can be taken along whole, with its sound", async ({ page }, in
     const all = execFileSync("unzip", ["-Z1", file]).toString().trim().split("\n");
     expect(new Set(all).size).toBe(all.length);
     const sounds = execFileSync("unzip", ["-p", file, "assets/*"]);
-    expect(sounds).toEqual(readFileSync("packages/editor/src/example/light.opus"));
+    const both = ["bell", "light"].map((name) =>
+      readFileSync(`packages/editor/src/example/${name}.opus`),
+    );
+    expect(sounds.length).toBe(both.reduce((sum, { length }) => sum + length, 0));
+    for (const one of both) expect(sounds.includes(one)).toBe(true);
     return all;
   };
   const first = await zip("first.zip");

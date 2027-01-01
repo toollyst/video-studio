@@ -4,7 +4,7 @@ import type { Engine } from "../bridge/engine.ts";
 import { newId } from "../bridge/id.ts";
 import type { Command, Outline } from "../bridge/messages.ts";
 import { defaults } from "../defaults/defaults.ts";
-import { useDefaults, useWatch } from "../use.ts";
+import { useDefaults, useLastly } from "../use.ts";
 import { CellsContext } from "./cells.ts";
 import { brief, Numbers, short } from "./Numbers.tsx";
 import type { Now } from "./OverTime.tsx";
@@ -43,7 +43,7 @@ export function Lens({ engine, outline, placement, value, now, run }: Props) {
   const [wide, high] = film?.size ?? [16, 9];
   const sensor = body?.sensor ?? [36, 24];
   const of = { sensor, aspect: wide / high };
-  const said = useWatch(engine, "camera.lens", { ...of, lens: lens ?? 35 });
+  const said = useLastly(engine, "camera.lens", { ...of, lens: lens ?? 35 });
   const { lenses, ...usual } = useDefaults().editor;
   const sensors = Object.entries(usual.sensors);
   if (!entity || !body || lens === null || lens === undefined) return null;

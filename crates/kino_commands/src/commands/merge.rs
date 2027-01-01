@@ -1605,6 +1605,10 @@ fn settle(
         let points = named(&all[places.clone()]).into_iter();
         let points = points.filter(|name| !left.contains(name));
         gone.extend(points.map(|name| format!("the point \"{name}\"")));
+        let bound = |layers: &[Layer]| layers.iter().map(|is| is.bound().len()).sum::<usize>();
+        if bound(std::slice::from_ref(&plan.layer)) < bound(&all[places.clone()]) {
+            gone.push("what went along with a marker".into());
+        }
         // Points and angles there would make it longer.
         let after = off.gone.iter();
         gone.extend(after.map(|what| format!("{what} after {} s", seconds(end))));

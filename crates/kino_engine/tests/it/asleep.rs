@@ -60,21 +60,14 @@ const ASLEEP: &[(&str, &str)] = &[
          takes/*/layers/*/position/raw takes/*/layers/*/position/follow/room \
          takes/*/layers/*/position/spans/*/path takes/*/layers/*/position/spans/*/axes \
          takes/*/layers/*/position/spans/*/raw takes/*/layers/*/position/spans/*/follow/room \
-         takes/*/layers/*/position/path/points/*/anchor \
          takes/*/layers/*/position/axes/x/keys/*/kind takes/*/layers/*/position/axes/x/keys/*/pose \
-         takes/*/layers/*/position/axes/x/keys/*/anchor \
          takes/*/layers/*/position/axes/y/keys/*/kind takes/*/layers/*/position/axes/y/keys/*/pose \
-         takes/*/layers/*/position/axes/y/keys/*/anchor \
          takes/*/layers/*/position/axes/z/keys/*/kind takes/*/layers/*/position/axes/z/keys/*/pose \
-         takes/*/layers/*/position/axes/z/keys/*/anchor \
          takes/*/layers/*/facing/at/screen takes/*/layers/*/facing/at/when \
          takes/*/layers/*/facing/at/soft takes/*/layers/*/facing/at/room \
          takes/*/layers/*/facing/axes/x/keys/*/kind takes/*/layers/*/facing/axes/x/keys/*/pose \
-         takes/*/layers/*/facing/axes/x/keys/*/anchor \
          takes/*/layers/*/facing/axes/y/keys/*/kind takes/*/layers/*/facing/axes/y/keys/*/pose \
-         takes/*/layers/*/facing/axes/y/keys/*/anchor \
          takes/*/layers/*/facing/axes/z/keys/*/kind takes/*/layers/*/facing/axes/z/keys/*/pose \
-         takes/*/layers/*/facing/axes/z/keys/*/anchor \
          takes/*/layers/*/facing/keys takes/*/layers/*/facing/raw \
          takes/*/layers/*/facing/spans",
     ),
@@ -90,7 +83,6 @@ const ASLEEP: &[(&str, &str)] = &[
     ),
     ("transitions.jsonl", "all transition"),
     ("layers.jsonl", "all clip"),
-    ("markers.jsonl", "all marker"),
     ("audio.jsonl", "entity spoken line fx sends"),
     ("story/lines.jsonl", "all line"),
     ("scores/", "all score"),
@@ -220,7 +212,7 @@ fn what_does_nothing_yet_is_named_and_does_nothing() {
     let Some(mut engine) = engine() else { return };
     let files = files_of("every-field");
     let (plain, wanted) = without(&files);
-    assert_eq!(wanted.len(), 180);
+    assert_eq!(wanted.len(), 172);
 
     let mut seen = Vec::new();
     for (files, wanted) in [(&files, &wanted), (&plain, &Vec::new())] {

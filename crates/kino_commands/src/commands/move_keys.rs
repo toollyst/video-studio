@@ -67,13 +67,13 @@ define! {
 }
 
 /// Some keys of one value, by their places among all.
-struct Few {
+pub(super) struct Few {
     row: Row,
     keys: Vec<usize>,
 }
 
 impl Few {
-    fn of(work: &Work, id: PlacementId, keys: KeysOf, into: Option<LayerId>) -> Done<Self> {
+    pub fn of(work: &Work, id: PlacementId, keys: KeysOf, into: Option<LayerId>) -> Done<Self> {
         let KeysOf { field, at, unknown } = keys;
         if let Some(name) = unknown.keys().next() {
             return Err(Refusal::bad(format!("nobody knows \"{name}\" in \"keys\"")));
@@ -94,6 +94,14 @@ impl Few {
         let all = 0..row.keys.len();
         let keys = all.filter(|key| said.contains(key)).collect();
         Ok(Self { row, keys })
+    }
+
+    /// Where each of them is written, and its own time.
+    pub fn each(&self) -> impl Iterator<Item = (Vec<Step>, Time)> {
+        self.keys.iter().map(|at| {
+            let path = [self.row.way(), vec![Step::At(*at)]].concat();
+            (path, self.row.keys[*at].t)
+        })
     }
 
     /// How much earlier and later they can be, so that each is still between its neighbors.
@@ -311,6 +319,8 @@ fn copy_keys(work: &mut Work, args: CopyKeys) -> Done {
             let t = i64::try_from(i128::from(key.t.flicks()) + by).map_err(endless)?;
             let key = Key {
                 t: Time::from_flicks(t),
+                // Only the ones that it was made from go along with a marker.
+                anchor: None,
                 ..key
             };
             if row.keys.is_empty() {

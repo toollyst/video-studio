@@ -30,6 +30,7 @@ fn sounding(file: &str, start: i64, from: i64, len: Option<i64>, gain: f32) -> S
         gain: vec![(0, gain)],
         fades: [0; 2],
         faded: [0; 2],
+        soft: [0; 2],
         bus: 0,
     }
 }

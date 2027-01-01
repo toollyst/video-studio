@@ -45,6 +45,8 @@ pub struct Sounding {
     pub fades: [i64; 2],
     /// How much of that was over before it begins, and how much comes after its end.
     pub faded: [i64; 2],
+    /// How long it takes to begin in the middle, or to end there, without a click.
+    pub soft: [i64; 2],
     /// Which bus it goes into.
     pub bus: usize,
 }

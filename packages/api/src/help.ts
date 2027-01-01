@@ -79,12 +79,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       clip: "The sound.",
       track: "The track that it is on from now on.",
       name: "What it is called from now on.",
-      to: "What it goes along with from now on: the shot that is seen when it begins, or only the film. That alone changes nothing that is heard.",
-      at: "The moment of the film, or how long after the first picture of its shot.",
+      to: "What it goes along with from now on: only the film, a shot, a moment of a scene or a marker. It begins when it did. With a scene it is heard whenever that moment is seen.",
+      of: "Which shot, scene or marker that is. Without it the shot, or the scene, that is seen when it begins.",
+      t: "The moment of the film at which it begins from now on.",
+      at: "Instead of `t` the moment of the film, or how long after the beginning of what it goes along with.",
       gain: "How much louder it is than in the file, in dB. -6 is about half.",
       fadeIn: "How long it takes until all of it is there.",
       fadeOut: "How long it takes to go away before its end.",
-      onShotEnd: "What happens at the end of the shot that it goes along with: it goes on, or it ends there too.",
+      onShotEnd: "What happens at the end of the shot that it goes along with, or when the film goes on to another scene: it goes on, it ends there too, or it ends with the next shot.",
     },
   },
   "audio.setTrack": {
@@ -725,6 +727,12 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       moments: "The moments of the scene.",
     },
   },
+  "film.markers": {
+    help: "The markers of a film, and those of other films at a moment of a scene that it shows.",
+    args: {
+      film: "The film.",
+    },
+  },
   "film.setFormat": {
     help: "Changes the size, the frame rate or the first timecode of a film. Only what is given changes.",
     args: {
@@ -938,6 +946,39 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       zone: "How many hours the clocks there are ahead of those in Greenwich. As long as nobody says it the sun is highest at about 12.",
     },
   },
+  "marker.add": {
+    help: "Gives a moment a name. It stays where it is in the film, or goes along with a shot, with a moment of a scene or with another marker, whatever happens to the film.",
+    args: {
+      id: "The new marker.",
+      film: "The film.",
+      name: "What it is called.",
+      t: "The moment of the film.",
+      to: "What it goes along with. Without it only the film.",
+      of: "Which shot, scene or marker that is. Without it the shot, or the scene, that is seen at `t`.",
+      at: "Instead of `t` how long after the beginning of that it is.",
+      color: "Its color.",
+      note: "What somebody has to say about it.",
+    },
+  },
+  "marker.delete": {
+    help: "Deletes a marker. What went along with it stays where it is.",
+    args: {
+      marker: "The marker.",
+    },
+  },
+  "marker.set": {
+    help: "Changes a marker. Only what is given changes. When it goes along with something else it stays at the same moment, and when it moves, all that goes along with it moves too.",
+    args: {
+      marker: "The marker.",
+      name: "What it is called from now on.",
+      t: "The moment of the film at which it is from now on.",
+      to: "What it goes along with from now on.",
+      of: "Which shot, scene or marker that is. Without it the shot, or the scene, that is seen then.",
+      at: "Instead of `t` how long after the beginning of that it is.",
+      color: "Its color, or `null` for the usual one.",
+      note: "What somebody has to say about it.",
+    },
+  },
   "material.notDrawn": {
     help: "What is written about surfaces and is not seen in pictures.",
     args: {
@@ -1042,6 +1083,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       order: "How it would be in this order, the outermost axis first. Without it as it is.",
       t: "The moment of the scene.",
       into: "The layer that is meant. When it is not there, the uppermost that was made by hand.",
+    },
+  },
+  "motion.goWith": {
+    help: "Lets points and keys go along with a marker of their scene. They stay where they are, and move by as much as the marker from then on.",
+    args: {
+      of: "What moves.",
+      points: "Which points of its path. Each has a moment.",
+      keys: "Which keys of its values, by their own time.",
+      marker: "The marker, or `null` for none any more.",
+      into: "The layer with the keys. Without it the uppermost that was made by hand.",
     },
   },
   "motion.insertPoint": {
@@ -1980,6 +2031,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Takes a shot out of its film. Nobody gets its number again.",
     args: {
       shot: "The shot.",
+      sounds: "What becomes of the sounds that go along with it: they stay and wait for another place, they go too, or they go along with the shot before it.",
     },
   },
   "shot.duplicate": {

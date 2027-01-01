@@ -6,6 +6,8 @@ import type { Answers, Command, Outline, Refused } from "../bridge/messages.ts";
 import { countOf, FLICKS_PER_SECOND, nearestFrame, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
 import { defaults } from "../defaults/defaults.ts";
+import { Flags } from "../markers/Flags.tsx";
+import { seenAt, useMarkers } from "../markers/markers.ts";
 import type { chosenOn } from "../move/path.ts";
 import { placementName } from "../names.ts";
 import { useWatch } from "../use.ts";
@@ -51,6 +53,9 @@ type Props = {
   unfolded: string[];
   rooms: Rooms;
   go: (t: number) => void;
+  /** The marker that is chosen. */
+  marker: string;
+  chooseMarker: (marker: string) => void;
   run: (command: Command) => Promise<boolean>;
 };
 
@@ -77,6 +82,12 @@ export function Rows(props: Props) {
           go={(n) => props.go(startOf(n, film.fps))}
         />
       </Wide>
+      <Flags
+        {...{ engine, film, scene, whole }}
+        {...{ at: props.at, cuts: [], snaps: props.snaps, go: props.go }}
+        chosen={props.marker}
+        choose={props.chooseMarker}
+      />
       <Inside {...props} whole={whole} />
     </Stretching>
   );
@@ -101,7 +112,8 @@ function Ends({ engine, film, scene, setEnd }: EndsProps) {
 
 /** What is seen of the rows, in a time that is as wide as everything beside it. */
 function Inside(props: Props) {
-  const { at, choose, chooseAll, go, run, cuts, snaps, shown: _, ...more } = props;
+  const { at, choose, chooseAll, go, run, cuts, snaps, shown: _, ...rest } = props;
+  const { marker: _marker, chooseMarker: _choose, ...more } = rest;
   const { engine, film, scene, chosen, outline } = more;
   const near = useStretch()?.near;
   /** The first row that is seen, and only every other one, so that less is asked for. */
@@ -117,6 +129,7 @@ function Inside(props: Props) {
     ...(isOpen && { find: more.unfolded.filter((id) => id !== CAMERAS) }),
   };
   const said = useWatch(engine, "timeline.rows", args);
+  const markers = useMarkers(engine, film.id);
   // What a hand holds stays there while the next answer is on its way.
   const [last, setLast] = useState<Said>();
   if (said && "rows" in said && said !== last) setLast(said);
@@ -140,7 +153,8 @@ function Inside(props: Props) {
     if (!drag || !last || width <= 0) return undefined;
     const its = drag(is.name, is.shot ?? undefined);
     hold(whole);
-    const others = snaps ? othersIn(last, at, cuts, is.along, is.more) : [];
+    const flags = (markers ?? []).flatMap((is) => seenAt(is, scene));
+    const others = snaps ? othersIn(last, at, cuts, is.along, [...flags, ...(is.more ?? [])]) : [];
     const reach = (defaults.value.editor.hand.time / width) * whole;
     const end = (how: "commit" | "cancel") => () => {
       setMet(undefined);
@@ -286,7 +300,7 @@ function Used({ used, whole }: { used: Said["used"]; whole: number }) {
   );
 }
 
-type AllProps = Omit<Props, "at" | "shown" | "cuts" | "snaps"> &
+type AllProps = Omit<Props, "at" | "shown" | "cuts" | "snaps" | "marker" | "chooseMarker"> &
   Pick<Parameters<typeof Unfolded>[0], "tall" | "copied" | "copy" | "paste"> &
   Hands & {
     rows: Row[];
@@ -367,6 +381,7 @@ const All = memo(function All(props: AllProps) {
             <Unfolded
               key={placement}
               {...more}
+              outline={outline}
               placement={placement}
               top={topOf(folds, first + at) + HIGH}
             />
@@ -400,7 +415,7 @@ const Cameras = memo(function Cameras(props: CamerasProps) {
         points={on?.points ?? NONE}
         isUnfolded={isUnfolded}
       />
-      {isUnfolded && <Unfolded {...more} top={HIGH} tall={tall} />}
+      {isUnfolded && <Unfolded {...more} outline={props.outline} top={HIGH} tall={tall} />}
     </ul>
   );
 });
