@@ -400,7 +400,7 @@ test("#157 Go there on a wall leads along the floor", async ({ a }) => {
 for (const [box, kind, field, typed, is] of [
   ["lamp", "Lamp", "Bulb radius", "50cm", "0.5"],
   ["lamp", "Lamp", "Temperature K", "3200K", "3200"],
-  ["spotlight", "Spotlight", "Cone", "45\u00b0", "45\u00b0"],
+  ["spotlight", "Spotlight", "Cone", "45\u00b0", "45"],
 ] as const)
   test(`#167 ${field} of a ${box} takes ${typed}`, async ({ a }) => {
     await a.add(kind, "Bulb");
