@@ -167,6 +167,29 @@ test.describe("What somebody does while a film plays is heard at once", () => {
     await halt(editor);
   });
 
+  test("a sound that is added is heard, and after Undo it is not", async ({
+    editor,
+    ears,
+    page,
+  }) => {
+    await editor.enter("sound");
+    await editor.again(true);
+    await editor.play();
+    const loud = async () => {
+      await ears.listen();
+      await page.waitForTimeout(600);
+      return (await ears.heard()).moments.at(-1)?.loud ?? 0;
+    };
+    expect(await loud(), "the control").toBe(0);
+    await editor.addSound(ladder(), 0);
+    if (!(await editor.isPlaying())) await editor.play();
+    await expect.poll(loud, "the new sound").toBeGreaterThan(LOUD * 0.9);
+    await editor.undo();
+    await expect.poll(loud, "Undo").toBe(0);
+    expect(await editor.isPlaying(), "the film goes on").toBe(true);
+    await halt(editor);
+  });
+
   test("elsewhere in the film it is heard from there on", async ({ editor, ears, page }) => {
     await ready(editor);
     await editor.play();
