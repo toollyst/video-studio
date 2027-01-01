@@ -83,6 +83,7 @@ import {
   camerasIn,
   chosenIn,
   insideOf,
+  nextFilm,
   nextName,
   numbered,
   placementName,
@@ -118,6 +119,7 @@ import { useDefaults, useProjectSeen, useValue, useWatch } from "./use.ts";
 import { useKeys } from "./useKeys.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
+import { Told } from "./values/Told.tsx";
 import { Undo } from "./values/Undo.tsx";
 import {
   type Around,
@@ -177,6 +179,12 @@ type Into = {
 const NONE_SEEN: ReadonlySet<string> = new Set();
 /** What says which one of a project it is for, by its id. */
 const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
+/**
+ * What makes something that gets a name or a place beside what is there. Pressed twice in a hurry
+ * the second one waits for the first, so that it knows of it.
+ */
+const MAKES =
+  /^(film\.create|marker\.add|shot\.(add|duplicate|split)|layer\.add|entity\.groupFrom|scene\.(insert|remove)Time)$/;
 /** What has nothing to do with the project that is open. */
 const OF_NONE = /^(project|engine|find|help|all|defaults)\./;
 /** The two shots that stand side by side there, when there are two. */
@@ -1705,6 +1713,10 @@ export function Editor() {
       if (done) choose(more.placement);
       return done;
     },
+    "film.create": ({ name, ...more }) => {
+      const names = outline?.films.map(({ name }) => name) ?? [];
+      return command("film.create", { name: name ?? nextFilm(names), ...more });
+    },
     "history.undoThis": undoThis,
     "marker.add": adds.marker,
     "scene.insertTime": ({ scene, ...more }) => {
@@ -1787,6 +1799,9 @@ export function Editor() {
    */
   /** What was refused last, to take that back when it is done right. */
   const lastNo = useRef<{ name: Name; say: string }>(undefined);
+  /** Something is made, and these wait for it. */
+  const making = useRef<Parameters<Doing["act"]>[]>(undefined);
+  const [made, setMade] = useState(0);
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
@@ -1794,6 +1809,12 @@ export function Editor() {
     if ((opening.current || isOpening || isComing) && !OF_NONE.test(name)) {
       setPressed((all) => [...all, { name, given }]);
       return;
+    }
+    if (MAKES.test(name) && making.current) {
+      // What was chosen is gone by then. And the name was the next one only for the first.
+      if (name === "scene.removeTime") return;
+      const then = name === "film.create" ? { ...given, name: undefined } : given;
+      return void making.current.push([name, then, line]);
     }
     const trim = trimmer.current;
     if (/^play\./.test(name)) trim?.settle();
@@ -1863,8 +1884,20 @@ export function Editor() {
       /^(history\.(undo|redo|goTo|undoThis)|project\.(download|new|openEarlier|openExample))$/.test(
         name,
       );
-    Promise.resolve(waits ? typedFirst(go) : go()).then(end, refuse);
+    const done = Promise.resolve(waits ? typedFirst(go) : go()).then(end, refuse);
+    if (!MAKES.test(name)) return;
+    making.current = [];
+    // By the time of the next picture of the page all of it knows what is new.
+    done.finally(() => setMade((n) => n + 1));
   });
+  const makeNext = useEffectEvent(() => {
+    const waiting = making.current ?? [];
+    making.current = undefined;
+    for (const one of waiting) act(...one);
+  });
+  useEffect(() => {
+    if (made > 0) makeNext();
+  }, [made]);
   const [doing] = useState<Doing>(() => ({ act, facts, panels }));
   const doEarly = useEffectEvent(() => {
     if (coming === "here") for (const { name, given } of early) act(name, given);
@@ -2014,7 +2047,9 @@ export function Editor() {
               frames={seen.frames}
               seconds={time.seconds}
               part={plays.part}
-            />
+            >
+              {!has("values") && outline && <Told outline={outline} left={leftOut} />}
+            </later.Gap>
           </Safe>
         )
       }

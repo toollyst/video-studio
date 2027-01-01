@@ -175,50 +175,57 @@ fn no_circle_is_wider_than_the_widest() {
 /// How soft something in front is only depends on where it is itself.
 #[test]
 fn what_stands_behind_does_not_make_an_edge_sharper() {
+    what_stands_behind_a_blur_of(32);
+}
+
+#[test]
+fn what_stands_behind_does_not_make_a_fine_edge_sharper() {
+    what_stands_behind_a_blur_of(96);
+}
+
+fn what_stands_behind_a_blur_of(places: u32) {
     let Some(mut scene) = Scene::new() else {
         return;
     };
     // With something dark before what shines, and with something that shines before the dark.
     let (mut worst, mut all_of_it) = ([0.0; 2], [0.0; 2]);
-    for places in [32, 96] {
-        scene.2.set_quality(blur(places));
-        for (near, aperture, at) in [
-            (2.0, 1.4, 1000.0),
-            (4.0, 1.4, 1000.0),
-            (4.0, 2.8, 1000.0),
-            (4.0, 1.4, 2.0),
-            (4.0, 1.4, 3.0),
-            (4.0, 2.8, 3.0),
-            (4.0, 1.4, 6.0),
-        ] {
-            let mut rows = Vec::new();
-            // Between 1.7 and 2.8 a circle is gathered partly from the half picture.
-            let fars = [1.005, 1.5, 1.7, 1.85, 2.0, 2.1, 2.25, 2.5, 2.75, 3.0];
-            for far in fars.into_iter().chain([4.0, 6.0, 8.0, 10.0, 25.0, 250.0]) {
-                let far = near * far;
-                let mut moment = half(far, at);
-                moment.things[0].place.at[0] = 0.0;
-                let mut before = half(near, at).things.remove(0);
-                before.number = 1;
-                moment.things.push(before);
-                moment.camera.exposure.aperture = aperture;
-                rows.push([1, 0].map(|dark| {
-                    let mut moment = moment.clone();
-                    moment.things[dark].surface.emission = [0.0; 3];
-                    // How far light goes that is much too bright is seen best.
-                    if dark == 0 {
-                        moment.things[1].surface.emission =
-                            moment.things[1].surface.emission.map(|x| x * 4.0);
-                    }
-                    row(&mut scene, &moment)
-                }));
-            }
-            for is in &rows {
-                for n in [0, 1] {
-                    let off = is[n].iter().zip(&rows[0][n]).map(|(a, b)| (a - b).abs());
-                    all_of_it[n] = off.clone().sum::<f64>().max(all_of_it[n]);
-                    worst[n] = off.fold(worst[n], f64::max);
+    scene.2.set_quality(blur(places));
+    for (near, aperture, at) in [
+        (2.0, 1.4, 1000.0),
+        (4.0, 1.4, 1000.0),
+        (4.0, 2.8, 1000.0),
+        (4.0, 1.4, 2.0),
+        (4.0, 1.4, 3.0),
+        (4.0, 2.8, 3.0),
+        (4.0, 1.4, 6.0),
+    ] {
+        let mut rows = Vec::new();
+        // Between 1.7 and 2.8 a circle is gathered partly from the half picture.
+        let fars = [1.005, 1.5, 1.7, 1.85, 2.0, 2.1, 2.25, 2.5, 2.75, 3.0];
+        for far in fars.into_iter().chain([4.0, 6.0, 8.0, 10.0, 25.0, 250.0]) {
+            let far = near * far;
+            let mut moment = half(far, at);
+            moment.things[0].place.at[0] = 0.0;
+            let mut before = half(near, at).things.remove(0);
+            before.number = 1;
+            moment.things.push(before);
+            moment.camera.exposure.aperture = aperture;
+            rows.push([1, 0].map(|dark| {
+                let mut moment = moment.clone();
+                moment.things[dark].surface.emission = [0.0; 3];
+                // How far light goes that is much too bright is seen best.
+                if dark == 0 {
+                    moment.things[1].surface.emission =
+                        moment.things[1].surface.emission.map(|x| x * 4.0);
                 }
+                row(&mut scene, &moment)
+            }));
+        }
+        for is in &rows {
+            for n in [0, 1] {
+                let off = is[n].iter().zip(&rows[0][n]).map(|(a, b)| (a - b).abs());
+                all_of_it[n] = off.clone().sum::<f64>().max(all_of_it[n]);
+                worst[n] = off.fold(worst[n], f64::max);
             }
         }
     }

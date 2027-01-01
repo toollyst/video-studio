@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { flicks, nearestFrame, startOf } from "../bridge/time.ts";
@@ -24,6 +24,8 @@ type Props = {
   seconds: number;
   part: Part;
   playing: boolean;
+  /** What is to be said about what was done, where nothing else says it. */
+  children: ReactNode;
 };
 
 /** More time in the scene on screen, or a part of it taken out. All that comes later goes along. */
@@ -97,6 +99,7 @@ export function Gap(props: Props) {
           </p>
         </>
       )}
+      {props.children}
     </details>
   );
 }

@@ -174,7 +174,9 @@ const and = (name: string) => (page: Page) =>
   row(page, name).click({ modifiers: ["ControlOrMeta"] });
 const two = both(ball, and("Box"));
 const three = both(two, and("Floor"));
-const grouped = both(two, presses("Make one of these"));
+const grouped = both(both(two, presses("Make one of these")), (page) =>
+  expect(page.getByRole("button", { name: "Take apart" })).toBeEnabled(),
+);
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");

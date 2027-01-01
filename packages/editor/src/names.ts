@@ -80,6 +80,10 @@ export function inEachOther(all: Placement[]): [placement: Placement, depth: num
   return rows;
 }
 
+/** What to call the next film. The first one has no number. */
+export const nextFilm = (names: string[]) =>
+  names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
+
 /**
  * What to call the next one of a kind: the first free number, counted from 1. Cameras are called
  * as on a set: A, B, C … Z, AA, AB …

@@ -33,7 +33,9 @@ export function Compare({ engine, outline, name, to }: Props) {
     .filter(({ said }) => said.far > 0 || said.own)
     .sort((a, b) => b.said.far - a.said.far);
   const count = outline.shots.length;
-  const says = `${looked.length} of ${count} shots looked at, ${found.length} of them change`;
+  // One with a number of its own is in the list too, so that it can lose that again.
+  const change = found.filter(({ said }) => said.far > 0).length;
+  const says = `${looked.length} of ${count} shots looked at, ${change} of them change`;
   return (
     <div>
       <output>{says}</output>

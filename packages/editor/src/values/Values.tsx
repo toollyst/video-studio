@@ -26,6 +26,7 @@ import { Rig } from "./Rig.tsx";
 import { ShotValues } from "./ShotValues.tsx";
 import { Source } from "./Source.tsx";
 import { Surface } from "./Surface.tsx";
+import { Told } from "./Told.tsx";
 import { fieldOf, MAIN, measuresOf } from "./table.ts";
 import { ValueRows } from "./ValueRows.tsx";
 import { Whole } from "./Whole.tsx";
@@ -117,11 +118,7 @@ export function Values(props: ValuesProps) {
           {gone} {gone === 1 ? "thing" : "things"} looked at it. They look where it was.
         </p>
       )}
-      {left?.map(({ placement, what, why }) => (
-        <p key={`${placement} ${what} ${why}`} role="status">
-          {placementName(outline, placement)}: {why}
-        </p>
-      ))}
+      <Told outline={outline} left={left} />
       {shot && (
         <fieldset>
           <legend>Shot</legend>

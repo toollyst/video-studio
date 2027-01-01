@@ -1933,7 +1933,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "scene.insertTime": {
-    help: "Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes.",
+    help: "Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes. A marker or a sound that goes along with another marker stays as far from that as it is.",
     args: {
       scene: "The scene.",
       t: "The moment of the scene after which there is more time.",
@@ -1943,7 +1943,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "scene.removeTime": {
-    help: "Takes a part out of a scene. Up to where that begins nothing changes, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it.",
+    help: "Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already, because it looks ahead on its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is.",
     args: {
       scene: "The scene.",
       from: "The moment of the scene at which it begins.",

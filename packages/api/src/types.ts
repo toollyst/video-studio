@@ -2652,7 +2652,7 @@ export type Args = {
     /** The moment of the scene. */
     t: number;
   };
-  /** Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes. */
+  /** Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes after that comes later: points, keys, markers, sounds and shots. What was on its way takes longer to where it goes next. The shot that shows this moment gets longer. What belongs to the film itself stays, and so do other scenes. A marker or a sound that goes along with another marker stays as far from that as it is. */
   "scene.insertTime": {
     /** The scene. */
     scene: string;
@@ -2665,7 +2665,7 @@ export type Args = {
     /** The ids of new points come from this. */
     seed: string;
   };
-  /** Takes a part out of a scene. Up to where that begins nothing changes, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. */
+  /** Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already, because it looks ahead on its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is. */
   "scene.removeTime": {
     /** The scene. */
     scene: string;

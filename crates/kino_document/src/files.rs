@@ -330,7 +330,13 @@ impl Project {
         let mut strange = shots.filter_map(|(_, shot)| calc.in_shot(&shot.calc).strange());
         if let Some((name, is)) = calc.strange().or_else(|| strange.next()) {
             let is = format!("it is made with \"{name}\" {is}, which is not known here");
-            why.push(is + ", so positions may differ");
+            let pictures = crate::calc::Way::named(name).is_some_and(|way| way.pictures);
+            let what = if pictures {
+                ", so its pictures may look different"
+            } else {
+                ", so positions may differ"
+            };
+            why.push(is + what);
         }
         (!why.is_empty()).then(|| why.join(". ") + ". What you see may differ")
     }

@@ -6,8 +6,10 @@ use kino_document::{
     Placement, PlacementId, PointId, Project, Row, Scene, SceneId, SceneLength, SeedId, ShotId,
     Step, Stepped, Take, TurnAxes, Value,
 };
-use kino_evaluate::{BRIEF, FilmFrames, Gap, InGap, Looks, looks_from, scene_of, seen_at, seen_by};
-use kino_math::{FrameRate, Time};
+use kino_evaluate::{
+    BRIEF, FilmFrames, Gap, InGap, Kept, Looks, looks_from, scene_of, seen_at, seen_by,
+};
+use kino_math::{FrameRate, Time, atan2, cross, dot, length};
 
 use super::audio::apart;
 use super::cut::add;
@@ -23,7 +25,8 @@ define! {
     /// Lets a scene take longer from a moment on. Up to there nothing changes, and all that comes
     /// after that comes later: points, keys, markers, sounds and shots. What was on its way takes
     /// longer to where it goes next. The shot that shows this moment gets longer. What belongs to
-    /// the film itself stays, and so do other scenes.
+    /// the film itself stays, and so do other scenes. A marker or a sound that goes along with
+    /// another marker stays as far from that as it is.
     Command "scene.insertTime" => insert, Edit, Quick,
         ["씬에 시간 넣기", "Add time to a scene"],
     Insert {
@@ -39,8 +42,11 @@ define! {
         seed: SeedId = new,
     }
 
-    /// Takes a part out of a scene. Up to where that begins nothing changes, and what comes after
-    /// it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it.
+    /// Takes a part out of a scene. Up to where that begins everything is where it was, and what
+    /// comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they
+    /// show of it. Only what looks where it goes can turn otherwise before that already, because
+    /// it looks ahead on its new way: then the answer says how much. A marker or a sound that goes
+    /// along with another marker stays as far from that as it is.
     Command "scene.removeTime" => remove, Edit, Quick,
         ["씬에서 시간 빼기", "Take time out of a scene"],
     Remove {
@@ -195,11 +201,11 @@ pub fn time_effect(project: &Project, args: TimeEffect) -> Done<Json> {
     let about = About::of(project, args.scene, gap);
     let (mut frames, mut gone) = (0, Vec::new());
     for (film, id, is) in &about.shots {
-        let old = project
-            .shots
-            .get(id)
-            .map_or(Time::default(), |(_, shot)| shot.length);
-        if let Some(rate) = rate_of(project, *film) {
+        let shot = project.shots.get(id).map(|(_, shot)| shot);
+        let old = shot.map_or(Time::default(), |shot| shot.length);
+        // One that is not in its film gets other times too, but the film does not.
+        let is_seen = shot.is_some_and(|shot| !shot.off);
+        if let Some(rate) = rate_of(project, *film).filter(|_| is_seen) {
             let new = if is.gone { Time::default() } else { is.length };
             frames += rate.nearest_frame(new) - rate.nearest_frame(old);
         }
@@ -284,7 +290,12 @@ fn apply(work: &mut Work, scene: SceneId, about: About, seed: SeedId) -> Done {
         }
         let (changed, jumps) = (*was != takes, walk.jumps);
         if changed {
+            let before = before(gap).filter(|_| along);
+            let was = before.map(|times| turned(work.project, *id, &times));
             work.set(Place::Motion(scene, *id), &[Step::Field("takes")], &takes)?;
+            if let Some((was, times)) = was.zip(before) {
+                tell_turn(work, *id, &was, &times);
+            }
         }
         if jumps {
             tell_jump(work, *id);
@@ -312,6 +323,45 @@ fn apply(work: &mut Work, scene: SceneId, about: About, seed: SeedId) -> Done {
         }
     }
     anchored(work, scene, gap)
+}
+
+/// Some moments before a part that is taken out, more of them the nearer they are to it.
+fn before(gap: Gap) -> Option<[Time; 12]> {
+    let Gap::Out { from, .. } = gap else {
+        return None;
+    };
+    let mut n = 0.0;
+    Some([(); 12].map(|()| {
+        n += 1.0;
+        let back = n * n / 144.0 * from.flicks().max(0) as f64;
+        Time::from_flicks(from.flicks().saturating_sub(back as i64))
+    }))
+}
+
+fn turned(project: &Project, id: PlacementId, times: &[Time]) -> Vec<Option<[f64; 3]>> {
+    let mut kept = Kept::default();
+    let at = |t: &Time| Some(kept.frame_at(project, id, *t).ok()?.turn[2]);
+    times.iter().map(at).collect()
+}
+
+/// What looks where it goes sees ahead where its way leads from now on, before it is there.
+fn tell_turn(work: &mut Work, id: PlacementId, was: &[Option<[f64; 3]>], times: &[Time]) {
+    let now = turned(work.project, id, times);
+    let off = was.iter().zip(&now).map(|two| {
+        let (Some(a), Some(b)) = two else { return 0.0 };
+        atan2(length(cross(*a, *b)), dot(*a, *b)).to_degrees()
+    });
+    let off: Vec<f64> = off.collect();
+    let most = off.iter().fold(0.0, |most: f64, is| most.max(*is));
+    let mut first = off.iter().zip(times).filter(|(is, _)| **is >= 1.0);
+    if let Some((_, since)) = first.next_back() {
+        let (most, since) = (most.round(), (since.seconds() * 10.0).round() / 10.0);
+        let why = format!(
+            "it looks where it goes, and its way is another one now, so it turns up to {most}° \
+             otherwise before that too, from {since} s on"
+        );
+        work.left(id, "turn", why);
+    }
 }
 
 fn tell_jump(work: &mut Work, id: PlacementId) {

@@ -3,7 +3,7 @@ import { type ReactNode, use } from "react";
 import type { FilmLook, Look, Outline } from "../bridge/messages.ts";
 import { called, countOf, FLICKS_PER_SECOND, flicks, startOf } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
-import { nextName } from "../names.ts";
+import { nextFilm } from "../names.ts";
 import { Panel } from "../Panel.tsx";
 import type { Seen } from "../seen.ts";
 import { CellsContext } from "../values/cells.ts";
@@ -47,8 +47,7 @@ type Props = {
 export function Timeline(props: Props) {
   const { outline, seen, look, seconds, until, go, playing, missed, disabled } = props;
   const { film, frames, n, waiting } = seen;
-  const names = outline.films.map(({ name }) => name);
-  const name = names.length === 0 ? "Film" : nextName("Film", ["Film 1", ...names]);
+  const name = nextFilm(outline.films.map(({ name }) => name));
   const inside = (
     <>
       <Choice

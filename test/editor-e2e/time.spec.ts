@@ -5,7 +5,6 @@ import {
   covers,
   expect,
   film,
-  known,
   onlyInExample,
   onlyInNew,
   refuses,
@@ -376,11 +375,14 @@ test.describe("A part taken out", () => {
     await time.takeOutTwiceAtOnce();
     const is = await lengths(editor);
     expect(is[0], "something was taken out").toBeLessThanOrEqual(110);
-    known(309);
+    // #309, repaired
     expect(is).toEqual([110]);
   });
 
-  test("before the part everything looks where it looked", async ({ editor, page }) => {
+  test("before the part everything is where it was, and the page says what turns", async ({
+    editor,
+    page,
+  }) => {
     const time = new TodayTime(page);
     await editor.makeBox("Red", RED);
     await editor.moveOver("Red", 48, [0.7, 0.9]);
@@ -391,7 +393,7 @@ test.describe("A part taken out", () => {
     const red = (await ids(editor)).placed("Red");
     const where = async (frame: number) =>
       command(editor, "where", { placement: red, t: at(frame) });
-    const frames = [0, 12, 24, 34];
+    const frames = [0, 12, 24, 30, 33, 35];
     const was: Any[] = [];
     for (const n of frames) was.push(await where(n));
     await editor.chooseNothing();
@@ -408,8 +410,13 @@ test.describe("A part taken out", () => {
       );
       turned.push((Math.acos(Math.min(1, cos)) * 180) / Math.PI);
     }
-    known(305);
-    expect(Math.max(...turned), "degrees").toBeLessThan(0.1);
+    // #305: it looks ahead on its way, and that is another one now. The page says how much.
+    const most = Math.max(...turned);
+    expect(most, "degrees").toBeGreaterThan(1);
+    const said = page.getByRole("status").filter({ hasText: "it looks where it goes" });
+    await expect(said).toHaveText(/up to \d+° otherwise before that too, from [\d.]+ s on$/);
+    const number = Number(/up to (\d+)°/.exec((await said.textContent()) ?? "")?.[1]);
+    expect(Math.abs(number - most), `${number} and ${most}`).toBeLessThan(5);
   });
 });
 
@@ -544,7 +551,7 @@ test.describe("Shots of the scene", () => {
     expect(frames).toBe(96);
     const { shots } = await command(editor, "project.outline");
     expect(shots.map(({ length }: Any) => length)).toEqual([at(96), at(72)]);
-    known(310);
+    // #310, repaired
     expect(promised(says)).toBe(24);
   });
 
@@ -584,12 +591,12 @@ test.describe("Shots of the scene", () => {
       await time.takeOut();
       expect((await lengths(editor))[0]).toBe(48);
     }
-    known(308);
+    // #308, repaired
     expect(await lengths(editor)).toEqual(was);
   });
 
   for (const shots of [2, 3])
-    test(`${shots} shots of a camera that moves: it asks which of them change`, async ({
+    test(`${shots} shots of a camera that moves: all of them keep their pictures`, async ({
       editor,
       page,
     }) => {
@@ -609,19 +616,8 @@ test.describe("Shots of the scene", () => {
       await editor.goToFrame(36);
       await time.seconds("1");
       await time.add();
-      expect(await time.asks()).toContain("taken with Camera A too");
-      await time.answer("Leave it");
-      expect(await lengths(editor), "left as it is").toEqual(was);
-      await time.add();
-      await time.answer("Change all of them");
-      expect(await lengths(editor)).toEqual(grown);
-      await editor.undo();
-      // That answer counts until another shot is on screen.
-      await editor.goToFrame(200);
-      await editor.goToFrame(36);
-      await time.add();
-      await time.answer("Only this shot");
-      known(306, shots > 2);
+      // #306: the time is for the whole scene, so nobody is asked about its shots.
+      expect(await time.asks()).toBe("");
       expect(await lengths(editor)).toEqual(grown);
     });
 });
@@ -680,7 +676,7 @@ test.describe("Markers and sounds", () => {
     expect(await all()).toEqual([24, 60, 30, 60, 84]);
   });
 
-  test("a marker that goes along with another one is where its own moment is", async ({
+  test("a marker that goes along with another one stays as far from it", async ({
     editor,
     page,
   }) => {
@@ -696,8 +692,8 @@ test.describe("Markers and sounds", () => {
     await time.add();
     const is = await places(editor);
     expect([is["Marker 1"], is["Marker 3"]]).toEqual([96, 48]);
-    known(307);
-    expect([is["Marker 2"], is["Marker 4"]]).toEqual([24, 120]);
+    // #307: what goes along with a marker stays as far from that as it was.
+    expect([is["Marker 2"], is["Marker 4"]]).toEqual([48, 96]);
   });
 
   test("a point that goes along with a marker moves once, and not twice", async ({

@@ -132,6 +132,22 @@ fn what_it_does_to_the_shots_can_be_asked_before() {
         said,
         format!(r#"{{"shots":1,"frames":-36,"gone":["{last}"]}}"#)
     );
+    // One that is not in the film changes too, but the film is as long as without it.
+    let mut off = world.project.clone();
+    let first = *world.project.shots.keys().next().unwrap();
+    let args = format!(r#"{{"shot":"{first}","enabled":false}}"#);
+    let run = crate::envelope::Envelope::read(&format!(
+        r#"{{"name":"shot.setEnabled","args":{args},"by":"pe_me"}}"#
+    ));
+    crate::History::default()
+        .run(&mut off, run.unwrap())
+        .unwrap();
+    let args = format!(r#"{{"scene":"{}","t":{SECOND},"d":{long}}}"#, world.scene());
+    let args = crate::Args::new(Json::read(&args, 1).unwrap()).unwrap();
+    let is = time_effect(&off, TimeEffect::read(args).unwrap()).unwrap();
+    let mut text = String::new();
+    is.write_line(&mut text);
+    assert!(text.contains(r#""frames":0"#), "{text}");
     assert!(ask(&format!(r#""d":{long}"#)).contains("missing"));
     assert!(ask(r#""t":0"#).contains("missing"));
 }
@@ -421,4 +437,43 @@ fn a_scene_with_nothing_in_it_gets_longer_too() {
     };
     let args = format!(r#"{{"scene":"{scene}","t":0,"d":{SECOND},{SEED}}}"#);
     world.run("scene.insertTime", &args).unwrap();
+}
+
+/// What looks where it goes looks ahead on its way, and sees another one then. That is said.
+#[test]
+fn what_turns_otherwise_before_that_is_told() {
+    let way = |world: &mut World| {
+        let cube = world.called("Box");
+        let scene = world.scene();
+        let id = "pl_00000000000000000000000077";
+        let entity = world.project.placements[&cube].1.entity;
+        let drop = format!(r#"{{"id":"{id}","scene":"{scene}","entity":"{entity}"}}"#);
+        world.run("placement.drop", &drop).unwrap();
+        for (t, [x, z]) in [(0, [-3, 0]), (2, [0, 2]), (4, [3, 0]), (6, [1, -3])] {
+            let args = format!(
+                r#"{{"placement":"{id}","point":"pt_{t:026}","start":"pt_1{t:025}","layer":"ly_{t:026}","take":"tk_{t:026}","t":{},"p":[{x},0,{z}]}}"#,
+                t * SECOND
+            );
+            world.run("motion.setPointAt", &args).unwrap();
+        }
+        PlacementId::parse(id).unwrap()
+    };
+    let told = |world: &mut World, id: PlacementId| {
+        let left = world.history.take_left();
+        let mut its = left.into_iter().filter(|one| one.placement == id);
+        its.find(|one| one.what == "turn").map(|one| one.why)
+    };
+    let mut world = World::new();
+    let id = way(&mut world);
+    world.history.take_left();
+    world.insert(SECOND, SECOND).unwrap();
+    assert_eq!(told(&mut world, id), None);
+    world.run("history.undo", "{}").unwrap();
+    world.remove(SECOND * 3 / 2, SECOND * 7 / 2, "").unwrap();
+    let why = told(&mut world, id).unwrap();
+    assert!(why.contains('°'), "{why}");
+    world.run("history.undo", "{}").unwrap();
+    // What comes after the end of its way does not turn it.
+    world.remove(7 * SECOND, 8 * SECOND, "").unwrap();
+    assert_eq!(told(&mut world, id), None);
 }

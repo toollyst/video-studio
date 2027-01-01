@@ -254,7 +254,13 @@ impl Gap {
             }
         }
         is.gone = matches!(self, Self::Out { .. }) && left == 0;
-        let frames = rate.nearest_frame(later(shot.length, by));
+        let long = later(shot.length, by);
+        // Half a frame more is a frame more, so half a frame less is a frame less: what came and
+        // goes away again leaves nothing behind.
+        let frames = match self {
+            Self::In { .. } => rate.nearest_frame(long),
+            Self::Out { .. } => -rate.nearest_frame(later(Time::default(), -long.flicks())),
+        };
         is.length = rate.start_of(frames.max(1));
         (changes || !is.parts.is_empty() || is.stands || is.gone).then_some(is)
     }
@@ -324,6 +330,26 @@ mod tests {
         assert!(is.stands && is.length == still.length);
         assert_eq!(told(more(40, 24), &still), Some((72, 20)));
         assert_eq!(told(more(50, 24), &still), None);
+    }
+
+    #[test]
+    fn half_a_frame_that_comes_and_goes_leaves_nothing() {
+        for (speed, frames) in [(Speed(1, 1), 96), (Speed(2, 1), 24), (Speed(-2, 1), 24)] {
+            let mut is = shot(speed, if speed.0 < 0 { 60 } else { 0 }, frames);
+            let half = FRAME * i64::from(speed.0.abs()) / 2;
+            let [from, to] = [time(20 * FRAME), time(20 * FRAME + half)];
+            let more = Gap::In {
+                t: from,
+                long: time(half),
+            };
+            for _ in 0..3 {
+                for gap in [more, Gap::out(from, to)] {
+                    let new = gap.shot(&is, rate()).unwrap();
+                    (is.time, is.length) = (new.time, new.length);
+                }
+                assert_eq!(is.length.flicks() / FRAME, frames, "{speed:?}");
+            }
+        }
     }
 
     #[test]

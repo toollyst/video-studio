@@ -1554,6 +1554,10 @@ fn what_a_newer_version_wrote_can_only_be_read() {
         "it is made with \"progress\" 99, which is not known here, so positions may differ. \
          What you see may differ"
     );
+    // Light moves nothing.
+    project.settings.calc = Calc::default().with("light", 7);
+    let why = project.read_only().unwrap();
+    assert!(why.contains("so its pictures may look different"), "{why}");
 }
 
 /// Reads `right`, then `wrong` over it, which is only wrong at its end.
