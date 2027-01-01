@@ -7,8 +7,8 @@ const AT: Record<Where, string> = {
   picture: "[data-panel=view] canvas",
   plan: "canvas[data-what=above]",
 };
-/** A camera has its kind behind its name. */
-const rowOf = (name: string) => new RegExp(`^${name}( \\(.*\\))?$`);
+/** A camera has its kind behind its name, and what is not seen says so. */
+const rowOf = (name: string) => new RegExp(`^${name}( \\(.*\\))?(, hidden)?$`);
 const MIDDLE: Spot = [0.5, 0.5];
 
 /** The page as it is now, before the real editor is made. All that knows its buttons is here. */

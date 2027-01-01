@@ -43,12 +43,12 @@ test.describe("The lens", () => {
     await a.chooseNothing();
     for (const mm of [50, 75, 100, 100]) {
       await a.key("]");
-      expect(await lens()).toBe(mm);
+      await expect.poll(lens, "]").toBe(mm);
       await a.chooseNothing();
     }
     for (const mm of [75, 50, 35, 25, 18, 18]) {
       await a.key("[");
-      expect(await lens()).toBe(mm);
+      await expect.poll(lens, "[").toBe(mm);
       await a.chooseNothing();
     }
     covers("view.nextLens");

@@ -562,9 +562,9 @@ export class TodayA extends Today implements EditorA {
   }
   private inList(name: string) {
     const words = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    // Cameras have what they are behind their name.
+    // Cameras have what they are behind their name, and what is not seen says so.
     return this.panel("scene")
-      .getByRole("treeitem", { name: new RegExp(`^${words}( \\(.*\\))?$`) })
+      .getByRole("treeitem", { name: new RegExp(`^${words}( \\(.*\\))?(, hidden)?$`) })
       .first();
   }
   private anywhere() {
