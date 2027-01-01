@@ -123,7 +123,13 @@ async function small(page: Page, bytes: Buffer, type: string, at?: number): Prom
         // On a busy machine the picture comes some time after the video says that it is there.
         for (let i = 0; i < 50 && (i === 0 || video.readyState < 2 || video.seeking); i++)
           await new Promise((yes) => setTimeout(yes, 200));
-        paper.drawImage(video, 0, 0, w, h);
+        // Nothing is drawn while the browser has no frame yet. A black frame is drawn, and is black.
+        const isDrawn = () => paper.getImageData(w >> 1, h >> 1, 1, 1).data[3] === 255;
+        for (let i = 0; i < 50 && !isDrawn(); i++) {
+          if (i > 0) await new Promise((yes) => setTimeout(yes, 200));
+          paper.drawImage(video, 0, 0, w, h);
+        }
+        if (!isDrawn()) throw new Error(`the browser shows no frame at ${second} s`);
         URL.revokeObjectURL(video.src);
       }
       const rgb = [...paper.getImageData(0, 0, w, h).data].filter((_, i) => i % 4 < 3);
