@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import type { Lists, Outline } from "../src/bridge/messages.ts";
-import { KEYS, keyOf, shortcut } from "../src/keys.ts";
+import { KEYS, keyOf, shortcut, trimKey } from "../src/keys.ts";
 import { camerasIn, numbered, shotAt } from "../src/names.ts";
 
 const element = (tagName: string, more = {}) => ({ tagName, dataset: {}, type: "", ...more });
@@ -69,7 +69,9 @@ test("a key means the same on every keyboard", () => {
 });
 
 test("every key that is told is one that is heard, and the other way round", () => {
-  const heard = Object.entries(KEYS).map(([name, keys]) => {
+  // Those of trimming are heard only then, and have a test of their own.
+  const its = Object.entries(KEYS).filter(([name]) => !/^trim\.(?!start)/.test(name));
+  const heard = its.map(([name, keys]) => {
     const how = keys
       .replace(/(?<=[^+]) .*/, "")
       .replace("1–9", "Digit7 7")
@@ -87,7 +89,7 @@ test("every key that is told is one that is heard, and the other way round", () 
     expect(press(how), keys).toBe(does + (keys.includes("9") ? "7" : ""));
     return does;
   });
-  expect(new Set(heard).size).toBe(Object.keys(KEYS).length - 4);
+  expect(new Set(heard).size).toBe(its.length - 4);
   const typed = element("INPUT", { type: "text" });
   expect(press("Ctrl+KeyK k", "Linux", typed)).toBe("find.open");
   expect(press("F1 F1", "Linux", typed)).toBe("help.show");
@@ -95,6 +97,56 @@ test("every key that is told is one that is heard, and the other way round", () 
   vi.stubGlobal("navigator", { platform: "MacIntel" });
   const mac = (["history.undoThis", "help.show", "view.look"] as const).map(keyOf);
   expect(mac).toEqual(["⌘+⌥+Z", "Fn F1", undefined]);
+});
+
+test("while somebody trims, some keys do something else, but not where one writes", () => {
+  vi.stubGlobal("navigator", { platform: "Linux" });
+  const hear = (chord: string, key: string, target: object = element("MAIN"), more = {}) => {
+    const held = chord.split("+");
+    const code = held.pop();
+    const [ctrlKey, altKey, shiftKey] = ["Ctrl", "Alt", "Shift"].map((one) => held.includes(one));
+    const getModifierState = (name: string) => held.includes(name);
+    const event = { key, code, ctrlKey, metaKey: false, altKey, shiftKey, getModifierState };
+    return trimKey({ ...event, target, ...more } as never);
+  };
+  const [front, back, both] = ["front", "back", "both"].map((side) => ({
+    does: "trim.side",
+    side,
+  }));
+  for (const [chord, key, means] of [
+    ["ArrowUp", "ArrowUp", { does: "trim.go", way: -1 }],
+    ["ArrowDown", "ArrowDown", { does: "trim.go", way: 1 }],
+    ["BracketLeft", "[", front],
+    ["BracketLeft", "ü", front],
+    ["BracketRight", "]", back],
+    ["Backslash", "\\", both],
+    ["Backslash", "₩", both],
+    ["Comma", ",", { does: "trim.by", way: -1, far: false }],
+    ["Period", ".", { does: "trim.by", way: 1, far: false }],
+    ["Shift+Comma", "<", { does: "trim.by", way: -1, far: true }],
+    ["Shift+Period", ":", { does: "trim.by", way: 1, far: true }],
+    ["Shift+Equal", "+", { does: "type" }],
+    ["NumpadAdd", "+", { does: "type" }],
+    ["Minus", "-", { does: "type" }],
+    ["Slash", "/", { does: "trim.around" }],
+    ["Shift+Digit7", "/", { does: "trim.around" }],
+    ["KeyJ", "j", { does: "play.shuttle", way: -1 }],
+    ["KeyK", "ㅏ", { does: "play.shuttle", way: 0 }],
+    ["KeyL", "l", { does: "play.shuttle", way: 1 }],
+    ["Escape", "Escape", { does: "end" }],
+    ["Ctrl+Comma", ",", undefined],
+    ["AltGraph+Period", "…", undefined],
+    ["ArrowLeft", "ArrowLeft", undefined],
+    ["KeyT", "t", undefined],
+    ["Ctrl+KeyZ", "z", undefined],
+  ] as const) {
+    expect(hear(chord, key), `${chord} ${key}`).toEqual(means);
+  }
+  const typed = element("INPUT", { type: "text" });
+  for (const key of [",", "+", "k"]) {
+    expect(hear("KeyK", key, typed)).toBeUndefined();
+    expect(hear("KeyK", key, element("MAIN"), { isComposing: true })).toBeUndefined();
+  }
 });
 
 test("a film is gone through with the keys that editing programs have", () => {

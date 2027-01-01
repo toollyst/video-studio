@@ -299,6 +299,11 @@ export type AppName =
   | "room.enter"
   | "sound.add"
   | "sound.listen"
+  | "trim.around"
+  | "trim.by"
+  | "trim.go"
+  | "trim.side"
+  | "trim.start"
   | "view.aim"
   | "view.back"
   | "view.camera"
@@ -3117,6 +3122,28 @@ export type Args = {
     /** Those of which it says where they stand, also when their rows are left out. */
     find?: string[] | null | undefined;
   };
+  /** Plays what is around it again and again, or ends that. */
+  "trim.around": Record<string, never>;
+  /** Lets it come later or earlier. Several that follow at once are one step. */
+  "trim.by": {
+    /** How many frames later. Below 0 it is earlier. */
+    frames: number;
+  };
+  /** Goes to another place where a shot begins or ends, and trims there. */
+  "trim.go": {
+    /** How many places. Below 0 it goes back. */
+    by: number;
+  };
+  /** What is trimmed there: the end of the shot before it, the beginning of the one after it, or both, and then the film stays as long as it is. */
+  "trim.side": {
+    /** Which one. */
+    side: "front" | "back" | "both";
+  };
+  /** Begins to trim the shots of the film with the keys, or ends it: at the place between two shots that is chosen, or the nearest one. The first beginning and the last end count too. */
+  "trim.start": {
+    /** Without it the other way round. */
+    on?: boolean | null | undefined;
+  };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
     /** What stands there. */
@@ -3976,6 +4003,11 @@ export type Answers = {
   "time.read": TimeRead | Refused;
   "timeline.curves": Curves | Refused;
   "timeline.rows": Rows | Refused;
+  "trim.around": Record<string, never> | Refused;
+  "trim.by": Record<string, never> | Refused;
+  "trim.go": Record<string, never> | Refused;
+  "trim.side": Record<string, never> | Refused;
+  "trim.start": Record<string, never> | Refused;
   "under": {
     at: Point | null;
   } | Refused;

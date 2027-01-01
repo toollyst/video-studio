@@ -14,6 +14,7 @@
   "instance 인스턴스": ["placement.drop"],
   "razor blade 레이저": ["shot.split", "view.tool"],
   "clip 클립": ["shot.add"],
+  "trim ripple roll 트림 롤 리플 다듬기": ["trim.start", "shot.trim", "shot.roll"],
   "sequence 시퀀스 composition": ["film.create"],
   "지우기 삭제 제거 delete remove": [
     "entity.delete",

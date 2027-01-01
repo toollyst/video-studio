@@ -28,6 +28,8 @@ export type StripProps = {
   choose: (id: string, more?: boolean) => void;
   joint: Joint | undefined;
   chooseJoint: (joint: Joint) => void;
+  /** Whether somebody trims with the keys. */
+  trims: boolean;
   /** Moments of the film that the edge of a shot can meet. */
   meets: () => number[];
   /** Whether a press on a block cuts there. */
@@ -149,6 +151,9 @@ export function Strip(props: StripProps) {
       <Do name="marker.add">+ Marker</Do>{" "}
       <Do name="view.tool" aria-pressed={tool}>
         Cut tool
+      </Do>{" "}
+      <Do name="trim.start" aria-pressed={props.trims}>
+        Trim with the keys
       </Do>{" "}
       <Choice
         label="New numbers"

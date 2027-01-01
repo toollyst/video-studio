@@ -12,6 +12,8 @@ export type Drag = {
    * `counts` says that nothing came of it, it is as if nothing had been.
    */
   commit: (counts?: () => boolean) => Promise<void>;
+  /** When everything that it was told until now is done. */
+  done: () => Promise<unknown>;
   /** As if nothing had been. */
   cancel: () => Promise<void>;
 };
@@ -54,6 +56,7 @@ export function drag(
         // After a commit that was refused, this brings back what was there before.
         if (!(await run({ name: "drag.commit" }))) await run({ name: "drag.cancel" });
       }),
+    done: () => last,
     cancel: () => end(() => run({ name: "drag.cancel" })),
   };
 }

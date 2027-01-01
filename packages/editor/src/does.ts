@@ -72,6 +72,7 @@ export const WHY: Record<When, string> = {
   drawing: "Nobody draws a way now",
   asked: "Nobody asks which shots change",
   aimed: "Nobody looks through a camera now",
+  trimming: "Begin to trim with the keys first",
   list: "The list of all commands is closed",
   later: "Not here yet",
 };

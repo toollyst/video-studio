@@ -2309,6 +2309,34 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       find: "Those of which it says where they stand, also when their rows are left out.",
     },
   },
+  "trim.around": {
+    help: "Plays what is around it again and again, or ends that.",
+    args: {},
+  },
+  "trim.by": {
+    help: "Lets it come later or earlier. Several that follow at once are one step.",
+    args: {
+      frames: "How many frames later. Below 0 it is earlier.",
+    },
+  },
+  "trim.go": {
+    help: "Goes to another place where a shot begins or ends, and trims there.",
+    args: {
+      by: "How many places. Below 0 it goes back.",
+    },
+  },
+  "trim.side": {
+    help: "What is trimmed there: the end of the shot before it, the beginning of the one after it, or both, and then the film stays as long as it is.",
+    args: {
+      side: "Which one.",
+    },
+  },
+  "trim.start": {
+    help: "Begins to trim the shots of the film with the keys, or ends it: at the place between two shots that is chosen, or the nearest one. The first beginning and the last end count too.",
+    args: {
+      on: "Without it the other way round.",
+    },
+  },
   "under": {
     help: "The place on which something stands. `null` when it hangs in the air.",
     args: {

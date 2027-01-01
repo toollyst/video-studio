@@ -23,6 +23,7 @@ import type {
   Command,
   Done,
   Eye,
+  FilmFrames,
   FilmLook,
   Left,
   Less,
@@ -94,6 +95,8 @@ import { picker, useProject } from "./start/useProject.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
 import { lengthOf, Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
+import type { Trimmer } from "./timeline/Trimming.tsx";
+import type { Cut, Trims } from "./timeline/trims.ts";
 import { usePlaying } from "./timeline/usePlaying.ts";
 import type { Exporter } from "./top/Export.tsx";
 import type { Photographer } from "./top/Photo.tsx";
@@ -152,6 +155,9 @@ const NONE_SEEN: ReadonlySet<string> = new Set();
 const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
 /** What has nothing to do with the project that is open. */
 const OF_NONE = /^(project|engine|find|help|all|defaults)\./;
+/** The two shots that stand side by side there, when there are two. */
+const jointOf = ({ front, back }: Cut): Joint | undefined =>
+  front && back ? { front, back } : undefined;
 /**
  * The whole editor: what is chosen, the time, the room and what is looked at. Everything else
  * that is on the page is an answer of the engine, or belongs to one panel alone.
@@ -174,7 +180,7 @@ export function Editor() {
   /** The layer that was chosen, also when it is gone for now. */
   const [wanted, setWanted] = useState<Chosen>();
   /** What is between two shots, when that is chosen and nothing else. */
-  const [joint, setJoint] = useState<Joint>();
+  const [between, setJoint] = useState<Joint>();
   /** The sound of the film that is chosen when nothing else is. */
   const [sound, setSound] = useState("");
   /** The same for a marker. */
@@ -220,6 +226,10 @@ export function Editor() {
   const [preview, setPreview] = useState("");
   /** What a hand does with the camera that is on screen, when that is what it moves. */
   const [aims, setAims] = useState<Tool>();
+  /** Where the keys trim, and what, as long as they do. */
+  const [trims, setTrims] = useState<Trims>();
+  const trimmer = useRef<Trimmer>(null);
+  const joint = trims ? jointOf(trims.cut) : between;
   /** What waits until somebody says which shots change with their camera. */
   const [waits, setWaits] = useState<Waits>();
   /** The cameras that change for all of their shots, until another one is on screen. */
@@ -301,7 +311,9 @@ export function Editor() {
   });
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
-  const [[outline, frames], isComing] = useProjectSeen(engine);
+  const [[outline, settledFrames], isComing] = useProjectSeen(engine);
+  /** How long everything would be with what the keys only try. */
+  const [tried, setTried] = useState<{ film: string; frames: FilmFrames }>();
   // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
   useDefaults();
@@ -321,6 +333,10 @@ export function Editor() {
   const layer = layers.some(({ id }) => id === wanted?.id) ? wanted : undefined;
   const layerId = layer?.id;
   const goesInto = intoOf(layers, layer)?.id;
+  const isTried = (at: number) => tried && outline?.films[at]?.id === tried.film;
+  const frames = tried
+    ? settledFrames.map((is, at) => (isTried(at) ? tried.frames : is))
+    : settledFrames;
   const hasFrames = (at: number) => {
     const count = frames[at];
     return count !== undefined && "frames" in count && count.frames > 0;
@@ -330,6 +346,8 @@ export function Editor() {
   const format = Math.max(0, filmAt(filmChosen));
   const [settings, settled] = [outline?.films[format], frames[format]];
   const counted = settled && "shots" in settled ? settled : undefined;
+  const settledNow = settledFrames[format];
+  const settledOne = settledNow && "shots" in settledNow ? settledNow : undefined;
   const filmNow = settings?.id ?? "";
   if (outline && filmNow !== filmChosen) {
     setFilmChosen(filmNow);
@@ -403,6 +421,8 @@ export function Editor() {
   /** The camera that the picture is seen by. */
   const through = isFree ? undefined : film ? (previewed ?? shot?.camera ?? undefined) : cameraId;
   // Whoever looks from anywhere else is done with it.
+  if (trims && !(film && (ROOMS[room].panels as readonly Is[]).includes("timeline")))
+    setTrims(undefined);
   if (aims && (isFree || !(through || look === NOTHING))) setAims(undefined);
   const ends = useWatch(sceneId ? engine : undefined, "scene.end", { scene: sceneId });
   const until = ends && "t" in ends ? ends.t : 0;
@@ -929,6 +949,7 @@ export function Editor() {
 
   /** It is part of the turn of a hand, or has its own. */
   function startDrag(name: string, seenShot?: string, turn?: Turn): Drag {
+    trimmer.current?.finish();
     // A hand can take hold of the next thing before a key lets go of the last one.
     held.current?.commit();
     const { before, done } = turn ?? newTurn();
@@ -937,12 +958,17 @@ export function Editor() {
       if (command.name !== "drag.update") return run(command);
       return run({ ...command, args: { args: into(name, command.args.args as object, layer) } });
     };
-    const { update, commit, cancel } = drag(inTurn, name, seenShot ?? moment(atOnce())?.shot);
+    const {
+      update,
+      commit,
+      done: until,
+      cancel,
+    } = drag(inTurn, name, seenShot ?? moment(atOnce())?.shot);
     const end = (how: () => Promise<void>) => () => {
       if (held.current === started) held.current = undefined;
       return how().finally(done);
     };
-    const started = { update, commit: end(commit), cancel: end(cancel) };
+    const started = { update, commit: end(commit), done: until, cancel: end(cancel) };
     held.current = started;
     return started;
   }
@@ -1276,7 +1302,7 @@ export function Editor() {
   });
   const isPoint = on !== undefined;
   const front = useKeys(second?.window, {
-    ...{ held, outline, film, plays, joint, sound, marker, isPoint, act: acts },
+    ...{ held, outline, film, plays, joint, sound, marker, isPoint, act: acts, trimmer },
     frames: seen.frames,
     whole: ready && filmId !== undefined,
     callOff: () => {
@@ -1470,6 +1496,26 @@ export function Editor() {
       setUsed(used ? undefined : await store.used());
     },
     "view.tool": () => setTool(!tool),
+    "trim.start": async ({ on = !trims }) => {
+      trimmer.current?.finish();
+      if (!on) return setTrims(undefined);
+      if (!(ROOMS[room].panels as readonly Is[]).includes("timeline"))
+        return refused("badValue", "There is no timeline in this room");
+      // When it does not come, the line with "Try again" says why.
+      const its = await panels.get().catch(() => undefined);
+      if (!its) return false;
+      const near = isJoined() ? joint : undefined;
+      const at = seen.frames && its.beginAt(seen.frames, near, atOnce());
+      if (!at) return refused("badValue", "This film has no shots yet");
+      stop();
+      setTool(false);
+      setTrims(at.trims);
+      goInFilm(at.shows);
+    },
+    "trim.go": (args) => trimmer.current?.["trim.go"](args),
+    "trim.side": (args) => trimmer.current?.["trim.side"](args),
+    "trim.by": (args) => trimmer.current?.["trim.by"](args),
+    "trim.around": (args) => trimmer.current?.["trim.around"](args),
     "export.open": (args) => exporter.current?.["export.open"](args),
     "export.size": (args) => exporter.current?.["export.size"](args),
     "export.part": (args) => exporter.current?.["export.part"](args),
@@ -1525,6 +1571,7 @@ export function Editor() {
     drawing: drawing !== undefined,
     asked: waits !== undefined,
     aimed: through !== undefined && look.camera !== null,
+    trimming: trims !== undefined,
     list: listed,
     later: false,
   };
@@ -1675,10 +1722,15 @@ export function Editor() {
       setPressed((all) => [...all, { name, given }]);
       return;
     }
+    const trim = trimmer.current;
+    if (/^play\./.test(name)) trim?.settle();
+    else if (!/^(trim|view|find|help)\./.test(name)) trim?.finish();
+    // Then another film is on screen, or none.
+    if (/^(film|project|room|view\.scene)\b/.test(name)) trim?.leave();
     if (begins) {
       // It is about to play by itself, and the button still says "Play".
       if (name === "play.toggle") return;
-      if (/^play\.(stop|shuttle|seek|step|to)/.test(name)) {
+      if (/^(trim\.start|play\.(stop|shuttle|seek|step|to))/.test(name)) {
         begin(false);
         // It can have been told to just now.
         plays.stopBefore();
@@ -1903,9 +1955,12 @@ export function Editor() {
               chosen={all}
               choose={choose}
               joint={joint}
+              trims={trims !== undefined}
               chooseJoint={(joint) => {
+                trimmer.current?.finish();
                 chooseAll([]);
                 setJoint(joint);
+                if (trims) setTrims({ cut: joint, side: "both" });
               }}
               meets={() => (snapping.moments ? (now.markers ?? []).flatMap(({ at }) => at) : [])}
               tool={tool}
@@ -1914,6 +1969,19 @@ export function Editor() {
               run={run}
               disabled={!ready}
             />
+            {later && trims && seen.film?.id === settings.id && settledOne && (
+              <later.Trimming
+                key={`trims ${settings.id}`}
+                ref={trimmer}
+                {...{ engine, outline, n, trims, setTrims, read }}
+                film={settings}
+                frames={settledOne}
+                setTried={(frames) => setTried(frames && { film: settings.id, frames })}
+                plays={plays}
+                go={goInFilm}
+                drag={startDrag}
+              />
+            )}
           </Safe>
         )
       }

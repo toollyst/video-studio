@@ -3,10 +3,12 @@ import { about } from "./all/app.ts";
 import type { Drag } from "./bridge/drag.ts";
 import type { FilmFrames, Outline } from "./bridge/messages.ts";
 import type { Doing } from "./Do.tsx";
-import { shortcut, takesText } from "./keys.ts";
+import { defaults } from "./defaults/defaults.ts";
+import { shortcut, takesText, trimKey } from "./keys.ts";
 import { camerasIn, shotAt } from "./names.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
 import { ALL, bothOf, partWith } from "./timeline/play.ts";
+import type { Trimmer } from "./timeline/Trimming.tsx";
 import type { usePlaying } from "./timeline/usePlaying.ts";
 import { isFull } from "./view/full.ts";
 
@@ -25,11 +27,15 @@ type Needs = {
   sound: string;
   marker: string;
   act: Doing["act"];
+  /** What trims with the keys, as long as somebody does that. */
+  trimmer: RefObject<Trimmer | null>;
   /** Calls off what the next press on the page was to do. Gives whether that was anything. */
   callOff: () => boolean;
   /** Lets go of the points that are chosen, or else of all that is. */
   chooseLess: () => void;
 };
+
+const FAR = () => defaults.value.editor.trim.far;
 
 /**
  * Hears the keys of this window and of the other one. Gives the one in which something was
@@ -37,7 +43,7 @@ type Needs = {
  */
 export function useKeys(other: Window | undefined, needs: Needs) {
   const { held, outline, film, frames, plays, whole, isPoint, joint, act } = needs;
-  const { sound, marker, callOff, chooseLess } = needs;
+  const { sound, marker, callOff, chooseLess, trimmer } = needs;
   const { wants, atOnce, shuttle, letGo } = plays;
   /** The window in which something was pressed last. What is typed next goes there. */
   const front = useRef(document);
@@ -51,8 +57,35 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     return always || whole ? pressed : undefined;
   }
 
+  /** Gives whether the key was one of those that trim. */
+  function trims(event: KeyboardEvent, its: Trimmer): boolean {
+    // Who types how much calls that off alone.
+    if (event.key === "Escape" && takesText(event.target)) {
+      const field = event.target as HTMLElement;
+      const isIts = field.closest("[data-trimming]") !== null;
+      if (isIts) field.blur();
+      return isIts;
+    }
+    const key = trimKey(event);
+    if (!key || (event.key === "Escape" && isFull(front.current))) return false;
+    // The sign itself is written into the field.
+    if (key.does !== "type") event.preventDefault();
+    if (key.does === "type") its.type();
+    else if (key.does === "trim.by") act(key.does, { frames: key.way * (key.far ? FAR() : 1) });
+    else if (key.does === "trim.go") act(key.does, { by: key.way });
+    else if (key.does === "play.shuttle") its.shuttle(key.way, event.repeat);
+    else if (event.repeat) return true;
+    else if (key.does === "trim.side") act(key.does, { side: key.side });
+    else if (key.does === "trim.around") act(key.does);
+    else if (!its.cancel()) act("trim.start", { on: false });
+    return true;
+  }
+
   const press = useEffectEvent((event: KeyboardEvent) => {
-    if (held.current) {
+    const its = trimmer.current;
+    const isFree = !held.current || its?.holds();
+    if (its && isFree && trims(event, its)) return;
+    if (held.current && !its?.holds()) {
       if (event.key !== "Escape") return;
       held.current.cancel();
       return;
