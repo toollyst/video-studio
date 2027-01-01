@@ -18,14 +18,14 @@ const port = process.env.KINO_PORT ?? "4174";
 /** Another page than the one that was built here, such as the one that is online. */
 const online = process.env.KINO_PAGE;
 const chromium = process.env.KINO_CHROMIUM;
-/** Every action after every other one takes hours, so this is only done when somebody asks. */
+/** Every action after every other one takes hours, so this is done at night, or when somebody asks. */
 const PAIRS = /pairs\.spec\.ts/;
-/** Not ready yet: it takes too long. */
-const EVERY = process.env.KINO_EVERY ? [] : [/every\.spec\.ts/];
+/** By day this uses every control once, and with KINO_EVERY=1 also what appears because of one. */
+const EVERY = process.env.KINO_EVERY === "1" ? [/every\.spec\.ts/] : [];
 
 export default defineConfig<Options>({
   testDir: ".",
-  ...(process.env.KINO_PAIRS ? { testMatch: PAIRS } : { testIgnore: [PAIRS, ...EVERY] }),
+  ...(process.env.KINO_PAIRS ? { testMatch: [PAIRS, ...EVERY] } : { testIgnore: PAIRS }),
   outputDir: "../../test-results/editor-e2e/files",
   fullyParallel: true,
   forbidOnly: CI,

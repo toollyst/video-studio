@@ -1,4 +1,4 @@
-// Notes for share.ts how long the tests took, from the report of a run:
+// Notes for share.ts how long the tests took, from the report of a run. What was not in it stays:
 // node test/editor-e2e/took.ts report.json
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -12,7 +12,8 @@ type Suite = { title: string; suites?: Suite[]; specs?: Spec[] };
 /** A test that takes so many seconds stands there by itself. */
 const LONG = 45;
 const report: { suites: Suite[] } = JSON.parse(readFileSync(process.argv[2] ?? "", "utf8"));
-const took: Record<string, number> = {};
+const notes = new URL("seconds.json", import.meta.url);
+const took: Record<string, number> = JSON.parse(readFileSync(notes, "utf8"));
 const files = new Map<string, number[]>();
 const walk = (suite: Suite, above: string[]) => {
   for (const one of suite.suites ?? []) walk(one, [...above, one.title]);
@@ -28,4 +29,4 @@ for (const suite of report.suites) walk(suite, []);
 for (const [name, all] of files)
   took[name] = Number((all.reduce((a, b) => a + b) / all.length).toFixed(1));
 const sorted = Object.fromEntries(Object.entries(took).toSorted(([a], [b]) => (a < b ? -1 : 1)));
-writeFileSync(new URL("seconds.json", import.meta.url), `${JSON.stringify(sorted, null, 2)}\n`);
+writeFileSync(notes, `${JSON.stringify(sorted, null, 2)}\n`);

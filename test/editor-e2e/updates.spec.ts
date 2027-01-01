@@ -37,7 +37,7 @@ test.describe("While another project opens", () => {
       await u.pressAtOnce(["New: 3D", "+ Shot"]);
       await expect.poll(() => u.projectName(), { timeout: 30_000 }).toMatch(NEW);
       // What comes late is as good, and what is lost never comes.
-      for (let t = 0; t < 20 && (await u.shotCount()) !== 2; t++) await page.waitForTimeout(250);
+      for (let t = 0; t < 100 && (await u.shotCount()) !== 2; t++) await page.waitForTimeout(250);
       count = await u.shotCount();
     }
     // #254, repaired
@@ -55,6 +55,7 @@ test.describe("While another project opens", () => {
         await u.pressAtOnce([first, last]);
         // Nothing says that no other one comes any more.
         await page.waitForTimeout(4000);
+        await expect.poll(() => u.projectName(), { timeout: 60_000 }).not.toMatch(/^Opening/);
         const is = await u.projectName();
         // #255, repaired
         expect(is, `try ${i + 1}`).toMatch(name);
@@ -87,6 +88,22 @@ test.describe("While another project opens", () => {
       seen.filter(({ noScene }) => noScene),
       'it says "No scene here"',
     ).toEqual([]);
+  });
+
+  test("the list of the scene stays from the moment when the example is there", async ({
+    u,
+    page,
+  }) => {
+    await u.press("New: 3D");
+    await expect.poll(() => u.projectName()).toMatch(NEW);
+    await page.waitForTimeout(3000);
+    const seen = await u.watchOpening("Open the example", 6000);
+    const there = seen.filter(({ top }) => EXAMPLE.test(top));
+    expect(there.length, "the control").toBeGreaterThan(20);
+    const gone = there.filter(({ noScene }) => noScene);
+    // This goes when the issue is closed.
+    if (gone.length > 0) known(287);
+    expect(gone, 'it says "No scene here"').toEqual([]);
   });
 });
 
