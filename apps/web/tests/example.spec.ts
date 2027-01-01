@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { preview } from "vite";
 import { errors, listen } from "./help/film.ts";
+import { inSaver } from "./help/saver.ts";
 
 // Somebody who was never here before.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -246,6 +247,24 @@ test("without the example the page can be used all the same", async ({ page }) =
   await expect(page.getByRole("status").first()).toHaveText("Untitled 1");
   const others = errors.filter((why) => !why.includes("ERR_FAILED"));
   errors.splice(0, errors.length, ...others);
+});
+
+test("whoever leaves before the example is saved sees it the next time", async ({ page }) => {
+  const top = page.getByRole("status").first();
+  // All of it is written but which project opens the next time.
+  await inSaver(
+    page,
+    "const {getFileHandle}=FileSystemDirectoryHandle.prototype;" +
+      "FileSystemDirectoryHandle.prototype.getFileHandle=function(name,how){" +
+      'return how?.create&&name.startsWith("last.")?new Promise(()=>{}):' +
+      "getFileHandle.call(this,name,how)};",
+  );
+  await page.goto("/");
+  await expect(top).toHaveText("First light");
+  await expect(page.getByLabel("Entities").locator("[aria-pressed]").first()).toBeVisible();
+  await page.context().unroute(/\/saver-.*\.js$/);
+  await page.reload();
+  await expect(top).toHaveText("First light");
 });
 
 test("the example can be taken along whole, with its sound", async ({ page }, info) => {
