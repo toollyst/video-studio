@@ -1,4 +1,4 @@
-import { expect, known, onlyIn, same, test } from "./a-app.ts";
+import { expect, onlyIn, same, test } from "./a-app.ts";
 import type { EditorA } from "./a-editor.ts";
 
 onlyIn("new");
@@ -292,6 +292,6 @@ test("Usual speed shows what was typed, also when it is small", async ({ a }) =>
   await a.chooseNamed("Floor");
   await a.chooseNamed("Red");
   expect((await a.outline()).entities.at(-1).cruise * 3.6).toBeCloseTo(0.05, 6);
-  known(234);
+  // Repaired: issue 234.
   expect(await a.read("Usual speed")).toBe("0.05");
 });

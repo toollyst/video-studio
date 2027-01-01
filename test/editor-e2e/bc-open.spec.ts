@@ -1,4 +1,4 @@
-import { expect, known, onlyInExample, onlyInNew, test } from "./bc-app.ts";
+import { expect, known, onlyInExample, onlyInNew, refuses, test } from "./bc-app.ts";
 
 /**
  * Errors that have an issue and are open. Each test first proves that it stands where the error can
@@ -94,26 +94,33 @@ test.describe("Open errors", () => {
     expect(await editor.typeAndGiveUp("Frame", "77")).toBe("12");
   });
 
-  test("a key of where it looks goes along with the bar of its row", async ({ editor }) => {
+  test("where it looks is said before its way begins, and goes along with the bar", async ({
+    editor,
+  }) => {
     await editor.makeBox("Red", RED);
     await editor.moveOver("Red", 48, [0.25, 0.8]);
     await editor.enter("move");
     await editor.chooseNamed("Red");
     await editor.pick("Looks", "Where it goes");
     await editor.goToFrame(24);
-    await editor.press("Looks there from here on");
+    // #229, repaired: after that it looks where its way goes, and a key would have no effect.
+    await refuses(editor, "on its way", () => editor.press("Looks there from here on"));
+    await editor.pullBar("Red", 24);
     await editor.toStart();
-    expect(await editor.framesOf("Red"), "the control").toEqual([0, 24, 48]);
-    known(229);
-    await editor.pullBar("Red", 60);
-    expect(await editor.framesOf("Red")).toEqual([60, 84, 108]);
+    await editor.chooseNamed("Red");
+    await editor.press("Looks there from here on");
+    expect(await editor.framesOf("Red"), "the control").toEqual([0, 24, 72]);
+    await editor.pullBar("Red", 12);
+    expect((await editor.framesOf("Red")).slice(1), "the way goes along").toEqual([36, 84]);
+    known(267);
+    expect(await editor.framesOf("Red")).toEqual([12, 36, 84]);
   });
 
   test("after Undo of New film the page shows the film again", async ({ editor }) => {
     expect(await editor.isFilmShown(), "the control").toBe(true);
     await editor.newFilm();
     expect(await editor.isFilmShown(), "an empty film has nothing to show").toBe(false);
-    known(235);
+    // #235, repaired
     await editor.undo();
     expect(await editor.isFilmShown()).toBe(true);
   });
@@ -162,7 +169,7 @@ test.describe("What is pressed while the example opens", () => {
       await editor.openExampleAgain(button);
       // It begins as soon as its first pictures are there.
       await page.waitForTimeout(8000);
-      known(250);
+      // #250, repaired
       expect(await editor.isPlaying()).toBe(plays);
     });
 });

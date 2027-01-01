@@ -1,4 +1,4 @@
-import { changes, covers, expect, film, known, onlyInNew, test } from "./bc-app.ts";
+import { changes, covers, expect, film, onlyInNew, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 
 const RED = "#d01010";
@@ -158,7 +158,7 @@ test.describe("Rows of the timeline unfolded into lines", () => {
       const twice = await editor.project();
       expect(twice !== once, "the control: after another moment").toBe(true);
       await editor.pullHandle(side, right, 5);
-      known(246);
+      // #246, repaired
       expect((await editor.project()) !== twice, "the next pull at once").toBe(true);
     });
 
@@ -174,7 +174,7 @@ test.describe("Rows of the timeline unfolded into lines", () => {
     const lines = await editor.lines();
     expect(lines.length, lines.join()).toBeGreaterThan(1);
     await editor.boxOverLines(18, 60);
-    known(244);
+    // #244, repaired
     expect((await editor.chosenKeys("Size")).length).toBe(2);
     expect((await editor.chosenKeys("Roughness")).length).toBeGreaterThan(0);
   });

@@ -361,9 +361,8 @@ export class TodayFilm extends Today implements FilmEditor {
     await mouse.move(x, y);
     for (const key of how.held ?? []) await keyboard.down(key);
     await mouse.down();
-    // It begins after four pixels, and counts from there.
     await mouse.move(x + 5 * Math.sign(by), y);
-    await mouse.move(x + by + (how.exact ? 0 : 4) * Math.sign(by), y, { steps: 8 });
+    await mouse.move(x + by, y, { steps: 8 });
     await this.rest(500);
     if (how.escape) await keyboard.press("Escape");
     await mouse.up();
@@ -456,11 +455,8 @@ export class TodayFilm extends Today implements FilmEditor {
     await mouse.move(x, y);
     await mouse.down();
     if (how.during) await keyboard.down(how.during);
-    // Each way begins after four pixels, and counts from there.
     await mouse.move(x + 5 * Math.sign(right), y + 5 * Math.sign(down));
-    await mouse.move(x + right + 4 * Math.sign(right), y + down + 4 * Math.sign(down), {
-      steps: 8,
-    });
+    await mouse.move(x + right, y + down, { steps: 8 });
     await this.rest(500);
     if (how.escape) await keyboard.press("Escape");
     await mouse.up();
@@ -1340,9 +1336,15 @@ export class TodayFilm extends Today implements FilmEditor {
   }
   async howLong() {
     await this.openExport();
-    await this.box().getByRole("button", { name: "How long does it take?" }).click();
     const said = this.box().getByLabel("How long", { exact: true });
-    await expect(said).toContainText("About", { timeout: 120_000 });
+    // The answer of the time before stays until a new one comes.
+    const before = (await said.count()) ? await said.innerText() : "";
+    await this.box().getByRole("button", { name: "How long does it take?" }).click();
+    const now = async () => {
+      const text = await said.innerText();
+      return text !== before && text.startsWith("About") ? text : "";
+    };
+    await expect.poll(now, { message: "another answer", timeout: 120_000 }).not.toBe("");
     return said.innerText();
   }
   private markerRows = (list: string) =>
@@ -1370,7 +1372,8 @@ export class TodayFilm extends Today implements FilmEditor {
           .map((is) => is.getAttribute("aria-label") ?? ""),
       );
   pressFlag = (name: string) => this.pressHere(this.flag(name));
-  async pullFlag(name: string, frames: number, givenUp = false) {
+  async pullFlag(name: string, frames: number, how: Pull = {}) {
+    await this.flag(name).scrollIntoViewIfNeeded();
     const [flag, all] = [
       await this.boxOf(this.flag(name)),
       await this.boxOf(this.at.locator(".flags").first()),
@@ -1378,13 +1381,14 @@ export class TodayFilm extends Today implements FilmEditor {
     const by = (frames * all.width) / (await this.wholeFrames());
     const [x, y] = [flag.x + Math.min(8, flag.width / 2), flag.y + flag.height / 2];
     await this.at.mouse.move(x, y);
+    for (const key of how.held ?? []) await this.at.keyboard.down(key);
     await this.at.mouse.down();
     await this.at.mouse.move(x + 5 * Math.sign(by), y);
-    // It begins after four pixels, and counts from there.
-    await this.at.mouse.move(x + by + 4 * Math.sign(by), y, { steps: 8 });
+    await this.at.mouse.move(x + by, y, { steps: 8 });
     await this.rest(500);
-    if (givenUp) await this.at.keyboard.press("Escape");
+    if (how.escape) await this.at.keyboard.press("Escape");
     await this.at.mouse.up();
+    for (const key of how.held ?? []) await this.at.keyboard.up(key);
     await this.rest(600);
   }
   async pullMark(point: number, [right, down]: Way) {

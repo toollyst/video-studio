@@ -1,4 +1,4 @@
-import { changes, expect, film, onlyInNew, test } from "./bc-app.ts";
+import { changes, expect, film, onlyInNew, test, worst } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 import { type Field, fieldTests } from "./bc-fields.ts";
 
@@ -137,10 +137,15 @@ test.describe("What carries a camera", () => {
     await editor.type("Hand size % of the picture", "8");
     await editor.toStart();
     const first = await look("frame 0");
-    await editor.goToFrame(17);
-    film.isOther(await look("frame 17"), first);
+    // Every camera shakes in its own way, and comes by the place of its first frame now and then.
+    const away = [];
+    for (const frame of [24, 36, 48]) {
+      await editor.goToFrame(frame);
+      away.push(worst(await look(`frame ${frame}`), first));
+    }
+    expect(Math.max(...away), `it stands still: ${away}`).toBeGreaterThan(10);
     await editor.tick("Hand: On");
-    const still = await look("frame 17, off");
+    const still = await look("frame 48, off");
     await editor.toStart();
     film.isSame(await look("frame 0, off"), still);
   });

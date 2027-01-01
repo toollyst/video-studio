@@ -247,7 +247,7 @@ test.describe("The film itself", () => {
     await a.press("New film");
     await a.undo();
     expect(await a.choices("Film")).toHaveLength(1);
-    known(235);
+    // Repaired: issue 235.
     expect(await a.choice("Show")).toBe("Film");
   });
   for (const no of ["abc", "0", "1000", "-1", ""])

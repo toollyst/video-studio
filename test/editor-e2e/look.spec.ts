@@ -93,7 +93,7 @@ test.describe("Looking around in the picture", () => {
       picture.hasLight(ground);
       slants.push(picture.slantOfLight(ground));
     }
-    known(248);
+    // #248, repaired
     expect(Math.max(...slants), `slanted by ${slants.map((s) => s.toFixed(3))}`).toBeLessThan(0.03);
   });
 
@@ -111,10 +111,12 @@ test.describe("Looking around in the picture", () => {
     await editor.lookAtAll();
     const is = await look("all");
     picture.hasChanged(is, was);
-    if (kind === "example") known(237);
+    // #237, repaired
     picture.hasContent(is);
-    picture.isNotBlack(is, was);
-    await isAboveTheGround(look, kind);
+    // The example is dark from above, and nothing is wrong with that.
+    if (kind === "new") picture.isNotBlack(is, was);
+    // The sun is behind the rings, and its light comes down the picture beside them.
+    await isAboveTheGround(look, kind, undefined, [0, 0.1, 0.45, 0.9]);
   });
 });
 

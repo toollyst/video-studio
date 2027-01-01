@@ -1,4 +1,4 @@
-import { changes, covers, expect, film, onlyInNew, picture, test } from "./bc-app.ts";
+import { changes, covers, expect, film, onlyInNew, picture, refuses, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 import { fieldTests } from "./bc-fields.ts";
 
@@ -317,8 +317,13 @@ test.describe("What follows and what looks", () => {
     const all = (await editor.choices("Before it starts")).map((one) => one.trim());
     const other = all.find((_one, i) => i > 0) ?? "";
     await changes(editor, other, () => editor.pick("Before it starts", other));
+    // On its way it looks where that goes, and nothing else would have an effect.
     await editor.goToFrame(24);
-    await changes(editor, "Looks there from here on", () =>
+    await refuses(editor, "Looks there on its way", () => editor.press("Looks there from here on"));
+    await editor.pullBar("Red", 48);
+    await editor.chooseNamed("Red");
+    await editor.goToFrame(24);
+    await changes(editor, "Looks there before its way", () =>
       editor.press("Looks there from here on"),
     );
   });

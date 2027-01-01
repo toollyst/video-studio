@@ -25,22 +25,6 @@ export function worst(a: Seen, b: Seen) {
   return most;
 }
 
-/** The same picture a little out of focus: where exactly an edge falls between two points is no change. */
-function softly(seen: Seen): Seen {
-  const rgb = seen.rgb.map((_, at) => {
-    const [x, y, c] = [Math.floor(at / 3) % WIDE, Math.floor(at / 3 / WIDE), at % 3];
-    let [sum, count] = [0, 0];
-    for (let i = 0; i < 9; i++) {
-      const [there, down] = [x + (i % 3) - 1, y + Math.floor(i / 3) - 1];
-      if (there < 0 || there >= WIDE || down < 0 || down >= HIGH) continue;
-      sum += seen.rgb[(down * WIDE + there) * 3 + c] ?? 0;
-      count++;
-    }
-    return sum / count;
-  });
-  return { ...seen, rgb };
-}
-
 /** Where something red is, which is what the tests use for the thing they follow. */
 export function red(seen: Seen): Found | undefined {
   let [x, y, count] = [0, 0, 0];
@@ -61,7 +45,7 @@ export const film = {
     expect(worst(is, was), `${what} is not the same`).toBeLessThan(5),
   /** As above, for a video, which loses a little on the edges of things. */
   isNearly: (is: Seen, was: Seen, what = "the picture") =>
-    expect(worst(softly(is), softly(was)), `${what} is not the same`).toBeLessThan(7),
+    expect(worst(is, was), `${what} is not the same`).toBeLessThan(9),
   isOther: (is: Seen, was: Seen, what = "the picture") =>
     expect(worst(is, was), `${what} has not changed`).toBeGreaterThan(10),
   redIsAt: (seen: Seen) => {
@@ -136,8 +120,10 @@ async function small(page: Page, bytes: Buffer, type: string, at?: number): Prom
         });
         video.currentTime = second;
         await there;
-        await new Promise((yes) => setTimeout(yes, 200));
-        paper.drawImage(await createImageBitmap(video), 0, 0, w, h);
+        // On a busy machine the picture comes some time after the video says that it is there.
+        for (let i = 0; i < 50 && (i === 0 || video.readyState < 2 || video.seeking); i++)
+          await new Promise((yes) => setTimeout(yes, 200));
+        paper.drawImage(video, 0, 0, w, h);
         URL.revokeObjectURL(video.src);
       }
       const rgb = [...paper.getImageData(0, 0, w, h).data].filter((_, i) => i % 4 < 3);

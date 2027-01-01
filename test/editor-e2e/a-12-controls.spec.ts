@@ -1,4 +1,4 @@
-import { expect, known, onlyIn, picture, same, test, thereAndBack } from "./a-app.ts";
+import { expect, onlyIn, picture, same, test, thereAndBack } from "./a-app.ts";
 import type { EditorA } from "./a-editor.ts";
 
 /** Controls that no other test here presses. Each one alone: what it says, back and forward. */
@@ -186,7 +186,7 @@ for (const keep of [false, true])
     expect(await a.read("Filter")).toBe("7");
     await a.toStart();
     const is = await look("the first moment after it");
-    if (keep) known(243);
+    // Repaired: issue 243.
     expect(await a.read("Filter")).toBe(first);
     picture.isAsBefore(is, was);
   });

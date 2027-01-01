@@ -464,10 +464,14 @@ test.describe("Found on the newest version", () => {
   });
   test("#224 the wheel does not go into a thing", async ({ a, look }) => {
     await red(a);
-    await a.lookNearer(-40, [0.5, 0.7]);
+    const were = await look("before");
+    await a.lookNearer(-10, [0.5, 0.7]);
+    const front = await look("before its front");
+    picture.hasChanged(front, were);
+    await a.lookNearer(-30, [0.5, 0.7]);
     const near = await look("as near as it goes");
-    known(224);
-    picture.hasContent(near);
+    // Its front alone fills the picture, and is as bright as before. Inside it is dark.
+    expect(near.mean, "the look is inside of it").toBeGreaterThan(front.mean * 0.8);
   });
   test("#217 the wheel has an end far away", async ({ a, look }) => {
     await red(a);

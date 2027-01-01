@@ -56,8 +56,7 @@ export interface Second {
 /** With a key held, or given up with Escape before the hand lets go. */
 export type Pull = {
   held?: string[];
-  escape?: boolean /** Without the pixels before it begins. */;
-  exact?: boolean;
+  escape?: boolean;
 };
 
 export interface FilmEditor extends Editor {
@@ -100,7 +99,7 @@ export interface FilmEditor extends Editor {
   /** Their flags in the timeline, from left to right. */
   flags(): Promise<string[]>;
   pressFlag(name: string): Promise<void>;
-  pullFlag(name: string, frames: number, givenUp?: boolean): Promise<void>;
+  pullFlag(name: string, frames: number, how?: Pull): Promise<void>;
 
   /** Lets what saves this tab hang for so long. */
   hangs(ms: number): Promise<void>;
