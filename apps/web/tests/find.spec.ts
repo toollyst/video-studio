@@ -350,7 +350,7 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "placement.duplicate": [ball, presses("Duplicate here")],
   "entity.groupFrom": [two, presses("Make one of these")],
   "placement.ungroup": [grouped, presses("Take apart")],
-  "placement.setInside": [grouped, presses("Hide it only here"), ["Box", "No"]],
+  "placement.setInside": [grouped, presses("Hide it only here"), ["Box", "Seen", "No"]],
   "placement.align": [two, presses("Middle y"), ["y", "middle"]],
   "placement.distribute": [three, clicks("[data-do='placement.distribute']", "gaps x"), ["x"]],
   "placement.turnBy": [ball, { by: 30, axis: "y", around: undefined, t: undefined }, ["30", "y"]],

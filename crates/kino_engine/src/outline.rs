@@ -424,9 +424,10 @@ fn only_here(placement: &Placement) -> Json {
         ]))
     });
     let all: Vec<Json> = all.collect();
-    (!all.is_empty())
-        .then(|| Is::List(all).into())
-        .unwrap_or_else(|| Is::Nothing.into())
+    if all.is_empty() {
+        return Is::Nothing.into();
+    }
+    Is::List(all).into()
 }
 
 fn fixed<T: Field>(value: &Value<T>) -> Json {

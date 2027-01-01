@@ -16,7 +16,7 @@ use super::parent::{SetParent, set_parent};
 use super::placement::{self, take_out};
 use super::set::{find_ids, put_ids};
 use crate::about::define;
-use crate::envelope::Refusal;
+use crate::envelope::{Code, Refusal};
 use crate::names::Called;
 use crate::shape::OrNull;
 use crate::work::{Done, Work, at_the_end, between, tidy};
@@ -50,22 +50,6 @@ define! {
         film_t as "T": Option<Time>,
     }
 
-    /// Lets everything that is in this one stand in its scene by itself, where it is. What moves
-    /// as a whole goes on doing that: then something empty stays, and all of it goes along with
-    /// that. When it stands nowhere else, the entity and its scene are gone.
-    Command "placement.ungroup" => ungroup, Edit, Quick,
-        ["묶음 풀기", "Take apart"] when ["placement", "group"],
-    Ungroup {
-        /// What is taken apart.
-        placement: PlacementId,
-        /// The moment of the scene at which all stands as it did. Without one the beginning.
-        t: Option<Time>,
-        /// Instead of `t` the moment of the film, as the shot on screen shows it.
-        film_t as "T": Option<Time>,
-        /// The ids of all that is new come from this.
-        seed: SeedId = new,
-    }
-
     /// Lets something in this one be different only here. Everywhere else it stays as it is.
     Command "placement.setInside" => set_inside, Edit, Quick,
         ["이 하나만 다르게", "Change only this one"] when ["placement", "group"],
@@ -80,6 +64,22 @@ define! {
         /// What it is here. `null` makes it the same as everywhere.
         value: Option<Json> => ["false", "[0,1,0]", "null"],
         /// Its id comes from this.
+        seed: SeedId = new,
+    }
+
+    /// Lets everything that is in this one stand in its scene by itself, where it is. What moves
+    /// as a whole goes on doing that: then something empty stays, and all of it goes along with
+    /// that. When it stands nowhere else, the entity and its scene are gone.
+    Command "placement.ungroup" => ungroup, Edit, Quick,
+        ["묶음 풀기", "Take apart"] when ["placement", "group"],
+    Ungroup {
+        /// What is taken apart.
+        placement: PlacementId,
+        /// The moment of the scene at which all stands as it did. Without one the beginning.
+        t: Option<Time>,
+        /// Instead of `t` the moment of the film, as the shot on screen shows it.
+        film_t as "T": Option<Time>,
+        /// The ids of all that is new come from this.
         seed: SeedId = new,
     }
 }
@@ -119,7 +119,7 @@ fn group(work: &mut Work, args: GroupFrom) -> Done {
                 "{} is pinned",
                 work.project.call(Place::Placement(scene, *id))
             );
-            return Err(Refusal::bad(why).fix("placement.pin lets it go"));
+            return Err(pinned(why));
         }
     }
 
@@ -269,6 +269,10 @@ fn in_it(entity: &Entity) -> Done<SceneId> {
     }
 }
 
+fn pinned(why: String) -> Refusal {
+    Refusal::new(Code::Pinned, why).fix("it stays like that until somebody lets it go")
+}
+
 /// Whether nobody else has this scene: no other entity, no other placement and no shot.
 fn is_only(project: &Project, id: PlacementId, entity: EntityId, inside: SceneId) -> bool {
     let has = |one: &Entity| one.scenes().any(|(_, scene)| scene == inside);
@@ -291,9 +295,16 @@ fn ungroup(work: &mut Work, args: Ungroup) -> Done {
     let at = Place::Placement(scene, id);
     if is.pinned {
         let why = format!("{} is pinned", work.project.call(at));
-        return Err(Refusal::bad(why).fix("placement.pin lets it go"));
+        return Err(pinned(why));
     }
     let is_only = is_only(work.project, id, is.entity, inside);
+    // Of several each gets new ones, and then those in there stay as they are.
+    let mut inner = work.project.placements.iter().filter(|_| is_only);
+    if let Some((one, _)) = inner.find(|(_, (of, one))| *of == inside && one.pinned) {
+        let at = Place::Placement(inside, *one);
+        let why = format!("{} in it is pinned", work.project.call(at));
+        return Err(pinned(why));
+    }
     let stays = work.project.motions.contains_key(&(scene, id)) || !is.clock.is_usual();
 
     let base = &*work.project;

@@ -104,14 +104,14 @@ fn good(engine: &mut Engine, pictures: u32) {
 }
 
 /// Draws it as a whole and in parts of several sizes, with everything in `film`.
-fn nobody_sees_where_its_parts_meet(film: &str, pictures: u32) {
+fn nobody_sees_where_its_parts_meet(film: &str, pictures: u32, tiles: &[u32]) {
     let Some((mut engine, id)) = opened(film) else {
         return;
     };
     good(&mut engine, pictures);
     let (one, photo) = whole(&mut engine, id, usual(4096));
     assert_eq!(photo.parts(), [1, 1]);
-    for tile in [128, 200, 333] {
+    for tile in tiles.iter().copied() {
         let (other, photo) = whole(&mut engine, id, usual(tile));
         assert_eq!(
             photo.parts(),
@@ -126,22 +126,37 @@ fn nobody_sees_where_its_parts_meet(film: &str, pictures: u32) {
 
 #[test]
 fn nobody_sees_where_parts_meet() {
-    nobody_sees_where_its_parts_meet("", 1);
+    nobody_sees_where_its_parts_meet("", 1, &[128, 200, 333]);
 }
 
 #[test]
 fn nobody_sees_where_parts_out_of_focus_meet() {
-    nobody_sees_where_its_parts_meet(SOFT, 1);
+    nobody_sees_where_its_parts_meet(SOFT, 1, &[128, 200, 333]);
 }
 
 #[test]
 fn nobody_sees_where_parts_that_move_meet() {
-    nobody_sees_where_its_parts_meet(MOVES, 1);
+    nobody_sees_where_its_parts_meet(MOVES, 1, &[128, 200, 333]);
+}
+
+/// Each size by itself, because this takes longest of all on a slow computer.
+fn with_everything(tile: u32) {
+    nobody_sees_where_its_parts_meet(&format!("{SOFT}{MOVES}{FOG}"), 3, &[tile]);
+}
+
+#[test]
+fn nobody_sees_where_small_parts_with_everything_meet() {
+    with_everything(128);
 }
 
 #[test]
 fn nobody_sees_where_parts_with_everything_meet() {
-    nobody_sees_where_its_parts_meet(&format!("{SOFT}{MOVES}{FOG}"), 3);
+    with_everything(200);
+}
+
+#[test]
+fn nobody_sees_where_large_parts_with_everything_meet() {
+    with_everything(333);
 }
 
 /// So the tests above see when what is around a part is not enough.

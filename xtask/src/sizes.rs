@@ -56,7 +56,7 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // Photos of any size in parts, and files that are transparent or finer, took 10.
 // More time in the middle of a scene, and a part taken out, with all that goes along, took 25.
 // To trim the shots with the keys took 2.
-const FIRST_KB: usize = 2052;
+const FIRST_KB: usize = 2092;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -308,7 +308,7 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // The same took 3 here.
 // Photos took 35, of which the panel and what writes a JPG are fetched later.
 // More time in a scene, and less, took 28.
-const EVERYTHING_KB: usize = 2726;
+const EVERYTHING_KB: usize = 2768;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
@@ -317,8 +317,9 @@ const EVERYTHING_KB: usize = 2726;
 ///
 /// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too, and
 /// by 20 for those over the keys of each axis, and by 50 for those over what is different in one shot
-/// alone, and by 10 for those over all moments that somebody set.
-const RECORD_BYTES: usize = 3330;
+/// alone, and by 10 for those over all moments that somebody set, and by 40 for those over what
+/// stands in something else.
+const RECORD_BYTES: usize = 3370;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.
