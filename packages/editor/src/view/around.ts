@@ -7,12 +7,12 @@ import type { Spot } from "../move/plane.ts";
 export type Around = { eye: Eye; middle: Point; far: number };
 
 /**
- * What a hand does not go beyond: down to where the ground is below it, and away from the middle
- * of all that there is.
+ * What a hand does not go beyond: down to where the ground is below it, and so `far` away from the
+ * middle of all that there is. From `near` enough all of it is just in the picture.
  */
 export type Limits = {
   ground?: number | undefined;
-  all?: { middle: Point; far: number } | undefined;
+  all?: { middle: Point; near: number; far: number } | undefined;
 };
 
 /** What is nearer than 0.1 m cannot be seen, and neither can the ground when one is that low. */
@@ -72,6 +72,18 @@ const ahead = (p: Point, q: Eye["q"], far: number) =>
 /** How low it can go. Whoever is below that already is there on purpose. */
 const lowest = ({ p }: Eye, { ground = Number.NEGATIVE_INFINITY }: Limits) =>
   p[1] >= ground + NEAREST ? ground + NEAREST : Number.NEGATIVE_INFINITY;
+
+/**
+ * What somebody turns around who holds this. Around a place of the ground that is far behind
+ * everything a little turn would leave nothing in the picture, so then it is one on the way there.
+ */
+export function pivotOf({ p }: Eye, held: Point, { all }: Limits): Point {
+  if (!all) return held;
+  const way = held.map((x, i) => x - (p[i] ?? 0));
+  const most = Math.hypot(...p.map((x, i) => x - (all.middle[i] ?? 0))) + all.near;
+  const much = Math.min(most / Math.hypot(...way), 1);
+  return much < 1 ? (p.map((x, i) => x + much * (way[i] ?? 0)) as Point) : held;
+}
 
 /**
  * After the hand went so many points of the screen to the right and down. It goes around `held`,
@@ -151,10 +163,26 @@ export function slid(
 /** From so far away all is seen that is in a plan of this width, in the same direction. */
 export const farFrom = (across: number, { right }: Sight) => across / (2 * Math.hypot(...right));
 
-/** So that all of that is in the picture. What is nearer than its middle is larger. */
-export function fitted({ eye }: Around, middle: Point, far: number): Around {
+/**
+ * So that all of that is in the picture. What is nearer than its middle is larger. It is seen in
+ * the same direction, or from a little above when that would be from below the ground.
+ */
+export function fitted(
+  { eye }: Around,
+  middle: Point,
+  far: number,
+  { ground = Number.NEGATIVE_INFINITY }: Limits = {},
+): Around {
   const back = far * 1.2 + NEAREST;
-  return { eye: { ...eye, p: ahead(middle, eye.q, -back) }, middle, far: back };
+  const from = (q: Eye["q"]) => ({
+    eye: { ...eye, q, p: ahead(middle, q, -back) },
+    middle,
+    far: back,
+  });
+  const is = from(eye.q);
+  if (is.eye.p[1] >= ground + NEAREST) return is;
+  const [down = 0] = defaults.value.editor.start.turn;
+  return from(turnOf([down, anglesOf(eye.q)[1], 0]));
 }
 
 let begun: { of: Defaults["editor"]["start"]; eye: Eye } | undefined;

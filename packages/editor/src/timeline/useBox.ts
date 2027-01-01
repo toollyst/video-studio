@@ -7,10 +7,14 @@ type Box = { left: number; top: number; right: number; bottom: number };
 const NEAR = 4;
 
 /**
- * Draws a box where there is nothing to take, and with Shift also over bars. `done` hears of it when the hand lets go, with how
- * wide its place is and whether what is in it comes to what is chosen already.
+ * Draws a box where there is nothing to take, and with Shift also over bars. `done` hears of it
+ * when the hand lets go, with how wide its place is and whether what is in it comes to what is
+ * chosen already. `empty` is what else in the place is nothing to take.
  */
-export function useBox(done: (box: Box & { width: number }, more: boolean) => void) {
+export function useBox(
+  done: (box: Box & { width: number }, more: boolean) => void,
+  empty = ":not(*)",
+) {
   const from = useRef<{ x: number; y: number }>(undefined);
   const [box, setBox] = useState<Box>();
   const end = () => {
@@ -26,8 +30,10 @@ export function useBox(done: (box: Box & { width: number }, more: boolean) => vo
     },
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       const is = event.target as Element;
-      const isEmpty = is === event.currentTarget || is.parentElement === event.currentTarget;
-      const isOver = event.shiftKey && is.matches("[data-bar]");
+      const isIn = [is, is.parentElement].includes(event.currentTarget);
+      const isEmpty = isIn || is.matches(`${empty}, :is(${empty}) > :not([data-key])`);
+      // With Alt too it is the bar that goes, and meets nothing.
+      const isOver = event.shiftKey && !event.altKey && is.matches("[data-bar]");
       if (event.button !== 0 || !(isEmpty || isOver)) return;
       event.currentTarget.setPointerCapture(event.pointerId);
       from.current = { x: event.clientX, y: event.clientY };

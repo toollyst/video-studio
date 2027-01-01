@@ -873,7 +873,8 @@ impl ScenePass {
             self.lit = around.unwrap_or((lit.around, 0.0));
             let ([r, g, b], turn) = self.lit;
             let turn = turn.to_radians();
-            let turn = [cos(turn) as f32, sin(turn) as f32, 0.0, 0.0];
+            let point = [size.width, size.height].map(|side| 2.0 / side as f32);
+            let turn = [cos(turn) as f32, sin(turn) as f32, point[0], point[1]];
             let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
             let [right, up, back] = axes.map(|[x, y, z]| [x as f32, y as f32, z as f32, 0.0]);

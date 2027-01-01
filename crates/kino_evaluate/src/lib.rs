@@ -66,7 +66,7 @@ pub use scene::{
 };
 pub use seen::hit::{Foot, Ground, Hit, Ray, boxes, side_of};
 pub use seen::landing::{Landing, LetGo};
-pub use seen::plan::{DOWN, Marks, Named, Unseen, above, above_these, unseen};
+pub use seen::plan::{DOWN, Marks, Named, Unseen, above, above_seen, above_these, unseen};
 pub use seen::snap::{Met, SnapTo, Snapped};
 pub use seen::step::{Step, StepTo};
 pub use sky::{

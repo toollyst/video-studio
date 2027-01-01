@@ -303,6 +303,9 @@ define! {
     PlanOf {
         /// The scene.
         scene: SceneId => ["\"sc_…\""],
+        /// Whether only what can be in a picture counts, and no camera and no light. Without it
+        /// they do.
+        seen: Option<bool>,
         /// These things as they are at `t`. Without them everything, at any time.
         placements: Option<Vec<PlacementId>>,
         /// The moment of the scene. Without it the first one.

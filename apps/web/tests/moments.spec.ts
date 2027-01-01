@@ -30,9 +30,9 @@ async function hold(page: Page, what: ReturnType<typeof row>, by: number, at = 0
   const [x, y] = [box.x + box.width * at, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  // It begins after four pixels, and counts from there.
+  // It begins after four pixels.
   await page.mouse.move(x + 5 * Math.sign(by), y);
-  await page.mouse.move(x + by + 4 * Math.sign(by), y, { steps: 5 });
+  await page.mouse.move(x + by, y, { steps: 5 });
 }
 async function letGo(page: Page) {
   await page.mouse.up();
@@ -130,6 +130,56 @@ test("a hand meets what is near, unless somebody does not want that", async ({ p
   const [, free = 0, last = 0] = await times(page);
   expect(Math.abs(free - 2.3)).toBeLessThan(0.02);
   expect(last - free).toBeCloseTo(2, 6);
+  await undo(page).click();
+  await expect.poll(() => times(page)).toEqual([0, 2, 4]);
+
+  // They can be held down on a bar before it is taken too. That is no box.
+  await page.keyboard.down("Alt");
+  await page.keyboard.down("Shift");
+  await hold(page, row(page).locator("[data-bar]"), wide * 0.3 + 0.4, 0.2);
+  await expect(page.locator("[data-box]")).toHaveCount(0);
+  await letGo(page);
+  await page.keyboard.up("Shift");
+  await page.keyboard.up("Alt");
+  await expect.poll(async () => (await times(page))[0]).not.toBe(0);
+  const [first = 0, then = 0] = await times(page);
+  expect(Math.abs(first - 0.3)).toBeLessThan(0.02);
+  expect(then - first).toBeCloseTo(2, 6);
+});
+
+test("a box that begins at the lower edge takes what the hand drew over", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page);
+  const args = { placements: [BOX], times: 2, by: [0, 0, 1], seed: `sd_${"9".padStart(26, "0")}` };
+  await call(page, "placement.duplicate", args);
+  const rows = page.locator("li[data-moves]");
+  await expect(rows).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("li[data-moves][data-chosen]")).toHaveCount(0);
+  // The last row stands right at the lower edge of what scrolls.
+  const shown = () =>
+    rows.last().evaluate((last) => {
+      last.scrollIntoView({ block: "end" });
+      let of = last.parentElement;
+      while (of && of.scrollHeight <= of.clientHeight + 1) of = of.parentElement;
+      return of?.scrollTop ?? 0;
+    });
+  const before = await shown();
+  const [first, last] = [await rows.first().boundingBox(), await rows.last().boundingBox()];
+  if (!first || !last) throw new Error("no rows");
+  const x = last.x + last.width * 0.3;
+  await page.keyboard.down("Shift");
+  await page.mouse.move(x, last.y + last.height - 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 80, first.y + 3, { steps: 12 });
+  await page.waitForTimeout(300);
+  expect((await rows.last().boundingBox())?.y).toBe(last.y);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await expect(page.locator("li[data-moves][data-chosen]")).toHaveCount(3);
+  expect(await shown()).toBe(before);
+  // Nothing of the page is marked by that.
+  expect(await page.evaluate(() => `${getSelection()}`)).toBe("");
 });
 
 test("how long it stays is pulled out of its mark", async ({ page }, info) => {

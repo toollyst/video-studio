@@ -49,7 +49,7 @@ async function drag(page: Page, name: string, seconds: number) {
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 5 * Math.sign(by), y);
-  await page.mouse.move(x + by + 4 * Math.sign(by), y, { steps: 5 });
+  await page.mouse.move(x + by, y, { steps: 5 });
   await page.mouse.up();
 }
 

@@ -9,6 +9,7 @@ use kino_evaluate::{
 use kino_math::{AxisOrder, Time};
 
 use super::entity::check_value;
+use super::expose::keeps_no_more;
 use super::facing::says_nothing_but;
 use super::motion::{BRIEF, New, Spot, When, add_layer, no_use, widen};
 use super::placement::{POSITION, not_fixed};
@@ -509,8 +510,11 @@ pub fn keep_value(work: &mut Work, id: PlacementId, field: &str, when: &When, id
 }
 
 fn set_value_key(work: &mut Work, args: SetValueKey) -> Done {
-    let row = Row::of(work, args.of, args.field, args.into)?;
+    let mut row = Row::of(work, args.of, args.field.clone(), args.into)?;
     no_path(work, &row)?;
+    if row.keys.is_empty() && keeps_no_more(work, row.id, &row.field, [args.t, args.film_t])? {
+        row = Row::of(work, args.of, args.field, args.into)?;
+    }
     let when = When::own(work, row.id, args.t, args.film_t)?;
     if let Some(v) = &args.v {
         row.check(v)?;

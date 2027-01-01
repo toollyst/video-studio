@@ -2,7 +2,7 @@ use kino_document::{
     Along, Change, Early, Facing, Field, Is, Json, Layer, LayerId, LookAt, Motion, Place,
     PlacementId, Point, Project, SceneId, Step, TakeId, TurnAxes, Value, range,
 };
-use kino_evaluate::{Looks, end_of, moments_of, that_count, whereabouts};
+use kino_evaluate::{Looks, end_of, looks_from, moments_of, that_count, whereabouts};
 use kino_math::Time;
 
 use super::early::{self, looked_along};
@@ -191,7 +191,16 @@ fn says_early(work: &Work, args: &SetFacing) -> Done<Option<(Spot, Option<Early>
     let path = path.and_then(|(motion, spot)| looked_along(motion, spot));
     let none =
         || Refusal::bad("it has no path that could begin").fix("motion.setPointAt makes one");
-    Ok(Some((path.ok_or_else(none)?, early)))
+    let path = path.ok_or_else(none)?;
+    let its = motion.and_then(|motion| path.is(motion)?.position.as_ref()?.path.as_ref());
+    let starts = its.and_then(|path| looks_from(&work.project.settings.calc, path));
+    if let (Some(Early::At(t)), Some([.., starts])) = (&early, starts)
+        && *t >= starts
+    {
+        let why = "its path has begun by then, so it looks where that goes already";
+        return Err(Refusal::bad(why).fix("say a moment before that"));
+    }
+    Ok(Some((path, early)))
 }
 
 /// Whether a record has no other fields than these. What is as usual is not written.

@@ -73,6 +73,39 @@ test("whoever looks around sees it as bright as the shot", async ({ page }, info
   expect(Math.abs(free / dark - 1)).toBeLessThan(0.1);
 });
 
+test("all of a scene is seen from above its ground, and as large as it can be", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await press(page, "New: 3D");
+  await expect(page.getByRole("tree", { name: "In this scene" })).toContainText("Floor");
+  await press(page, "Shoot");
+  const { scenes } = JSON.parse(await call(page, "project.outline"));
+  const id = (kind: string) => `${kind}_${"7".padStart(26, "0")}`;
+  const body = { shape: "box", params: { size: [1, 1, 1] } };
+  await call(page, "entity.create", { id: id("en"), name: "Small", kind: "shape", body });
+  const there = { id: id("pl"), scene: scenes[0].id, entity: id("en"), p: [0, 0.5, 0] };
+  await call(page, "placement.drop", there);
+  await film(page);
+  const { at, drag, height } = await place(page);
+  await page.mouse.move(...at(0.5, 0.5));
+  await page.mouse.wheel(0, 40);
+  await expect(page.getByText("Free view")).toBeVisible();
+  await press(page, "See all");
+  // A box of one metre is seen from some metres away, wherever the camera and the sun are.
+  const [x = 0, y = 0, z = 0] = await eye(page);
+  expect(Math.hypot(x, y - 0.5, z)).toBeLessThan(5);
+
+  // Whoever is low and looks up would see it from below the ground.
+  await drag("right", [0, -height * 0.45]);
+  await expect(page.getByText("Free view")).toBeVisible();
+  await page.keyboard.down("Shift");
+  await drag("right", [0, -height * 0.2]);
+  await page.keyboard.up("Shift");
+  await press(page, "See all");
+  expect((await eye(page))[1]).toBeGreaterThan(0.5);
+});
+
 test("a hand stays above the ground, moves along, and finds the way back", async ({ page }) => {
   await page.goto("/");
   await press(page, "New: 3D");

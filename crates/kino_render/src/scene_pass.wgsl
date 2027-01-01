@@ -20,7 +20,8 @@ struct kino_Input {
     right: vec4f,
     up: vec4f,
     back: vec4f,
-    // The cosine and the sine of how far to the right the light from all around is turned.
+    // The cosine and the sine of how far to the right the light from all around is turned. And
+    // how much of half the picture a point of it is.
     around_turn: vec4f,
     // By how much this picture lies beside where it should, in halves of a picture, and by how
     // much the samples of shadows are turned. Several of the same moment are other ones.
@@ -616,9 +617,15 @@ fn kino_colored(in: kino_Corner, front: bool, is_there: Surface) -> vec4f {
     let again = (once + 2.7552 * color + 0.6903) * kino_open;
     kino_open_matte = clamp(again, vec3f(kino_open), vec3f(1.0));
     kino_here = in.here;
+    // The way to the camera comes from where the point is in the picture. What is drawn of a place
+    // can lie a little beside it, above all on a ground without end when a processor draws, and a
+    // light in it would swing from side to side.
+    let half = in.position.xy * kino_input.around_turn.zw;
+    let at = vec2f(half.x - 1.0, 1.0 - half.y);
+    let toward = vec3f((kino_input.moved.xy - at) / kino_input.lens.xy, 1.0);
     let ready = kino_ready(
         s, select(-normal, normal, front != is_behind),
-        normalize(select(-in.here, vec3f(0.0, 0.0, 1.0), is_flat)),
+        normalize(select(toward, vec3f(0.0, 0.0, 1.0), is_flat)),
         select(kino_input.around.rgb, vec3f(1.0), kino_has_fog),
         in.position.xy,
     );

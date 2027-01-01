@@ -154,8 +154,9 @@ export function Line(props: LineProps) {
       style={{ top }}
       {...hand}
       onPointerDown={(event) => {
-        // With Shift a box is drawn over it.
-        if (event.shiftKey || !(event.target as Element).matches("[data-bar]")) return;
+        // With Shift a box is drawn over it, and with Alt too it goes without meeting anything.
+        if ((event.shiftKey && !event.altKey) || !(event.target as Element).matches("[data-bar]"))
+          return;
         from.current = { x: event.clientX, more: isMore(event) };
         hand.onPointerDown(event);
       }}

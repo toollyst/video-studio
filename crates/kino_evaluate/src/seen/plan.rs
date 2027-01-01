@@ -30,17 +30,40 @@ pub const DOWN: [f64; 4] = [
 ];
 
 /// A plan of everything in `scene`, wherever it is seen while that goes on, and of the points of
-/// its paths. It does not depend on the time, so it stands still while a film plays. `q` says from where, and the picture is as wide as
-/// `aspect` times its height.
+/// its paths. It does not depend on the time, so it stands still while a film plays. `q` says from
+/// where, and the picture is as wide as `aspect` times its height.
 #[must_use]
 pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], aspect: f64) -> View {
+    all_above(kept, project, (scene, false), q, aspect)
+}
+
+/// The same of all that can be in a picture, so without the cameras and the lights.
+#[must_use]
+pub fn above_seen(
+    kept: &mut Kept,
+    project: &Project,
+    scene: SceneId,
+    q: [f64; 4],
+    aspect: f64,
+) -> View {
+    all_above(kept, project, (scene, true), q, aspect)
+}
+
+fn all_above(
+    kept: &mut Kept,
+    project: &Project,
+    (scene, seen): (SceneId, bool),
+    q: [f64; 4],
+    aspect: f64,
+) -> View {
     let mut places: Vec<[f64; 3]> = Vec::new();
     // Mountains far away would make dots of all the others, unless there is nothing else.
     let mut here = project
         .placements
         .iter()
         .filter(|(_, (at, _))| *at == scene);
-    let some = here.any(|(id, _)| !is_back(project, *id));
+    let counts = |id: PlacementId| !is_back(project, id) && !(seen && is_unseen(project, id));
+    let some = here.any(|(id, _)| counts(*id));
     let all = project.placements.values();
     let along = all.filter(|(at, is)| *at == scene && is.parent.is_some());
     // All at once, because everything in a long chain needs all that is before it.
@@ -48,7 +71,7 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
     let beginning = |stills| Standing::with(kept, project, scene, stills, Time::default());
     let standing = stills.as_deref().map(beginning);
     for (id, (at, placement)) in &project.placements {
-        if *at != scene || (some && is_back(project, *id)) {
+        if *at != scene || (some && !counts(*id)) {
             continue;
         }
         let within = standing.as_ref().map(|all| all.along(placement));
@@ -74,8 +97,19 @@ pub fn above(kept: &mut Kept, project: &Project, scene: SceneId, q: [f64; 4], as
             }
         }
     }
+    let before = places.len();
     kept.unlit(|kept| all_the_time(kept, project, scene, &mut places));
-    all_of_these(&places, q, aspect, 10.0)
+    // What can be seen is as large as it is. What has no shape is somewhere too.
+    let has_shape = places.len() > before;
+    let least = if seen && has_shape { 0.01 } else { 10.0 };
+    all_of_these(&places, q, aspect, least)
+}
+
+/// Whether there is nothing of it in any picture.
+fn is_unseen(project: &Project, id: PlacementId) -> bool {
+    let one = project.placements.get(&id);
+    let entity = one.and_then(|(_, one)| project.entities.get(&one.entity));
+    entity.is_some_and(has_no_size)
 }
 
 /// Whether it belongs to what is behind everything.
@@ -413,6 +447,8 @@ impl SceneMoment {
                 put(one, is_chosen(&placement));
             }
         }
+        // What is made of several parts has one name, in the middle of all of them that are seen.
+        let mut all: Vec<Option<[[f64; 3]; 2]>> = vec![None; self.numbers.len()];
         for thing in self.moment.all().filter(|thing| thing.seen) {
             let ends = bounds_of(thing, self.shape(thing.mesh)).map(|end| end.map(f64::from));
             // The corner that is seen last when it is cut.
@@ -420,13 +456,22 @@ impl SceneMoment {
             if !flat.shows(last) {
                 continue;
             }
+            let whole = &mut all[thing.number as usize];
+            let [from, to] = whole.unwrap_or(ends);
+            *whole = Some([
+                [0, 1, 2].map(|i| from[i].min(ends[0][i])),
+                [0, 1, 2].map(|i| to[i].max(ends[1][i])),
+            ]);
+        }
+        for (number, ends) in all.into_iter().enumerate() {
+            let Some(ends) = ends else { continue };
             let far = [0, 1, 2].map(|i| ends[1][i] - ends[0][i]);
             let one = Named {
-                placement: self.numbers[thing.number as usize],
+                placement: self.numbers[number],
                 p: [0, 1, 2].map(|i| ends[0][i] + far[i] / 2.0),
                 dot: dot(far, far) < tiny * tiny,
             };
-            put(one, chosen.binary_search(&thing.number).is_ok());
+            put(one, chosen.binary_search(&(number as u32)).is_ok());
         }
         let mut names: Vec<_> = parts.into_iter().flatten().collect();
         kino_math::sort_by(&mut names, |(a, one), (b, two)| {

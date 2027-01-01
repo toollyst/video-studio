@@ -278,6 +278,16 @@ fn somebody_says_from_when_on() {
         let refused = moving.does(&format!("setFacing {args}")).unwrap_err();
         assert_eq!(refused.code, Code::BadValue, "{args} {refused:?}");
     }
+    // It goes by then, so nothing would be another way.
+    let late = format!(
+        r#"setFacing "kind":"along","early":"here","t":{}"#,
+        4 * SECOND
+    );
+    let refused = moving.does(&late).unwrap_err();
+    assert!(
+        refused.say.contains("looks where that goes already"),
+        "{refused:?}"
+    );
     moving.put(&[]);
     let refused = moving.does(r#"setFacing "kind":"along","early":"always""#);
     assert!(refused.unwrap_err().say.contains("no path"));

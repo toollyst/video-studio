@@ -321,7 +321,11 @@ export function Editor() {
   const [settings, settled] = [outline?.films[format], frames[format]];
   const counted = settled && "shots" in settled ? settled : undefined;
   const filmNow = settings?.id ?? "";
-  if (outline && filmNow !== filmChosen) setFilmChosen(filmNow);
+  if (outline && filmNow !== filmChosen) {
+    setFilmChosen(filmNow);
+    // It was only seen because that film had nothing yet, and that is gone.
+    if (show.instead !== undefined && show.instead === filmChosen) setShow(THE_FILM);
+  }
   // Nobody sees what is chosen in another film, so nothing must happen to it.
   const elsewhere = (id = "") => (byId(outline?.shots ?? [], id)?.film ?? filmNow) !== filmNow;
   if (all.some(elsewhere)) setAll(all.filter((id) => !elsewhere(id)));
@@ -574,7 +578,7 @@ export function Editor() {
     stop();
     setFilmChosen(id);
     if (hasFrames(filmAt(id))) lookAt(THE_FILM);
-    else if (filmId && inView) enterScene(inView, shot?.camera ?? "");
+    else if (filmId && inView) enterScene(inView, shot?.camera ?? "", id);
   }
 
   /** Shows what somebody chose: a film, or a scene through one of its cameras. */
@@ -588,9 +592,9 @@ export function Editor() {
   const inScene = (time: Time): Time =>
     "t" in look ? { ...time, seconds: look.t / FLICKS_PER_SECOND } : time;
 
-  function enterScene(scene: string, camera: string) {
+  function enterScene(scene: string, camera: string, instead?: string) {
     stop();
-    setShow({ show: scene, camera });
+    setShow({ show: scene, camera, ...(instead && { instead }) });
     setTime(inScene);
   }
 
@@ -606,12 +610,14 @@ export function Editor() {
     const [width, height] = shapeOf(settings?.size);
     const t = "t" in look ? look.t : at;
     const shot = "shot" in look ? look.shot : undefined;
-    const some = isAll ? {} : { t, shot, placements };
+    const some = isAll ? { seen: true } : { t, shot, placements };
     const ask = { scene: inView, ...some, q: sight.q, aspect: width / height };
     const said = await engine.ask("view.plan", ask);
     if ("refused" in said) return said;
     const { p, across } = said;
-    if (across !== null) lookAround((from) => fitted(from, p, farFrom(across, sight)));
+    if (across !== null) {
+      lookAround((from, limits) => fitted(from, p, farFrom(across, sight), limits));
+    }
   }
 
   /** With `through` it can go through the ground. */
@@ -1550,6 +1556,15 @@ export function Editor() {
       const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
       if (isKept) setPressed((all) => [...all, { name, given }]);
       return;
+    }
+    if (begins) {
+      // It is about to play by itself, and the button still says "Play".
+      if (name === "play.toggle") return;
+      if (/^play\.(stop|shuttle|seek|step|to)/.test(name)) {
+        setBegins(false);
+        // It can have been told to just now.
+        stop();
+      }
     }
     const no = why(name, facts.value, given);
     // What is on its way can be taken back too, and only the engine knows about that.

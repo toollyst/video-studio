@@ -151,6 +151,39 @@ fn set_exposure(work: &mut Work, args: SetExposure) -> Done {
     set_body(work, SetBody { entity, part, body })
 }
 
+/// A filter that changes with time is not the one that keeps the picture as bright. So a camera
+/// that does that stops it, with the filter that it has at this moment.
+pub fn keeps_no_more(
+    work: &mut Work,
+    camera: PlacementId,
+    field: &str,
+    [t, film_t]: [Option<Time>; 2],
+) -> Done<bool> {
+    let keeps = its_camera(work, camera).is_ok_and(|(part, is)| {
+        is.exposure.keep && field == format!("{}.exposure.filter", way_to_body(part))
+    });
+    if keeps {
+        let args = SetExposure {
+            camera,
+            aperture: None,
+            shutter: None,
+            iso: None,
+            filter: None,
+            brighter: None,
+            motion_blur: None,
+            opens: None,
+            keep: Some(false),
+            t,
+            film_t,
+            into: None,
+            take: None,
+            layer: None,
+        };
+        set_exposure(work, args)?;
+    }
+    Ok(keeps)
+}
+
 fn set_scene_exposure(work: &mut Work, args: SetSceneExposure) -> Done {
     work.scene(args.scene)?;
     args.ev.map_or(Ok(()), |is| within(range::ev(is)))?;

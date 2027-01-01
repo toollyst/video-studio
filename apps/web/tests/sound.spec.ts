@@ -90,8 +90,7 @@ async function drag(page: Page, what: Locator, seconds: number, before?: () => P
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  // A hand goes 4 pixels before it counts.
-  const by = (seconds / 4) * line.width + Math.sign(seconds) * 4;
+  const by = (seconds / 4) * line.width;
   await page.mouse.move(x + by, y, { steps: 5 });
   await before?.();
   await page.mouse.up();

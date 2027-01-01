@@ -3337,6 +3337,7 @@ export const TABLE = [
     title: { ko: "평면도에 모두 담기", en: "A plan of everything" },
     args: [
       { name: "scene", is: "sc_…", needed: true },
+      { name: "seen", is: "true or false", needed: false },
       { name: "placements", is: "a list, each pl_…", needed: false },
       { name: "t", is: "a time in flicks", needed: false },
       { name: "shot", is: "sh_…", needed: false },

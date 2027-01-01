@@ -17,7 +17,7 @@ import { Focus } from "./Focus.tsx";
 import { Follow } from "./Follow.tsx";
 import { Layers } from "./Layers.tsx";
 import { Lens } from "./Lens.tsx";
-import { Numbers } from "./Numbers.tsx";
+import { brief, KMH, Numbers } from "./Numbers.tsx";
 import { type Now as Moment, OverTime, useOverTime } from "./OverTime.tsx";
 import { Parts } from "./Parts.tsx";
 import { Points } from "./Points.tsx";
@@ -152,6 +152,7 @@ export function Values(props: ValuesProps) {
           <Numbers
             as="speed"
             labels={["Usual speed"]}
+            show={(speed) => brief(speed * KMH, 3)}
             values={[entity.speed]}
             min={0}
             does="entity.setCruise"

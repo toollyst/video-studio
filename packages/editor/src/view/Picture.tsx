@@ -17,7 +17,16 @@ import type { Met } from "../move/snap.ts";
 import { placementName } from "../names.ts";
 import type { Marks as MarksOf } from "../plan/Marks.tsx";
 import type { Planned } from "../plan/usePlan.ts";
-import { type Around, aheadOf, type Limits, nearer, placeAt, slid, turned } from "./around.ts";
+import {
+  type Around,
+  aheadOf,
+  type Limits,
+  nearer,
+  pivotOf,
+  placeAt,
+  slid,
+  turned,
+} from "./around.ts";
 import type { useBelow } from "./below.ts";
 import { Canvas, shapeOf } from "./Canvas.tsx";
 import { Overlay } from "./Overlay.tsx";
@@ -129,6 +138,8 @@ type Hand = {
   gone: Spot;
   /** What it holds while it looks around, when something is there. */
   held?: Point | undefined;
+  /** What it turns around then. */
+  pivot?: Point;
   up: boolean;
   /** Whether nothing comes from it any more. */
   over: boolean;
@@ -181,8 +192,11 @@ export function Picture(props: Props) {
       const { held, keys } = is;
       if (!isPlan) {
         lookAround((at, limits) => {
-          if (is.button === RIGHT && !keys.whole)
-            return turned(at, right, down, held ?? at.middle, limits);
+          if (is.button === RIGHT && !keys.whole) {
+            // It stays the same one until the hand lets go.
+            if (held) is.pivot ??= pivotOf(at.eye, held, limits);
+            return turned(at, right, down, is.pivot ?? at.middle, limits);
+          }
           const deep = held && aheadOf(at.eye, held);
           return sight ? slid(at, sight, [from, spot], deep, limits) : at;
         }, keys.alone);
