@@ -138,7 +138,8 @@ test.describe("The camera itself", () => {
       if (kind === "new") {
         if (name.startsWith("around")) known(233);
         picture.isNotBlack(is, was);
-        picture.hasContent(is, 1);
+        // How far away a camera can go has no end, so the scene is a point in the sky then.
+        if (name !== "away") picture.hasContent(is, 1);
       } else await isAboveTheGround(look, kind, issue);
     });
 });
