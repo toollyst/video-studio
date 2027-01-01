@@ -1522,12 +1522,16 @@ export type Args = {
     name?: string | null | undefined;
     /** The moment of the film at which it is from now on. */
     t?: number | null | undefined;
+    /** Of which film `t` is a moment. Without it of the one in which the marker was made. */
+    film?: string | null | undefined;
     /** What it goes along with from now on. */
     to?: "film" | "shot" | "scene" | "marker" | null | undefined;
     /** Which shot, scene or marker that is. Without it the shot, or the scene, that is seen then. */
     of?: string | null | undefined;
     /** Instead of `t` how long after the beginning of that it is. */
     at?: number | null | undefined;
+    /** Whether it goes as far as what goes along with it can when something is in the way, instead of not at all. */
+    nearest?: boolean | null | undefined;
     /** Its color, or `null` for the usual one. */
     color?: unknown | null | undefined;
     /** What somebody has to say about it. */

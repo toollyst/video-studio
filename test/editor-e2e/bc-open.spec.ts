@@ -131,7 +131,7 @@ test.describe("Open errors", () => {
     await editor.type("x", "3");
     await editor.type("x", "1+1");
     expect(await editor.shown("x"), "the control: another number").toBe("2");
-    known(252);
+    // #252, repaired
     await editor.type("x", "1+1");
     expect(await editor.shown("x")).toBe("2");
   });
@@ -148,7 +148,7 @@ test.describe("Open errors", () => {
     await editor.pressCamera(2);
     await editor.enter("shoot");
     page.setDefaultTimeout(5000);
-    known(253);
+    // #253, repaired
     await editor.press("Back to the film");
   });
 });

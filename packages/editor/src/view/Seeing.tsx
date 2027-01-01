@@ -26,14 +26,15 @@ export function Seeing({ outline, seen, shot, number, preview, free }: Props) {
     if (film && shot && preview) {
       return (
         <>
-          <strong>Preview of {name(preview)}</strong>
-          {` · shot ${number} is taken with ${name(shot.camera)} `}
+          {/* First, because the small picture can lie over the end of this line. */}
           <Do name="shot.setCamera" given={{ shot: shot.id, camera: preview }}>
             Use it in this shot
           </Do>{" "}
           <Do name="view.camera" given={{ id: "" }}>
             Back to the film
-          </Do>
+          </Do>{" "}
+          <strong>Preview of {name(preview)}</strong>
+          {` · shot ${number} is taken with ${name(shot.camera)}`}
         </>
       );
     }

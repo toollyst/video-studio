@@ -99,7 +99,7 @@ test("looking through cameras changes nothing, and what plays is always the film
       const [first, second] = all();
       const other = says().includes("Camera A") ? second : first;
       other?.click();
-      if (!(await until(() => says().startsWith("Preview")))) wrong++;
+      if (!(await until(() => says().includes("Preview of")))) wrong++;
       play()?.click();
       if (!(await until(() => says().startsWith("Film") && play()?.textContent !== "Play")))
         wrong++;
@@ -117,7 +117,7 @@ test("looking through cameras changes nothing, and what plays is always the film
     await expect(line(page)).toHaveText(/^Film/);
     const other = (await line(page).textContent())?.includes("Camera A") ? B : A;
     await camera(page, other).click();
-    await expect(line(page), `${n}`).toHaveText(/^Preview/);
+    await expect(line(page), `${n}`).toHaveText(/Preview of/);
   }
   await expect(history(page)).toHaveCount(steps);
 });

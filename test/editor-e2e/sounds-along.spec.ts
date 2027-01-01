@@ -1,6 +1,6 @@
 // A sound goes along with the film, a shot, a moment of a scene or a marker. Whatever happens to the
 // shots, it is heard at its picture, and the right part of it. bc-markers.spec.ts has the first steps.
-import { expect, known, onlyInNew, test } from "./bc-app.ts";
+import { expect, onlyInNew, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 import { hear } from "./bc-files.ts";
 import { closely, partsIn, stairs } from "./sounds-along-files.ts";
@@ -136,7 +136,7 @@ test.describe("A sound stays at its picture", () => {
     await editor.change(2, "speed", "-100");
     const scene = hear(await editor.listen());
     expect(scene.loud(4.1, 4.15), "with the scene, when its picture came").toBeGreaterThan(0.02);
-    known(261);
+    // #261, repaired
     expect(scene.loud(2, 2.05), "with the scene, at its beginning").toBeLessThan(0.001);
   });
 });
@@ -274,7 +274,6 @@ test.describe("What a sound goes along with is chosen", () => {
       await editor.goToFrame(24);
       // It is listed with those that are not in the film.
       if (!(await editor.isPressed("stairs"))) await editor.press("stairs");
-      if (to === "shot") known(260);
       await editor.pick("Goes along with", WITH[to]);
       expect(await heard(editor), WITH[to]).toBe(film(28, [4]));
       await editor.undo();

@@ -40,6 +40,7 @@ async function toFrame(page: Page, n: number) {
 }
 /** Takes something so many seconds of the film to the side. */
 async function drag(page: Page, name: string, seconds: number) {
+  await flag(page, name).scrollIntoViewIfNeeded();
   const [box, all] = [
     await flag(page, name).boundingBox(),
     await page.locator(".flags").first().boundingBox(),
@@ -104,7 +105,9 @@ test("a moment gets a name, is taken elsewhere, and goes along with its shot", a
   await expect(panel(page)).toContainText("Lost its place");
   await expect(flag(page, "Boom")).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Boom" }).click();
-  await list(page, "Goes along with").selectOption("film");
+  // The list says none of them, so that the one from before can be chosen again.
+  await expect(list(page, "Goes along with")).toHaveValue("gone");
+  await list(page, "Goes along with").selectOption("shot");
   await expect(panel(page)).not.toContainText("Lost its place");
 
   await panel(page).getByRole("button", { name: "Boom" }).click();
@@ -127,6 +130,11 @@ test("a point goes along with a marker of its scene", async ({ page }, info) => 
   await page.screenshot({ path: info.outputPath("goes.png") });
   await drag(page, "Marker 1", -0.75);
   await expect.poll(() => times(page)).toEqual([0, 1.25, 4]);
+  await undo(page);
+  await expect.poll(() => times(page)).toEqual([0, 2, 4]);
+  // As far as the next point lets it, and not to where the hand was heard last.
+  await drag(page, "Marker 1", -2.1);
+  await expect.poll(async () => (await times(page))[1]).toBeLessThan(0.01);
   await undo(page);
   await expect.poll(() => times(page)).toEqual([0, 2, 4]);
 

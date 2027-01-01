@@ -40,8 +40,7 @@ test.describe("While another project opens", () => {
       for (let t = 0; t < 20 && (await u.shotCount()) !== 2; t++) await page.waitForTimeout(250);
       count = await u.shotCount();
     }
-    // This goes when the issue is closed.
-    if (count !== 2) known(254);
+    // #254, repaired
     expect(count, "beside a film that plays").toBe(2);
   });
 
@@ -57,8 +56,7 @@ test.describe("While another project opens", () => {
         // Nothing says that no other one comes any more.
         await page.waitForTimeout(4000);
         const is = await u.projectName();
-        // It goes wrong about once in seven times. This goes when the issue is closed.
-        if (first !== "Open the example" && !name.test(is)) known(255);
+        // #255, repaired
         expect(is, `try ${i + 1}`).toMatch(name);
         expect(await u.says()).toBe("");
       }
@@ -86,7 +84,7 @@ test.describe("While another project opens", () => {
     const tops = seen.map(({ top }) => top).filter((top, i, all) => top !== all[i - 1]);
     expect(tops.at(-1)).toMatch(NEW);
     expect(tops.slice(0, -1).join(), "nothing but the old one and that it opens").not.toMatch(NEW);
-    known(256);
+    // #256, repaired
     expect(
       seen.filter(({ noScene }) => noScene),
       'it says "No scene here"',

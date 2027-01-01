@@ -49,6 +49,31 @@ pub fn plane(size: [f32; 2]) -> Mesh {
     Model::plane(size).draw(0).mesh
 }
 
+/// The same made of so many cells from left to right and from back to front.
+#[must_use]
+pub fn plane_of(size: [f32; 2], [across, down]: [u32; 2]) -> Mesh {
+    let mut mesh = Mesh::default();
+    for row in 0..=down {
+        for column in 0..=across {
+            let uv = [(column, across), (row, down)].map(|(at, all)| at as f32 / all as f32);
+            let [x, z] = [0, 1].map(|i| (uv[i] - 0.5) * size[i]);
+            mesh.points.push([x, 0.0, z]);
+            mesh.normals.push([0.0, 1.0, 0.0]);
+            mesh.uvs.push(uv);
+        }
+    }
+    let at = |column: u32, row: u32| row * (across + 1) + column;
+    for row in 0..down {
+        for column in 0..across {
+            let (next, below) = (column + 1, row + 1);
+            let [a, b] = [at(column, row), at(column, below)];
+            let [c, d] = [at(next, below), at(next, row)];
+            mesh.triangles.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    mesh
+}
+
 /// The ball of [`Model::ball`] as it is drawn.
 #[must_use]
 pub fn ball(radius: f32, around: u32, up: u32) -> Mesh {
@@ -148,6 +173,30 @@ mod tests {
         }
         assert!(!plane([4.0, 2.0]).closed);
         assert!(!Model::default().is_closed());
+    }
+
+    #[test]
+    fn a_plane_in_cells_is_the_same_plane() {
+        let (one, many) = (plane([400.0, 20.0]), plane_of([400.0, 20.0], [4, 1]));
+        assert_eq!(many.triangles.len(), 8);
+        assert!(!many.closed);
+        let corners = |mesh: &Mesh| {
+            let all = mesh.points.iter().zip(&mesh.uvs).zip(&mesh.normals);
+            let all = all.map(|((p, uv), n)| (*p, *uv, *n));
+            all.collect::<Vec<_>>()
+        };
+        for corner in corners(&one) {
+            assert!(corners(&many).contains(&corner), "{corner:?}");
+        }
+        let area = |mesh: &Mesh| -> f32 {
+            let all = mesh.triangles.iter().map(|three| {
+                let [a, b, c] = three.map(|at| mesh.points[at as usize]);
+                // Above 0 when it faces up.
+                ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) / 2.0
+            });
+            all.sum()
+        };
+        assert_eq!([area(&one), area(&many)], [8000.0; 2]);
     }
 
     #[test]

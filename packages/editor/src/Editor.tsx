@@ -97,7 +97,7 @@ import { usePlaying } from "./timeline/usePlaying.ts";
 import type { Exporter } from "./top/Export.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top } from "./top/Top.tsx";
-import { useDefaults, useValue, useWatch, useWatchEach } from "./use.ts";
+import { useDefaults, useProjectSeen, useValue, useWatch } from "./use.ts";
 import { useKeys } from "./useKeys.ts";
 import { type Cells, CellsContext } from "./values/cells.ts";
 import type { ReadTime } from "./values/TimeField.tsx";
@@ -205,6 +205,12 @@ export function Editor() {
   const [second, setSecond] = useState<Second>();
   /** Whether the film that was just opened has to play as soon as it is on screen, or is told to. */
   const [begins, setBegins] = useState<false | "soon" | "told">(false);
+  /** The same at once, because somebody can take over before the page has drawn that. */
+  const toBegin = useRef<typeof begins>(false);
+  const begin = useCallback((to: typeof begins) => {
+    toBegin.current = to;
+    setBegins(to);
+  }, []);
   /** The lens that was asked for last, for which camera, and until when the screen may not know. */
   const lensAsked = useRef({ lens: 0, camera: "", until: 0 });
   /** The camera through which somebody only looks at the film, which is taken with another one. */
@@ -247,7 +253,7 @@ export function Editor() {
     drawer.current = undefined;
     setDrawing(undefined);
     plays.ended();
-    setBegins(false);
+    begin(false);
   };
   const {
     engine,
@@ -262,7 +268,7 @@ export function Editor() {
     setTrouble,
     refuse,
     understood,
-  } = useEngine(ended, () => setBegins("soon"));
+  } = useEngine(ended, () => begin("soon"));
   /** Whether a sound device counts the time of a film that plays. */
   const counts = useValue(engine?.device.counts);
   const [panels] = useState(() => new Part(fetchPanels, NO_PANELS, RELOAD));
@@ -289,7 +295,7 @@ export function Editor() {
   });
   /** Until everything is done that hands began. */
   const turns = useRef(Promise.resolve());
-  const outline = useWatch(engine, "project.outline");
+  const [[outline, frames], isComing] = useProjectSeen(engine);
   // Without a real card only little of it still moves.
   const isSlow = useWatch(engine, "engine.card")?.software;
   useDefaults();
@@ -309,8 +315,6 @@ export function Editor() {
   const layer = layers.some(({ id }) => id === wanted?.id) ? wanted : undefined;
   const layerId = layer?.id;
   const goesInto = intoOf(layers, layer)?.id;
-  const films = outline?.films.map(({ id }) => ({ film: id })) ?? [];
-  const frames = useWatchEach(engine, "film.frames", films);
   const hasFrames = (at: number) => {
     const count = frames[at];
     return count !== undefined && "frames" in count && count.frames > 0;
@@ -343,7 +347,9 @@ export function Editor() {
   const ready = state === "ready";
 
   // Whatever changes, the picture and the numbers follow together.
-  const { film, n, scene, camera, waiting } = seen;
+  const { film, n, scene, camera } = seen;
+  // What is still on the page may be gone already.
+  const waiting = seen.waiting || isComing;
   const [filmId, sceneId, cameraId] = [film?.id, scene?.id, camera?.id];
   /** Everything that can be done, also for what is made before that is known here. */
   const acts: Doing["act"] = (...how) => act(...how);
@@ -395,6 +401,11 @@ export function Editor() {
   const ends = useWatch(sceneId ? engine : undefined, "scene.end", { scene: sceneId });
   const until = ends && "t" in ends ? ends.t : 0;
   const inView = sceneId ?? (shot ? (shot.scene ?? undefined) : outline?.scenes[0]?.id);
+  // As long as the picture is still one of before, the shot there says which scene it is.
+  const ofPicture = "shot" in look ? look.shot : undefined;
+  const isOld = ofPicture && !byId(outline?.shots ?? [], ofPicture);
+  const listedShot = isOld && outline && film ? shotAt(outline, film, n) : shot;
+  const listedScene = film && listedShot ? (listedShot.scene ?? "") : sceneId;
   // A scene without a camera is seen all the same.
   const eye = isFree ? free.at.eye : sceneId && !cameraId ? beginning() : undefined;
   /** One room has a small picture, and two others have the plan, which can both be the big one. */
@@ -473,16 +484,16 @@ export function Editor() {
   useEffect(() => {
     if (begins !== "soon" || !ready || !engine || !filmId || !rate || waiting || playing) return;
     const play = () => {
-      if (document.hidden) return;
-      setBegins("told");
-      const end = () => setBegins((now) => now !== "told" && now);
+      if (document.hidden || toBegin.current !== "soon") return;
+      begin("told");
+      const end = () => toBegin.current === "told" && begin(false);
       // When this fails the engine is gone, and says so itself.
       engine.play("play.toggle", { film: filmId }).then(end, end);
     };
     play();
     document.addEventListener("visibilitychange", play);
     return () => document.removeEventListener("visibilitychange", play);
-  }, [begins, ready, engine, filmId, rate, waiting, playing]);
+  }, [begins, begin, ready, engine, filmId, rate, waiting, playing]);
 
   const read: ReadTime = useCallback(
     async (args) => understood(await running.current?.ask("time.read", args)),
@@ -516,6 +527,8 @@ export function Editor() {
         setOpening(false);
       };
       const mine = it.then(over, over);
+      // What was pressed before this belongs to one that nobody will see.
+      setPressed([]);
       opening.current = mine;
       setOpening(true);
     },
@@ -528,9 +541,9 @@ export function Editor() {
       setFilmChosen("");
       lookAt(THE_FILM);
       setTime(BEGINNING);
-      setBegins(false);
+      begin(false);
     },
-    shows: () => setBegins("soon"),
+    shows: () => begin("soon"),
   });
 
   /** Opens a second window for one of these. One that is open already shows it instead. */
@@ -1550,7 +1563,8 @@ export function Editor() {
   const act: Doing["act"] = useSteady((name, given = {}, line) => {
     // As long as a way is drawn, this takes back its last place.
     if (name === "history.undo" && drawer.current) return void drawer.current.back();
-    if (opening.current && !OF_NONE.test(name)) {
+    // It is open a moment before the page shows it.
+    if ((opening.current || isOpening || isComing) && !OF_NONE.test(name)) {
       // What belongs to the one before is gone in a moment, unless it is the same one that only
       // goes to another place.
       const isKept = name === "view.choose" || !OF_ONE.test(JSON.stringify(given));
@@ -1561,7 +1575,7 @@ export function Editor() {
       // It is about to play by itself, and the button still says "Play".
       if (name === "play.toggle") return;
       if (/^play\.(stop|shuttle|seek|step|to)/.test(name)) {
-        setBegins(false);
+        begin(false);
         // It can have been told to just now.
         stop();
       }
@@ -1627,8 +1641,8 @@ export function Editor() {
     if (pressed.length > 0) setPressed([]);
   });
   useEffect(() => {
-    if (!isOpening) doPressed();
-  }, [isOpening]);
+    if (!isOpening && !isComing) doPressed();
+  }, [isOpening, isComing]);
   // By now the panels are on the page.
   useEffect(() => {
     if (coming === "here" || coming === "failed") doEarly();
@@ -1933,7 +1947,7 @@ export function Editor() {
               <Safe part="The scene" again={tries}>
                 <Scene
                   outline={outline}
-                  scene={shot && film ? (shot.scene ?? "") : sceneId}
+                  scene={listedScene}
                   quiet={quiet}
                   run={run}
                   all={all}

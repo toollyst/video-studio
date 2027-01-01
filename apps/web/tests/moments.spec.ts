@@ -25,6 +25,8 @@ async function open(page: Page) {
 
 /** Takes something by its middle, or `at` a part of it, so many pixels to the side. */
 async function hold(page: Page, what: ReturnType<typeof row>, by: number, at = 0.5) {
+  // The timeline is low, and how much of it is seen depends on how wide the letters are.
+  await what.scrollIntoViewIfNeeded();
   const box = await what.boundingBox();
   if (!box) throw new Error("it is not there");
   const [x, y] = [box.x + box.width * at, box.y + box.height / 2];

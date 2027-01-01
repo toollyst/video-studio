@@ -55,6 +55,8 @@ export function useProject(needs: Needs) {
   const [kept, setKept] = useState(false);
   /** What the projects are called that were open since the page was. */
   const names = useRef<string[]>([]);
+  /** The one that was asked for last. It is open in the end, whatever takes longer. */
+  const before = useRef<Promise<unknown>>(undefined);
 
   /**
    * Opens another project. Nothing that was done is lost before somebody said so. What was
@@ -73,7 +75,9 @@ export function useProject(needs: Needs) {
       await typedFirst(() => {});
       // It can stop meanwhile, and then this was not done.
       if (!running.current) return void refuse(MISSING);
+      const last = before.current;
       const coming = (async (engine) => {
+        await last?.catch(() => {});
         let opened = await how(engine, false);
         if (typeof opened === "string") {
           if (!window.confirm(QUESTIONS[opened])) return;
@@ -86,6 +90,7 @@ export function useProject(needs: Needs) {
         then?.();
         return opened;
       })(running.current);
+      before.current = coming;
       opens(coming);
       return await coming;
     } catch (error) {

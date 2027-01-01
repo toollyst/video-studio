@@ -1,4 +1,4 @@
-import { expect, known, type Part, picture, test } from "./app.ts";
+import { expect, type Part, picture, test } from "./app.ts";
 
 /** The ground in front of the traveller of the example, where the lantern shines. */
 const GROUND: Part = [0.65, 0.87, 0.73, 0.97];
@@ -42,6 +42,6 @@ test("the light of the lantern gets weaker without an edge", async ({ file, kind
   });
   const falls = rows.slice(6).map((x, y) => x / (rows[y] ?? x));
   expect(Math.max(...rows), "the control: it is lit").toBeGreaterThan(40);
-  known(251);
+  // #251, repaired
   expect(Math.min(...falls), "how much is left a few points further").toBeGreaterThan(0.8);
 });

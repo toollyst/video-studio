@@ -1,4 +1,4 @@
-import { changes, covers, expect, isAsLoud, known, onlyInNew, refuses, test } from "./bc-app.ts";
+import { changes, covers, expect, isAsLoud, onlyInNew, refuses, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 import { hear, tone } from "./bc-files.ts";
 
@@ -359,7 +359,7 @@ test.describe("What happens to the film, and the markers in it", () => {
     await editor.pick("Goes with", "Marker 1");
     await editor.pullFlag("Marker 1", -10);
     expect(await editor.framesOf("Red"), "the control").toEqual([0, 38, 96]);
-    known(258);
+    // #258, repaired
     await editor.pullFlag("Marker 1", -90);
     expect((await editor.framesOf("Red"))[1]).toBeLessThanOrEqual(2);
   });
@@ -371,7 +371,7 @@ test.describe("What happens to the film, and the markers in it", () => {
     await editor.goToFrame(12);
     await editor.press("Shot");
     expect(await editor.lostMarkers(), "the control").toEqual(["Shot"]);
-    known(260);
+    // #260, repaired
     // What the list says already cannot be taken.
     expect(await editor.chosen("Goes along with")).not.toBe("the shot there");
   });
@@ -392,9 +392,10 @@ test.describe("What happens to the film, and the markers in it", () => {
     const first = await at(editor, "Marker 1");
     expect(first, "the control: the second film shows it too").toBeDefined();
     await editor.pressFlag("Marker 1");
-    known(259);
-    await editor.type("Moment", "00:00:04:00");
-    expect(await at(editor, "Marker 1")).toBe("00:00:04:00");
+    // #259, repaired
+    // The second film is three seconds long.
+    await editor.type("Moment", "00:00:02:00");
+    expect(await at(editor, "Marker 1")).toBe("00:00:02:00");
   });
 });
 

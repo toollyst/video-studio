@@ -88,9 +88,6 @@ export function FilmBar(props: FilmBarProps) {
         }}
       />
       <Goes {...props} />
-      {rate !== 0 && rate !== 1 && <span data-rate={rate}> {rate}× </span>}
-      {missed > 0 && <span data-missed>Missed frames {missed}</span>}
-      {props.silent && <span data-silent>Plays without a sound device</span>}
       <input
         type="range"
         aria-label="Time"
@@ -147,7 +144,11 @@ export function FilmBar(props: FilmBarProps) {
           }
         }}
         onBlur={() => setTyped(undefined)}
-      />
+      />{" "}
+      {/* At the end of a line, so that nothing moves below a hand when they come and go. */}
+      {rate !== 0 && rate !== 1 && <span data-rate={rate}> {rate}× </span>}
+      {missed > 0 && <span data-missed>Missed frames {missed}</span>}{" "}
+      {props.silent && <span data-silent>Plays without a sound device</span>}
       {now && "shot" in look && (
         <p data-now-shot={now.id}>
           {[`Shot ${now.number}`, shows(outline, now, look.nothing)].filter(Boolean).join(" · ")}

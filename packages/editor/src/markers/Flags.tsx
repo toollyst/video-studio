@@ -1,5 +1,5 @@
 import { type Slide, useHand, useSteady } from "@kopfkino/ui";
-import { use, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
@@ -30,6 +30,12 @@ type Props = {
   go: (t: number) => void;
 };
 type Seen = { id: string; is: Marker; at: number };
+
+/**
+ * Whoever had some keeps the place for them, so that nothing below moves away from a hand when
+ * another project comes. Nobody else gives a line of the timeline for that.
+ */
+const place = { stays: false };
 
 /** The markers of a film or a scene, right where they are. A hand takes them elsewhere. */
 export function Flags(props: Props) {
@@ -66,8 +72,8 @@ export function Flags(props: Props) {
         const come = altKey && shiftKey ? undefined : meet(by, [one.at], others, reach, film.fps);
         const to = Math.min(Math.max(come?.at ?? Math.round(one.at + by), 0), whole);
         setHeld({ ...one, at: to });
-        const when = scene ? { at: is.after + to - one.at } : { t: to };
-        its.update({ marker: is.marker, ...when });
+        const when = scene ? { at: is.after + to - one.at } : { t: to, film: film.id };
+        its.update({ marker: is.marker, ...when, nearest: true });
       },
       commit: end("commit"),
       cancel: end("cancel"),
@@ -77,7 +83,18 @@ export function Flags(props: Props) {
   // One that a hand has stays in it, also when the film shows it elsewhere for now.
   const rest = every.filter(({ id, at }) => id !== held?.id && at >= from && at <= to);
   const seen = held ? [...rest, held] : rest;
-  if (seen.length === 0 || whole <= 0) return null;
+  const isEmpty = seen.length === 0 || whole <= 0;
+  useEffect(() => {
+    if (!isEmpty) place.stays = true;
+  }, [isEmpty]);
+  if (isEmpty) {
+    if (!place.stays) return null;
+    return (
+      <Wide>
+        <div className="flags" />
+      </Wide>
+    );
+  }
   return (
     <Wide>
       {/* biome-ignore lint/a11y/useSemanticElements: it is no list of fields */}

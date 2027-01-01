@@ -7,7 +7,7 @@ import {
   useRef,
 } from "react";
 import { type Slide, useHand } from "./hand.ts";
-import { entered, type Typed, useTyped } from "./typed.ts";
+import { entered, type Sent, type Typed, useTyped } from "./typed.ts";
 import { useSteady } from "./use.ts";
 
 /** Which of them it is about, and whether Alt was held with Enter. */
@@ -62,7 +62,8 @@ export function useRow<T, Its extends Turn = Turn>(row: Row<T, Its>) {
       const done = await its.enter(values, { at, alone }, turn);
       // What went away meanwhile does not hear what is there now.
       if (done && (its !== now.current || its.values === before)) its.values = values;
-      return done;
+      // Nobody has to wait for another value then.
+      return done && Object.is(is, (asked ?? before)[at]) ? "same" : done;
     };
     const sent = last.current.then(mine).finally(turn?.done);
     last.current = sent.catch(() => {});
@@ -83,7 +84,7 @@ type CellProps = {
   whole?: boolean | undefined;
   /** Whether nothing can be typed. */
   off?: boolean;
-  send: (at: number, text: string, alone: boolean) => Promise<boolean>;
+  send: (at: number, text: string, alone: boolean) => Promise<Sent>;
   /** When a hand can drag it: what the page calls that, and how it begins. */
   pulls?: string | undefined;
   begin?: ((at: number) => Promise<Slide>) | undefined;
