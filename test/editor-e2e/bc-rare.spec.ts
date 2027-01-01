@@ -1,4 +1,4 @@
-import { expect, film, known, onlyInNew, test } from "./bc-app.ts";
+import { expect, film, onlyInNew, test } from "./bc-app.ts";
 import { unzip } from "./bc-files.ts";
 
 const RED = "#d01010";
@@ -39,8 +39,8 @@ test.describe("When something goes wrong", () => {
       await expect.poll(() => editor.message(), { timeout: 60_000 }).not.toBe("");
       await editor.openJobList();
       expect(await editor.countOf("Retry"), "Retry").toBeGreaterThan(0);
+      // #293, repaired
       if (then === "its pictures can be had") {
-        known(293);
         const pictures = await editor.saveBy("Download the pictures", 30_000);
         return expect(unzip(pictures)).toHaveLength(3);
       }

@@ -36,6 +36,12 @@ test.describe("Looking around in the picture", () => {
       await isAboveTheGround(look, kind);
     });
 
+  test("as far away as it goes: the ground is still there", async ({ editor, look, kind }) => {
+    test.skip(kind === "new", "its ground is a line there");
+    await editor.lookNearer(60);
+    await isAboveTheGround(look, kind, 296);
+  });
+
   for (const button of ["right", "middle"] as const)
     test(`to the side with the ${button} button: the light stays`, async ({ editor, look }) => {
       const was = await look("before");
