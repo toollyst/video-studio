@@ -2423,6 +2423,13 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       on: "Without it the other way round.",
     },
   },
+  "trim.two": {
+    help: "Shows two pictures while shots are trimmed: the end of the one before and the beginning of the one after it, or the first and the last one of a shot that shows something else then.",
+    args: {
+      on: "Whether there are two. Without it, and without `over`, the other way round.",
+      over: "Whether one lies on the other, so that both are seen half.",
+    },
+  },
   "under": {
     help: "The place on which something stands. `null` when it hangs in the air.",
     args: {

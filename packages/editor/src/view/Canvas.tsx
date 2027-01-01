@@ -14,6 +14,10 @@ type Props = {
   from?: Eye | undefined;
   /** How much is done for it. */
   quality: Level;
+  /** How many points wide it is at most. */
+  most?: number | undefined;
+  /** Whether something lies over all of it, and nobody has to draw it. */
+  covered?: boolean;
   /** Whether there are stripes where all is white. */
   stripes?: boolean;
   /** The shape of the film. */
@@ -30,15 +34,23 @@ export const shapeOf = (size: Size | undefined): Size =>
 
 /** One picture of the moment that is on screen, in any window. */
 export function Canvas(props: Props) {
-  const { id, engine, what, from, quality, stripes = false, shape, refuse, children } = props;
+  const { id, engine, what, from, stripes = false, shape, refuse, children, most } = props;
+  const { quality, covered = false } = props;
   const place = useRef<HTMLDivElement>(null);
   const size = useRef<Size>([0, 0]);
-  const name = typeof what === "object" ? what.entity : (what ?? "");
+  const name =
+    typeof what === "object"
+      ? "shot" in what
+        ? `${what.shot} ${what.k}`
+        : what.entity
+      : (what ?? "");
   const failed = useEffectEvent(refuse);
   const card = useValue(engine?.cards);
   const wanted = useEffectEvent((page: Document) => {
-    const hidden = !what || page.hidden;
-    return { ...(what && { what }), from: from ?? null, quality, stripes, hidden };
+    const hidden = !what || covered || page.hidden;
+    const points = Math.min(quality.points, (most ?? Number.POSITIVE_INFINITY) / size.current[0]);
+    const how = { ...quality, points };
+    return { ...(what && { what }), from: from ?? null, quality: how, stripes, hidden };
   });
   const tell = useEffectEvent(() => {
     const canvas = place.current?.querySelector("canvas");
@@ -91,7 +103,7 @@ export function Canvas(props: Props) {
   // The same numbers are the same, whoever wrote them down anew.
   const how = JSON.stringify(quality);
   // biome-ignore lint/correctness/useExhaustiveDependencies: these are what is told
-  useEffect(() => tell(), [engine, name, from, how, stripes]);
+  useEffect(() => tell(), [engine, name, from, how, stripes, most, covered]);
 
   const [width, height] = shapeOf(shape);
   const style = { "--width": width, "--height": height } as CSSProperties;

@@ -180,7 +180,8 @@ export type Played = PlayState & { look: FilmLook | null; views?: Views; why?: s
 export type Size = [width: number, height: number];
 
 /** What is filmed, the same scene from above, or one entity alone. */
-export type What = "filmed" | "above" | { entity: string };
+/** `k` is which frame of the shot, and below 0 it is counted from its end: -1 is the last one. */
+export type What = "filmed" | "above" | { entity: string } | { shot: string; k: number };
 
 /**
  * One place on screen, in any window. All of them show the same moment. `from` is a camera of

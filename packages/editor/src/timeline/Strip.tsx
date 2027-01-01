@@ -1,4 +1,4 @@
-import { Choice, useSteady } from "@kopfkino/ui";
+import { Choice, type Slide, useSteady } from "@kopfkino/ui";
 import { use, useState } from "react";
 import type { Engine } from "../bridge/engine.ts";
 import type { Command, FilmFrames, FilmLook, Look, Outline } from "../bridge/messages.ts";
@@ -11,6 +11,7 @@ import { CellsContext } from "../values/cells.ts";
 import { Blocks, type Body, type Edge, type Joint } from "./Blocks.tsx";
 import { useStretch, Wide } from "./Stretching.tsx";
 import type { Time } from "./Timeline.tsx";
+import type { useTwo } from "./useTwo.ts";
 
 export type StripProps = {
   engine: Engine | undefined;
@@ -30,6 +31,8 @@ export type StripProps = {
   chooseJoint: (joint: Joint) => void;
   /** Whether somebody trims with the keys. */
   trims: boolean;
+  /** Hears what a hand holds, and whenever that moves. */
+  two: Pick<ReturnType<typeof useTwo>, "setHeld" | "changed">;
   /** Moments of the film that the edge of a shot can meet. */
   meets: () => number[];
   /** Whether a press on a block cuts there. */
@@ -108,7 +111,24 @@ export function Strip(props: StripProps) {
       cancel: end(started.cancel, before),
     };
   };
-  const trim = useSteady((edge: Edge | Body, wide: number) => {
+  const trim = useSteady((edge: Edge | Body, wide: number): Slide | undefined => {
+    const is = pulled(edge, wide);
+    if (!is) return undefined;
+    props.two.setHeld(edge);
+    const end = (how: () => void) => () => {
+      props.two.setHeld(undefined);
+      how();
+    };
+    return {
+      update: (part) => {
+        props.two.changed();
+        is.update(part);
+      },
+      commit: end(is.commit),
+      cancel: end(is.cancel),
+    };
+  });
+  const pulled = (edge: Edge | Body, wide: number) => {
     if ("slip" in edge || "slide" in edge) return move(edge);
     const rolls = "back" in edge;
     const its = (id: string) => frames?.shots.find(({ shot }) => shot === id);
@@ -143,7 +163,7 @@ export function Strip(props: StripProps) {
       commit: end(started.commit),
       cancel: end(started.cancel),
     };
-  });
+  };
 
   if (row.length === 0) {
     return (

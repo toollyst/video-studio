@@ -60,7 +60,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // What turns before a part that is taken out, and two of a kind made at once, took 2.
 // To move what a shot shows or where it stands, and to drop what is before or after, took 2.
 // To find what is in the project by a few letters of its name took 8.
-const FIRST_KB: usize = 2106;
+// Two frames beside each other while shots are trimmed took 2.
+const FIRST_KB: usize = 2108;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -313,7 +314,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // Photos took 35, of which the panel and what writes a JPG are fetched later.
 // More time in a scene, and less, took 28.
 // To find a thing by its name took 8.
-const EVERYTHING_KB: usize = 2786;
+// Two pictures while shots are trimmed took 3.
+const EVERYTHING_KB: usize = 2789;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put

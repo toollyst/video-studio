@@ -3312,6 +3312,16 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "trim.two", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "두 그림을 함께 보기", en: "Two pictures while trimming" },
+    args: [
+      { name: "on", is: "true or false", needed: false },
+      { name: "over", is: "true or false", needed: false },
+    ],
+    when: ["engine"],
+    example: "{}",
+  },
+  {
     name: "under", kind: "question", permission: "see", cost: "quick", cancel: false,
     title: { ko: "무엇 위에 있나", en: "What something stands on" },
     args: [

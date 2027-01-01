@@ -29,6 +29,8 @@ type Needs = {
   act: Doing["act"];
   /** What trims with the keys, as long as somebody does that. */
   trimmer: RefObject<Trimmer | null>;
+  /** Whether one of two pictures lies on the other then. */
+  over: boolean;
   /** Calls off what the next press on the page was to do. Gives whether that was anything. */
   callOff: () => boolean;
   /** Lets go of the points that are chosen, or else of all that is. */
@@ -77,6 +79,7 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     else if (event.repeat) return true;
     else if (key.does === "trim.side") act(key.does, { side: key.side });
     else if (key.does === "trim.around") act(key.does);
+    else if (key.does === "trim.two") act(key.does, key.over ? { over: !needs.over } : {});
     else if (!its.cancel()) act("trim.start", { on: false });
     return true;
   }

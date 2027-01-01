@@ -1452,6 +1452,16 @@ define! {
     App "trim.around" -> NOTHING, See, Quick, ["둘레 되풀이하기", "Play around the cut"] when ["trimming"],
     TrimAround {}
 
+    /// Shows two pictures while shots are trimmed: the end of the one before and the beginning of
+    /// the one after it, or the first and the last one of a shot that shows something else then.
+    App "trim.two" -> NOTHING, See, Quick, ["두 그림을 함께 보기", "Two pictures while trimming"] when ["engine"],
+    TrimTwo {
+        /// Whether there are two. Without it, and without `over`, the other way round.
+        on: Option<bool>,
+        /// Whether one lies on the other, so that both are seen half.
+        over: Option<bool>,
+    }
+
     /// Makes a panel bigger or smaller.
     App "layout.resize" -> NOTHING, See, Quick, ["칸 크기 바꾸기", "Resize a panel"],
     ResizePanel {

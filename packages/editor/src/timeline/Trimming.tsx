@@ -111,9 +111,20 @@ export function Trimming(props: Props) {
   const known = useRef(frames);
   /** How many steps are on their way. What comes meanwhile can be from before them. */
   const coming = useRef(0);
+  /** The frame that this has put on screen last. Whoever begins is at the cut. */
+  const shown = useRef(n);
+  /** Goes along with the cut when that turns out to be somewhere else, unless somebody left. */
+  const stay = useSteady(() => {
+    const is = now();
+    if (!is || before || plays.playing || n !== shown.current) return;
+    const at = shownAt(known.current, is.cut, is.side, 0);
+    if (at !== n) show(0, { base: known.current, ...is });
+  });
   useEffect(() => {
-    if (!turn.current && coming.current === 0) known.current = frames;
-  }, [frames]);
+    if (turn.current || coming.current > 0) return;
+    known.current = frames;
+    stay();
+  }, [frames, stay]);
   const sent = useSteady(async (done: Promise<void>) => {
     coming.current++;
     await done;
@@ -123,6 +134,7 @@ export function Trimming(props: Props) {
     if (turn.current || coming.current > 0) return;
     if (said && "shots" in said) known.current = said;
     setTried(undefined);
+    stay();
   });
   const [told, setTold] = useState<Told>();
   /** What was repeated before it was what is around the cut. */
@@ -146,8 +158,10 @@ export function Trimming(props: Props) {
     const cut = cutsOf(known.current)[at];
     return cut && { at, cut, side: sideAt(cut, trims.side) };
   };
-  const show = (by: number, of: Pick<Turn, "base" | "cut" | "side">) =>
-    go(shownAt(of.base, of.cut, of.side, by));
+  const show = (by: number, of: Pick<Turn, "base" | "cut" | "side">) => {
+    shown.current = shownAt(of.base, of.cut, of.side, by);
+    go(shown.current);
+  };
 
   function begin(): Turn | undefined {
     const is = now();

@@ -112,6 +112,7 @@ import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import type { Trimmer } from "./timeline/Trimming.tsx";
 import type { Cut, Trims } from "./timeline/trims.ts";
 import { usePlaying } from "./timeline/usePlaying.ts";
+import { useTwo } from "./timeline/useTwo.ts";
 import type { Exporter } from "./top/Export.tsx";
 import type { Photographer } from "./top/Photo.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
@@ -264,6 +265,7 @@ export function Editor() {
   /** Where the keys trim, and what, as long as they do. */
   const [trims, setTrims] = useState<Trims>();
   const trimmer = useRef<Trimmer>(null);
+  const two = useTwo();
   const joint = trims ? jointOf(trims.cut) : between;
   /** What waits until somebody says which shots change with their camera. */
   const [waits, setWaits] = useState<Waits>();
@@ -1346,6 +1348,12 @@ export function Editor() {
       enterScene(scene, camera);
     },
   });
+  /** The two pictures that say whether a cut is right, as long as somebody trims there. */
+  const pair = (() => {
+    if (!(later && two.on && counted && outline) || playing || !film) return undefined;
+    if (two.held) return later.twoOf(two.held, counted, outline);
+    return trims && later.twoAt(trims.cut, n, counted, outline);
+  })();
   const seeks = useSeeking({
     ...{ running, outline, film: settings?.id, scene: inView, picked, act: acts },
     ...{ choose, chooseSound, chooseMarker },
@@ -1359,7 +1367,19 @@ export function Editor() {
   });
   const isPoint = on !== undefined;
   const front = useKeys(second?.window, {
-    ...{ held, outline, film, plays, joint, sound, marker, isPoint, act: acts, trimmer },
+    ...{
+      held,
+      outline,
+      film,
+      plays,
+      joint,
+      sound,
+      marker,
+      isPoint,
+      act: acts,
+      trimmer,
+      over: two.over,
+    },
     frames: seen.frames,
     whole: ready && filmId !== undefined,
     callOff: () => {
@@ -1554,6 +1574,7 @@ export function Editor() {
     },
     "problems.show": async ({ problem: at }) => showProblem(at ?? 0),
     ...seeks.does,
+    ...two.does,
     "find.open": ({ text }) => {
       if (held.current) return;
       if (finding?.page === front.current && text == null) return setFinding(undefined);
@@ -2103,11 +2124,16 @@ export function Editor() {
               choose={choose}
               joint={joint}
               trims={trims !== undefined}
+              two={two}
               chooseJoint={(joint) => {
                 trimmer.current?.finish();
                 chooseAll([]);
                 setJoint(joint);
-                if (trims) setTrims({ cut: joint, side: "both" });
+                if (!trims) return;
+                setTrims({ cut: joint, side: "both" });
+                // Who takes another cut wants to see it, as with the keys.
+                const at = counted && later?.beginAt(counted, joint, n);
+                if (at) goInFilm(at.shows);
               }}
               meets={() => (snapping.moments ? (now.markers ?? []).flatMap(({ at }) => at) : [])}
               tool={tool}
@@ -2123,7 +2149,10 @@ export function Editor() {
                 {...{ engine, outline, n, trims, setTrims, read }}
                 film={settings}
                 frames={settledOne}
-                setTried={(frames) => setTried(frames && { film: settings.id, frames })}
+                setTried={(frames) => {
+                  if (frames) two.changed();
+                  setTried(frames && { film: settings.id, frames });
+                }}
                 plays={plays}
                 go={goInFilm}
                 drag={startDrag}
@@ -2468,7 +2497,21 @@ export function Editor() {
             drawing={drawing && later && <later.Drawing beside={drawing.beside} />}
             hit={below.hit}
           >
-            <Picture id="main" what={big} quality={quality.level} {...shared} />
+            <Picture
+              id="main"
+              what={big}
+              quality={quality.level}
+              over={
+                pair &&
+                later && (
+                  <later.TwoUp
+                    {...{ ...picture, two: pair, over: two.over, most: two.most }}
+                    quality={quality.level}
+                  />
+                )
+              }
+              {...shared}
+            />
           </View>
           {has("small") && (
             <Small

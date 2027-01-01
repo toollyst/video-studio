@@ -42,6 +42,7 @@ export const KEYS = {
   "trim.go": "↑ ↓",
   "trim.side": "[ ] \\",
   "trim.start": "T",
+  "trim.two": "U O",
   "view.aim": "C",
   "view.full": "Ctrl+Shift+F",
   "view.nextLens": "[ ]",
@@ -66,7 +67,7 @@ type Too = "audio.deleteClip" | "marker.delete" | "shot.join" | "motion.deletePo
  * bigger step, and `end` which end of a part is meant, or that there is none any more.
  */
 export type Pressed = {
-  does: Exclude<keyof typeof KEYS, Too | `trim.${"around" | "by" | "go" | "side"}`>;
+  does: Exclude<keyof typeof KEYS, Too | `trim.${"around" | "by" | "go" | "side" | "two"}`>;
   camera?: number;
   way?: 1 | 0 | -1;
   far?: boolean;
@@ -177,6 +178,8 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
 export type TrimKey =
   | { does: "trim.go" | "trim.by" | "play.shuttle"; way: 1 | 0 | -1; far?: boolean }
   | { does: "trim.side"; side: "front" | "back" | "both" }
+  /** Two pictures or one, or both on top of each other. */
+  | { does: "trim.two"; over: boolean }
   /** Says a number, which begins with the sign that is pressed. */
   | { does: "trim.around" | "type" | "end" };
 
@@ -200,6 +203,11 @@ export function trimKey(event: KeyboardEvent): TrimKey | undefined {
   if (code === "BracketRight") return { does: "trim.side", side: "back" };
   if (code === "Backslash" || key === "\\") return { does: "trim.side", side: "both" };
   const pressed = shortcut(event);
+  if (/^[a-z]$/i.test(key) ? key.toLowerCase() === "u" : code === "KeyU")
+    return { does: "trim.two", over: false };
+  // This is what ends a part that is repeated, and around a cut another key repeats.
+  if (pressed?.does === "play.setRange" && pressed.end === "to")
+    return { does: "trim.two", over: true };
   return pressed?.does === "play.shuttle"
     ? { does: pressed.does, way: pressed.way ?? 0 }
     : undefined;

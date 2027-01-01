@@ -289,6 +289,9 @@ export function wrongDefaults(all: Defaults): string | undefined {
   if (!(snap.grid >= 0 && snap.grid <= 100)) return '"editor/snap/grid" goes from 0 to 100';
   if (!(hand.away >= 1 && hand.away <= 1000)) return '"editor/hand/away" goes from 1 to 1000';
   if (!(hand.time >= 0 && hand.time <= 100)) return '"editor/hand/time" goes from 0 to 100';
+  const { wide, rests } = all.editor.twoUp;
+  if (!isWhole(wide, 16384)) return '"editor/twoUp/wide" goes from 1 to 16384';
+  if (!(rests >= 0 && rests <= 10)) return '"editor/twoUp/rests" goes from 0 to 10';
   if (!isWhole(all.editor.trim.far, 1000)) return '"editor/trim/far" goes from 1 to 1000';
   if (!(all.editor.fastest >= 1)) return '"editor/fastest" is 1 or more';
   if (!(aside.tilt >= 0 && aside.tilt <= 89)) return '"editor/aside/tilt" goes from 0 to 89';

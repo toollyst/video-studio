@@ -95,6 +95,8 @@ type Props = Shared & {
   what: What | undefined;
   /** How many points it has on every side, compared with the screen. */
   quality: Level;
+  /** What lies over all of it right now. */
+  over?: ReactNode;
 };
 
 /** The keys that are down when a hand comes: Shift for the whole path, Alt for one handle alone. */
@@ -405,6 +407,7 @@ export function Picture(props: Props) {
         {...{ id, engine, what, quality, refuse }}
         from={eye}
         stripes={what === "filmed" && props.stripes}
+        covered={Boolean(props.over)}
         shape={props.size}
       >
         {isPlan && Marks && (
@@ -418,6 +421,7 @@ export function Picture(props: Props) {
         {lines}
         {what === "filmed" && sight && props.guides}
         {what === "filmed" && sight && props.aiming}
+        {props.over}
       </Canvas>
     </div>
   );

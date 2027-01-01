@@ -1,5 +1,5 @@
 //! What is on screen: any number of pictures, in one window or in several, which all show the
-//! same moment. They are in no project.
+//! same moment, or a frame that one of them was told. They are in no project.
 
 use std::cell::RefCell;
 use std::sync::Arc;
@@ -9,7 +9,8 @@ use kino_document::{
     EntityId, Field, Is, Json, PlacementId, Project, SceneId, ShotId, View as Eye,
 };
 use kino_evaluate::{
-    DOWN, Kept, Marks, SceneMoment, above, aspect_of, camera_of, evaluate_entity, exposed, unseen,
+    DOWN, FilmFrames, FilmMoment, Kept, Marks, SceneMoment, above, aspect_of, camera_of,
+    evaluate_entity, exposed, unseen,
 };
 use kino_finish::Nth;
 use kino_frame::{Camera, Moment, possible};
@@ -32,6 +33,9 @@ enum What {
     Above,
     /// This one alone.
     Entity(EntityId),
+    /// This frame of a shot as it is filmed, whatever moment the others show. The first one is 0,
+    /// and below that it is counted from the end: -1 is the last one.
+    Frame(ShotId, i64),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -212,9 +216,12 @@ impl View {
                 Some("above") => What::Above,
                 _ => {
                     let mut args = Args::new(what)?;
-                    let id = args.take("entity")?;
+                    let what = match args.maybe("shot")? {
+                        Some(shot) => What::Frame(shot, args.take("k")?),
+                        None => What::Entity(args.take("entity")?),
+                    };
                     args.end()?;
-                    What::Entity(id)
+                    what
                 }
             };
         }
@@ -567,6 +574,29 @@ enum Shows {
     Plan(Box<Moment>),
     /// Something of its own.
     Alone(Box<SceneMoment>),
+    /// Another moment, with the look of its own film.
+    Frame(Box<FilmMoment>),
+    /// What was there before stays there.
+    Nothing,
+}
+
+/// Frame `k` of a shot, as [`What::Frame`] counts them.
+fn frame_of(
+    kept: &mut Kept,
+    project: &Project,
+    (id, k): (ShotId, i64),
+) -> Result<FilmMoment, String> {
+    let (film, _) = (project.shots.get(&id)).ok_or_else(|| format!("there is no shot {id}"))?;
+    let all = FilmFrames::of(project, *film).map_err(|why| why.to_string())?;
+    // One that is off is in no film, and still has a first frame.
+    let frames = all.shots.iter().find(|is| is.shot == id);
+    let frames = frames.map_or(1, |is| is.frames);
+    let at = if k < 0 { k.saturating_add(frames) } else { k };
+    let is = (0..frames)
+        .contains(&at)
+        .then(|| kept.evaluate_shot(project, id, all.rate, at, 0.0));
+    is.flatten()
+        .ok_or_else(|| format!("the shot has no frame {k}"))
 }
 
 /// What a view shows of `is`, and why that is not what was wanted. `scene` is which one, and when,
@@ -580,6 +610,15 @@ fn shows(
     scene: Option<(SceneId, Time)>,
     shot: Option<ShotId>,
 ) -> (Shows, Option<String>) {
+    if let What::Frame(id, k) = view.what {
+        return match frame_of(kept, project, (id, k)) {
+            Ok(is) => {
+                let why = is.nothing.clone();
+                (Shows::Frame(Box::new(is)), why)
+            }
+            Err(why) => (Shows::Nothing, Some(why)),
+        };
+    }
     let mut say = None;
     let shows = match (&view.what, scene) {
         (What::Entity(id), _) => {
@@ -637,8 +676,9 @@ impl Engine {
     ///  "quality":{"points":1, "samples":4, "ways":2, "pictures":16}}
     /// ```
     ///
-    /// `what` is `"filmed"`, `"above"` or `{"entity":"en_…"}`, and `from` a camera of the scene
-    /// or a view as in `film.rs`. The place is empty until something is shown.
+    /// `what` is `"filmed"`, `"above"`, `{"entity":"en_…"}`, or a frame of a shot, which
+    /// `{"shot":"sh_…","k":-1}` counts from its end. `from` is a camera of the scene or a view as in
+    /// `film.rs`, and does nothing for such a frame. The place is empty until something is shown.
     ///
     /// # Errors
     /// When something in it is wrong, there is one with this id, or the card cannot draw there.
@@ -813,32 +853,45 @@ impl Engine {
         let lights = at.lights.clone();
         let (look, lamps) = (self.marks_look(), self.project.usual.marks().lamps.clone());
         for (shows, ..) in &mut shown {
-            if let Shows::Alone(alone) = shows {
-                self.ready_too(alone, true);
-                alone.moment.finish = at.finish;
+            match shows {
+                Shows::Alone(alone) => {
+                    self.ready_too(alone, true);
+                    alone.moment.finish = at.finish;
+                }
+                // What is only a color stays that color.
+                Shows::Frame(is) => self.ready_too(&mut is.at, is.scene.is_some()),
+                _ => {}
             }
         }
         let (usual, mut all) = (at.camera, shown.into_iter());
         let album = self.album.borrow();
         let (pictures, mut needs) = (&album.on_card, Needs::default());
         self.views.show(|one| {
-            let (shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
+            let (mut shows, why, marks) = all.next().unwrap_or((Shows::AsItIs, None, None));
             (one.say, one.marks) = (why, marks);
             at.camera = usual;
             at.finish.stripes = one.view.stripes;
+            let alone = match &mut shows {
+                Shows::Alone(alone) => Some(&alone.moment),
+                Shows::Frame(is) => {
+                    is.at.moment.finish.stripes = one.view.stripes;
+                    Some(&is.at.moment)
+                }
+                Shows::Nothing => return Ok(false),
+                _ => None,
+            };
+            if let Some(alone) = alone {
+                album.shows(&mut needs, alone, one.on.size(), &self.meshes);
+                let (bare, how) = ((alone, Marked::default()), (one.view.level, better));
+                return (one.on).draw(&self.gpu, bare, (&self.meshes, pictures), how);
+            }
             let moment = match &shows {
-                Shows::AsItIs => &*at,
                 Shows::Through(camera) => {
                     at.camera = **camera;
                     &*at
                 }
                 Shows::Plan(plan) => plan,
-                Shows::Alone(alone) => {
-                    let alone = (&alone.moment, Marked::default());
-                    album.shows(&mut needs, alone.0, one.on.size(), &self.meshes);
-                    let how = (one.view.level, better);
-                    return one.on.draw(&self.gpu, alone, (&self.meshes, pictures), how);
-                }
+                _ => &*at,
             };
             album.shows(&mut needs, moment, one.on.size(), &self.meshes);
             let all = self.all_paths || matches!(shows, Shows::Plan(_));
@@ -878,7 +931,7 @@ impl Engine {
 mod tests {
     use kino_evaluate::Unseen;
     use kino_frame::Place;
-    use kino_math::{Quat, cross, dot, length, unit};
+    use kino_math::{FrameRate, Quat, cross, dot, length, unit};
 
     use super::*;
 
@@ -917,6 +970,46 @@ mod tests {
             .iter()
             .map(|one| (field(one, "id"), field(one, "stamp")));
         (field(&is, "gone"), all.collect())
+    }
+
+    /// Whatever moment the others show, and also while something is only tried.
+    #[test]
+    fn a_frame_of_a_shot_is_the_one_of_the_film() {
+        let files = super::super::answer_tests::files("two-shots");
+        let (mut project, mut kept) = (Project::open(&files).unwrap().0, Kept::default());
+        let all: Vec<ShotId> = project.shots.keys().copied().collect();
+        let mut dice = crate::tests::here::Dice(3);
+        let view = |id, k: i64| {
+            let text = format!(
+                r#"{{"id":"left","size":[640,360],"what":{{"shot":"{id}","k":{k}}},"from":"{}"}}"#,
+                PlacementId::default()
+            );
+            View::read(&text).unwrap()
+        };
+        for _ in 0..200 {
+            let at = all[dice.below(all.len())];
+            let long = FrameRate::new(24, 1).unwrap();
+            let (_, shot) = project.shots.get_mut(&at).unwrap();
+            shot.length = long.start_of(1 + dice.below(80) as i64);
+            let film = *project.films.keys().next().unwrap();
+            let frames = FilmFrames::of(&project, film).unwrap();
+            for is in &frames.shots {
+                for (k, n) in [(0, is.first), (-1, is.first + is.frames - 1)] {
+                    let whole = kept.evaluate_film(&project, &frames, n, 0.0).unwrap();
+                    let other = SceneMoment::default();
+                    let view = view(is.shot, k);
+                    let (shows, say) = shows(&mut kept, &project, &other, &view, 1.0, None, None);
+                    let Shows::Frame(one) = shows else { panic!() };
+                    assert_eq!((one.k, say), (whole.k, None));
+                    assert!(one.at.moment == whole.at.moment, "{} {k}", is.shot);
+                }
+                for k in [is.frames, -is.frames - 1, i64::MIN, i64::MAX] {
+                    let (view, other) = (view(is.shot, k), SceneMoment::default());
+                    let (shows, say) = shows(&mut kept, &project, &other, &view, 1.0, None, None);
+                    assert!(matches!(shows, Shows::Nothing) && say.is_some(), "{k}");
+                }
+            }
+        }
     }
 
     /// The two ends of what a camera sees are as far from each other as its lens says.

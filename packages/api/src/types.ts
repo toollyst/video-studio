@@ -314,6 +314,7 @@ export type AppName =
   | "trim.go"
   | "trim.side"
   | "trim.start"
+  | "trim.two"
   | "view.aim"
   | "view.back"
   | "view.camera"
@@ -3258,6 +3259,13 @@ export type Args = {
     /** Without it the other way round. */
     on?: boolean | null | undefined;
   };
+  /** Shows two pictures while shots are trimmed: the end of the one before and the beginning of the one after it, or the first and the last one of a shot that shows something else then. */
+  "trim.two": {
+    /** Whether there are two. Without it, and without `over`, the other way round. */
+    on?: boolean | null | undefined;
+    /** Whether one lies on the other, so that both are seen half. */
+    over?: boolean | null | undefined;
+  };
   /** The place on which something stands. `null` when it hangs in the air. */
   "under": {
     /** What stands there. */
@@ -4144,6 +4152,7 @@ export type Answers = {
   "trim.go": Record<string, never> | Refused;
   "trim.side": Record<string, never> | Refused;
   "trim.start": Record<string, never> | Refused;
+  "trim.two": Record<string, never> | Refused;
   "under": {
     at: Point | null;
   } | Refused;
