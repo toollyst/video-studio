@@ -32,7 +32,7 @@ test.describe("Looking around in the picture", () => {
       // Far away a new project is only the sky with a line of floor in it.
       picture.hasContent(is, kind === "new" && steps > 0 ? 1 : 4);
       picture.isAsBright(is, was);
-      await isAboveTheGround(look, kind, steps > 0 ? 217 : undefined);
+      await isAboveTheGround(look, kind, steps > 0 ? 276 : undefined);
     });
 
   for (const button of ["right", "middle"] as const)
@@ -52,7 +52,7 @@ test.describe("Looking around in the picture", () => {
       // From the floor one sees the sky, and in a new project that is one color.
       picture.isNotBlack(is, was);
       // One looks up, so the ground is only at the lower edge.
-      await isAboveTheGround(look, kind, 216, [0, 0.95, 0.7, 1]);
+      await isAboveTheGround(look, kind, 276, [0, 0.95, 0.7, 1]);
     });
 
   test("150 points down: seen from above", async ({ editor, look, kind }) => {
@@ -122,8 +122,8 @@ test.describe("Looking around in the picture", () => {
 
 test.describe("The camera itself", () => {
   const ways: [string, number, (editor: Editor) => Promise<void>][] = [
-    ["nearer to the ground", 219, (editor) => editor.aimNearer(40, [0.5, 0.92])],
-    ["away", 219, (editor) => editor.aimNearer(-80)],
+    ["nearer to the ground", 276, (editor) => editor.aimNearer(40, [0.5, 0.92])],
+    ["away", 276, (editor) => editor.aimNearer(-80)],
     ["around what it looks at", 233, (editor) => editor.aimAround([0, -80])],
     ["down", 233, (editor) => editor.aimSideways([0, -80])],
   ];
@@ -134,7 +134,7 @@ test.describe("The camera itself", () => {
       const is = await look("after");
       expect(is.rgb).not.toEqual(was.rgb);
       if (kind === "new") {
-        if (name.startsWith("around") || name === "away") known(issue);
+        if (name.startsWith("around") || name === "away") known(name === "away" ? 277 : issue);
         picture.isNotBlack(is, was);
         picture.hasContent(is, 1);
       } else await isAboveTheGround(look, kind, issue);
