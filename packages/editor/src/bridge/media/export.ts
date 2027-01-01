@@ -1,8 +1,6 @@
 import type { Says, Work } from "../jobs.ts";
-import { Zip } from "../keep/zip.ts";
 import { keyFrames, type Rate, timestampOf } from "../time.ts";
 import { bytesOf, COLORS, type Codec, codecsFor, type How, type Trial, tryCodec } from "./codec.ts";
-import type { FromPng, ToPng } from "./png.ts";
 import type { Mixing } from "./sounds.ts";
 
 /**
@@ -69,33 +67,18 @@ const ROWS = 8;
 const PATIENCE = { try: 10, work: 30 };
 
 /** What a video and a row of pictures have in common: one frame after another. */
-class Frames {
+export class Frames<From extends Pick<Source, "notShown" | "free">> {
   protected film: Film;
   protected says: Says;
-  /** The next one, and that one when it is drawn already. */
+  /** The next one. */
   protected n = 0;
-  protected drawn: Drawn | undefined;
   protected freed = false;
-  protected source: Source;
+  protected source: From;
 
-  constructor(film: Film, source: Source, says: Says) {
+  constructor(film: Film, source: From, says: Says) {
     this.film = film;
     this.source = source;
     this.says = says;
-  }
-
-  protected async draw(): Promise<void> {
-    if (!(await this.source.ready(this.n)) || this.freed) return;
-    const drawn = await this.source.draw(this.n);
-    if (this.freed) drawn?.free();
-    else this.drawn = drawn;
-  }
-
-  protected take(drawn: Drawn): Uint8Array<ArrayBuffer> {
-    const points = drawn.take();
-    drawn.free();
-    this.drawn = undefined;
-    return points;
   }
 
   protected next(): void {
@@ -104,7 +87,7 @@ class Frames {
   }
 
   /** What it became, and which pictures are not in it. Of many only the first three. */
-  protected made(says: string, file: Blob, lacks = false): void {
+  protected made(says: string, file: Blob | undefined, lacks = false): void {
     const all = this.source.notShown();
     const more = all.length > 3 ? [`and ${all.length - 3} more`] : [];
     const missing = [...all.slice(0, 3), ...more].join("; ");
@@ -116,7 +99,6 @@ class Frames {
   protected letGo(): boolean {
     if (this.freed) return false;
     this.freed = true;
-    this.drawn?.free();
     this.source.free();
     return true;
   }
@@ -126,7 +108,9 @@ class Frames {
  * Makes a video, picture by picture. Nothing here waits for a screen, and no more than a few
  * pictures are in the memory at a time.
  */
-export class VideoWork extends Frames implements Work {
+export class VideoWork extends Frames<Source> implements Work {
+  /** The next picture, when it is drawn already. */
+  #drawn: Drawn | undefined;
   #open: (codec: Codec) => Promise<Mp4>;
   /** Those that are not tried yet, the first one as it is tried, and those that said nothing. */
   #codecs: Codec[];
@@ -181,16 +165,31 @@ export class VideoWork extends Frames implements Work {
     else if (this.n === this.film.frames) {
       if (await this.#finish(encoder)) return "done";
     } else if (encoder.encodeQueueSize > WAITING) await this.#sign();
-    else if (!this.drawn) await this.draw();
-    else this.#encode(encoder, this.drawn, until);
+    else if (!this.#drawn) await this.#draw();
+    else this.#encode(encoder, this.#drawn, until);
     return "more";
   }
 
   free(): void {
     if (!this.letGo()) return;
+    this.#drawn?.free();
     this.#trial?.close();
     this.#close();
     this.#wake();
+  }
+
+  async #draw(): Promise<void> {
+    if (!(await this.source.ready(this.n)) || this.freed) return;
+    const drawn = await this.source.draw(this.n);
+    if (this.freed) drawn?.free();
+    else this.#drawn = drawn;
+  }
+
+  #points(drawn: Drawn): Uint8Array<ArrayBuffer> {
+    const points = drawn.take();
+    drawn.free();
+    this.#drawn = undefined;
+    return points;
   }
 
   #close(): void {
@@ -306,9 +305,9 @@ export class VideoWork extends Frames implements Work {
     this.#close();
     this.#inside.clear();
     // One that was drawn before the rest is not the first one.
-    this.drawn?.free();
+    this.#drawn?.free();
     [this.n, this.#count, this.#silent, this.#rested] = [0, 0, 0, false];
-    [this.drawn, this.#broken, this.#flush] = [undefined, undefined, undefined];
+    [this.#drawn, this.#broken, this.#flush] = [undefined, undefined, undefined];
     this.says.done(0, this.film.frames);
     // Another card may have none like that.
     this.#codecs = [...this.#all];
@@ -321,7 +320,7 @@ export class VideoWork extends Frames implements Work {
     const timestamp = timestampOf(n, rate);
     const duration = timestampOf(n + 1, rate) - timestamp;
     const about = { codedWidth, codedHeight, timestamp, duration, colorSpace: COLORS };
-    const frame = new VideoFrame(this.take(drawn), { ...about, format: "I420" });
+    const frame = new VideoFrame(this.#points(drawn), { ...about, format: "I420" });
     this.#inside.set(timestamp, n);
     try {
       encoder.encode(frame, { keyFrame: this.#keys.has(n) });
@@ -391,72 +390,6 @@ export function numberIn(parts: number[], n: number): number {
     left -= end - first;
   }
   return n;
-}
-
-/** Another worker that makes one PNG at a time. */
-class PngMaker {
-  #worker = new Worker(new URL("./png.ts", import.meta.url), { type: "module" });
-  #fail = (_: Error) => {};
-
-  make(points: Uint8Array<ArrayBuffer>, [width, height]: Film["size"]) {
-    return new Promise<Exclude<FromPng, { why: string }>>((made, fail) => {
-      this.#fail = fail;
-      this.#worker.onmessage = ({ data }: MessageEvent<FromPng>) =>
-        "why" in data ? fail(new Error(data.why)) : made(data);
-      this.#worker.onerror = ({ message }) => fail(new Error(message || "no PNG could be made"));
-      this.#worker.postMessage({ points, width, height } satisfies ToPng, [points.buffer]);
-    });
-  }
-
-  close(): void {
-    this.#worker.terminate();
-    this.#fail(new Error("it was closed"));
-  }
-}
-
-/**
- * Makes a zip with every picture as a PNG, called as `kino pictures` calls them. Whoever only
- * `looks` gets the first one alone.
- */
-export class PicturesWork extends Frames implements Work {
-  #png: PngMaker | undefined;
-  #zip = new Zip();
-  #looks: boolean;
-
-  constructor(film: Film, source: Source, says: Says, looks = false) {
-    super(film, source, says);
-    this.#looks = looks;
-  }
-
-  async step(): Promise<"more" | "done"> {
-    const { frames, rate, size } = this.film;
-    if (this.n === frames) {
-      const seconds = ((frames * rate[1]) / rate[0]).toFixed(3);
-      const file = new Blob(this.#zip.finish(), { type: "application/zip" });
-      this.made(`${frames} frames, ${seconds} s, PNG`, file);
-      return "done";
-    }
-    if (!this.drawn) {
-      await this.draw();
-      return "more";
-    }
-    this.#png ??= new PngMaker();
-    const { bytes, crc } = await this.#png.make(this.take(this.drawn), size);
-    if (this.freed) return "done";
-    const is = `${numberIn(this.film.parts, this.n)}`;
-    if (this.#looks) {
-      this.next();
-      this.made(`Frame ${is}, ${size.join(" × ")}`, new Blob([bytes], { type: "image/png" }));
-      return "done";
-    }
-    this.#zip.add({ path: `film-${is.padStart(6, "0")}.png`, bytes }, crc);
-    this.next();
-    return "more";
-  }
-
-  free(): void {
-    if (this.letGo()) this.#png?.close();
-  }
 }
 
 /** Frames from all over a film: how many there are, and which one of the file each of them is. */

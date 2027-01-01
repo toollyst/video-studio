@@ -97,13 +97,12 @@ test("everything goes on while a small picture is drawn, and none begins while a
     ask = () => '{"side":64}';
     setQuality = () => {};
     export = () => ({ frames: 1, rate: [24, 1], cuts: [0], parts: [0, 1], free: () => {} });
-    pictureOf = () => {
+    photo = () => {
       calls.push("draws a film");
       throw new Error("no card");
     };
     takeWanted = () => "[]";
     isReady = () => true;
-    drawMore = () => true;
     settled = () => {
       calls.push("waits");
       return new Promise<void>((done) => {

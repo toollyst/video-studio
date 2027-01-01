@@ -160,7 +160,7 @@ export function on(page: Page) {
   const jobs = page.locator("[data-job]").filter({ hasNotText: "Small pictures" });
   return {
     make: page.locator('[data-do="export.video"]'),
-    pictures: page.locator('.export [data-do="export.pictures"]'),
+    pictures: page.getByRole("button", { name: "Make the pictures" }),
     jobs,
     stop: jobs.locator('[data-do="job.cancel"]').first(),
     says: jobs.locator("output").first(),

@@ -2,12 +2,11 @@ use std::cell::RefCell;
 use std::io::{self, BufRead, ErrorKind, Seek, Write};
 use std::rc::Rc;
 
+pub(crate) use ::png::{BitDepth, ColorType};
 use ::png::{
-    BitDepth, ColorType, Compression, Decoder, Encoder, Filter, ScaledFloat, SourceChromaticities,
-    SrgbRenderingIntent, StreamWriter,
+    Compression, Decoder, Encoder, Filter, ScaledFloat, SourceChromaticities, SrgbRenderingIntent,
+    StreamWriter,
 };
-
-const BYTES_PER_POINT: usize = 4;
 
 /// Writes a picture as PNG, row by row from the top. The same picture always becomes the same
 /// bytes: there is no date and no name of a program in it.
@@ -27,10 +26,19 @@ impl<W: Write + 'static> PngWriter<W> {
     /// # Errors
     /// When it has no size, or `to` cannot be written to.
     pub fn new(to: W, width: u32, height: u32) -> Result<Self, String> {
+        Self::with(to, [width, height], (ColorType::Rgba, BitDepth::Eight))
+    }
+
+    /// The same with other numbers for each point.
+    pub(crate) fn with(
+        to: W,
+        [width, height]: [u32; 2],
+        (color, depth): (ColorType, BitDepth),
+    ) -> Result<Self, String> {
         let to = Shared(Rc::new(RefCell::new((to, None))));
         let mut png = Encoder::new(Shared(Rc::clone(&to.0)), width, height);
-        png.set_color(ColorType::Rgba);
-        png.set_depth(BitDepth::Eight);
+        png.set_color(color);
+        png.set_depth(depth);
         png.set_compression(Compression::Fast);
         png.set_filter(Filter::Up);
         // Says that the colours are sRGB. The other two say nearly the same to programs that do
@@ -48,7 +56,7 @@ impl<W: Write + 'static> PngWriter<W> {
         Ok(Self {
             png: png.into_stream_writer().map_err(|e| e.to_string())?,
             to,
-            row: width as usize * BYTES_PER_POINT,
+            row: width as usize * color.samples() * depth as usize / 8,
             left: height,
         })
     }
@@ -106,7 +114,8 @@ impl<W: Write> Write for Shared<W> {
     }
 }
 
-/// Reads a PNG as [`PngWriter`] writes it: its width, its height, and four bytes a point.
+/// Reads a PNG as [`PngWriter`] writes it: its width, its height, and four bytes a point. What
+/// has no opacity covers everything.
 ///
 /// # Errors
 /// When it is damaged, not whole, or another sort of PNG.
@@ -115,17 +124,24 @@ pub fn read_png(from: impl BufRead + Seek) -> Result<(u32, u32, Vec<u8>), String
     let info = png.info();
     let (width, height) = (info.width, info.height);
     let (color, depth) = (info.color_type, info.bit_depth);
-    if (color, depth, info.interlaced) != (ColorType::Rgba, BitDepth::Eight, false) {
+    let is_known = matches!(color, ColorType::Rgba | ColorType::Rgb);
+    if !is_known || depth != BitDepth::Eight || info.interlaced {
         let woven = if info.interlaced { ", interlaced" } else { "" };
         return Err(format!(
-            "only PNG with 8 bits of red, green, blue and opacity can be read, this one is {color:?} with {} bits{woven}",
+            "only PNG with 8 bits of red, green and blue, with opacity or not, can be read, this one is {color:?} with {} bits{woven}",
             depth as u8
         ));
     }
     // Row by row, so that a damaged size does not ask for all the memory there is.
     let mut rgba = Vec::new();
     while let Some(row) = png.next_row().map_err(|e| e.to_string())? {
-        rgba.extend_from_slice(row.data());
+        match color {
+            ColorType::Rgb => {
+                let (points, _) = row.data().as_chunks();
+                rgba.extend(points.iter().flat_map(|[r, g, b]| [*r, *g, *b, 255]));
+            }
+            _ => rgba.extend_from_slice(row.data()),
+        }
     }
     png.finish().map_err(|e| e.to_string())?;
     Ok((width, height, rgba))
@@ -138,6 +154,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    const BYTES_PER_POINT: usize = 4;
 
     fn write<W: Write + 'static>(to: W, size: [u32; 2], rgba: &[u8]) -> Result<W, String> {
         let [width, height] = size;

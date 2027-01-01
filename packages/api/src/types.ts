@@ -255,6 +255,7 @@ export type AppName =
   | "path.finish"
   | "path.to"
   | "picture.add"
+  | "picture.open"
   | "picture.save"
   | "placement.hold"
   | "placement.vary"
@@ -1170,7 +1171,7 @@ export type Args = {
     /** Its last one. The frame that is seen then is in it too. Without it, as before. */
     to?: number | null | undefined;
   };
-  /** Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film. */
+  /** Begins to make the film, or a part of it, into a zip or a folder with a PNG for every frame. Each is called after its number in the film. */
   "export.pictures": {
     /** As big as the film, or how many points the shorter side has. Without it, as chosen. */
     short?: string | null | undefined;
@@ -1182,6 +1183,12 @@ export type Args = {
     from?: number | null | undefined;
     /** The last moment. The frame that is seen then is in it too. Without these three, as chosen. */
     to?: number | null | undefined;
+    /** Whether there is nothing behind what is there, not even a sky. Without it, as chosen. */
+    transparent?: boolean | null | undefined;
+    /** How many bits each color has: 8, or 16 for a program that works on them. Without it, as chosen. */
+    bits?: number | null | undefined;
+    /** Whether to ask for a folder, and to put them into a new one in there instead of a zip. Not every browser can do that. */
+    folder?: boolean | null | undefined;
   };
   /** Chooses how big a video and the pictures are. What cannot be as big as the film becomes as big as it can. */
   "export.size": {
@@ -2057,8 +2064,27 @@ export type Args = {
   };
   /** Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says. */
   "picture.add": Record<string, never>;
-  /** Makes the picture on screen into a file. */
-  "picture.save": Record<string, never>;
+  /** Shows how a frame becomes a photo, or hides it. */
+  "picture.open": Record<string, never>;
+  /** Begins to make one frame of the film into a file. It can be larger than what the graphics card draws at once: then it is drawn in parts, which nobody sees. */
+  "picture.save": {
+    /** The moment of the film. Without it, the frame on screen. */
+    T?: number | null | undefined;
+    /** How many points it has from left to right. Without these two, as chosen, and with only one of them it has the shape of the film. */
+    width?: number | null | undefined;
+    /** How many points it has from top to bottom. */
+    height?: number | null | undefined;
+    /** A PNG, of which nothing is lost, or a smaller JPG. Without it, as chosen. */
+    as?: "png" | "jpg" | null | undefined;
+    /** Whether there is nothing behind what is there, not even a sky. Only for a PNG. */
+    transparent?: boolean | null | undefined;
+    /** How many bits each color of a PNG has: 8, or 16 for a program that works on them. */
+    bits?: number | null | undefined;
+    /** How good a JPG is, from 1, for the smallest file, to 100. */
+    quality?: number | null | undefined;
+    /** How good the picture is, by a name that the defaults have for that. Without it, as chosen. */
+    look?: string | null | undefined;
+  };
   /** Lines these up along one axis of the world, each with all that goes along with it: where they begin, their middles or where they end. How far they reach is as they are turned at that moment. A path comes along as a whole. */
   "placement.align": {
     /** What is lined up, all in one scene. */
@@ -3758,6 +3784,7 @@ export type Answers = {
   "path.finish": Record<string, never> | Refused;
   "path.to": Record<string, never> | Refused;
   "picture.add": Record<string, never> | Refused;
+  "picture.open": Record<string, never> | Refused;
   "picture.save": Record<string, never> | Refused;
   "placement.align": Done | Refused;
   "placement.delete": Done | Refused;

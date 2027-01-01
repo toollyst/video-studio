@@ -18,6 +18,7 @@ import type {
 import type { JobAsk } from "./jobs.ts";
 import type { Write } from "./keep/disk.ts";
 import type { How } from "./media/codec.ts";
+import type { Kind } from "./media/photos.ts";
 import type { Wanted } from "./media/small.ts";
 
 /** One file of a project. `path` is its place inside the folder, with `/` between the parts. */
@@ -264,14 +265,18 @@ export type Seen = PartOfFilm & {
   width: number;
   height: number;
   /**
-   * A video, a zip with every picture, or one picture to `look` at. To `measure` makes some frames
-   * and says how long all of them would take.
+   * A video, a zip with every picture, one picture as a `photo`, or only to `look` at. To
+   * `measure` makes some frames and says how long all of them would take.
    */
-  as: "video" | "pictures" | "look" | "measure";
+  as: "video" | "pictures" | "photo" | "look" | "measure";
   /** What it measures. */
   of?: "video" | "pictures";
   /** How much is done for every picture. */
   draws: ForFiles;
+  /** What kind of files the pictures are. Without it they are usual ones, as PNG. */
+  kind?: Kind | undefined;
+  /** Where pictures go instead of a zip: into a new folder in this one. */
+  folder?: FileSystemDirectoryHandle | undefined;
   /** Without it a video is normal, and has the first codec that works. */
   how?: How;
 };

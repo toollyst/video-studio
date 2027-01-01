@@ -26,6 +26,7 @@ use crate::film::{seen, shown};
 use crate::problems::Lines;
 use crate::sample::{SkyIs, daylight};
 use crate::whole::Looked;
+use photo::Cut;
 use places::Places;
 
 #[cfg(test)]
@@ -60,6 +61,9 @@ mod stack_tests;
 mod step_tests;
 pub use onion::Onion;
 mod paths;
+pub mod photo;
+#[cfg(test)]
+mod photo_tests;
 pub(crate) mod pictures;
 #[cfg(test)]
 mod plan_tests;
@@ -207,6 +211,9 @@ struct Begun {
     picture: kino_gpu::Begun,
     /// How many of them are.
     done: u32,
+    /// Which part of it, when it is a large one.
+    cut: Cut,
+    is_photo: bool,
 }
 
 /// What a small picture is of.
@@ -309,9 +316,14 @@ impl Engine {
         worlds: &str,
         work: &str,
     ) -> Result<(), String> {
-        Arc::make_mut(&mut self.project).usual = Given::of(new, marks, worlds, work)?;
-        self.still = None;
+        self.take_usual(Given::of(new, marks, worlds, work)?);
         Ok(())
+    }
+
+    /// The same for somebody who has read them already.
+    pub fn take_usual(&mut self, usual: Given) {
+        Arc::make_mut(&mut self.project).usual = usual;
+        self.still = None;
     }
 
     /// The files of a new project, see [`crate::new_project`]. The open one stays as it is.
@@ -773,17 +785,31 @@ impl Engine {
         &mut self,
         who: &Who,
         stack: Stack,
-        (mut frame, n): (WholeFrame, i64),
+        frame: (WholeFrame, i64),
         size: [u32; 2],
+    ) -> Begun {
+        self.begin_part(who, stack, frame, (size, size), Picture::FORMAT)
+    }
+
+    /// The same for a part of a picture that is so large as `whole` says.
+    fn begin_part(
+        &mut self,
+        who: &Who,
+        stack: Stack,
+        (mut frame, n): (WholeFrame, i64),
+        (size, whole): ([u32; 2], [u32; 2]),
+        format: wgpu::TextureFormat,
     ) -> Begun {
         let is_scene = frame.is.scene.is_some();
         self.ready(&mut frame.is.at, is_scene);
         Begun {
             who: who.clone(),
-            seen: self.levels_for(who, &frame.is.at.moment, size),
+            seen: self.levels_for(who, &frame.is.at.moment, whole),
             places: Places::new(stack.pictures),
-            picture: self.gpu.begin(Picture::FORMAT, size),
+            picture: self.gpu.begin(format, size),
             done: 0,
+            cut: Cut::default(),
+            is_photo: false,
             frame,
             stack,
             n,
@@ -802,6 +828,7 @@ impl Engine {
             places,
             picture,
             done,
+            cut,
             ..
         } = one;
         let (all, is_scene) = (stack.pictures, frame.is.scene.is_some());
@@ -828,7 +855,7 @@ impl Engine {
                     places.look_through(&mut moment, n);
                 }
                 let is = (&moment, Marked::default(), nth);
-                self.draw_away(stack.how, view, is);
+                self.draw_away((stack.how, *cut), view, is);
             }
         });
         if *done == all {
@@ -1027,7 +1054,7 @@ impl Engine {
         let gpu = Rc::clone(&self.gpu);
         let mut skipped = Skipped::default();
         let picture = gpu.picture(width, height, |view| {
-            skipped = self.draw_away(quality, view, (moment, marked, None));
+            skipped = self.draw_away((quality, Cut::default()), view, (moment, marked, None));
         });
         async move { Ok((picture.await?, skipped)) }
     }
@@ -1057,7 +1084,7 @@ impl Engine {
     /// hold up a film that begins to play.
     fn draw_away(
         &mut self,
-        quality: Quality,
+        (quality, cut): (Quality, Cut),
         view: &wgpu::TextureView,
         is: (&Moment, Marked, Option<Nth>),
     ) -> Skipped {
@@ -1066,8 +1093,16 @@ impl Engine {
         let away = self.away.take().unwrap_or_else(|| self.drawing());
         let drawing = self.away.insert(away);
         drawing.scene.set_quality(quality);
+        drawing.scene.set_part(cut.part);
+        drawing.scene.set_open(cut.is_open);
+        drawing.finishing.set_open(cut.is_open);
         let pictures = &self.album.borrow().on_card;
-        drawing.draw(&self.gpu, view, is, &self.meshes, pictures)
+        let skipped = drawing.draw(&self.gpu, view, is, &self.meshes, pictures);
+        // Nobody else knows of that.
+        drawing.scene.set_part(None);
+        drawing.scene.set_open(false);
+        drawing.finishing.set_open(false);
+        skipped
     }
 }
 

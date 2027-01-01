@@ -52,6 +52,17 @@ pub struct Flat {
     pub last: f64,
 }
 
+/// A piece of a picture that is drawn alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// How large the whole picture is.
+    pub whole: [u32; 2],
+    /// Where in it the piece begins, from the left and from the top.
+    pub at: [u32; 2],
+    /// How large that is.
+    pub size: [u32; 2],
+}
+
 impl Flat {
     /// Whether something there is not cut off.
     #[must_use]
@@ -149,6 +160,33 @@ impl Camera {
             None => 2.0 * self.focal_mm / self.used_mm(aspect)[0],
         };
         [sideways, sideways * aspect]
+    }
+
+    /// The camera whose whole picture is only that piece of its own. What is a part of the height
+    /// or the width of a picture is another part of that one.
+    #[must_use]
+    pub fn only(self, part: &Part) -> Self {
+        let [wide, high] = part.whole.map(f64::from);
+        let [x, y] = part.at.map(f64::from);
+        let size = part.size.map(f64::from);
+        let aspect = wide / high;
+        let used = self.used_mm(aspect);
+        let [sx, sy] = self.scale(aspect);
+        // How far the middle of the piece is from the middle of all of it.
+        let right = (2.0 * x + size[0] - wide) / wide / sx;
+        let up = (high - 2.0 * y - size[1]) / high / sy;
+        let mut is = Self {
+            sensor_mm: [used[0] * size[0] / wide, used[1] * size[1] / high],
+            all_across: true,
+            shift: [self.shift[0] + right, self.shift[1] + up],
+            ..self
+        };
+        if let (Some(flat), Some([to_right, to_up, _])) = (&mut is.flat, self.axes()) {
+            flat.across *= size[0] / wide;
+            is.shift = self.shift;
+            is.place.at = [0, 1, 2].map(|i| self.place.at[i] + to_right[i] * right + to_up[i] * up);
+        }
+        is
     }
 
     /// The same with a lens and a sensor that are at least a thousandth of a millimetre long, so
@@ -372,6 +410,40 @@ mod tests {
         );
         assert_eq!(good.point([0.0, 0.0, -0.09], 1.0), None);
         assert_eq!(good.point([0.0, 0.0, 5.0], 1.0), None);
+    }
+
+    /// What lies somewhere in a piece of a picture is seen there when only that is drawn.
+    #[test]
+    fn a_piece_shows_what_the_whole_shows_there() {
+        let part = Part {
+            whole: [1600, 900],
+            at: [1216, 64],
+            size: [200, 448],
+        };
+        let flat = Flat {
+            across: 7.0,
+            toward: [0.0, 0.0, 1.0],
+            first: 5.0,
+            last: -50.0,
+        };
+        let usual = Camera {
+            shift: [0.1, -0.3],
+            ..Camera::default()
+        };
+        for flat in [None, Some(flat)] {
+            let camera = Camera { flat, ..usual };
+            let only = camera.only(&part);
+            for at in [[0.3, 0.1, -3.0], [-2.0, 4.0, -9.0], [1.0, 1.0, -1.0]] {
+                let whole = camera.point(at, 1600.0 / 900.0).unwrap();
+                let there = only.point(at, 200.0 / 448.0).unwrap();
+                let off = [0, 1].map(|i| {
+                    let [all, from, size] =
+                        [part.whole[i], part.at[i], part.size[i]].map(f64::from);
+                    (there[i] * size + from - whole[i] * all).abs()
+                });
+                assert!(off[0] < 1e-8 && off[1] < 1e-8, "{off:?}");
+            }
+        }
     }
 
     proptest! {

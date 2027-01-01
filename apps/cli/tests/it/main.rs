@@ -6,6 +6,7 @@ mod defaults;
 #[path = "../../../../tests/ffmpeg.rs"]
 mod ffmpeg;
 mod mesh;
+mod photo;
 mod pictures;
 mod sound;
 mod video;

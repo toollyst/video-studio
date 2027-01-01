@@ -445,7 +445,13 @@ impl ScenePass {
     ) -> Coming {
         gpu.picture_of(wgpu::TextureFormat::R32Uint, [width, height], &mut |view| {
             let size = view.texture().size();
-            self.ready(gpu, size, moment, (meshes, pictures), None);
+            let whole = kino_frame::Part {
+                whole: [width, height],
+                at: [0; 2],
+                size: [width, height],
+            };
+            let whole = (&moment.camera, whole);
+            self.ready(gpu, whole, moment, (meshes, pictures), None);
             self.paints.look();
             let depth = depth(gpu, &mut self.depth, size).create_view(&Default::default());
             let mut work = gpu.device.create_command_encoder(&Default::default());

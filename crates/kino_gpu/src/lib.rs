@@ -16,7 +16,7 @@ use std::time::Duration;
 use later::Later;
 use passes::Passes;
 pub use passes::{Pass, Timed};
-pub use picture::{Begun, Coming, Picture};
+pub use picture::{Begun, Coming, Picture, Points};
 use trouble::Trouble;
 pub use wgpu;
 

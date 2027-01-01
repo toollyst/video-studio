@@ -17,10 +17,10 @@ export type Work = {
 export type Says = {
   done: (count: number, total: number) => void;
   /**
-   * The file that came out of it, and what is in there. `lacks` is whether something is not in
-   * there that should be.
+   * The file that came out of it, unless that is somewhere already, and what is in there. `lacks`
+   * is whether something is not in there that should be.
    */
-  made: (what: string, file: Blob, lacks: boolean) => void;
+  made: (what: string, file: Blob | undefined, lacks: boolean) => void;
   /** What was found out, when there is no file. */
   found: (is: Found) => void;
 };
@@ -106,7 +106,7 @@ export class Jobs {
         if (!this.#rows.includes(row)) return;
         job.made = what;
         if (lacks) job.lacks = true;
-        this.#how.made(id, file);
+        if (file) this.#how.made(id, file);
       },
       found: (is) => {
         job.found = is;

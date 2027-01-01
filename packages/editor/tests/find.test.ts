@@ -101,16 +101,16 @@ test("the best comes first, then what can be done, what was done last, and what 
     "history.undo",
     "entity.create Make a box",
   ]);
-  expect(order("").slice(-2).sort()).toEqual(["calc.run", "picture.save"]);
+  expect(order("").at(-1)).toBe("calc.run");
   expect(order("make").indexOf("film.create")).toBeGreaterThan(0);
   expect(order("make", ["film.create"])[0]).toBe("film.create");
   // It is the shortest of all that fit equally well, but it cannot be done.
-  expect(order("picture").at(-1)).toBe("picture.save");
+  expect(order("calculate").at(-1)).toBe("calc.run");
   // The first in the table is another one, but "Delete data" is the shortest.
   expect(order("delete")[0]).toBe("data.delete");
   // With its whole name even what cannot be done is the first, together with why.
-  const [one] = find(rowsNow(), "Save the picture", facts, []);
-  expect(one).toMatchObject({ row: { id: "picture.save" }, no: "Not here yet" });
+  const [one] = find(rowsNow(), "Calculate", facts, []);
+  expect(one).toMatchObject({ row: { id: "calc.run" }, no: "Not here yet" });
 });
 
 test("what was done last is remembered, also when something else stands there", () => {

@@ -145,6 +145,7 @@ crates/kino_render/src/rows.rs | EACH | fact | how the tables of all things are 
 crates/kino_render/src/rows.rs | NUMBERS ROW_BYTES MOVES | fact | how the table of all things is written
 crates/kino_render/src/rows.rs | SCENES FEW NEAR MANY | budget | how much is kept, and when it is written anew
 crates/kino_render/src/rows.rs | ZONE | precision | beyond that numbers of 32 bits get lost
+crates/kino_render/src/part.rs | STEP | agreement | where a part can begin so that the patterns of the blur and of the dark corners go on across it
 crates/kino_render/src/scene_pass.rs | BRIGHTEST MOST | limit | the most that a float can hold
 crates/kino_render/src/scene_pass.rs | POINT THING INPUT | fact | how the input of a shader is written
 crates/kino_render/src/scene_pass.rs | PLAIN | fact | what is done where nobody says how much, and nothing of it is left out

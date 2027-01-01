@@ -84,16 +84,10 @@ fn means(gpu: &Gpu) -> [wgpu::TextureFormat; 2] {
     }
 }
 
-/// Whether pictures of this format are only ever added to a mean.
-fn is_mean(format: wgpu::TextureFormat) -> bool {
-    use wgpu::TextureFormat::{R32Float, Rgba32Float};
-    [LIGHT, LEFT, Rgba32Float, R32Float].contains(&format)
-}
-
-/// The format of the picture, the transform, whether strong colours are pulled in, whether the
-/// contrast changes, whether there are stripes, and whether something is seen through a fog with a
-/// colour of its own.
-type Way = (wgpu::TextureFormat, Transform, [bool; 4]);
+/// The format of the picture, the transform, or none for a mean, whether strong colours are pulled in, whether the
+/// contrast changes, whether there are stripes, whether something is seen through a fog with a
+/// colour of its own, and whether the picture stays open where nothing is.
+type Way = (wgpu::TextureFormat, Option<Transform>, [bool; 5]);
 
 type Pipelines = Vec<(Way, wgpu::RenderPipeline)>;
 
@@ -110,6 +104,7 @@ pub struct Finishing {
     light: Option<Lit>,
     /// The mean of several pictures of the same moment.
     mean: Option<Lit>,
+    is_open: bool,
 }
 
 /// A picture for the light, one for what is left of what is behind everything when that is needed,
@@ -173,6 +168,7 @@ impl Finishing {
             aces,
             light: None,
             mean: None,
+            is_open: false,
         }
     }
 
@@ -187,7 +183,15 @@ impl Finishing {
             aces: self.aces.clone(),
             light: None,
             mean: None,
+            is_open: false,
         }
+    }
+
+    /// Whether the next pictures have an opacity instead of a colour behind everything. Each point
+    /// has the colour of what is there, however little of the point that fills: whoever lays the
+    /// picture over a colour gets the one that has it behind everything.
+    pub fn set_open(&mut self, is_open: bool) {
+        self.is_open = is_open;
     }
 
     /// The way to finish, which is made when nobody needed it before.
@@ -197,7 +201,7 @@ impl Finishing {
         if let Some((_, pipeline)) = all.iter().find(|(is, _)| *is == way) {
             return pipeline.clone();
         }
-        if way.1 == Transform::Aces2 {
+        if way.1 == Some(Transform::Aces2) {
             let numbers = bytes(&aces_numbers(&ACES2));
             gpu.queue.write_buffer(&self.aces, 0, &numbers);
         }
@@ -207,7 +211,7 @@ impl Finishing {
     }
 
     fn pipeline(&self, gpu: &Gpu, way: Way) -> wgpu::RenderPipeline {
-        let (format, transform, [strong, contrasts, stripes, through]) = way;
+        let (format, transform, [strong, contrasts, stripes, through, open]) = way;
         let layout = gpu
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -219,19 +223,20 @@ impl Finishing {
         let aces2 = || shader(gpu, &[CODE, kino_shade::wgsl!("aces2.wgsl")].concat());
         let (shader, point) = match transform {
             _ if format == METER => (&self.shader, "meter"),
-            _ if is_mean(format) => match format.components() {
+            None => match format.components() {
                 1 => (&self.shader, "same_left"),
                 _ => (&self.shader, "same"),
             },
-            Transform::Plain => (&self.shader, "plain"),
-            Transform::Aces2 => (&aces2(), "aces2"),
-            Transform::Agx => (&self.shader, "agx"),
+            Some(Transform::Plain) => (&self.shader, "plain"),
+            Some(Transform::Aces2) => (&aces2(), "aces2"),
+            Some(Transform::Agx) => (&self.shader, "agx"),
         };
         let constants = [
             ("strong", f64::from(u8::from(strong))),
             ("contrasts", f64::from(u8::from(contrasts))),
             ("stripes", f64::from(u8::from(stripes))),
             ("through", f64::from(u8::from(through))),
+            ("open", f64::from(u8::from(open))),
         ];
         gpu.device
             .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -254,7 +259,7 @@ impl Finishing {
                         ..Default::default()
                     },
                     targets: &[Some(wgpu::ColorTargetState {
-                        blend: is_mean(format).then_some(wgpu::BlendState {
+                        blend: transform.is_none().then_some(wgpu::BlendState {
                             color: MIXED,
                             alpha: MIXED,
                         }),
@@ -282,9 +287,10 @@ impl Finishing {
         let how = &moment.finish;
         let format = view.texture().format();
         let contrasts = how.contrast != 1.0;
-        let through = colors(moment)[1].is_some();
-        let is = [how.compress, contrasts, how.stripes, through];
-        let way = (format, how.transform, is);
+        let fog = moment.seen_fog().is_some_and(|fog| fog.color.is_some());
+        let through = colors(moment)[1].is_some() || self.is_open && fog;
+        let is = [how.compress, contrasts, how.stripes, through, self.is_open];
+        let way = (format, Some(how.transform), is);
         let pipeline = self.ready(gpu, way);
         let input = bytes(&numbers(moment));
         gpu.queue.write_buffer(&self.input, 0, &input);
@@ -335,7 +341,7 @@ impl Finishing {
         let formats = means(gpu);
         let mean = mean.unwrap_or_else(|| self.light_of(gpu, size, through, formats));
         let load = if begins { clear } else { wgpu::LoadOp::Load };
-        let mixes = |format| self.ready(gpu, (format, Transform::Plain, [false; 4]));
+        let mixes = |format| self.ready(gpu, (format, None, [false; 5]));
         let (light, left) = (
             mixes(formats[0]),
             mean.1.as_ref().map(|left| (left, mixes(formats[1]))),

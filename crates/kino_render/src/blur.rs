@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use kino_frame::Camera;
+use kino_frame::{Camera, Part};
 use kino_gpu::{Gpu, wgpu};
 
 use crate::paints::shader;
@@ -60,17 +60,14 @@ pub(crate) struct How {
 
 impl How {
     /// `None` when nobody would see it.
-    pub fn of(
-        camera: &Camera,
-        size: wgpu::Extent3d,
-        (places, widest, n): (u32, f64, u32),
-    ) -> Option<Self> {
-        let aspect = f64::from(size.width) / f64::from(size.height);
+    pub fn of(camera: &Camera, part: &Part, (places, widest, n): (u32, f64, u32)) -> Option<Self> {
+        let size = part.size.map(f64::from);
+        let aspect = size[0] / size[1];
         let circle = camera.circles(aspect).filter(|_| places > 0)?;
-        let points = f64::from(size.width) / 2.0;
+        let points = size[0] / 2.0;
         let points = points * camera.blurs;
         let circle = [circle[0] * points, circle[1] * points / camera.near];
-        let most = widest * f64::from(size.height);
+        let most = widest * f64::from(part.whole[1]);
         let largest = circle[0].abs().max((circle[0] + circle[1]).abs());
         let fine = circle.iter().all(|x| x.is_finite()) && largest.min(most) >= 0.5;
         // Parts of a turn that never come back.

@@ -15,6 +15,9 @@ struct kino_Input {
     // The axes of the camera, as it sees them at these moments, and where it was then.
     first: mat4x4f,
     last: mat4x4f,
+    // Where in a larger picture this one begins, in points, and how much of a part of that lies
+    // before it.
+    begins: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> kino_input: kino_Input;
@@ -179,12 +182,12 @@ fn kino_point(@builtin(position) at: vec4f) -> kino_Point {
 fn kino_part(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let wide = i32(kino_input.lens.w);
     let last = vec2i(kino_input.size.xy) - 1;
-    let corner = vec2i(at.xy) * wide;
+    let corner = vec2i(at.xy) * wide - vec2i(kino_input.begins.zw);
     var longest = vec4f();
     var most = 0.0;
     for (var y = 0; y < wide; y++) {
         for (var x = 0; x < wide; x++) {
-            let way = textureLoad(kino_ways, min(corner + vec2i(x, y), last), 0);
+            let way = textureLoad(kino_ways, clamp(corner + vec2i(x, y), vec2i(), last), 0);
             let long = distance(way.xy, way.zw);
             if long > most {
                 most = long;
@@ -233,8 +236,9 @@ fn kino_before(far: f32, other: f32) -> f32 {
 
 // The longest way that comes to this place. Between the middles of four parts it turns from one
 // to the other, as long as they go more or less the same way.
-fn kino_along(at: vec2f) -> vec4f {
+fn kino_along(here: vec2f) -> vec4f {
     let wide = kino_input.lens.w;
+    let at = here + kino_input.begins.zw;
     let last = vec2i(textureDimensions(kino_longest)) - 1;
     let own = textureLoad(kino_longest, vec2i(at / wide), 0);
     let goes = own.zw - own.xy;
@@ -281,7 +285,7 @@ fn kino_streak(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let far = textureLoad(kino_far, here, 0).r;
     let size = kino_input.size.xy;
     // Between two places the next point looks elsewhere, so that no steps are seen.
-    let even = fract(52.9829189 * fract(dot(floor(at.xy), vec2f(0.06711056, 0.00583715))));
+    let even = fract(52.9829189 * fract(dot(floor(at.xy) + kino_input.begins.xy, vec2f(0.06711056, 0.00583715))));
     let own_turn = fract(even + kino_input.moved.z);
 
     // What comes over this point, and for how much of the time.

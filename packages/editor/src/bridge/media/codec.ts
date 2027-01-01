@@ -62,8 +62,7 @@ export const tooLarge = (side: number) => `the graphics card makes up to ${side}
 const even = (n: number) => (n % 2 === 0 ? n : Math.max(2, n % 4 === 1 ? n - 1 : n + 1));
 
 /**
- * The sizes for a film on a card that makes pictures with up to `side` points on a side: its own
- * one first, and where that cannot be done the one that comes nearest. For a video, `works` says
+ * The sizes for a film where pictures can have up to `side` points on a side: its own one first, and where that cannot be done the one that comes nearest. For a video, `works` says
  * what the encoder can make. When that is nothing, whoever makes the video says why.
  */
 export function sizesFor(
@@ -73,8 +72,9 @@ export function sizesFor(
   works?: (size: Size) => boolean,
 ): Choice[] {
   const whyNot = (size: Size) => {
-    if (Math.max(...size) > side) return tooLarge(side);
-    if (!works) return "";
+    const isLarge = Math.max(...size) > side;
+    if (!works) return isLarge ? `pictures have up to ${side} points on a side here` : "";
+    if (isLarge) return tooLarge(side);
     if (size.some((points) => points % 2 === 1)) return "both sides of a video have to be even";
     return works(size) ? "" : "this browser cannot make a video of this size";
   };

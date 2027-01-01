@@ -3,8 +3,15 @@
 //! the bytes from one to the other. Only translates; decides nothing.
 #![cfg(target_arch = "wasm32")]
 
+use std::cell::RefCell;
+use std::io::{self, Write};
+use std::rc::Rc;
+
 use kino_engine::{FilmSound, LiveSounds, Packing, SoundFile};
-use kino_media::{Codec, Color, Mp4Writer, Parts, Piece, SoundTrack, Tape, Track, look_again};
+use kino_media::{
+    Codec, Color, Mp4Writer, Parts, PhotoFormat, PhotoWriter, Piece, SoundTrack, Tape, Track,
+    look_again,
+};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::js_sys::{Array, Float32Array, Uint8Array};
 
@@ -396,6 +403,88 @@ impl Video {
         let (head, rest) = (Uint8Array::from(&head[..]), Uint8Array::from(&rest[..]));
         let (frames, seconds) = ((is.frames as f64).into(), seconds.into());
         Ok(Array::of4(&head, &rest, &frames, &seconds))
+    }
+}
+
+/// What was written and is not given away yet.
+#[derive(Clone, Default)]
+struct Written(Rc<RefCell<Vec<u8>>>);
+
+impl Written {
+    fn take(&self) -> Uint8Array {
+        Uint8Array::from(&self.0.take()[..])
+    }
+}
+
+impl Write for Written {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A PNG or a JPG that is given away while it is written, see `kino_media::PhotoWriter`.
+#[wasm_bindgen]
+pub struct PhotoFile {
+    file: PhotoWriter<Written>,
+    written: Written,
+    row: usize,
+}
+
+#[wasm_bindgen]
+impl PhotoFile {
+    /// With a `quality` from 1 to 100 it is a JPG, and otherwise a PNG, which can have an opacity
+    /// or 16 bits for a color.
+    ///
+    /// # Errors
+    /// When there is no such file of this size.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        width: u32,
+        height: u32,
+        open: bool,
+        deep: bool,
+        quality: Option<u32>,
+    ) -> Result<PhotoFile, JsError> {
+        let format = match quality {
+            Some(quality) => PhotoFormat::Jpeg { quality },
+            None => PhotoFormat::Png {
+                is_open: open,
+                is_deep: deep,
+            },
+        };
+        let written = Written::default();
+        let file = PhotoWriter::new(written.clone(), [width, height], format).map_err(failed)?;
+        Ok(PhotoFile {
+            file,
+            written,
+            row: format.bytes_per_point() * width as usize,
+        })
+    }
+
+    /// The next rows, and the next part of the file.
+    ///
+    /// # Errors
+    /// When there are too many.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
+    pub fn rows(&mut self, points: &[u8]) -> Result<Uint8Array, JsError> {
+        for row in points.chunks(self.row) {
+            self.file.row(row).map_err(failed)?;
+        }
+        Ok(self.written.take())
+    }
+
+    /// The last part of the file.
+    ///
+    /// # Errors
+    /// When rows are missing.
+    #[wasm_bindgen(unchecked_return_type = "Uint8Array<ArrayBuffer>")]
+    pub fn finish(self) -> Result<Uint8Array, JsError> {
+        Ok(self.file.finish().map_err(failed)?.take())
     }
 }
 

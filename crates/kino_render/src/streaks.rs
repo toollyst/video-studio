@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use kino_frame::{Camera, Moment};
+use kino_frame::{Camera, Moment, Part};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::{dot, subtract};
 
@@ -13,7 +13,7 @@ use crate::paints::shader;
 use crate::rows::List;
 use crate::scene_pass::{Axes, bytes, forget, kept, lens, seen_from};
 
-const INPUT: u64 = 12 * 16;
+const INPUT: u64 = 13 * 16;
 /// Where something begins and where it ends.
 const WAY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const FAR: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
@@ -67,31 +67,34 @@ pub(crate) struct How {
     longest: f64,
     places: u32,
     numbers: Vec<f32>,
+    /// How much of a part of the whole picture lies before this one.
+    before: [u32; 2],
     /// The cameras now, then and later.
     cameras: [(Camera, Axes); 3],
 }
 
 impl How {
-    /// `None` when nothing moves, or nobody would see it. `moved` is by how much the picture is,
-    /// and `n` the number of it among those of the same moment.
+    /// `None` when nothing moves, or nobody would see it. `part` is which one of a picture it is,
+    /// `moved` by how much that is, and `n` the number of it among those of the same moment.
     pub fn of(
         moment: &Moment,
-        size: wgpu::Extent3d,
+        part: &Part,
         (places, longest): (u32, f64),
         (moved, n): ([f32; 2], u32),
     ) -> Option<Self> {
         let opened = moment.opened.as_ref().filter(|_| places > 0)?;
         let camera = moment.camera;
-        let aspect = f64::from(size.width) / f64::from(size.height);
+        let size = part.size.map(f64::from);
+        let aspect = size[0] / size[1];
         if camera.flat.is_some() {
             return None;
         }
         let ([x, y, near], _, axes) = lens(&camera, aspect)?;
-        let longest = longest * f64::from(size.height);
+        let longest = longest * f64::from(part.whole[1]);
         let wide = (longest / PARTS).ceil().max(8.0);
         // Parts of the way between two places that never come back.
         let turned = f64::from(n) * 0.618_033_988_749_894_8 % 1.0;
-        let mut numbers = vec![size.width as f32, size.height as f32];
+        let mut numbers = size.map(|x| x as f32).to_vec();
         numbers.extend([longest as f32, places as f32, x, y, near, wide as f32]);
         numbers.extend([moved[0], moved[1], turned as f32, 0.0]);
         let mut cameras = [(camera, camera.across(axes)); 3];
@@ -110,11 +113,14 @@ impl How {
             *to = (*is, its);
         }
         numbers.extend(views);
+        let before = part.at.map(|x| x % wide as u32);
+        numbers.extend([part.at, before].as_flattened().iter().map(|x| *x as f32));
         let fine = longest >= 0.5 && numbers.iter().all(|x| x.is_finite());
         fine.then_some(Self {
             longest,
             places,
             numbers,
+            before,
             cameras,
         })
     }
@@ -176,8 +182,8 @@ impl Drawn {
 
         let wide = how.numbers[7] as u32;
         let parts = wgpu::Extent3d {
-            width: size.width.div_ceil(wide),
-            height: size.height.div_ceil(wide),
+            width: (size.width + how.before[0]).div_ceil(wide),
+            height: (size.height + how.before[1]).div_ceil(wide),
             ..size
         };
         let moves = whole(kept(gpu, &mut self.moves, (size, 1), WAY));

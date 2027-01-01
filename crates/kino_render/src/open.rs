@@ -65,14 +65,14 @@ impl Drawn {
         of(&self.few, 4) + of(&self.open, 2)
     }
 
-    /// Finds it from `depth`. Every point looks along so many ways, and the `n`th picture of the
+    /// Finds it from `depth`, which can be a part of a picture that is `high`. Every point looks along so many ways, and the `n`th picture of the
     /// same moment along others.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
         work: &mut wgpu::CommandEncoder,
         depth: &wgpu::TextureView,
-        (lens, shift): ([f32; 3], [f64; 2]),
+        (lens, shift, high): ([f32; 3], [f64; 2], u32),
         corners: Corners,
         (ways, within, n): (u32, f64, u32),
     ) {
@@ -99,7 +99,7 @@ impl Drawn {
         let [turned, moved] = [0.754_877_7, 0.569_840_3].map(|part| (n as f32 * part) % 1.0);
         // It is a length in the world, so the dark in a corner stays when the camera comes closer.
         let [reach, amount] = [corners.reach, corners.amount].map(|x| x as f32);
-        let most = within as f32 * size.height as f32;
+        let most = within as f32 * high as f32;
         let mut numbers = bytes(&[x, y, near, ways as f32, reach, most, turned, moved]);
         numbers.extend(
             [n & 1, n >> 1 & 1, amount.to_bits(), 0]

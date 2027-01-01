@@ -180,6 +180,66 @@ impl Engine {
     }
 }
 
+/// A frame as a picture of any size, see `kino_engine::Photo`.
+#[wasm_bindgen]
+pub struct Photo(kino_engine::Photo);
+
+#[wasm_bindgen]
+impl Photo {
+    /// How many parts there are in a row, and how many rows.
+    #[wasm_bindgen(getter)]
+    #[must_use]
+    pub fn parts(&self) -> Vec<u32> {
+        self.0.parts().into()
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// See `kino_engine::Engine::photo`. With `open` nothing is behind everything, and with `deep`
+    /// every color has 16 bits.
+    ///
+    /// # Errors
+    /// When there is no such frame, or the card cannot draw a part of it.
+    pub fn photo(
+        &mut self,
+        export: &Export,
+        n: f64,
+        width: u32,
+        height: u32,
+        open: bool,
+        deep: bool,
+    ) -> Result<Photo, JsError> {
+        let wanted = export.0.wanted([width, height], open, deep);
+        let photo = self.engine.photo(&export.0, n as i64, wanted);
+        let photo = photo.map_err(|why| JsError::new(&why))?;
+        photo
+            .map(Photo)
+            .ok_or_else(|| JsError::new(&format!("the film has no frame {n}")))
+    }
+
+    /// See `kino_engine::Engine::draw_part`.
+    #[wasm_bindgen(js_name = drawPart)]
+    #[must_use]
+    pub fn draw_part(&mut self, export: &Export, photo: &Photo, which: u32, many: u32) -> bool {
+        self.engine.draw_part(&export.0, &photo.0, which, many)
+    }
+
+    /// See `kino_engine::Engine::part_of_photo`.
+    #[wasm_bindgen(
+        js_name = partOf,
+        unchecked_return_type = "Promise<[width: number, height: number, points: Uint8Array<ArrayBuffer>]>"
+    )]
+    pub fn part_of(&mut self, export: &Export, photo: &Photo, which: u32) -> Promise {
+        let coming = self.engine.part_of_photo(&export.0, &photo.0, which);
+        future_to_promise(async move {
+            let piece = coming.await.map_err(JsError::from)?;
+            let [width, height] = piece.size.map(JsValue::from);
+            Ok(Array::of3(&width, &height, &Uint8Array::from(&piece.rgba[..])).into())
+        })
+    }
+}
+
 /// A frame that the card is done with. To turn all of it at once would hold up everything else.
 #[wasm_bindgen]
 pub struct Drawn {

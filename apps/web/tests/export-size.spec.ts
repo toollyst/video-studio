@@ -86,8 +86,10 @@ test("where the size of a film cannot be done it says why, and does what is near
   const wide = "9000 × 100, as the film: the graphics card makes up to 8192 points on a side";
   await expect(options(page)).toHaveText([wide, "8192 × 92, the largest here"]);
   await expect(options(page).first()).toBeDisabled();
+  // Pictures are drawn in parts, so the graphics card does not matter.
+  await expect(options(page, 1).first()).toHaveText("9000 × 100, as the film");
   await on(page).pictures.click();
-  expect(await next(info, "zip")).toEqual([8192, 92, 2]);
+  expect(await next(info, "zip")).toEqual([9000, 100, 2]);
   await on(page).make.click();
   expect(await next(info, "mp4")).toEqual([8192, 92, 2]);
 

@@ -391,7 +391,13 @@ const WRONG: &str = "\
 2 | 2x | picture {} --at 2x -o out/a.png
 2 | -o | picture {} --frame 0
 2 | --wide | picture {} --frame 0 --wide 1x1 -o out/a.png
-2 | a.jpg | picture {} --frame 0 -o out/a.jpg
+2 | a.gif | picture {} --frame 0 -o out/a.gif
+2 | transparent | picture {} --frame 0 --transparent -o out/a.jpg
+2 | 8 bits | picture {} --frame 0 --bits 16 -o out/a.jpg
+2 | --quality | picture {} --frame 0 --quality 80 -o out/a.png
+2 | 100 | picture {} --frame 0 --quality 101 -o out/a.jpg
+2 | 8 or 16 | picture {} --frame 0 --bits 10 -o out/a.png
+2 | paper | picture {} --frame 0 --what plan --transparent -o out/a.png
 2 | -1 | picture {} --frame -1 -o out/a.png
 2 | --from | pictures {} --from 5 --to 3 -o out
 2 | twice | picture {} --frame 0 --frame 1 -o out/a.png
@@ -409,7 +415,7 @@ const WRONG: &str = "\
 1 | film | picture no-film --frame 0 -o out/a.png
 2 | nowhere | picture nowhere --frame 0 -o out/a.png
 2 | file | picture {} --frame 0 -o file/a.png
-2 | 99999x9 | picture {} --frame 0 --size 99999x9 -o out/a.png
+2 | 99999x9 | picture {} --frame 0 --what plan --size 99999x9 -o out/a.png
 2 | graphics card | picture {} --frame 0 -o out/a.png
 2 | 1280x720 | video {} --size 1281x720 -o out/a.mp4
 2 | 1280x719 | video {} --size 1280x719 -o out/a.mp4

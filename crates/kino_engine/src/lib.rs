@@ -40,6 +40,7 @@ pub use ask::{LeftOut, where_is};
 pub use engine::{
     Engine, Onion, Small,
     export::{Export, Part},
+    photo::{Photo, Piece, Wanted},
 };
 pub use film::{camera_of_shot, film_table, frame_of, placement_name, tape_of, timecode_of, view};
 pub use info::{info, seconds};

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::f64::consts::{FRAC_1_PI, LN_2};
 use std::rc::Rc;
 
-use kino_frame::{Behind, Camera, Fog, Light, Moment, PaintKey, Photo, PictureShape};
+use kino_frame::{Behind, Camera, Fog, Light, Moment, PaintKey, Part, Photo, PictureShape};
 use kino_gpu::{Gpu, wgpu};
 use kino_math::color::Space;
 use kino_math::{cos, dot, sin};
@@ -12,6 +12,7 @@ use crate::around::{self, Around, Shines};
 use crate::lamps::{self, Lamps, lamps};
 use crate::marks::{Marks, runs};
 use crate::paints::{Now, Paints, Sides, Way};
+use crate::part::only;
 use crate::pictures::Pictures;
 use crate::rows::{Eye, List, Run, Stills, Table, View, faint, prepare};
 use crate::shadows::{self, Plan};
@@ -142,9 +143,13 @@ pub struct ScenePass {
     bindings: Option<wgpu::BindGroup>,
     /// How far away everything in the last picture is, for what is drawn over it.
     pub(crate) depth: Option<wgpu::Texture>,
-    quality: Quality,
+    pub(crate) quality: Quality,
     /// Which one of several pictures of the same moment comes next.
     n: u32,
+    /// The part of a larger picture that is drawn, and where that begins.
+    part: Option<Part>,
+    /// Whether nothing is seen behind everything.
+    is_open: bool,
     /// The light and the depth of every sample.
     many: [Option<wgpu::Texture>; 2],
     /// How far away everything is, where the other one has to stay as it was.
@@ -244,6 +249,19 @@ impl ScenePass {
         self.n = n;
     }
 
+    /// Draws only this part of each picture from the next one on, or all of it. Away from its edges
+    /// it is the same as in the whole one, see [`ScenePass::around`], if it begins at a multiple of
+    /// [`ScenePass::STEP`].
+    pub fn set_part(&mut self, part: Option<Part>) {
+        self.part = part;
+    }
+
+    /// Where nothing stands the opacity is 0 from now on, whatever is behind everything. That shines
+    /// all the same.
+    pub fn set_open(&mut self, is_open: bool) {
+        self.is_open = is_open;
+    }
+
     /// What is as large as a picture and not needed for every one.
     fn forget(&mut self) {
         let [light, depth] = &mut self.many;
@@ -297,6 +315,8 @@ impl ScenePass {
             depth: None,
             quality: Quality::default(),
             n: 0,
+            part: None,
+            is_open: false,
             many: [None, None],
             before: None,
             open,
@@ -362,6 +382,14 @@ impl ScenePass {
         pictures: &Pictures,
     ) -> Skipped {
         let size = view.texture().size();
+        let part = self.part.unwrap_or(Part {
+            whole: [size.width, size.height],
+            at: [0; 2],
+            size: [size.width, size.height],
+        });
+        let own = self.part.map(|part| only(moment, &part));
+        // What is drawn of it is all that there is from here on, but for the shadows.
+        let (all_of_it, moment) = (moment.camera, own.as_ref().unwrap_or(moment));
         let mut skipped = Skipped::default();
         let before = meshes.drawn();
         (self.sent, self.remade) = (0, 0);
@@ -373,7 +401,8 @@ impl ScenePass {
         if self.open.is_new(gpu, looks.map(|_| size)) {
             self.bindings = None;
         }
-        self.ready(gpu, size, moment, (meshes, pictures), Some(&mut skipped));
+        let whole = (&all_of_it, part);
+        self.ready(gpu, whole, moment, (meshes, pictures), Some(&mut skipped));
         self.paints.look();
         self.draw_shadows(gpu, meshes, pictures);
         let marked = self.marks.runs(&self.list);
@@ -451,15 +480,15 @@ impl ScenePass {
             );
             if let Some((lens, ..)) = looks {
                 let how = (self.quality.ways, self.quality.within, self.n);
-                let lens = (lens, moment.camera.shift);
+                let lens = (lens, moment.camera.shift, part.whole[1]);
                 (self.open).draw(gpu, &mut work, there, lens, moment.corners, how);
             }
         }
         let fog = self.fog(gpu, view, moment, &depth);
         let how = (self.quality.blur, self.quality.widest, self.n);
-        let blurred = blur::How::of(&moment.camera, size, how);
+        let blurred = blur::How::of(&moment.camera, &part, how);
         let how = (self.quality.streaks, self.quality.longest);
-        let spread = streaks::How::of(moment, size, how, (self.moved, self.n));
+        let spread = streaks::How::of(moment, &part, how, (self.moved, self.n));
         let still = match spread {
             Some(_) => Some(self.streaks.still(gpu, view.texture())),
             None => {
@@ -496,7 +525,10 @@ impl ScenePass {
                 depth_slice: None,
                 resolve_target: whole.filter(|_| fog.is_none()),
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(behind(moment)),
+                    load: wgpu::LoadOp::Clear(match self.is_open {
+                        true => wgpu::Color::TRANSPARENT,
+                        false => behind(moment),
+                    }),
                     store: match whole.is_none() || fog.is_some() {
                         true => wgpu::StoreOp::Store,
                         false => wgpu::StoreOp::Discard,
@@ -692,6 +724,9 @@ impl ScenePass {
         moment: &Moment,
         pictures: &Pictures,
     ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
+        if self.is_open {
+            return None;
+        }
         let texture = view.texture();
         let aspect = f64::from(texture.width()) / f64::from(texture.height());
         let ([wide, high, _], _, axes) = lens(&moment.camera, aspect)?;
@@ -799,15 +834,16 @@ impl ScenePass {
     pub(crate) fn ready(
         &mut self,
         gpu: &Gpu,
-        size: wgpu::Extent3d,
+        (whole, part): (&Camera, Part),
         moment: &Moment,
         (meshes, pictures): (&Meshes, &Pictures),
         skipped: Option<&mut Skipped>,
     ) {
+        let [width, height] = part.size;
         let is_picture = skipped.is_some();
         let mut unsaid = Skipped::default();
         let skipped = skipped.unwrap_or(&mut unsaid);
-        let aspect = f64::from(size.width) / f64::from(size.height);
+        let aspect = f64::from(width) / f64::from(height);
         if let Some((lens, deep, axes)) = lens(&moment.camera, aspect) {
             let on_card = (meshes, pictures, &self.paints);
             let still = self.stills.borrow_mut().of(&moment.still, on_card);
@@ -831,7 +867,7 @@ impl ScenePass {
             });
             let from = moment.camera.place.at;
             let view = match self.leaves_out {
-                true => View::of(&moment.camera, lens, &axes, [size.width, size.height]),
+                true => View::of(&moment.camera, lens, &axes, part.size),
                 false => View::default(),
             };
             let ghosts = ghosts.collect();
@@ -840,13 +876,14 @@ impl ScenePass {
             let ready = &self.list;
             // In a plan they would only be in the way.
             self.plan = if is_picture && moment.camera.flat.is_none() {
-                let (camera, size) = (&moment.camera, [size.width, size.height]);
-                let axes = &axes;
+                // They are the same in every part of a picture.
+                let [wide, high] = part.whole.map(f64::from);
                 let seen = shadows::Seen {
-                    axes,
-                    camera,
-                    lens,
-                    size,
+                    axes: &axes,
+                    camera: whole,
+                    lens: self::lens(whole, wide / high).map_or(lens, |(lens, ..)| lens),
+                    size: part.whole,
+                    is_whole: part.size == part.whole,
                     white: moment.camera.white(),
                     quality: self.quality,
                 };
@@ -861,7 +898,7 @@ impl ScenePass {
                 from: moment.camera.place.at,
                 lens: (self.in_cells && moment.camera.flat.is_none()).then_some(lens),
                 shift: moment.camera.shift,
-                size: [size.width, size.height],
+                size: part.size,
                 white,
                 faint: self.quality.faint,
                 shadows: &self.plan,
@@ -873,14 +910,14 @@ impl ScenePass {
             self.lit = around.unwrap_or((lit.around, 0.0));
             let ([r, g, b], turn) = self.lit;
             let turn = turn.to_radians();
-            let point = [size.width, size.height].map(|side| 2.0 / side as f32);
+            let point = part.size.map(|side| 2.0 / side as f32);
             let turn = [cos(turn) as f32, sin(turn) as f32, point[0], point[1]];
             let around = [r, g, b, lit.words as f32];
             let lens = [lens[0], lens[1], lens[2], white as f32];
             let [right, up, back] = axes.map(|[x, y, z]| [x as f32, y as f32, z as f32, 0.0]);
             // As wide as the samples of a point are apart, so that all together fill it evenly.
             let wide = if self.quality.samples > 1 { 0.25 } else { 1.0 };
-            let moved = [(2, size.width), (3, size.height)].map(|(base, side)| {
+            let moved = [(2, width), (3, height)].map(|(base, side)| {
                 let part = halton(self.n, base) - 0.5;
                 let part = if self.n == 0 { 0.0 } else { part };
                 (part * wide * 2.0 / f64::from(side)) as f32
@@ -893,7 +930,8 @@ impl ScenePass {
                 false => moved[i] - lens[i] * moment.camera.shift[i] as f32,
             });
             let moved = [beside[0], beside[1], turned, 0.0];
-            let [thick, color, suns, ahead] = fog;
+            let [thick, color, suns, mut ahead] = fog;
+            [ahead[1], ahead[2]] = part.at.map(|x| x as f32);
             let input = [
                 lens, deep, around, lit.cells, right, up, back, turn, moved, thick, color, suns,
                 ahead,

@@ -420,9 +420,12 @@ test("a job outlives the engine that did it", async ({ page }, info) => {
 test("a film that is very wide becomes as large as it can", async ({ page }, info) => {
   await start(page, info, 0, SECOND, "", [4000, 100]);
   const { make, alert, says } = on(page);
-  const sizes = page.locator('[data-do="export.size"] option');
-  await expect(sizes).toHaveText(["4000 × 100, as the film", "8192 × 204, the largest here"]);
-  await page.locator('[data-do="export.size"]').selectOption("720");
+  const sizes = (at: number) => page.locator('[data-do="export.size"]').nth(at);
+  const own = "4000 × 100, as the film";
+  await expect(sizes(0).locator("option")).toHaveText([own, "8192 × 204, the largest here"]);
+  // Pictures are drawn in parts, so the graphics card does not matter.
+  await expect(sizes(1).locator("option")).toHaveText([own, "16384 × 410, the largest here"]);
+  await sizes(0).selectOption("720");
   await make.click();
   const instead = alert.getByText("Download the pictures");
   await expect(says.or(instead)).toHaveText(/frames,|pictures/, { timeout: 60_000 });

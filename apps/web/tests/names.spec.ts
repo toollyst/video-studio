@@ -159,7 +159,7 @@ test("anything can be done by its name", async ({ page }) => {
   expect(await call(page, "room.enter", () => ({ room: "kitchen" }))).toContain('"room" is not');
   expect(await call(page, "view.choose", () => ({ id: gone }))).toContain(gone);
   expect(await call(page, "all.do")).toContain("without an end");
-  expect(await call(page, "picture.save")).toBe("Not here yet");
+  expect(await call(page, "calc.run")).toBe("Not here yet");
   expect(await call(page, "room.enter", () => ({ room: "sound" }))).toBe("Done");
   await expect(page.locator("[data-panel=sounds]")).toBeVisible();
 });

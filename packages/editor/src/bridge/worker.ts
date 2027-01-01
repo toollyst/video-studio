@@ -1,5 +1,5 @@
-import init, { type Card, Engine, Files, Pace } from "../../wasm/kino.js";
-import initMedia, { Video } from "../../wasm/media.js";
+import init, { type Card, Engine, Files, Pace, type Photo } from "../../wasm/kino.js";
+import initMedia, { PhotoFile, Video } from "../../wasm/media.js";
 import { BACK, WAITS } from "./card.ts";
 import { EMPTY } from "./empty.ts";
 import { newId } from "./id.ts";
@@ -8,14 +8,8 @@ import { sumOfAll } from "./keep/browser.ts";
 import type { Write } from "./keep/disk.ts";
 import { ZIP } from "./keep/zip.ts";
 import { type Codec, tooLarge } from "./media/codec.ts";
-import {
-  type Film,
-  MeasureWork,
-  PicturesWork,
-  type Source,
-  some,
-  VideoWork,
-} from "./media/export.ts";
+import { type Film, MeasureWork, type Source, some, VideoWork } from "./media/export.ts";
+import { type Into, type Photos, PicturesWork } from "./media/photos.ts";
 import { type Between, type Needed, PictureWork, Reader } from "./media/pictures.ts";
 import { SmallWork, type Wanted } from "./media/small.ts";
 import { Sounding } from "./media/sounding.ts";
@@ -841,11 +835,12 @@ const no = (say: string, fix: string): Refused => ({ refused: { code: "badValue"
 function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | undefined {
   if (!("width" in ask)) return addSounds(engine, ask);
   const { id, title, film, width, height, as, shots, from, to } = ask;
-  const { how = { bits: 0, noise: 1, codec: "any" } } = ask;
+  const { how = { bits: 0, noise: 1, codec: "any" }, kind = { open: false, deep: false } } = ask;
   const { side }: { side: number } = JSON.parse(engine.ask('{"name":"engine.card"}'));
-  if (Math.max(width, height) > side) {
-    const what = (as === "measure" ? ask.of : as) === "video" ? "a video" : "the pictures";
-    const say = `${what} cannot be ${width} × ${height}: ${tooLarge(side)}`;
+  // Pictures are drawn in parts.
+  const isVideo = (as === "measure" ? ask.of : as) === "video";
+  if (isVideo && Math.max(width, height) > side) {
+    const say = `a video cannot be ${width} × ${height}: ${tooLarge(side)}`;
     return no(say, "take a smaller size");
   }
   // Now it can come again.
@@ -860,9 +855,9 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     return refused;
   };
   if (frames === 0) return cannot(no("the film has no frames", "make one of its shots longer"));
-  if (as === "pictures" && frames > ZIP.files) {
+  if (as === "pictures" && !ask.folder && frames > ZIP.files) {
     const say = `a zip holds up to ${ZIP.files} pictures, and these are ${frames}`;
-    return cannot(no(say, "make a video"));
+    return cannot(no(say, "make a video, or put them into a folder"));
   }
   const rate = [...kept.rate] as Rate;
   const { count, at } = as === "measure" ? some(frames) : { count: frames, at: (n: number) => n };
@@ -873,9 +868,9 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
   // Of a frame that is the mean of many pictures only some are drawn at a time, so that nobody who
   // works meanwhile waits for all of them.
   let [begun, many] = [-1, 1];
-  const drawMore = async (n: number) => {
+  const drawMore = async (n: number, draw: (many: number) => boolean) => {
     const since = performance.now();
-    const isWhole = engine.drawMore(kept, n, new Uint32Array([width, height]), many);
+    const isWhole = draw(many);
     begun = isWhole ? -1 : n;
     if (isWhole) return true;
     await engine.finished();
@@ -884,8 +879,8 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
     else if (took < BIT / 3) many = Math.min(1024, many * 2);
     return false;
   };
-  const source: Source = {
-    ready: async (nth) => {
+  const both = {
+    ready: async (nth: number) => {
       const n = at(nth);
       if (n === begun) return true;
       await orLost(engine.settled());
@@ -900,26 +895,79 @@ function addJob(engine: Engine, ask: Extract<Ask, { do: "addJob" }>): Refused | 
       await new Promise((later) => setTimeout(later, SOON));
       return false;
     },
+    notShown: () => kept.notShown(),
+  };
+  const source: Source = {
+    ...both,
     draw: async (nth) => {
       const n = at(nth);
-      const isWhole = await unlessLost(() => drawMore(n));
+      const size = new Uint32Array([width, height]);
+      const draw = (many: number) => engine.drawMore(kept, n, size, many);
+      const isWhole = await unlessLost(() => drawMore(n, draw));
       if (isWhole === undefined) begun = -1;
       return isWhole ? unlessLost(() => engine.pictureOf(kept, n, width, height)) : undefined;
     },
     card: () => card.n,
     wasLost,
-    notShown: () => kept.notShown(),
     free: () => kept.free(),
+  };
+  /** The frame that is drawn in parts, and how much of that is there. */
+  let photo: { n: number; is: Photo } | undefined;
+  let sofar = [0, 1] as [done: number, all: number];
+  const photoOf = (n: number) => {
+    if (photo?.n !== n) {
+      photo?.is.free();
+      photo = undefined;
+      photo = { n, is: engine.photo(kept, n, width, height, kind.open, kind.deep) };
+    }
+    return photo.is;
+  };
+  const photos: Photos = {
+    notShown: both.notShown,
+    parts: async (nth) => {
+      if (!(await both.ready(nth))) return undefined;
+      const is = await unlessLost(async () => photoOf(at(nth)));
+      if (!is) return undefined;
+      const [across = 1, down = 1] = is.parts;
+      sofar = [0, across * down];
+      return [across, down];
+    },
+    part: async (nth, which) => {
+      // The card can be another one since, which has no pictures yet.
+      if (!(await both.ready(nth))) return undefined;
+      const [n, is] = [at(nth), photoOf(at(nth))];
+      const draw = (many: number) => engine.drawPart(kept, is, which, many);
+      const isWhole = await unlessLost(() => drawMore(n, draw));
+      if (isWhole === undefined) begun = -1;
+      const piece = isWhole ? await unlessLost(() => engine.partOf(kept, is, which)) : undefined;
+      if (piece) sofar[0] = which + 1;
+      return piece;
+    },
+    free: () => {
+      photo?.is.free();
+      kept.free();
+    },
+  };
+  const part = () => {
+    const [done, all] = isVideo ? [0, 1] : sofar;
+    return Math.min(1, (done + engine.partDrawn()) / all);
   };
   const add = (make: (says: Says) => Work) =>
     jobs.add({ id, kind: "export", title, total: count }, make);
-  if (as === "look") return void add((says) => new PicturesWork(about, source, says, true));
+  const pictures = (into: Into) => (says: Says) => {
+    const open = async () => {
+      await initMedia({ module_or_path: await needMedia() });
+      return new PhotoFile(width, height, kind.open, kind.deep, kind.quality);
+    };
+    return new PicturesWork(about, photos, says, [open, kind, into]);
+  };
+  if (as === "look" || as === "photo") return void add(pictures("one"));
   const measures = (make: (says: Says) => Work) => (says: Says) =>
-    as === "measure"
-      ? new MeasureWork([frames, count], says, make, () => engine.partDrawn())
-      : make(says);
+    as === "measure" ? new MeasureWork([frames, count], says, make, part) : make(says);
   if (as === "pictures" || ask.of === "pictures") {
-    return void add(measures((says) => new PicturesWork(about, source, says)));
+    const { folder, called } = ask;
+    const name = `${[kept.title, called].filter(Boolean).join(" ")}-pictures`;
+    return void add(measures(pictures(folder ? { folder, name } : "zip")));
   }
   const all = as === "video" ? soundsOf(engine, ask, false) : undefined;
   const sounds = all?.files.size ? all : undefined;

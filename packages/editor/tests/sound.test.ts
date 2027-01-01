@@ -102,13 +102,13 @@ function mixer() {
 test("the sounds of a film come in pieces, and get the files that they need", async () => {
   const { asked, read, open } = mixer();
   const told: unknown[] = [];
-  const made: [string, Blob][] = [];
+  const made: [string, Blob | undefined][] = [];
   const door = new Blob(["door"]);
   const list = new Uint8Array([1]);
   const files = new Map([["9f", Promise.resolve<Blob | undefined>(door)]]);
   const says = {
     done: (...how: number[]) => told.push(how),
-    made: (what: string, file: Blob) => made.push([what, file]),
+    made: (what: string, file: Blob | undefined) => made.push([what, file]),
     found: () => {},
   };
   const work = new SoundWork({ list, files }, says, ".flac", read);
@@ -126,7 +126,7 @@ test("the sounds of a film come in pieces, and get the files that they need", as
     [2, 3],
     [3, 3],
   ]);
-  expect([made[0]?.[0], await made[0]?.[1].text(), made[0]?.[1].type]).toEqual([
+  expect([made[0]?.[0], await made[0]?.[1]?.text(), made[0]?.[1]?.type]).toEqual([
     "2 sounds",
     "head abcd",
     "audio/flac",

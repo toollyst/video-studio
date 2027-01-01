@@ -9,11 +9,13 @@ mod codec;
 mod encoder;
 mod exr;
 mod hdr;
+mod jpeg;
 #[cfg(test)]
 mod light_tests;
 mod mp4;
 mod orientation;
 mod parts;
+mod photo;
 mod picture_file;
 mod png;
 mod yuv;
@@ -27,6 +29,7 @@ pub use crate::mp4::{
 };
 pub use crate::orientation::upright;
 pub use crate::parts::Parts;
+pub use crate::photo::{PhotoFormat, PhotoWriter};
 pub use crate::picture_file::{
     AboutPicture, LONGEST_SIDE, Marks, NoPicture, PictureFormat, Points, about_picture,
     read_picture,

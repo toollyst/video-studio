@@ -30,6 +30,7 @@ import { Do } from "../Do.tsx";
 import { type Defaults, defaults } from "../defaults/defaults.ts";
 import { layerNames, layersIn } from "../move/layer.ts";
 import { byId, titled } from "../names.ts";
+import { picker } from "../start/useProject.ts";
 import { useDefaults, useValue, useWatch, useWatchEach } from "../use.ts";
 import { Amount } from "../values/Amount.tsx";
 import type { Cells } from "../values/cells.ts";
@@ -62,6 +63,7 @@ type Part = { film?: string; what: string; from?: number; to?: number };
 type Asked = Pick<Args["export.sound"], "shots" | "from" | "to">;
 
 const ALL: Part = { what: "film" };
+const NO_FOLDER = "this browser cannot write into a folder";
 
 type Short = Choice["short"];
 
@@ -141,6 +143,7 @@ export function Export(props: Props) {
   const usual = useDefaults();
   const [said, setHow] = useState<Chosen>();
   const [chosenLook, setLook] = useState<Quality<ForFiles>>();
+  const [kind, setKind] = useState({ open: false, deep: false });
   const how = said ?? usualHow(usual.files);
   // A name stands for what it stands for now. Nobody has some of them any more.
   const kept = chosenLook && changedLook(chosenLook, chosenLook.name);
@@ -221,13 +224,16 @@ export function Export(props: Props) {
     const [wide = 0, high = 0, a = 0, b = 0] = `${size},${rate}`.split(",").map(Number);
     askCodecs([wide, high], [a, b], JSON.parse(coded)).then(heard);
   }, [open, size, rate, coded]);
-  const pictures = film ? sizesFor(film.size, most, sides) : [];
-  // A card makes pictures that no encoder takes.
+  // Those are drawn in parts, so the card does not matter.
+  const mostOfPictures = usual.work.photo.most;
+  const pictures = film ? sizesFor(film.size, mostOfPictures, sides) : [];
+  // There are pictures that no encoder takes.
   const differ = JSON.stringify(video) !== JSON.stringify(pictures);
 
-  type Makes = Args["export.video"] & { of?: "video" | "pictures" };
+  type Makes = Args["export.video"] & Pick<File, "of" | "kind" | "folder">;
   async function make(as: File["as"], asked: Makes, id?: string) {
-    const { short: wanted, look: called, quality, codec, sound, of, ...some } = asked;
+    const { short: wanted, look: called, quality, codec, sound, ...more } = asked;
+    const { of, kind, folder, ...some } = more;
     const its = howIs({ quality, codec, sound }, how);
     if ("refused" in its) return its;
     if (wanted != null && !isSize(wanted)) return noSize(wanted);
@@ -247,15 +253,30 @@ export function Export(props: Props) {
     const { size, fps } = now;
     const all = isVideo
       ? videoSizes(size, fps, most, sidesNow, its)
-      : sizesFor(size, most, sidesNow);
+      : sizesFor(size, mostOfPictures, sidesNow);
     const one = wanted
       ? all.find(({ short }) => short === wanted)
       : pick(all, differ && !isVideo ? short.pictures : short.video);
     if (!one) return none;
     if (one.why) return cannot(isVideo ? "video" : "pictures", all, one);
     const [width, height] = one.size;
-    const more = { ...(isVideo && { how: its }), ...(of && { of }) };
-    return engine.export({ ...part, width, height, as, draws: drawn.level, ...more }, id);
+    const says = { ...(isVideo && { how: its }), ...(of && { of }), ...(kind && { kind }) };
+    const ask = { ...part, width, height, as, draws: drawn.level, ...says };
+    return engine.export({ ...ask, ...(folder && { folder }) }, id);
+  }
+  async function makePictures(asked: Args["export.pictures"]) {
+    const { transparent, bits, folder: wanted, ...some } = asked;
+    if (bits != null && bits !== 8 && bits !== 16) {
+      return refused("badValue", "a color has 8 or 16 bits");
+    }
+    const deep = bits == null ? kind.deep : bits === 16;
+    const its = { ...some, kind: { open: transparent ?? kind.open, deep } };
+    if (!wanted) return make("pictures", its);
+    const pick = picker();
+    if (!pick) return refused("badValue", NO_FOLDER, "make a zip");
+    // Somebody who closes the window of the browser wants nothing any more.
+    const folder = await pick({ mode: "readwrite" }).catch(() => undefined);
+    return folder && make("pictures", { ...its, folder });
   }
   function choose(short: Short) {
     if (!isSize(short)) return noSize(short);
@@ -284,7 +305,7 @@ export function Export(props: Props) {
       if (Object.values(asked).some((one) => one != null)) setHow(its);
     },
     "export.video": (asked) => make("video", asked),
-    "export.pictures": (asked) => make("pictures", asked),
+    "export.pictures": makePictures,
     "export.sound": ({ as, ...asked }) => {
       const part = partOf(asked);
       if ("refused" in part) return part;
@@ -456,7 +477,32 @@ export function Export(props: Props) {
               choose={(to) => setShort({ ...short, pictures: to })}
             />
           )}
+          <label>
+            <input
+              type="checkbox"
+              data-do="export.pictures"
+              checked={kind.open}
+              onChange={({ target }) => setKind({ ...kind, open: target.checked })}
+            />{" "}
+            Nothing behind the pictures
+          </label>{" "}
+          <label>
+            <input
+              type="checkbox"
+              data-do="export.pictures"
+              checked={kind.deep}
+              onChange={({ target }) => setKind({ ...kind, deep: target.checked })}
+            />{" "}
+            16 bits
+          </label>{" "}
           <Do name="export.pictures">Make the pictures</Do>{" "}
+          <Do
+            name="export.pictures"
+            given={{ folder: true }}
+            off={picker() ? undefined : NO_FOLDER}
+          >
+            Make them in a folder
+          </Do>{" "}
           <Do name="export.sound">Make a WAV file</Do>{" "}
           <Do name="export.sound" given={{ as: "flac" }}>
             Make a FLAC file

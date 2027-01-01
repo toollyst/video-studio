@@ -402,10 +402,11 @@ test.describe("what comes when it is needed", () => {
     await expect(late(page)).toBeVisible();
     await stop.click();
     await expect(jobs).toHaveCount(0);
+    // What writes a picture comes with it too.
     await pictures.click();
-    await made(info, "Two shots-pictures.zip", "pictures.zip");
     await expect(late(page)).toBeVisible();
     await go();
+    await made(info, "Two shots-pictures.zip", "pictures.zip");
     await expect(late(page)).toHaveCount(0);
     await make.click();
     await made(info, "Two shots.mp4", "later.mp4");

@@ -67,13 +67,19 @@ kino <command>
         It ends with 1 when the file is broken, and says where. The file stays as it is.
 
   picture <project folder> (--at <time> | --frame <number>) [--size <width>x<height>]
-          [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--camera <which> | --what plan] [--report] -o <file.png>
-        one frame of the first film as a PNG. The first frame is 0.
+          [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--camera <which> | --what plan]
+          [--transparent] [--bits 8|16] [--quality <number>] [--report] -o <file.png | file.jpg>
+        one frame of the first film as a PNG or a JPG. The first frame is 0.
         <time> is 2.5s, a timecode of the film like 00:00:07:05 or 7:05, 173f, or a whole number
         of flicks, of which a second has 705600000.
         <which> is another camera in the scene of that shot: its id, its label or its name.
         A plan is all of that scene from above, and every kind of thing has one color in it.
-        Without --size, the picture is as large as the film.
+        Without --size, the picture is as large as the film. It can be larger than what the
+        graphics card draws at once, like 16384x9216: then it is drawn in parts, which nobody sees.
+
+        With --transparent nothing is behind what is there, and a PNG says of every point how much
+        of it is covered. --bits 16 has finer colors, for a program that works on them. --quality
+        is for a JPG, from 1, for the smallest file, to 100.
 
         --look is how good the picture gets: draft is one picture, as it is in the app while
         somebody works. fast, good and best are the mean of 8, 32 and 128. Without it, it is good
@@ -87,7 +93,8 @@ kino <command>
         Without them, all are as in that look. All pictures and films can be made with them.
 
   pictures <project folder> [--shots <which>] [--from <number>] [--to <number>]
-           [--size <width>x<height>] [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>] [--again] [--progress] [--report] -o <folder>
+           [--size <width>x<height>] [--look <name>] [--samples 1|4] [--ways <number>] [--stack <number>]
+           [--transparent] [--bits 8|16] [--again] [--progress] [--report] -o <folder>
         these frames and all in between, as film-000000.png and so on. A picture that is
         there already stays as it is, whatever is in it, unless --again is given.
         <which> are shots by their numbers or ids, with commas in between: 001-0010,001-0030.

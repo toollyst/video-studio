@@ -28,6 +28,7 @@ override strong: bool;
 override contrasts: bool;
 override stripes: bool;
 override through: bool;
+override open: bool;
 
 @group(0) @binding(0) var<uniform> input: Input;
 @group(0) @binding(1) var light: texture_2d<f32>;
@@ -101,8 +102,15 @@ fn shown(at: vec4f, c: vec3f, opacity: f32) -> vec4f {
     }
     if through {
         let far = min(textureLoad(left, vec2u(at.xy), 0).r, 1.0 - opacity);
-        front = front * opacity + input.far.rgb * far;
-        return vec4f(front + input.behind.rgb * (1.0 - opacity - far), 1.0);
+        let near = front * opacity + input.behind.rgb * (1.0 - opacity - far);
+        if open {
+            let is = 1.0 - far;
+            return vec4f(near / max(is, 1e-6), is);
+        }
+        return vec4f(near + input.far.rgb * far, 1.0);
+    }
+    if open {
+        return vec4f(select(front, vec3f(0.0), opacity == 0.0), opacity);
     }
     return vec4f(front * opacity + input.behind.rgb * (1.0 - opacity), 1.0);
 }

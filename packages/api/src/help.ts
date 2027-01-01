@@ -651,13 +651,16 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "export.pictures": {
-    help: "Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is called after its number in the film.",
+    help: "Begins to make the film, or a part of it, into a zip or a folder with a PNG for every frame. Each is called after its number in the film.",
     args: {
       short: "As big as the film, or how many points the shorter side has. Without it, as chosen.",
       look: "How good its pictures are, by a name that the defaults have for that. Without it, as chosen.",
       shots: "Only these shots, one after another in the order of the film.",
       from: "Nothing of the film before this moment.",
       to: "The last moment. The frame that is seen then is in it too. Without these three, as chosen.",
+      transparent: "Whether there is nothing behind what is there, not even a sky. Without it, as chosen.",
+      bits: "How many bits each color has: 8, or 16 for a program that works on them. Without it, as chosen.",
+      folder: "Whether to ask for a folder, and to put them into a new one in there instead of a zip. Not every browser can do that.",
     },
   },
   "export.size": {
@@ -1386,9 +1389,22 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Lets somebody choose a picture, and keeps its file with the project. Nothing has it on it yet: `entity.setMaterial` does that with the `asset` it says.",
     args: {},
   },
-  "picture.save": {
-    help: "Makes the picture on screen into a file.",
+  "picture.open": {
+    help: "Shows how a frame becomes a photo, or hides it.",
     args: {},
+  },
+  "picture.save": {
+    help: "Begins to make one frame of the film into a file. It can be larger than what the graphics card draws at once: then it is drawn in parts, which nobody sees.",
+    args: {
+      T: "The moment of the film. Without it, the frame on screen.",
+      width: "How many points it has from left to right. Without these two, as chosen, and with only one of them it has the shape of the film.",
+      height: "How many points it has from top to bottom.",
+      as: "A PNG, of which nothing is lost, or a smaller JPG. Without it, as chosen.",
+      transparent: "Whether there is nothing behind what is there, not even a sky. Only for a PNG.",
+      bits: "How many bits each color of a PNG has: 8, or 16 for a program that works on them.",
+      quality: "How good a JPG is, from 1, for the smallest file, to 100.",
+      look: "How good the picture is, by a name that the defaults have for that. Without it, as chosen.",
+    },
   },
   "placement.align": {
     help: "Lines these up along one axis of the world, each with all that goes along with it: where they begin, their middles or where they end. How far they reach is as they are turned at that moment. A path comes along as a whole.",

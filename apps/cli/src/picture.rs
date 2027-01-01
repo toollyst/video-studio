@@ -2,21 +2,21 @@
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use kino_engine::{
-    Engine, Field, Files, FilmFrames, FilmId, Folder, Pace, Parts, Picture, PlacementId, Project,
-    ShotId, Time, Timecode, camera_of_shot, first_film, frame_of, placement_name, seconds,
-    timecode_of,
+    Engine, Field, Files, FilmFrames, FilmId, FilmMoment, Folder, Pace, Part, Parts, Picture,
+    PlacementId, Project, ShotId, Time, Timecode, camera_of_shot, first_film, frame_of,
+    placement_name, seconds, timecode_of,
 };
-use kino_media::PngWriter;
+use kino_media::{PhotoFormat, PhotoWriter};
 
 use crate::args::{Args, Look, cannot_be, time};
 use crate::new_file::NewFile;
-use crate::{Stop, film_is_wrong, open, print};
+use crate::{Stop, defaults, film_is_wrong, open, print};
 
 pub fn picture(args: &[OsString]) -> Result<(), Stop> {
     let args = Args::read(
@@ -31,9 +31,11 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
             "--look",
             "--camera",
             "--what",
+            "--bits",
+            "--quality",
             "-o",
         ],
-        &["--report"],
+        &["--transparent", "--report"],
     )?;
     let (at, frame) = (args.text("--at"), args.frame("--frame")?);
     if at.is_some() == frame.is_some() {
@@ -46,7 +48,8 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
         return Err(Stop::unable(what, why, fix));
     }
     let (size, look) = (args.size("--size")?, args.look()?);
-    let to = args.file(".png")?;
+    let (to, end) = args.one_file(&[".png", ".jpg", ".jpeg"])?;
+    let asked = Asked::read(&args, end != ".png")?;
 
     let film = Film::open(&args.project)?;
     let n = match at {
@@ -66,11 +69,16 @@ pub fn picture(args: &[OsString]) -> Result<(), Stop> {
         let fix = "add --what plan, or leave one of them out";
         return Err(Stop::unable(format!("--what is \"{what}\""), why, fix));
     }
+    if what.is_some() && (asked.is_open || asked.is_deep) {
+        let why = "a plan is on paper, and has the 8 bits of a screen";
+        let fix = "leave --transparent and --bits out, or --what";
+        return Err(Stop::unable("this plan cannot be made", why, fix));
+    }
     has_place(&to)?;
 
     let mut studio = Studio::new(&film, (size, look), camera)?;
     studio.is_plan = what.is_some();
-    studio.draw(n, &to)?;
+    studio.draw(n, &to, asked)?;
     let (name, all) = (film.names.write(n), film.frames.frames);
     let said = format!("frame {n} ({name}) of {all}: {}\n", to.display());
     print(&said, "the answer")?;
@@ -89,12 +97,14 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
             "--ways",
             "--stack",
             "--look",
+            "--bits",
             "-o",
         ],
-        &["--again", "--progress", "--report"],
+        &["--transparent", "--again", "--progress", "--report"],
     )?;
     let ends = args.range()?;
     let (size, look) = (args.size("--size")?, args.look()?);
+    let asked = Asked::read(&args, false)?;
     let folder = args.to("pictures")?;
 
     let film = Film::open(&args.project)?;
@@ -108,7 +118,7 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
         let path = folder.join(format!("film-{n:06}.png"));
         let draws = args.has("--again") || !path.exists();
         if draws {
-            studio.draw(n, &path)?;
+            studio.draw(n, &path, asked)?;
         } else {
             kept += 1;
         }
@@ -120,6 +130,59 @@ pub fn pictures(args: &[OsString]) -> Result<(), Stop> {
     }
     print(&(said + "\n"), "the answer")?;
     studio.report(&args, kept)
+}
+
+/// What kind of file somebody wants.
+#[derive(Clone, Copy)]
+struct Asked {
+    is_jpeg: bool,
+    is_open: bool,
+    is_deep: bool,
+    quality: Option<u32>,
+}
+
+impl Asked {
+    fn read(args: &Args, is_jpeg: bool) -> Result<Self, Stop> {
+        let why = "a color has 8 or 16 bits in a PNG";
+        let is_deep = args.one_of("--bits", &[(8, false), (16, true)], why)?;
+        let read = |text: &str| text.parse().ok().filter(|n| (1..=100).contains(n));
+        let why = "it goes from 1, for the smallest file, to 100, for the best one";
+        let quality = args.value("--quality", read, why, "90")?;
+        let is_open = args.has("--transparent");
+        let is_deep = is_deep.unwrap_or(false);
+        let wrong = match (is_jpeg, is_open, is_deep, quality) {
+            (true, true, _, _) => Some("nothing can be transparent in a JPG"),
+            (true, _, true, _) => Some("a JPG has 8 bits for a color"),
+            (false, _, _, Some(_)) => Some("nothing gets lost in a PNG, so it has no --quality"),
+            _ => None,
+        };
+        if let Some(why) = wrong {
+            let (what, fix) = match is_jpeg {
+                true => ("a JPG", "give the file a name that ends with .png"),
+                false => ("a PNG", "give the file a name that ends with .jpg"),
+            };
+            let what = format!("{what} like that cannot be made");
+            return Err(Stop::unable(what, why, fix));
+        }
+        Ok(Self {
+            is_jpeg,
+            is_open,
+            is_deep,
+            quality,
+        })
+    }
+
+    fn format(self, usual: u32) -> PhotoFormat {
+        let Self {
+            is_open, is_deep, ..
+        } = self;
+        match self.is_jpeg {
+            true => PhotoFormat::Jpeg {
+                quality: self.quality.unwrap_or(usual),
+            },
+            false => PhotoFormat::Png { is_deep, is_open },
+        }
+    }
 }
 
 /// Says after every frame how far it is, when somebody wants to know.
@@ -305,6 +368,8 @@ pub struct Studio<'a> {
     size: [u32; 2],
     look: Look,
     camera: Option<PlacementId>,
+    /// How good a JPG is when nobody says it.
+    jpeg: u32,
     /// Whether the scene is seen from above, instead of what is filmed.
     is_plan: bool,
     engine: Option<Engine>,
@@ -333,6 +398,7 @@ impl<'a> Studio<'a> {
             size,
             look,
             camera,
+            jpeg: defaults::usual()?.work().photo.jpeg as u32,
             is_plan: false,
             engine: None,
             since: None,
@@ -343,11 +409,65 @@ impl<'a> Studio<'a> {
     }
 
     /// Draws a frame into a file.
-    fn draw(&mut self, n: i64, to: &Path) -> Result<(), Stop> {
-        let picture = self.picture(n)?;
-        write(to, &picture).map_err(|why| not_written(to, &why))?;
+    fn draw(&mut self, n: i64, to: &Path, asked: Asked) -> Result<(), Stop> {
+        let format = asked.format(self.jpeg);
+        if self.is_plan {
+            let picture = self.picture(n)?;
+            write(to, &picture, format).map_err(|why| not_written(to, &why))?;
+        } else {
+            self.photo(n, to, (asked, format))?;
+        }
         self.took = self.since.map_or(self.took, |since| since.elapsed());
         self.drawn += 1;
+        Ok(())
+    }
+
+    /// Draws a frame of any size, part by part, and writes each row of parts as soon as it is there.
+    fn photo(
+        &mut self,
+        n: i64,
+        to: &Path,
+        (asked, format): (Asked, PhotoFormat),
+    ) -> Result<(), Stop> {
+        self.since.get_or_insert_with(now);
+        let (film, size, camera) = (self.film, self.size, self.camera);
+        let drawn = drawn(
+            &mut self.engine,
+            || start(film, None, &self.look),
+            |engine| {
+                let export = engine.export(film.id, &Part::default())?.through(camera);
+                let wanted = export.wanted(size, asked.is_open, asked.is_deep);
+                let Some(photo) = engine.photo(&export, n, wanted)? else {
+                    return Ok(Ok(None));
+                };
+                // What is not because of the card is not tried again.
+                let (new, mut file) = match begin(to, size, format) {
+                    Ok(begun) => begun,
+                    Err(why) => return Ok(Err(why)),
+                };
+                let [across, down] = photo.parts();
+                for row in 0..down {
+                    let mut pieces = Vec::new();
+                    for which in (0..across).map(|column| row * across + column) {
+                        let piece = engine.part_of_photo(&export, &photo, which);
+                        let piece = pollster::block_on(piece).map_err(|e| e.to_string())?;
+                        pieces.push((piece.size[0], piece.rgba));
+                    }
+                    if let Err(why) = file.beside(&pieces) {
+                        return Ok(Err(why));
+                    }
+                }
+                Ok(end(new, file).map(|()| Some(photo.shows().clone())))
+            },
+            Engine::lost_card,
+            |why| {
+                eprintln!("the graphics card stopped at frame {n}, so it was opened again: {why}");
+            },
+        )?;
+        let is = drawn.map_err(|why| not_drawn(n, why))?;
+        let is = is.map_err(|why| not_written(to, &why))?;
+        let is = is.ok_or_else(|| self.film.has_no(&format!("frame {n}")))?;
+        self.say_what_is_missing(is);
         Ok(())
     }
 
@@ -357,7 +477,7 @@ impl<'a> Studio<'a> {
         let (film, size, camera, is_plan) = (self.film, self.size, self.camera, self.is_plan);
         let drawn = drawn(
             &mut self.engine,
-            || start(film, size, &self.look),
+            || start(film, Some(size), &self.look),
             |engine| {
                 let [width, height] = size;
                 let frames = &film.frames;
@@ -373,12 +493,13 @@ impl<'a> Studio<'a> {
                 eprintln!("the graphics card stopped at frame {n}, so it was opened again: {why}");
             },
         )?;
-        let drawn = drawn.map_err(|why| {
-            let what = format!("frame {n} could not be drawn");
-            Stop::unable(what, why, "try again, or use a smaller --size")
-        })?;
+        let drawn = drawn.map_err(|why| not_drawn(n, why))?;
         let (picture, is) = drawn.ok_or_else(|| self.film.has_no(&format!("frame {n}")))?;
+        self.say_what_is_missing(is);
+        Ok(picture)
+    }
 
+    fn say_what_is_missing(&mut self, is: FilmMoment) {
         let project = &self.film.project;
         let shot = &project.shots[&is.shot].1.number;
         let nothing = is.nothing.map(|why| (format!("shot {shot}"), why));
@@ -391,7 +512,6 @@ impl<'a> Studio<'a> {
                 eprintln!("{note}");
             }
         }
-        Ok(picture)
     }
 
     fn report(&self, args: &Args, kept: i64) -> Result<(), Stop> {
@@ -441,17 +561,19 @@ fn drawn<E, T>(
     }
 }
 
-fn start(film: &Film, size: [u32; 2], look: &Look) -> Result<Engine, Stop> {
+/// Opens the card. `whole` is how large a picture is that is drawn in one piece.
+fn start(film: &Film, whole: Option<[u32; 2]>, look: &Look) -> Result<Engine, Stop> {
     let mut engine = pollster::block_on(Engine::start()).map_err(|e| {
         let fix = "install the driver of the graphics card, or use a computer that has one";
         Stop::unable("there is no graphics card to draw with", e.to_string(), fix)
     })?;
-    let (most, [width, height]) = (engine.largest_side(), size);
+    let (most, [width, height]) = (engine.largest_side(), whole.unwrap_or_default());
     if width.max(height) > most {
         let what = format!("a picture of {width}x{height} is too large");
         let why = format!("the graphics card draws up to {most} points on a side");
         return Err(Stop::unable(what, why, "use a smaller --size"));
     }
+    engine.take_usual(defaults::usual()?);
     engine.read_pictures_from(Folder::new(&film.folder));
     engine.open(&film.files).map_err(|remark| {
         let fix = "correct this line, or take an older copy of the file";
@@ -463,20 +585,35 @@ fn start(film: &Film, size: [u32; 2], look: &Look) -> Result<Engine, Stop> {
     Ok(engine)
 }
 
+fn not_drawn(n: i64, why: String) -> Stop {
+    let what = format!("frame {n} could not be drawn");
+    Stop::unable(what, why, "try again, or use a smaller --size")
+}
+
 pub fn not_written(to: &Path, why: &str) -> Stop {
     let what = format!("{} cannot be written", to.display());
     let fix = "make room, close the program that has it open, or give another place";
     Stop::unable(what, why, fix)
 }
 
-fn write(to: &Path, picture: &Picture) -> Result<(), String> {
+type Writer = PhotoWriter<BufWriter<File>>;
+
+fn begin(to: &Path, size: [u32; 2], format: PhotoFormat) -> Result<(NewFile, Writer), String> {
     let (new, file) = NewFile::create(to)?;
-    let mut png = PngWriter::new(BufWriter::new(file), picture.width, picture.height)?;
-    for row in picture.rgba.chunks_exact(4 * picture.width as usize) {
-        png.row(row)?;
-    }
-    let file = png.finish()?.into_inner().map_err(|e| e.to_string())?;
+    Ok((new, PhotoWriter::new(BufWriter::new(file), size, format)?))
+}
+
+fn end(new: NewFile, file: Writer) -> Result<(), String> {
+    let file = file.finish()?.into_inner().map_err(|e| e.to_string())?;
     new.commit(file)
+}
+
+fn write(to: &Path, picture: &Picture, format: PhotoFormat) -> Result<(), String> {
+    let (new, mut file) = begin(to, [picture.width, picture.height], format)?;
+    for row in picture.rgba.chunks_exact(4 * picture.width as usize) {
+        file.row(row)?;
+    }
+    end(new, file)
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use kino_audio::Depth;
-use kino_document::{FilmId, Motion, Project, ShotId};
+use kino_document::{FilmId, Motion, PlacementId, Project, ShotId};
 use kino_evaluate::{FilmFrames, FilmMoment, Kept, Parts, SceneMoment, WholeFrame};
 use kino_gpu::{GpuError, Picture};
 use kino_math::Time;
@@ -36,7 +36,7 @@ impl Part {
 /// A film as it was when it was asked for. What is done to the project after that changes the
 /// project and not this.
 pub struct Export {
-    project: Arc<Project>,
+    pub(super) project: Arc<Project>,
     /// `[24000, 1001]` is 24000 frames in 1001 seconds.
     pub rate: [u32; 2],
     /// All of its frames.
@@ -46,7 +46,9 @@ pub struct Export {
     /// What they are called, see [`tape_of`].
     pub tape: Vec<i32>,
     /// Whatever anybody chooses later, a file is one from its beginning to its end.
-    quality: Stack,
+    pub(super) quality: Stack,
+    /// Who films all of it, instead of the cameras of its shots.
+    camera: Option<PlacementId>,
     not_shown: RefCell<BTreeSet<(String, String)>>,
     /// Its own, because the project of the engine goes another way.
     kept: RefCell<Kept>,
@@ -69,6 +71,13 @@ fn with_all_layers(project: &Arc<Project>) -> Arc<Project> {
 }
 
 impl Export {
+    /// The same seen by this camera, wherever it is in the scene.
+    #[must_use]
+    pub fn through(mut self, camera: Option<PlacementId>) -> Self {
+        self.camera = camera;
+        self
+    }
+
     /// What the film is called.
     #[must_use]
     pub fn title(&self) -> &str {
@@ -82,18 +91,18 @@ impl Export {
         self.not_shown.borrow().iter().cloned().collect()
     }
 
-    fn who(&self) -> Who {
+    pub(super) fn who(&self) -> Who {
         Who::Export(Rc::downgrade(&self.needs))
     }
 
     /// What the frame `n` of the file shows.
-    fn at(&self, n: i64) -> Option<WholeFrame> {
+    pub(super) fn at(&self, n: i64) -> Option<WholeFrame> {
         let frame = self.parts.at(n)?;
         let mut kept = self.kept.borrow_mut();
-        kept.evaluate_frame(&self.project, &self.frames, frame, None)
+        kept.evaluate_frame(&self.project, &self.frames, frame, self.camera)
     }
 
-    fn part(&self, frame: &WholeFrame, part: [u32; 2]) -> Option<SceneMoment> {
+    pub(super) fn part(&self, frame: &WholeFrame, part: [u32; 2]) -> Option<SceneMoment> {
         let mut kept = self.kept.borrow_mut();
         kept.evaluate_part(&self.project, frame, part)
     }
@@ -124,6 +133,7 @@ impl Engine {
             frames,
             project: with_all_layers(&self.project),
             quality: self.off.files,
+            camera: None,
             not_shown: RefCell::default(),
             kept: RefCell::default(),
             needs: Rc::default(),

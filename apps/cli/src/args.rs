@@ -201,7 +201,7 @@ impl Args {
         self.value(name, read, why, example)
     }
 
-    fn value<T>(
+    pub fn value<T>(
         &self,
         name: &str,
         read: impl Fn(&str) -> Option<T>,

@@ -17,11 +17,11 @@ import {
   MeasureWork,
   type Mp4,
   numberIn,
-  PicturesWork,
   type Source,
   some,
   VideoWork,
 } from "../src/bridge/media/export.ts";
+import { type Into, type Photos, PicturesWork, type Piece } from "../src/bridge/media/photos.ts";
 import type { Mixed } from "../src/bridge/media/pictures.ts";
 import { Mixing } from "../src/bridge/media/sounds.ts";
 import type { Found, Job } from "../src/bridge/messages.ts";
@@ -148,6 +148,43 @@ test("a picture is called after its frame in the whole film", () => {
 /** Which graphics card there is. */
 const card = { n: 1 };
 
+const KIND = { open: false, deep: false };
+/** Of a film with 64 by 36 points, in four parts. Each point says which frame and part it is of. */
+function photos(
+  draws: () => Promise<unknown>,
+  ready = async () => true,
+  notShown: string[] = [],
+  { free } = hold({}),
+): Photos {
+  return {
+    parts: async () => ((await ready()) ? [2, 2] : undefined),
+    part: async (n, which): Promise<Piece> => {
+      now("draw");
+      await draws();
+      const size = [which % 2 ? 24 : 40, which > 1 ? 15 : 21] as const;
+      const points = new Uint8Array(4 * size[0] * size[1]);
+      return [...size, points.fill(10 * n + which)];
+    },
+    notShown: () => notShown,
+    free,
+  };
+}
+/** Writes the points as they are, and a 255 at the end. */
+const writer = async () => {
+  now("file");
+  const writes = hold({
+    rows: (points: Uint8Array) => {
+      now("rows");
+      return new Uint8Array(points);
+    },
+    finish: () => {
+      writes.free();
+      return Uint8Array.of(255);
+    },
+  });
+  return writes;
+};
+
 /** A row of jobs, and films to put into it. */
 function row(
   draws: () => Promise<unknown> = async () => {},
@@ -215,7 +252,11 @@ function row(
     jobs.add(about, (says) =>
       as === "video"
         ? new VideoWork(film, source, says, how, mp4, mix)
-        : new PicturesWork(film, source, says),
+        : new PicturesWork(film, photos(draws, ready, notShown, source), says, [
+            writer,
+            KIND,
+            "zip",
+          ]),
     );
   };
   const end = async (state: Job["state"]) => {
@@ -245,14 +286,6 @@ test("pictures are only drawn as fast as the encoder takes them", async () => {
 });
 
 test("a film says which pictures are not in it", async () => {
-  const pngs = class {
-    onmessage = (_: object) => {};
-    postMessage() {
-      setTimeout(() => this.onmessage({ data: { bytes: new Uint8Array(3), crc: 1 } }));
-    }
-    terminate() {}
-  };
-  vi.stubGlobal("Worker", pngs);
   Slow.takes = () => 0;
   const all = ["a.png: gone", "b.png: gone", "c.png: cut off", "d.png: gone"];
   for (const [count, says] of [
@@ -410,24 +443,6 @@ test("nothing is left of a job that is cancelled", { timeout: 30_000 }, async ()
     seed = (seed * 48_271) % 0x7fffffff;
     return seed % sides;
   };
-  const workers = { open: 0 };
-  vi.stubGlobal(
-    "Worker",
-    class {
-      onmessage = (_: object) => {};
-      constructor() {
-        workers.open++;
-      }
-      postMessage() {
-        now("png");
-        const data = { bytes: new Uint8Array(3), crc: 1 };
-        setTimeout(() => this.onmessage({ data }), dice(3));
-      }
-      terminate() {
-        workers.open--;
-      }
-    },
-  );
   Slow.takes = () => dice(3);
   const { jobs, add, told, made } = row(() => settle(dice(2)));
   const [phases, late] = [new Set<string>(), new Set<string>()];
@@ -455,13 +470,76 @@ test("nothing is left of a job that is cancelled", { timeout: 30_000 }, async ()
     }
   }
   await settle(50);
-  expect([...phases].sort()).toEqual(["choose", "draw", "encode", "flush", "png"]);
+  expect([...phases].sort()).toEqual(["choose", "draw", "encode", "file", "flush", "rows"]);
   expect(late.size).toBeGreaterThan(100);
   expect(made).toHaveLength(whole);
   expect(made.filter((id) => late.has(id))).toEqual([]);
-  expect([held.size, workers.open]).toEqual([0, 0]);
+  expect(held.size).toBe(0);
   expect(Slow.all.filter(({ state }) => state !== "closed")).toEqual([]);
   expect(told().filter(({ canCancel }) => canCancel)).toEqual([]);
+});
+
+test("the parts of a picture lie side by side in its file", async () => {
+  /** All that the work says and makes. */
+  const does = async (into: Into, frames: number) => {
+    const [done, made]: [number[][], [string, Blob | undefined, boolean][]] = [[], []];
+    const says = {
+      done: (...how: number[]) => void done.push(how),
+      made: (...is: [string, Blob | undefined, boolean]) => void made.push(is),
+      found: () => {},
+    };
+    const film = { ...FILM, frames, parts: [7, 7 + frames] };
+    const all = photos(async () => {}, undefined, ["a.png: gone"]);
+    const work = new PicturesWork(film, all, says, [writer, KIND, into]);
+    // It has no time at all, so it writes as little as it can at once.
+    while ((await work.step(0)) === "more");
+    work.free();
+    expect(held.size).toBe(0);
+    return { done, made: made[0] };
+  };
+  const wanted = (n: number) => {
+    const point = (x: number, y: number) => 10 * n + (x < 40 ? 0 : 1) + (y < 21 ? 0 : 2);
+    const all = Array.from({ length: 64 * 36 * 4 }, (_, at) => point((at >> 2) % 64, at >> 8));
+    return [...all, 255];
+  };
+  const one = await does("one", 1);
+  expect(one.done).toEqual([1, 2, 3, 4].map((n) => [n, 4]));
+  const [says, file, lacks] = one.made ?? [];
+  expect([says, lacks]).toEqual(["Frame 7, 64 × 36. Not shown: a.png: gone", true]);
+  expect([...new Uint8Array((await file?.arrayBuffer()) ?? [])]).toEqual(wanted(0));
+
+  // In a folder nothing that is there is written over.
+  const files = new Map<string, Blob>();
+  const folder = (name: string) => ({
+    name,
+    getDirectoryHandle: async (name: string, how?: { create: boolean }) => {
+      if (name === "a") throw new DOMException("it is a file", "TypeMismatchError");
+      if (name !== "a 2" && !how?.create) throw new DOMException("", "NotFoundError");
+      return folder(name);
+    },
+    getFileHandle: async (path: string) => ({
+      createWritable: async () => {
+        let bytes = new Blob();
+        return {
+          write: async (is: Blob) => {
+            bytes = is;
+          },
+          close: async () => void files.set(`${name}/${path}`, bytes),
+        };
+      },
+    }),
+  });
+  const into = folder("all") as unknown as FileSystemDirectoryHandle;
+  const many = await does({ folder: into, name: "a" }, 2);
+  expect(many.done).toEqual([
+    [1, 2],
+    [2, 2],
+  ]);
+  const said = '2 frames, 0.083 s, PNG, in the folder "a 3". Not shown: a.png: gone';
+  expect(many.made).toEqual([said, undefined, true]);
+  expect([...files.keys()]).toEqual(["a 3/film-000007.png", "a 3/film-000008.png"]);
+  const second = await files.get("a 3/film-000008.png")?.arrayBuffer();
+  expect([...new Uint8Array(second ?? [])]).toEqual(wanted(1));
 });
 
 test("an encoder that never answers is not waited for", async () => {

@@ -35,7 +35,7 @@ test("some shots, or what is between two moments, become a file", async ({ page 
 
   // Nothing but the shots that are chosen, and they can be chosen after that.
   await what(page).selectOption("shots");
-  await expect(page.locator(".export")).toContainText("None is chosen");
+  await expect(page.locator(".export").first()).toContainText("None is chosen");
   await on(page).pictures.click();
   await expect(page.getByRole("alert")).toContainText("no shot is chosen");
   await shot(page, 1).click();

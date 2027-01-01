@@ -95,6 +95,7 @@ import { lengthOf, Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import { usePlaying } from "./timeline/usePlaying.ts";
 import type { Exporter } from "./top/Export.tsx";
+import type { Photographer } from "./top/Photo.tsx";
 import { type Second, SecondButtons, SecondWindow } from "./top/SecondWindow.tsx";
 import { Top } from "./top/Top.tsx";
 import { useDefaults, useProjectSeen, useValue, useWatch } from "./use.ts";
@@ -227,6 +228,7 @@ export function Editor() {
   const [jobs, setJobs] = useState(false);
   const [used, setUsed] = useState<Used>();
   const exporter = useRef<Exporter>(null);
+  const photographer = useRef<Photographer>(null);
   const panelOfDefaults = useRef<Pick<App, Settled>>(null);
   /** How many steps of the history are shown. */
   const [steps, setSteps] = useState(200);
@@ -1401,7 +1403,8 @@ export function Editor() {
     "job.cancel": (args) => running.current?.job("job.cancel", args),
     "job.reorder": (args) => running.current?.job("job.reorder", args),
     "job.retry": (args) => running.current?.job("job.retry", args),
-    "picture.save": notYet,
+    "picture.open": (args) => photographer.current?.["picture.open"](args),
+    "picture.save": (args) => typedFirst(() => photographer.current?.["picture.save"](args)),
     "calc.run": notYet,
   } satisfies Omit<App, `all.${string}`>;
 
@@ -1929,10 +1932,20 @@ export function Editor() {
                 read={read}
                 understood={understood}
                 disabled={!ready}
+              />{" "}
+              <later.Photo
+                ref={photographer}
+                engine={engine}
+                film={settings}
+                frames={counted?.frames ?? 0}
+                now={seen.film && seen.film.id === settings?.id ? seen.n : undefined}
+                disabled={!ready}
               />
             </Safe>
           ) : (
-            <Do name="export.open">Export</Do>
+            <>
+              <Do name="export.open">Export</Do> <Do name="picture.open">Photo</Do>
+            </>
           )
         }
       >

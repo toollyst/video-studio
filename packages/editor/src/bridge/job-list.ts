@@ -13,7 +13,7 @@ type Tell = (ask: Extract<Ask, { do: "addJob" | "job" }>) => Promise<string>;
 /** What the name of the file ends with. */
 const ENDS = {
   ...{ video: ".mp4", pictures: "-pictures.zip" },
-  ...{ look: ".png", measure: "" },
+  ...{ photo: ".png", look: ".png", measure: "" },
   ...{ sound: ".wav", flac: ".flac", listen: "-listen.wav" },
 };
 /** So many that ended are still there. */
@@ -57,7 +57,9 @@ export class JobList extends Value<Job[]> {
 
   /** Puts a film as it is now to the end of the row. `project` is what it is called now. */
   async add(of: Export, project: string, id = newId("jb")): Promise<Refused | undefined> {
-    const name = `${[project, of.called].filter(Boolean).join(" ")}${ENDS[of.as]}`;
+    const isJpg = "kind" in of && of.as === "photo" && of.kind?.quality !== undefined;
+    const end = isJpg ? ".jpg" : "folder" in of && of.folder ? "-pictures" : ENDS[of.as];
+    const name = `${[project, of.called].filter(Boolean).join(" ")}${end}`;
     const now = new Date();
     const time = [now.getHours(), now.getMinutes()].map((part) => `${part}`.padStart(2, "0"));
     this.#asked.set(id, { of, name });

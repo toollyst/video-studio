@@ -131,12 +131,37 @@ impl Plan {
     }
 }
 
+/// What a camera sees lies on the right side of all of these, as it sees it.
+fn planes(lens: [f32; 3], shift: [f64; 2]) -> [[f64; 4]; 5] {
+    let [sx, sy, near] = lens.map(f64::from);
+    let [x, y] = [sx * shift[0], sy * shift[1]];
+    [
+        [-sx, 0.0, -1.0 - x, 0.0],
+        [sx, 0.0, -1.0 + x, 0.0],
+        [0.0, -sy, -1.0 - y, 0.0],
+        [0.0, sy, -1.0 + y, 0.0],
+        [0.0, 0.0, -1.0, -near],
+    ]
+}
+
+/// How far ahead of the camera the nearest is that it sees.
+pub(crate) fn nearest(list: &List, camera: &Camera, lens: [f32; 3], axes: &Axes) -> Option<f64> {
+    let planes = planes(lens, camera.shift);
+    let all = list.shown().iter().filter_map(|which| {
+        let corners = list.cast(*which).seen(camera.place.at, axes)?;
+        within(&corners, &planes).map(|[_, nearest]| -nearest)
+    });
+    all.reduce(f64::min)
+}
+
 /// Through what all of it is seen. The lens is as in the shader.
 pub(crate) struct Seen<'a> {
     pub(crate) axes: &'a Axes,
     pub(crate) camera: &'a Camera,
     pub(crate) lens: [f32; 3],
     pub(crate) size: [u32; 2],
+    /// Whether all of that is drawn, and not only a part of it.
+    pub(crate) is_whole: bool,
     /// The light that is white.
     pub(crate) white: f64,
     pub(crate) quality: Quality,
@@ -317,19 +342,17 @@ pub(crate) fn plan(lights: &[Light], seen: &Seen<'_>, list: &List) -> Plan {
         return plan;
     }
 
-    let [sx, sy, near] = seen.lens.map(f64::from);
-    let [x, y] = [sx * seen.camera.shift[0], sy * seen.camera.shift[1]];
-    let planes = [
-        [-sx, 0.0, -1.0 - x, 0.0],
-        [sx, 0.0, -1.0 + x, 0.0],
-        [0.0, -sy, -1.0 - y, 0.0],
-        [0.0, sy, -1.0 + y, 0.0],
-        [0.0, 0.0, -1.0, -near],
-    ];
-    let there = list.shown().iter().filter_map(|which| {
-        let corners = list.cast(*which).seen(seen.camera.place.at, seen.axes)?;
+    let planes = planes(seen.lens, seen.camera.shift);
+    let all = list.casts().map(|(which, _)| which);
+    let all: Vec<u32> = match seen.is_whole {
+        true => list.shown().to_vec(),
+        // Of a part of the picture less is shown.
+        false => all.collect(),
+    };
+    let there = all.into_iter().filter_map(|which| {
+        let corners = list.cast(which).seen(seen.camera.place.at, seen.axes)?;
         let [farthest, nearest] = within(&corners, &planes)?;
-        Some((*which, corners, [-nearest, -farthest]))
+        Some((which, corners, [-nearest, -farthest]))
     });
     let things = Things {
         seen: there.collect(),

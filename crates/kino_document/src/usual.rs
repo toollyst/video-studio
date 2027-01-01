@@ -38,7 +38,8 @@ record! {
     /// How this program works, whatever the project is. What is not louder than `quiet`, in dB
     /// below the loudest there is, counts as silent at the beginning of a sound.
     Working {
-        undo: Undoing, save: Saving, play: Playing, timeline: Rows, small: Small, quiet: f64,
+        undo: Undoing, save: Saving, play: Playing, timeline: Rows, small: Small, photo: Photos,
+        quiet: f64,
     }
     /// How many steps can be taken back: never more than `most`, and beyond the last `always` ones
     /// only as many as fit into so many `bytes`. So many of them are there again when a project
@@ -58,6 +59,11 @@ record! {
     /// `sensor` and `lens` in millimeters, so many degrees from `above` and from the side, and so
     /// far away that there is `around` times as much room as it needs.
     Small { wide: i64, sensor: [f64; 2], lens: f64, above: f64, aside: f64, around: f64, }
+    /// How a photo is made: drawn in parts of so many points across and down, with at most so many
+    /// `around` each and `drawn` at once, and written as a JPEG with this quality when nobody says one. Who works with
+    /// the app can ask for one with up to so many points on a side as `most` says. `sizes` are what
+    /// some are called, with how many points the longer side has.
+    Photos { tile: i64, around: i64, drawn: i64, most: i64, jpeg: i64, sizes: BTreeMap<String, i64>, }
     /// An entity in which there is nothing yet: where it stands is a cross.
     Empty { color: [f64; 3], }
     /// The line around what is chosen, and how much of it is seen where something else is in
@@ -348,6 +354,7 @@ impl Working {
             &play.unknown,
             &is.timeline.unknown,
             &small.unknown,
+            &is.photo.unknown,
         ])?;
         if undo.most < 1 || undo.always < 0 || undo.bytes < 0 || undo.reopened < 0 {
             let say = "\"undo\": \"most\" is 1 or more, and the others are not below 0";
@@ -385,6 +392,29 @@ impl Working {
             let say = "\"small\": \"above\" goes from -89 to 89 degrees, \"aside\" from -360 to 360, \
                        and \"around\" from 0.01 to 100";
             return Err(say.into());
+        }
+        let Photos {
+            tile,
+            around,
+            drawn,
+            most,
+            jpeg,
+            ref sizes,
+            ..
+        } = is.photo;
+        // No card draws a larger picture, and no file has a larger one.
+        let side = 64..=65_536;
+        let sides = [tile, drawn, most];
+        if !sides.iter().all(|x| side.contains(x)) || !(0..=65_536).contains(&around) {
+            let say = "\"photo\": \"tile\", \"drawn\" and \"most\" go from 64 to 65536 points, and \
+                       \"around\" from 0";
+            return Err(say.into());
+        }
+        if !sizes.values().all(|size| (1..=most).contains(size)) {
+            return Err("\"photo\": \"sizes\" go from 1 to \"most\"".into());
+        }
+        if !(1..=100).contains(&jpeg) {
+            return Err("\"photo\": \"jpeg\" goes from 1 to 100".into());
         }
         if !(-1000.0..=0.0).contains(&is.quiet) {
             return Err("\"quiet\" goes from -1000 to 0 dB".into());
@@ -540,6 +570,12 @@ mod tests {
             (r#""wide": 160"#, r#""wide": 0"#, "4096"),
             ("[36, 20.25]", "[36, 0]", "mm"),
             (r#""above": 20"#, r#""above": 90"#, "89"),
+            (r#""tile": 2048"#, r#""tile": 0"#, "from 64"),
+            (r#""drawn": 3200"#, r#""drawn": 63"#, "from 64"),
+            (r#""most": 16384"#, r#""most": 1e6"#, "65536"),
+            (r#""8K": 7680"#, r#""8K": 0"#, "sizes"),
+            (r#""around": 512"#, r#""around": -1"#, "from 0"),
+            (r#""jpeg": 90"#, r#""jpeg": 101"#, "100"),
             (r#""quiet": -60"#, r#""quiet": 1"#, "dB"),
             (r#""quiet": -60"#, r#""quiet": -60, "quite": 1"#, "quite"),
         ] {

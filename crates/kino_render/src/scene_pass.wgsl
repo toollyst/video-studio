@@ -29,7 +29,8 @@ struct kino_Input {
     // The fog, as light gets lost in it, and the most of that. The light of the fog itself when it
     // has a color, and whether it has. Then which of the lamps is the first of its suns, how many
     // there are, how much of their light goes straight on, and how high above the ground at 0 the
-    // camera is. At last how straight that light goes on.
+    // camera is. At last how straight that light goes on. Behind that stands where in a larger
+    // picture this one begins, in points.
     fog: vec4f,
     fog_color: vec4f,
     fog_suns: vec4f,
@@ -528,7 +529,8 @@ fn kino_lit(is: kino_Ready, here: vec3f, faces: vec3f, at: vec2f) -> vec3f {
     let cell = ((u32(deep) * 9u + across.y) * 16u + across.x) * words;
     // The samples of shadows lie another way at each point of the picture, and there always the
     // same one (Jimenez, "Next generation post processing in Call of Duty", 2014).
-    let angle = 6.2831853 * fract(52.982918 * fract(dot(at, vec2f(0.06711056, 0.00583715))))
+    let whole = at + kino_input.fog_ahead.yz;
+    let angle = 6.2831853 * fract(52.982918 * fract(dot(whole, vec2f(0.06711056, 0.00583715))))
         + kino_input.moved.z;
     let turn = vec2f(cos(angle), sin(angle));
     var all = is.rest;

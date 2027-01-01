@@ -1645,8 +1645,8 @@ define! {
         to: Option<Time>,
     }
 
-    /// Begins to make the film, or a part of it, into a zip with a PNG for every frame. Each is
-    /// called after its number in the film.
+    /// Begins to make the film, or a part of it, into a zip or a folder with a PNG for every frame.
+    /// Each is called after its number in the film.
     App "export.pictures" -> NOTHING, Export, Stoppable,
         ["그림으로 내보내기", "Export the pictures"] when ["engine", "film"],
     ExportPictures {
@@ -1661,6 +1661,14 @@ define! {
         from: Option<Time>,
         /// The last moment. The frame that is seen then is in it too. Without these three, as chosen.
         to: Option<Time>,
+        /// Whether there is nothing behind what is there, not even a sky. Without it, as chosen.
+        transparent: Option<bool> => ["true"],
+        /// How many bits each color has: 8, or 16 for a program that works on them. Without it, as
+        /// chosen.
+        bits: Option<i64> => ["16"],
+        /// Whether to ask for a folder, and to put them into a new one in there instead of a zip.
+        /// Not every browser can do that.
+        folder: Option<bool> => ["true"],
     }
 
     /// Makes one frame of the film as a file would have it, to look at it on the page.
@@ -1754,9 +1762,34 @@ define! {
         into as "as": Option<String> where ["video", "pictures"],
     }
 
-    /// Makes the picture on screen into a file.
-    App "picture.save" -> NOTHING, Export, Long, ["사진 저장", "Save the picture"] when ["later"],
-    SavePicture {}
+    /// Shows how a frame becomes a photo, or hides it.
+    App "picture.open" -> NOTHING, See, Quick, ["큰 사진 열기", "Show or hide the photo"],
+    OpenPhoto {}
+
+    /// Begins to make one frame of the film into a file. It can be larger than what the graphics
+    /// card draws at once: then it is drawn in parts, which nobody sees.
+    App "picture.save" -> NOTHING, Export, Stoppable, ["사진 저장", "Save the picture"]
+        when ["engine", "film"],
+    SavePicture {
+        /// The moment of the film. Without it, the frame on screen.
+        film_t as "T": Option<Time>,
+        /// How many points it has from left to right. Without these two, as chosen, and with only
+        /// one of them it has the shape of the film.
+        width: Option<i64> => ["3840"],
+        /// How many points it has from top to bottom.
+        height: Option<i64> => ["2160"],
+        /// A PNG, of which nothing is lost, or a smaller JPG. Without it, as chosen.
+        into as "as": Option<String> where ["png", "jpg"],
+        /// Whether there is nothing behind what is there, not even a sky. Only for a PNG.
+        transparent: Option<bool> => ["true"],
+        /// How many bits each color of a PNG has: 8, or 16 for a program that works on them.
+        bits: Option<i64> => ["16"],
+        /// How good a JPG is, from 1, for the smallest file, to 100.
+        quality: Option<i64> => ["90"],
+        /// How good the picture is, by a name that the defaults have for that. Without it, as
+        /// chosen.
+        look: Option<String> => ["\"good\""],
+    }
 
     /// Calculates what takes long, like water or cloth.
     App "calc.run" -> NOTHING, Calculate, Stoppable, ["계산하기", "Calculate"] when ["later"],

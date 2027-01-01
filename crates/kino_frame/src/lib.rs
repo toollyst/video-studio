@@ -19,7 +19,7 @@ mod sky;
 mod sound;
 mod surface;
 
-pub use camera::{Camera, Flat};
+pub use camera::{Camera, Flat, Part};
 pub use exposure::{Exposure, possible, white_at};
 pub use finish::{Finish, Transform};
 pub use focus::Sharp;

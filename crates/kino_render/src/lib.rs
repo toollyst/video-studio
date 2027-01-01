@@ -15,6 +15,7 @@ mod meshes;
 mod needs;
 mod open;
 mod paints;
+mod part;
 mod photo;
 mod pictures;
 mod rows;
