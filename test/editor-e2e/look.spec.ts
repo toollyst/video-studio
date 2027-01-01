@@ -5,7 +5,7 @@ type Look = Fixtures["look"];
 
 /** The look is above the ground of the example as long as the sun is seen on it. */
 const light = (look: Look, part = LIT_GROUND) => look("the ground", "picture", part);
-async function isAboveTheGround(look: Look, kind: Kind, issue = 0, part?: Part) {
+async function isAboveTheGround(look: Look, kind: Kind, issue?: number, part?: Part) {
   if (kind === "new") return;
   const is = await light(look, part);
   if (issue) known(issue);
@@ -53,8 +53,7 @@ test.describe("Looking around in the picture", () => {
       // From the floor one sees the sky, and in a new project that is one color.
       picture.isNotBlack(is, was);
       // One looks up, so the ground is only at the lower edge.
-      // #276, repaired
-      await isAboveTheGround(look, kind, 0, [0, 0.95, 0.7, 1]);
+      await isAboveTheGround(look, kind, undefined, [0, 0.95, 0.7, 1]);
     });
 
   test("150 points down: seen from above", async ({ editor, look, kind }) => {
@@ -123,11 +122,10 @@ test.describe("Looking around in the picture", () => {
 });
 
 test.describe("The camera itself", () => {
-  const ways: [string, number, (editor: Editor) => Promise<void>][] = [
-    // #276, repaired
-    ["nearer to the ground", 0, (editor) => editor.aimNearer(40, [0.5, 0.92])],
+  const ways: [string, number | undefined, (editor: Editor) => Promise<void>][] = [
+    ["nearer to the ground", undefined, (editor) => editor.aimNearer(40, [0.5, 0.92])],
     // #276 and #277, repaired
-    ["away", 0, (editor) => editor.aimNearer(-80)],
+    ["away", undefined, (editor) => editor.aimNearer(-80)],
     ["around what it looks at", 233, (editor) => editor.aimAround([0, -80])],
     ["down", 233, (editor) => editor.aimSideways([0, -80])],
   ];
@@ -138,7 +136,7 @@ test.describe("The camera itself", () => {
       const is = await look("after");
       expect(is.rgb).not.toEqual(was.rgb);
       if (kind === "new") {
-        if (name.startsWith("around")) known(issue);
+        if (name.startsWith("around")) known(233);
         picture.isNotBlack(is, was);
         picture.hasContent(is, 1);
       } else await isAboveTheGround(look, kind, issue);

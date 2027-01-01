@@ -470,8 +470,11 @@ export class Today implements Editor {
   canUndo = () => this.button("Undo").isEnabled();
   async project() {
     // Both are waited for together, or a button that cannot be pressed fails the test at another place.
+    // What was exported can be ready at the same moment, and is another file.
     const [download] = await Promise.all([
-      this.page.waitForEvent("download"),
+      this.page.waitForEvent("download", (file) =>
+        /(?<!-pictures|^defaults)\.zip$/.test(file.suggestedFilename()),
+      ),
       this.press("Download the project"),
     ]);
     const files = unzip(readFileSync(await download.path()));
