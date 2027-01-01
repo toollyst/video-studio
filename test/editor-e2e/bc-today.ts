@@ -543,10 +543,18 @@ export class TodayFilm extends Today implements FilmEditor {
     await this.chooseNothing();
   }
   private inList(name: string) {
-    return this.at
-      .locator("[data-panel=scene]")
-      .getByRole("treeitem", { name, exact: true })
-      .first();
+    return (
+      this.at
+        .locator("[data-panel=scene]")
+        .getByRole("treeitem", { name, exact: true })
+        // What is not seen says so behind its name.
+        .or(
+          this.at
+            .locator("[data-panel=scene]")
+            .getByRole("treeitem", { name: `${name}, hidden`, exact: true }),
+        )
+        .first()
+    );
   }
   async chooseThing(name: string) {
     if ((await this.inList(name).getAttribute("aria-selected")) !== "true")

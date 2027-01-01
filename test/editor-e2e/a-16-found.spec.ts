@@ -1,4 +1,5 @@
 import { expect, known, onlyIn, test } from "./a-app.ts";
+import type { Any } from "./a-editor.ts";
 
 /** What was found by using everything there is on the page, repaired or not. */
 onlyIn("new");
@@ -90,6 +91,65 @@ test("#281 Find does not ask for a marker when there is none", async ({ a, page 
   await line.click();
   await expect(find.getByText("Which marker")).toBeVisible({ timeout: 3000 });
   await expect(find.getByText("0 of 0")).toHaveCount(0);
+});
+
+test("#316 of two boxes at the same place the chosen one is pulled", async ({ a, page }) => {
+  await a.add("Box", "First");
+  await a.add("Box", "Second");
+  await a.goTo("place");
+  await a.chooseNamed("Second");
+  const places = async () => (await a.outline()).placements.slice(-2).map((one: Any) => one.p[0]);
+  expect(await places()).toEqual([0, 0]);
+  const picture = await page.locator("canvas[data-view=main]").boundingBox();
+  if (!picture) throw new Error("there is no picture");
+  // Both are seen here, a little below the middle.
+  const [x, y] = [picture.x + picture.width / 2, picture.y + picture.height * 0.75];
+  await page.mouse.move(x, y);
+  // The page asks what is below the mouse.
+  await page.waitForTimeout(500);
+  await page.mouse.down();
+  await page.mouse.move(x + picture.width / 16, y, { steps: 8 });
+  await page.mouse.up();
+  known(316);
+  await expect.poll(async () => (await places())[1]).toBeGreaterThan(0.1);
+  expect((await places())[0]).toBe(0);
+  expect(await a.chosen()).toEqual(["Second"]);
+});
+
+test("#317 what is said about a turn goes when it is not true any more", async ({ a, page }) => {
+  await a.add("Box", "Red");
+  await a.chooseNamed("Red");
+  await a.press("Go there");
+  await a.choose([0.65, 0.75]);
+  await a.choose([0.35, 0.75]);
+  await a.key("Enter");
+  await expect.poll(async () => (await a.steps()).at(-1)).toBe("motion.drawPath");
+  await a.write("Frame", "0");
+  await a.chooseNamed("Red");
+  await a.grab("turn y", [60, 5]);
+  const said = page.locator("[data-panel=view]").getByText("turning it does not show");
+  await expect(said).toBeVisible();
+  await a.pick("Looks", "As placed");
+  known(317);
+  await expect(said).toHaveCount(0);
+});
+
+test("#320 what a locked layer refuses is said with the name of the thing", async ({ a }) => {
+  await a.add("Box", "Red");
+  await a.chooseNamed("Red");
+  await a.press("Go there");
+  await a.choose([0.65, 0.75]);
+  await a.choose([0.35, 0.75]);
+  await a.key("Enter");
+  await expect.poll(async () => (await a.steps()).at(-1)).toBe("motion.drawPath");
+  await a.goTo("move");
+  await a.chooseNamed("Red");
+  await a.press("New layer");
+  await a.toggle("Layer 2: Locked");
+  await a.press("Clear: stay here");
+  await expect.poll(() => a.says()).toContain("is locked");
+  known(320);
+  expect(await a.says()).toContain('of "Red"');
 });
 
 test.describe("Escape while something is pulled", () => {
