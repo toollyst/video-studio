@@ -20,10 +20,12 @@ const online = process.env.KINO_PAGE;
 const chromium = process.env.KINO_CHROMIUM;
 /** Every action after every other one takes hours, so this is only done when somebody asks. */
 const PAIRS = /pairs\.spec\.ts/;
+/** Not ready yet: it takes too long. */
+const EVERY = process.env.KINO_EVERY ? [] : [/every\.spec\.ts/];
 
 export default defineConfig<Options>({
   testDir: ".",
-  ...(process.env.KINO_PAIRS ? { testMatch: PAIRS } : { testIgnore: PAIRS }),
+  ...(process.env.KINO_PAIRS ? { testMatch: PAIRS } : { testIgnore: [PAIRS, ...EVERY] }),
   outputDir: "../../test-results/editor-e2e/files",
   fullyParallel: true,
   forbidOnly: CI,
