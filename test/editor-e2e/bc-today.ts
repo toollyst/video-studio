@@ -961,9 +961,9 @@ export class TodayFilm extends Today implements FilmEditor {
     if (shown !== is) await this.box().getByRole("button", { name: "Export", exact: true }).click();
     await this.rest();
   }
-  private async file(button: Locator): Promise<File> {
+  private async file(button: Locator, within = 240_000): Promise<File> {
     const [got] = await Promise.all([
-      this.at.waitForEvent("download", { timeout: 240_000 }),
+      this.at.waitForEvent("download", { timeout: within }),
       button.click(),
     ]);
     const from = await got.createReadStream();
@@ -1272,7 +1272,7 @@ export class TodayFilm extends Today implements FilmEditor {
     return () => context.unroute(/media_bg/);
   }
   openJobList = () => this.openJobs();
-  saveBy = (button: string) => this.file(this.on(button));
+  saveBy = (button: string, within?: number) => this.file(this.on(button), within);
   async idInBrowser() {
     await this.openProjects(true);
     const id = await this.at

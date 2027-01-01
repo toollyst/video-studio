@@ -365,6 +365,9 @@ export class Every {
     for (let i = 0; i < 12; i++) {
       await this.rests();
       if (!(await this.isCovered())) return { did: `answered ${answers.join(", ")}`, odd: [] };
+      // It says so when there is nothing to choose from, and stays where it is.
+      const none = /^.*There is none yet$/m.exec(await dialog.innerText())?.[0];
+      if (none) return { did: `was told: ${none}`, odd: [] };
       const asks = (await dialog.locator("p").first().innerText()).replace(/\s+/g, " ");
       const before = await this.reads();
       const does = dialog.getByRole("button", { name: /^Do\b/ });

@@ -12,13 +12,13 @@ test("plays, stops, and the first frame is as before", async ({ editor, look }) 
 
 test("plays from its first frames, also right after it was opened", async ({ editor, kind }) => {
   // #225, repaired. The example begins by itself.
+  const seen = await editor.watchFrames();
   if (kind === "example") await editor.openExampleAgain();
   else await editor.play();
-  let frame = 0;
-  await expect
-    .poll(async () => (frame = await editor.frame()), { timeout: 30_000, intervals: [50] })
-    .toBeGreaterThan(0);
-  expect(frame, "the frames before were not seen").toBeLessThan(30);
+  const first = async () => (await seen()).find((frame) => frame > 0) ?? 0;
+  await expect.poll(first, { timeout: 30_000 }).toBeGreaterThan(0);
+  // A slow machine leaves frames out later on, and that is meant.
+  expect(await first(), `seen: ${(await seen()).slice(0, 8)}`).toBeLessThan(30);
 });
 
 test("looked around while it plays", async ({ editor, look, page }) => {
