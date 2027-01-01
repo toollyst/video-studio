@@ -61,7 +61,7 @@ test("#278 a size by which each one differs stays as it was typed", async ({ a }
   }
 });
 
-test("#279 Enter answers the question for a color in Find", async ({ a, page }) => {
+test("#279, #297 Enter answers the question for a color in Find", async ({ a, page }) => {
   await a.add("Box", "Red");
   await a.chooseNamed("Red");
   await page.keyboard.press("Control+k");
@@ -69,7 +69,7 @@ test("#279 Enter answers the question for a color in Find", async ({ a, page }) 
   await find.getByRole("combobox").fill("Change the material of an entity");
   await find.getByRole("option").first().click();
   await find.locator("input[type=color]").fill("#336699");
-  known(279);
+  known(297);
   await page.keyboard.press("Enter");
   await expect(find).toHaveCount(0);
 });
