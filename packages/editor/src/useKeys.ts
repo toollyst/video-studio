@@ -6,7 +6,7 @@ import type { Doing } from "./Do.tsx";
 import { shortcut, takesText } from "./keys.ts";
 import { camerasIn, shotAt } from "./names.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
-import { ALL, partWith } from "./timeline/play.ts";
+import { ALL, bothOf, partWith } from "./timeline/play.ts";
 import type { usePlaying } from "./timeline/usePlaying.ts";
 import { isFull } from "./view/full.ts";
 
@@ -79,8 +79,7 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     if (does === "help.show") return explain(event);
     if (does === "play.setRange") {
       if (!frames) return;
-      const { from, to } = end ? partWith(wants.current.part, end, atOnce(), frames) : ALL;
-      return act(does, { ...(from !== null && { from }), ...(to !== null && { to }) });
+      return act(does, bothOf(end ? partWith(wants.current.part, end, atOnce(), frames) : ALL));
     }
     if (does === "shot.delete" && isPoint) return act("motion.deletePoints");
     if (does === "plan.fit") return act(does, { what: "chosen" });

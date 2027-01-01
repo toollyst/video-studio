@@ -1,7 +1,7 @@
 // A film that plays is heard: its sounds are where its pictures are, whatever somebody does
 // meanwhile. What is heard is written down right before it goes to the sound device.
 import { readFileSync } from "node:fs";
-import { test as base, expect, known, onlyInNew } from "./bc-app.ts";
+import { test as base, expect, onlyInNew } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 import { hear } from "./bc-files.ts";
 import { Ears, ladder, type Recording, record } from "./sound-while-playing-ears.ts";
@@ -111,7 +111,7 @@ test.describe("A film that plays is heard", () => {
   test('"Sound" switched off is still off after a reload', async ({ editor, ears }) => {
     await ears.switch();
     await editor.reload();
-    known(266);
+    // #266, repaired
     expect(await ears.isOn()).toBe(false);
   });
 });
@@ -250,7 +250,7 @@ test.describe("What somebody does while a film plays is heard at once", () => {
     expect(Math.max(...is.places), "no more than the part").toBeLessThan(2.7);
     expect(Math.min(...is.places)).toBeGreaterThan(0.9);
     expect(is.holes, "no gap").toEqual([]);
-    known(265);
+    // #265, repaired
     expect(is.clicks, "no click").toBeLessThan(CLICK);
   });
 
@@ -299,7 +299,7 @@ test.describe("What somebody does while a film plays is heard at once", () => {
     await editor.play();
     await page.waitForTimeout(500);
     expect(await editor.isPlaying()).toBe(true);
-    known(264);
+    // #264, repaired
     expect(await ears.listens(), "it stops when the film begins").toBe(false);
   });
 

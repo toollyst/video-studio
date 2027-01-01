@@ -1,4 +1,4 @@
-import { expect, known, onlyInExample, onlyInNew, refuses, test } from "./bc-app.ts";
+import { expect, onlyInExample, onlyInNew, refuses, test } from "./bc-app.ts";
 
 /**
  * Errors that have an issue and are open. Each test first proves that it stands where the error can
@@ -112,8 +112,9 @@ test.describe("Open errors", () => {
     expect(await editor.framesOf("Red"), "the control").toEqual([0, 24, 72]);
     await editor.pullBar("Red", 12);
     expect((await editor.framesOf("Red")).slice(1), "the way goes along").toEqual([36, 84]);
-    known(267);
-    expect(await editor.framesOf("Red")).toEqual([12, 36, 84]);
+    // #267, repaired: it says from when on it looks there, in the film. So it stays, and the bar
+    // does not begin there.
+    expect(await editor.framesOf("Red")).toEqual([0, 36, 84]);
   });
 
   test("after Undo of New film the page shows the film again", async ({ editor }) => {

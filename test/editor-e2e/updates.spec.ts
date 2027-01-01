@@ -1,6 +1,6 @@
 // What the newest changes of the editor promise, and what was repaired with them.
 import { onlyIn, same } from "./a-app.ts";
-import { test as base, expect, known, type Part, picture, type Seen } from "./app.ts";
+import { test as base, expect, type Part, picture, type Seen } from "./app.ts";
 import type { UpdatesEditor } from "./updates-editor.ts";
 import { TodayUpdates } from "./updates-today.ts";
 
@@ -66,7 +66,7 @@ test.describe("While another project opens", () => {
     await u.press("Last frame");
     const last = await u.frame();
     expect(last, "the control").toBeGreaterThan(1000);
-    // It goes wrong about once in three times, so this tries until it does, or is good eight times.
+    // #269, repaired. It went wrong about once in three times, so this tries eight times.
     let is = last;
     for (let i = 0; i < 8 && is === last; i++) {
       await u.toStart();
@@ -74,8 +74,6 @@ test.describe("While another project opens", () => {
       await page.waitForTimeout(5000);
       is = await u.frame();
     }
-    // This goes when the issue is closed.
-    if (is !== last) known(269);
     expect(is).toBe(last);
   });
 
@@ -198,7 +196,7 @@ test.describe("All of it", () => {
     const first = await look("the first time");
     await u.lookAtAll();
     await page.waitForTimeout(3000);
-    known(268);
+    // #268, repaired
     picture.isAsBefore(await look("the second time"), first);
   });
 });
@@ -251,7 +249,7 @@ test.describe("A number that is being typed", () => {
     await u.keyInField("Escape");
     const is = Number(await u.read("Frame"));
     if (await u.isPlaying()) await u.stop();
-    known(270);
+    // #270, repaired
     expect(is, "where it was before the 3").toBeGreaterThan(600);
   });
 

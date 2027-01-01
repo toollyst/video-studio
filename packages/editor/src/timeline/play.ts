@@ -5,6 +5,8 @@ import { defaults } from "../defaults/defaults.ts";
 /** The part of a film that comes again and again. `null` is where the film begins or ends. */
 export type Part = { from: number | null; to: number | null };
 export const ALL: Part = { from: null, to: null };
+/** Says both ends, also one that is not there, so that nobody asks for it. */
+export const bothOf = ({ from, to }: Part) => ({ from: from ?? undefined, to: to ?? undefined });
 
 /** How fast it plays after somebody pressed so once more: 1, 2, 4 times and so on, either way. */
 export function faster(rate: number, way: 1 | -1): number {

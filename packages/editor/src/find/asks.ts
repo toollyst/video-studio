@@ -221,7 +221,6 @@ const asks: { [name in Name]?: NonNullable<Way["ask"]> } = {
   },
   "placement.vary": which("placement.vary"),
   "plan.pan": which("plan.pan"),
-  "plan.turn": which("plan.turn"),
   "plan.cut": () => [{ arg: "height", label: "Above how many meters", type: "number" }],
   "play.setRange": () => [inTime("from", "From when on"), inTime("to", "Until when")],
   "entity.setSourceInfo": which("entity.setSourceInfo"),

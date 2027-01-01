@@ -7,7 +7,7 @@ import { byId, placementName, quietCamera } from "../names.ts";
 import { useValue } from "../use.ts";
 import { CellsContext } from "../values/cells.ts";
 import { type ReadTime, TimeField } from "../values/TimeField.tsx";
-import { ALL, faster, type Part, partWith } from "./play.ts";
+import { ALL, bothOf, faster, type Part, partWith } from "./play.ts";
 import { Ruler, Widths } from "./Ruler.tsx";
 import { Wide } from "./Stretching.tsx";
 
@@ -160,10 +160,6 @@ export function FilmBar(props: FilmBarProps) {
 
 /** The buttons that go through a film, and those for the part that comes again and again. */
 function Goes({ n, frames, rate, part, again }: FilmBarProps) {
-  const only = ({ from, to }: Part) => ({
-    ...(from !== null && { from }),
-    ...(to !== null && { to }),
-  });
   return (
     <>
       <Do name="play.toStart">First frame</Do>{" "}
@@ -186,14 +182,14 @@ function Goes({ n, frames, rate, part, again }: FilmBarProps) {
       <Do name="play.shuttle" given={{ rate: faster(rate, 1) }}>
         Faster
       </Do>{" "}
-      <Do name="play.setRange" given={only(partWith(part, "from", n, frames))}>
+      <Do name="play.setRange" given={bothOf(partWith(part, "from", n, frames))}>
         Part from here
       </Do>{" "}
-      <Do name="play.setRange" given={only(partWith(part, "to", n, frames))}>
+      <Do name="play.setRange" given={bothOf(partWith(part, "to", n, frames))}>
         Part to here
       </Do>{" "}
       {(part.from !== null || part.to !== null) && (
-        <Do name="play.setRange" given={only(ALL)}>
+        <Do name="play.setRange" given={bothOf(ALL)}>
           Whole film
         </Do>
       )}{" "}
