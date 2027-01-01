@@ -140,6 +140,11 @@ fn every_answer_looks_as_described() {
                 "camera.setRig",
                 &format!(r#"{{{new},"level":"arm","values":{{"length":2}}}}"#)[..],
             ),
+            // By chance nearly all that one could be sharp on is somewhere else.
+            (
+                "camera.setFocus",
+                &format!(r#"{{"camera":"{camera}","distance":3}}"#),
+            ),
             (
                 "camera.deleteSpan",
                 &format!(r#"{{{of},"level":"arm","span":0}}"#),
@@ -192,6 +197,11 @@ fn every_answer_looks_as_described() {
             (
                 "shot.roll",
                 &format!(r#"{{"front":"{first}","back":"{half}","by":35280000}}"#),
+            ),
+            // The half stands between two others now and then.
+            (
+                "shot.slide",
+                &format!(r#"{{"shot":"{half}","by":-29400000}}"#),
             ),
             (
                 "shot.join",

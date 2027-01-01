@@ -610,6 +610,23 @@ main .find [aria-selected="true"] {
 main .find [aria-disabled="true"] {
   opacity: 0.6;
 }
+main .things {
+  padding: 4px;
+}
+main .things [role="combobox"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+main .things [role="listbox"] {
+  max-height: 40vh;
+  overflow: auto;
+}
+main .things [aria-selected="true"] {
+  background: #2f5f8f;
+}
+main .things [role="option"] {
+  overflow-wrap: anywhere;
+}
 main [data-panel="help"] {
   position: fixed;
   right: 8px;

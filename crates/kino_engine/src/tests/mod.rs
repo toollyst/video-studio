@@ -14,6 +14,7 @@ mod markers;
 mod old;
 mod rig;
 mod rows;
+mod seek;
 mod shake;
 mod sound;
 mod time;

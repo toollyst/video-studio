@@ -95,6 +95,7 @@ test("every key that is told is one that is heard, and the other way round", () 
   expect(new Set(heard).size).toBe(its.length - 4);
   const typed = element("INPUT", { type: "text" });
   expect(press("Ctrl+KeyK k", "Linux", typed)).toBe("find.open");
+  expect(press("Ctrl+KeyF f", "Linux", typed)).toBe("find.things");
   expect(press("F1 F1", "Linux", typed)).toBe("help.show");
   expect(press("Ctrl+KeyK k", "Linux", typed, { keyCode: 229 })).toBeUndefined();
   vi.stubGlobal("navigator", { platform: "MacIntel" });
@@ -180,7 +181,7 @@ test("a film is gone through with the keys that editing programs have", () => {
     ["Home", "Home", { does: "play.toStart" }],
     ["Ctrl+End", "End", undefined],
     ["Ctrl+Shift+KeyF", "F", { does: "view.full" }],
-    ["Ctrl+KeyF", "f", undefined],
+    ["Alt+KeyF", "f", undefined],
   ] as const) {
     expect(hear(chord, key), chord).toEqual(means);
     expect(hear(chord, key, undefined, { isComposing: true }), chord).toBeUndefined();

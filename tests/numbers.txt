@@ -68,6 +68,7 @@ crates/kino_engine/src/engine/room.rs | LIMIT | budget | how much memory of a ca
 crates/kino_engine/src/engine/room.rs | TAIL | budget | what stays of every picture
 crates/kino_engine/src/engine/shown.rs | * | budget | how much is drawn in one go to find out what is seen
 crates/kino_engine/src/engine/views.rs | MOST_PICTURES | precision | of more pictures nobody sees the difference
+crates/kino_engine/src/hangul.rs | GA SYLLABLES SAME_INITIAL SAME_VOWEL | agreement | where Unicode has the syllables of Korean, and which letters of it are made of others
 crates/kino_engine/src/live.rs | WHOLE | precision | how close to a whole sample is one
 crates/kino_engine/src/pace.rs | * | precision | of how many pieces the time that is left is guessed
 crates/kino_engine/src/sample.rs | * | fact | the scene for trying out the engine

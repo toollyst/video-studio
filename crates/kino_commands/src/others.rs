@@ -11,11 +11,11 @@ use crate::about::define;
 use crate::answers::{
     AMOUNT, BAKED, BODIES, CALC, CARD, CLOCK, COMPARED, CONVERTED, CORNERS_AT, CURVES, DEFAULTS,
     DIFFERS, EXPLAINED, EXPOSED, FACING, FIELDS, FILM_AT, FILM_FRAMES, FILM_MARKERS, FILM_SOUNDS,
-    FILM_WHERE, FOCUSED, FOG_AT, FOLLOW, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX, LANDING, LAYERS,
-    LEGS, LENS, MEASURED, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE, OVER_TIME, PASSES,
-    PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG, ROWS, SCENE_END,
-    SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_EFFECT, TIME_READ,
-    TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
+    FILM_WHERE, FOCUSED, FOG_AT, FOLLOW, FOUND_THINGS, FRAMES_AT, GIMBAL, HISTORY_SIZE, IN_BOX,
+    LANDING, LAYERS, LEGS, LENS, MEASURED, MESH, METER, MISSING, NOT_DRAWN, NOTHING, OUTLINE,
+    OVER_TIME, PASSES, PATHS, PICKED, PLACES, PLAY_STATE, PLAYS, PROBLEMS, PROJECTS, REFUSED, RIG,
+    ROWS, SCENE_END, SHOT_SEEN, SIGHT, SKY_AT, SLEEPING, SNAP, STEP, STEPS, SURFACE, TIME_EFFECT,
+    TIME_READ, TURNING, UNDER, VIEWS, WHERE, WORLD_AT,
 };
 use crate::shape::Shape::Either;
 
@@ -798,6 +798,22 @@ define! {
         ["작품에서 잘못된 곳", "What is wrong in the project"],
     ProjectProblems {}
 
+    /// Finds what is in the project by a few letters of its name, the best first. Spaces and large
+    /// letters do not count, a consonant stands for every syllable that begins with it, and of
+    /// several words all have to be there.
+    Question "project.find" -> Either(&[FOUND_THINGS, REFUSED]), See, Quick,
+        ["작품에서 찾기", "Find in the project"],
+    ProjectFind {
+        /// What is typed. With nothing in it nothing is found.
+        text: String => ["\"ㅈㄷㅊ\""],
+        /// Only what is one of these. Without them everything counts.
+        kinds: Option<Vec<String>> => [r#"["placement"]"#],
+        /// Only what is in this scene or shows it.
+        scene: Option<SceneId>,
+        /// How many of them are told at most. Without it all are.
+        most: Option<u32> => ["20"],
+    }
+
     /// What is written in the project and does nothing yet.
     Question "project.sleeping" -> SLEEPING, See, Quick,
         ["적혀 있지만 아직 안 하는 것", "What does nothing yet"],
@@ -1533,6 +1549,28 @@ define! {
     OpenFind {
         /// What to look for. Then it stays open.
         text: Option<String>,
+    }
+
+    /// Finds what is in the project by its name. It begins with the scene on screen, and done once
+    /// more it looks in all scenes, and then only in that one again.
+    App "find.things" -> NOTHING, See, Quick, ["이름으로 찾기", "Find a thing"],
+    FindThings {
+        /// What to look for.
+        text: Option<String> => ["\"ㅈㄷㅊ\""],
+        /// Whether all scenes count, or only the one on screen.
+        all: Option<bool>,
+        /// `false` closes it.
+        on: Option<bool>,
+    }
+
+    /// Goes to something in the project and chooses it. The plan goes there, and what is filmed
+    /// stays as it is.
+    App "find.show" -> NOTHING, See, Quick, ["찾은 것으로 가기", "Go to what was found"],
+    ShowFound {
+        /// The id of it.
+        id: String => ["\"pl_…\""],
+        /// Whether another scene may come on screen for that.
+        leave: Option<bool>,
     }
 
     /// Tells what a button does and when it can be pressed.

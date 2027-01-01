@@ -15,6 +15,7 @@ export { Defaults } from "./defaults/Panel.tsx";
 export { stepsOf, wayOf } from "./find/asks.ts";
 export { Find } from "./find/Find.tsx";
 export { idOf } from "./find/find.ts";
+export { Things } from "./find/Things.tsx";
 export { Help } from "./help/Help.tsx";
 export { AllFields, Inside } from "./inside/Inside.tsx";
 export { Jobs } from "./jobs/Jobs.tsx";

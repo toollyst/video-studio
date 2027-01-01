@@ -196,6 +196,7 @@ export type QuestionName =
   | "placement.turning"
   | "play.state"
   | "project.calc"
+  | "project.find"
   | "project.outline"
   | "project.problems"
   | "project.sleeping"
@@ -252,6 +253,8 @@ export type AppName =
   | "export.video"
   | "film.choose"
   | "find.open"
+  | "find.show"
+  | "find.things"
   | "help.show"
   | "history.more"
   | "job.cancel"
@@ -1362,6 +1365,22 @@ export type Args = {
   "find.open": {
     /** What to look for. Then it stays open. */
     text?: string | null | undefined;
+  };
+  /** Goes to something in the project and chooses it. The plan goes there, and what is filmed stays as it is. */
+  "find.show": {
+    /** The id of it. */
+    id: string;
+    /** Whether another scene may come on screen for that. */
+    leave?: boolean | null | undefined;
+  };
+  /** Finds what is in the project by its name. It begins with the scene on screen, and done once more it looks in all scenes, and then only in that one again. */
+  "find.things": {
+    /** What to look for. */
+    text?: string | null | undefined;
+    /** Whether all scenes count, or only the one on screen. */
+    all?: boolean | null | undefined;
+    /** `false` closes it. */
+    on?: boolean | null | undefined;
   };
   /** Tells what a button does and when it can be pressed. */
   "help.show": {
@@ -2503,6 +2522,17 @@ export type Args = {
   };
   /** Goes on with the project in this tab when another tab has it. That one saves everything first, and from then on only shows it. */
   "project.editHere": Record<string, never>;
+  /** Finds what is in the project by a few letters of its name, the best first. Spaces and large letters do not count, a consonant stands for every syllable that begins with it, and of several words all have to be there. */
+  "project.find": {
+    /** What is typed. With nothing in it nothing is found. */
+    text: string;
+    /** Only what is one of these. Without them everything counts. */
+    kinds?: string[] | null | undefined;
+    /** Only what is in this scene or shows it. */
+    scene?: string | null | undefined;
+    /** How many of them are told at most. Without it all are. */
+    most?: number | null | undefined;
+  };
   /** Gives up what could not be saved here after another tab took the project over, and shows what that one does. */
   "project.followOther": Record<string, never>;
   /** Saves the project in this browser from then on, with all that was done to it. The folder it was in stays as it is, and so does what another tab made of it after it took it over. */
@@ -3897,6 +3927,8 @@ export type Answers = {
   "film.sounds": FilmSounds | Refused;
   "film.where": FilmWhere | Refused;
   "find.open": Record<string, never> | Refused;
+  "find.show": Record<string, never> | Refused;
+  "find.things": Record<string, never> | Refused;
   "help.show": Record<string, never> | Refused;
   "history.goTo": Done | Refused;
   "history.list": Steps;
@@ -4027,6 +4059,7 @@ export type Answers = {
   "project.download": Record<string, never> | Refused;
   "project.downloadEarlier": Record<string, never> | Refused;
   "project.editHere": Record<string, never> | Refused;
+  "project.find": FoundThings | Refused;
   "project.followOther": Record<string, never> | Refused;
   "project.keepInBrowser": Record<string, never> | Refused;
   "project.list": Projects | Refused;
@@ -4840,6 +4873,28 @@ export type Follows = {
   limit: number | null;
   /** The one that counts. */
   limitIs: number;
+};
+
+export type FoundThings = {
+  /** How many there are, also those that are not told. */
+  count: number;
+  found: {
+    id: string;
+    /** A camera is no `placement`. */
+    kind: "film" | "scene" | "location" | "entity" | "marker" | "track" | "sound" | "shot" | "camera" | "placement" | "line";
+    /** What it is called. It can be empty. */
+    name: string;
+    /** The scene that it is in, that it shows or that it goes along with. */
+    scene: string | null;
+    /** The film that it is in. */
+    film: string | null;
+    /** Where it was found: its `name` or `number`, the name of its `entity` or of the `photo` around it, its `note`, or a `text` that somebody says. */
+    field: "name" | "number" | "entity" | "photo" | "note" | "text";
+    /** All of that. */
+    text: string;
+    /** From which letter to which one, without the last, and for each word that was typed. */
+    at: number[][];
+  }[];
 };
 
 export type Frame = {

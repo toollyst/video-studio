@@ -1818,6 +1818,32 @@ pub(crate) const OVER_TIME: Shape = named!["ValuesOverTime":
     ]))),
 ];
 
+pub(crate) const FOUND_THINGS: Shape = named!["FoundThings":
+    /// How many there are, also those that are not told.
+    count: Whole,
+    found: List(&Group(group![
+        id: Text,
+        /// A camera is no `placement`.
+        kind: Word(&[
+            "film", "scene", "location", "entity", "marker", "track", "sound", "shot", "camera", "placement",
+            "line",
+        ]),
+        /// What it is called. It can be empty.
+        name: Text,
+        /// The scene that it is in, that it shows or that it goes along with.
+        scene: OrNull(&Text),
+        /// The film that it is in.
+        film: OrNull(&Text),
+        /// Where it was found: its `name` or `number`, the name of its `entity` or of the `photo`
+        /// around it, its `note`, or a `text` that somebody says.
+        field: Word(&["name", "number", "entity", "photo", "note", "text"]),
+        /// All of that.
+        text: Text,
+        /// From which letter to which one, without the last, and for each word that was typed.
+        at: List(&List(&Whole)),
+    ])),
+];
+
 pub(crate) const SLEEPING: Shape = named!["Sleeping":
     all: List(&Group(group![
         /// The id of the record, or that with `/motion`.

@@ -6,8 +6,8 @@ use kino_commands::others::{
     AmountRead, BodiesThere, ClockOf, Convert, CornersOf, Explain, ExplainRig, ExposureOf,
     FacingOf, FieldsOf, FilmAt, FilmWhere, FocusOf, FogOf, FollowOf, FramesAt, FramesOf, Gimbal,
     LandingOf, LayersOf, LegsOf, LensOf, MarkersOf, MaterialNotDrawn, MaterialValues, MeshOf,
-    OverTime, PathOf, Pick, PlanOf, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf, TimeEffect,
-    TimeRead, TimelineCurves, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
+    OverTime, PathOf, Pick, PlanOf, ProjectFind, SceneEnd, SkyOf, SnapOf, SoundsOf, StepOf,
+    TimeEffect, TimeRead, TimelineCurves, TimelineRows, TryAs, TryCalc, TurningOf, Under, WhereIs,
     WordsMissing, WorldOf,
 };
 use kino_commands::{Args, History, Refusal, early_of, other_calc, tidy};
@@ -42,6 +42,7 @@ use crate::pick::{answer_pick, answer_plan, under};
 use crate::problems::{Lines, id_of, problems};
 use crate::rig::explain_rig;
 use crate::rows;
+use crate::seek::answer_find;
 use crate::sky::{answer_corners, answer_fog, answer_sky, answer_world};
 use crate::sounds::answer_sounds;
 
@@ -190,6 +191,10 @@ pub struct Around<'a> {
 /// {"name":"project.tryCalc", "args":{"name":"progress", "to":1}}
 /// {"far":1.284, "at":{"placement":"pl_…", "scene":"sc_…", "time":1411200000}, "turn":0,
 ///  "turnAt":null, "moved":4, "of":12}
+///
+/// {"name":"project.find", "args":{"text":"ㅈㄷㅊ", "scene":"sc_…", "most":20}}
+/// {"count":1, "found":[{"id":"pl_…", "kind":"placement", "name":"빨간 자동차", "scene":"sc_…",
+///                       "film":null, "field":"name", "text":"빨간 자동차", "at":[[3,6]]}]}
 ///
 /// {"name":"project.sleeping"}
 /// {"all":[{"of":"pl_…", "path":["states"], "name":"states", "film":null}]}
@@ -356,6 +361,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
             args.end()?;
             Ok(problems(project, around.lines, &(around.wrong)(project)))
         }
+        "project.find" => answer_find(project, &ProjectFind::read(args)?),
         "project.sleeping" => {
             args.end()?;
             Ok(sleeping(project))
@@ -418,7 +424,7 @@ fn answer(project: &Project, around: &Around, question: &str) -> Result<Json, Re
         }
         _ => {
             let there = "where, motion.path, motion.legs, motion.facing, motion.follow, motion.layers, motion.gimbal, placement.turning, motion.tryAs, clock.of, camera.explain, view.pick, view.inBox, view.meter, shot.seen, under, film.frames, film.at, film.where, scene.end, scene.timeEffect, timeline.rows, timeline.curves, film.framesAt, film.sounds, film.markers, time.read, amount.read, camera.lens, camera.exposure, scene.sky, scene.world, history.list, \
-                         history.size, project.outline, project.calc, project.tryCalc, project.problems, project.sleeping, value.fields, value.explain, value.overTime, \
+                         history.size, project.outline, project.calc, project.tryCalc, project.problems, project.find, project.sleeping, value.fields, value.explain, value.overTime, \
                          material.values, material.notDrawn, entity.bodies, entity.mesh, words.missing, play.state, engine.card, engine.views, engine.passes, color.convert";
             let why = format!("there is no question \"{name}\", only {there}");
             Err(Refusal::bad(why))

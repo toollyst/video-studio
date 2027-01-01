@@ -14,6 +14,7 @@ export type Given = Record<string, unknown>;
 export const BY_ITSELF: Partial<Record<Name, string[]>> = {
   "camera.createFromView": [],
   "entity.groupFrom": [],
+  "find.show": ["id"],
   "history.undoThis": [],
   "marker.add": [],
   "motion.drawPath": [],

@@ -52,7 +52,7 @@ export function Top(props: Props) {
   return (
     <Panel is="top" label="Top">
       <strong role="status">{title}</strong>
-      <Do name="find.open">Find</Do>
+      <Do name="find.open">Find</Do> <Do name="find.things">Find a thing</Do>
       <NewProject />
       <Do name="project.openExample">Open the example</Do>
       {can && <Do name="project.openFolder">Open a folder</Do>}

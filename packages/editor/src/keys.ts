@@ -5,6 +5,7 @@ export const KEYS = {
   "audio.deleteClip": "Delete",
   "entity.groupFrom": "Ctrl+G",
   "find.open": "Ctrl+K",
+  "find.things": "Ctrl+F",
   "help.show": "F1",
   "history.undo": "Ctrl+Z",
   "history.redo": "Ctrl+Shift+Z",
@@ -110,6 +111,7 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
     return { does: shiftKey ? "history.redo" : "history.undo" };
   }
   if (is("k") && command && !altKey && !shiftKey) return { does: "find.open" };
+  if (is("f") && command && !altKey && !shiftKey) return { does: "find.things" };
   // It means nothing in a field, where somebody may just have typed a number.
   if (is("d") && command && !altKey && !shiftKey) return { does: "placement.duplicate" };
   if (is("g") && command && !altKey)

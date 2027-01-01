@@ -29,12 +29,17 @@ function growing(syllable: string): string {
   if (code < 0 || code >= INITIALS.length * SAME_INITIAL) return plain(syllable);
   const final = code % SAME_VOWEL;
   const open = GA + code - final;
-  if (final === 0) return range(open, SAME_VOWEL);
+  // Some vowels become others when one more is typed, and these come right after them.
+  const vowel = Math.floor((code % SAME_INITIAL) / SAME_VOWEL);
+  if (final === 0) return range(open, SAME_VOWEL * ({ 8: 4, 13: 4, 18: 2 }[vowel] ?? 1));
   // The consonant below can belong to the next syllable, and of two only the second one.
   const is = FINALS[final] ?? "";
   const [stays, goes = is] = PAIRS[is] ?? "";
   const before = goes === is ? open : open + FINALS.indexOf(stays ?? "");
-  return `(?:${syllable}|${String.fromCharCode(before)}${beginning(goes)})`;
+  const pairs = FINALS.flatMap((pair, at) =>
+    PAIRS[pair]?.[0] === is ? [String.fromCharCode(open + at)] : [],
+  );
+  return `(?:[${syllable}${pairs.join("")}]|${String.fromCharCode(before)}${beginning(goes)})`;
 }
 
 const VOWELS = "ㅏ ㅐ ㅑ ㅒ ㅓ ㅔ ㅕ ㅖ ㅗ ㅗㅏ ㅗㅐ ㅗㅣ ㅛ ㅜ ㅜㅓ ㅜㅔ ㅜㅣ ㅠ ㅡ ㅡㅣ ㅣ".split(

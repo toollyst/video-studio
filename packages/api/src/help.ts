@@ -799,6 +799,21 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       text: "What to look for. Then it stays open.",
     },
   },
+  "find.show": {
+    help: "Goes to something in the project and chooses it. The plan goes there, and what is filmed stays as it is.",
+    args: {
+      id: "The id of it.",
+      leave: "Whether another scene may come on screen for that.",
+    },
+  },
+  "find.things": {
+    help: "Finds what is in the project by its name. It begins with the scene on screen, and done once more it looks in all scenes, and then only in that one again.",
+    args: {
+      text: "What to look for.",
+      all: "Whether all scenes count, or only the one on screen.",
+      on: "`false` closes it.",
+    },
+  },
   "help.show": {
     help: "Tells what a button does and when it can be pressed.",
     args: {
@@ -1769,6 +1784,15 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
   "project.editHere": {
     help: "Goes on with the project in this tab when another tab has it. That one saves everything first, and from then on only shows it.",
     args: {},
+  },
+  "project.find": {
+    help: "Finds what is in the project by a few letters of its name, the best first. Spaces and large letters do not count, a consonant stands for every syllable that begins with it, and of several words all have to be there.",
+    args: {
+      text: "What is typed. With nothing in it nothing is found.",
+      kinds: "Only what is one of these. Without them everything counts.",
+      scene: "Only what is in this scene or shows it.",
+      most: "How many of them are told at most. Without it all are.",
+    },
   },
   "project.followOther": {
     help: "Gives up what could not be saved here after another tab took the project over, and shows what that one does.",

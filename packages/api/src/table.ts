@@ -1085,6 +1085,27 @@ export const TABLE = [
     example: "{}",
   },
   {
+    name: "find.show", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "찾은 것으로 가기", en: "Go to what was found" },
+    args: [
+      { name: "id", is: "a text", needed: true },
+      { name: "leave", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{\"id\":\"pl_…\"}",
+  },
+  {
+    name: "find.things", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "이름으로 찾기", en: "Find a thing" },
+    args: [
+      { name: "text", is: "a text", needed: false },
+      { name: "all", is: "true or false", needed: false },
+      { name: "on", is: "true or false", needed: false },
+    ],
+    when: [],
+    example: "{\"text\":\"ㅈㄷㅊ\"}",
+  },
+  {
     name: "help.show", kind: "app", permission: "see", cost: "quick", cancel: false,
     title: { ko: "도움말 보기", en: "Explain a button" },
     args: [
@@ -2414,6 +2435,18 @@ export const TABLE = [
     args: [],
     when: ["engine"],
     example: "{}",
+  },
+  {
+    name: "project.find", kind: "question", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "작품에서 찾기", en: "Find in the project" },
+    args: [
+      { name: "text", is: "a text", needed: true },
+      { name: "kinds", is: "a list, each a text", needed: false },
+      { name: "scene", is: "sc_…", needed: false },
+      { name: "most", is: "a whole number from 1", needed: false },
+    ],
+    when: ["engine"],
+    example: "{\"text\":\"ㅈㄷㅊ\",\"kinds\":[\"placement\"],\"most\":20}",
   },
   {
     name: "project.followOther", kind: "app", permission: "edit", cost: "quick", cancel: false,

@@ -156,9 +156,12 @@ test("nobody looks at files while a film plays, and it goes on after that", asyn
       ?.evaluate(() => (self as never as { looked: number[] }).looked.length);
   // Four seconds of film are longer than the rest before somebody looks.
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  // On a slow computer that rest was over before the film began, and a part was looked at.
+  const before = (await looked()) ?? 0;
+  expect(before).toBeLessThan(2);
   await page.waitForTimeout(2500);
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
-  expect(await looked()).toBe(0);
+  expect(await looked()).toBe(before);
   await expect(problems(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(problems(page)).toHaveCount(1, { timeout: 15_000 });

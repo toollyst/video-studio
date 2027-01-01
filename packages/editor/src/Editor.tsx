@@ -66,6 +66,7 @@ import { Edge } from "./Edge.tsx";
 import "./editor.css";
 import type { Finding } from "./find/Find.tsx";
 import { did } from "./find/recent.ts";
+import { useSeeking } from "./find/useSeeking.ts";
 import type { Within } from "./inside/Inside.tsx";
 import { Getting } from "./jobs/Getting.tsx";
 import { UNSENT } from "./keys.ts";
@@ -1345,6 +1346,17 @@ export function Editor() {
       enterScene(scene, camera);
     },
   });
+  const seeks = useSeeking({
+    ...{ running, outline, film: settings?.id, scene: inView, picked, act: acts },
+    ...{ choose, chooseSound, chooseMarker },
+    fits: planScene ? () => fitPlan({ what: "chosen" }) : undefined,
+    goes: (film, moment) => {
+      if (film === settings?.id) lookAt(THE_FILM);
+      else chooseFilm(film);
+      stop();
+      if (moment !== undefined) setTime((old) => ({ ...old, moment }));
+    },
+  });
   const isPoint = on !== undefined;
   const front = useKeys(second?.window, {
     ...{ held, outline, film, plays, joint, sound, marker, isPoint, act: acts, trimmer },
@@ -1541,6 +1553,7 @@ export function Editor() {
       }
     },
     "problems.show": async ({ problem: at }) => showProblem(at ?? 0),
+    ...seeks.does,
     "find.open": ({ text }) => {
       if (held.current) return;
       if (finding?.page === front.current && text == null) return setFinding(undefined);
@@ -1954,7 +1967,7 @@ export function Editor() {
     reopening: "Opening again…",
   };
   const [left, right] = [
-    has("library") || has("scene"),
+    has("library") || has("scene") || seeks.seeking !== undefined,
     has("values") || has("sounds") || has("markers") || has("grade"),
   ];
   const entity = chosenIn(outline, chosen).entity?.id;
@@ -2276,6 +2289,16 @@ export function Editor() {
       <div className="middle">
         {left && (
           <aside style={{ width: `max(180px, min(${sizes.left}px, 100% - 572px))` }}>
+            {outline && seeks.seeking && later && (
+              <Safe part="What is looked for" again={tries}>
+                <later.Things
+                  {...{ engine, outline, act: acts }}
+                  seeking={seeks.seeking}
+                  type={seeks.type}
+                  scene={inView}
+                />
+              </Safe>
+            )}
             {has("library") && library}
             {outline && has("scene") && (
               <Safe part="The scene" again={tries}>
