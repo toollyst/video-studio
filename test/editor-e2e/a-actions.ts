@@ -215,6 +215,37 @@ export const actionsA: ActionA[] = [
     do: (a) => a.toggle("Throws a shadow"),
   },
   {
+    name: "make one of these",
+    about: "entity.groupFrom",
+    on: "Red",
+    again: false,
+    do: async (a) => {
+      await a.chooseAlso("Blue");
+      await a.press("Make one of these");
+    },
+  },
+  {
+    name: "take apart",
+    about: "placement.ungroup",
+    on: "Red",
+    do: async (a) => {
+      await a.chooseAlso("Blue");
+      await a.press("Make one of these");
+      await a.press("Take apart");
+    },
+  },
+  {
+    name: "hidden only here",
+    about: "placement.setInside",
+    on: "Red",
+    again: false,
+    do: async (a) => {
+      await a.chooseAlso("Blue");
+      await a.press("Make one of these");
+      await a.press("Hide it only here");
+    },
+  },
+  {
     name: "lined up",
     about: "placement.align",
     on: "Red",

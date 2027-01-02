@@ -163,4 +163,19 @@ export interface EditorA extends Editor {
   /** Whether there is a default that is not as at first: this one, or any. */
   canResetDefaults(path?: string): Promise<boolean>;
   resetDefaults(path?: string): Promise<void>;
+
+  /** Makes one thing of several, and says what it is called. */
+  makeOne(names: string[]): Promise<string>;
+  /** Makes single things again of one that was made of several. */
+  takeApart(name: string): Promise<void>;
+  /** Goes into something that is made of others, by the button or by two presses in the picture. */
+  goInside(name: string, at?: Spot): Promise<void>;
+  /** Goes out again by so many steps. */
+  goOutside(steps?: number): Promise<void>;
+  /** What one went into to be here, from the outermost on, and nothing when one is in none. */
+  isInside(): Promise<string[]>;
+  /** What this one is made of. */
+  madeOf(name: string): Promise<string[]>;
+  /** Everything the page says now: errors, notes below the buttons and lines at the picture. */
+  notes(): Promise<string>;
 }

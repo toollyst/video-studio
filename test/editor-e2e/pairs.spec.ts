@@ -22,6 +22,8 @@ const NOW: Record<string, Names> = {
   "another name": { Red: "Redder" },
   "take out": { Red: "Blue", Blue: "Grey" },
   "entity deleted": { Red: "Blue", Blue: "Grey" },
+  "make one of these": { Red: "Group 1", Blue: "Grey" },
+  "hidden only here": { Red: "Group 1", Blue: "Grey" },
 };
 /** They take the only shot away, and then there is no film to do anything with. */
 const NEEDS_SHOT = ["take a shot out", "shot out of the film"];
@@ -101,7 +103,8 @@ test.describe("Pairs", () => {
         return { why, after, done: after !== before, says: says.filter(Boolean).join(" / ") };
       };
       const backTo = async (to: string) => {
-        for (let steps = 0; steps <= 12; steps++) {
+        // Two actions that end where they began, such as a color and its reset, leave steps behind.
+        for (let steps = 0; steps <= 60; steps++) {
           if ((await editor.project()) === to) return steps;
           // The button is off for a moment after each step.
           for (let i = 0; i < 10 && !(await editor.canUndo()); i++) await page.waitForTimeout(200);
