@@ -26,6 +26,8 @@ const CHOSEN = {
   "Red and Lamp": [13, 0],
   "a point": [1, 1],
   "a layer": [1, 1],
+  "a group": [2, 1],
+  "in a group": [3, 1],
   "a marker": [1, 1],
   "a shot": [3, 2],
   "a sound": [2, 1],
@@ -76,6 +78,7 @@ test.describe("Everything that can be used", () => {
         const editor = new TodayFilm(page);
         const say = (what: string) => console.log(`[${chosen} ${part}] ${what}`);
         let first = "";
+        const hasGroup = chosen === "a group" || chosen === "in a group";
 
         /** A project with one of everything. */
         const make = async () => {
@@ -102,11 +105,26 @@ test.describe("Everything that can be used", () => {
           // Nothing is as it is at first, so that whatever brings it back has something to do.
           await editor.goTo("place");
           await editor.type("Dark corners", "0.4");
+          if (hasGroup) {
+            await editor.goTo("place");
+            await editor.add("Box", "Far");
+            await editor.type("z", "-3");
+            await editor.add("Box", "Near");
+            await editor.type("z", "-2");
+            await every.alsoInList("Far");
+            await editor.press("Make one of these");
+            await every.rests();
+          }
           first = await editor.project();
         };
+        /** These two have another project than the others, with something that is made of others. */
+        const isOfGroup = (what: Chosen) => what === "a group" || what === "in a group";
         const isFind = (what: Chosen) => what.startsWith("Find ");
         const choose = async (wanted: Chosen, room: Room) => {
           const what = wanted.replace("Find with ", "") as Chosen;
+          // There is no film inside of a group, and no frame of it.
+          const wayOut = page.getByRole("navigation", { name: "What this is in" });
+          if (await wayOut.count()) await wayOut.getByRole("button").first().click();
           await editor.goTo("place");
           await editor.goToFrame(30);
           await editor.chooseNothing();
@@ -117,7 +135,13 @@ test.describe("Everything that can be used", () => {
             await editor.chooseNamed("Red");
             await inTimeline(/^Is there at 00:00:02:00/);
           } else if (what === "a layer") await editor.chooseNamed("Blue");
-          else if (what === "a marker") await inTimeline(/^Marker 1$/);
+          else if (isOfGroup(what)) {
+            await editor.chooseNamed("Group 1");
+            if (what === "in a group") {
+              await editor.press("Go into it");
+              await editor.chooseNamed("Near");
+            }
+          } else if (what === "a marker") await inTimeline(/^Marker 1$/);
           else if (what === "a sound") await editor.chooseSound("tone");
           else if (what === "Red and Lamp") {
             await editor.chooseNamed("Red");
@@ -169,7 +193,8 @@ test.describe("Everything that can be used", () => {
         const seen = new Set<string>();
         const usual: Chosen[] = isFind(chosen) ? ["Find with nothing"] : ["nothing"];
         // A point and a layer are of a thing, and that one is chosen too.
-        if (chosen === "a point" || chosen === "a layer") usual.push("Red");
+        if (chosen === "a point" || chosen === "a layer" || hasGroup) usual.push("Red");
+        if (chosen === "in a group") usual.push("a group");
         for (const what of new Set<Chosen>([...usual, chosen]))
           for (const room of /^(the|Find) /.test(what) ? (["place"] as const) : ROOMS) {
             await choose(what, room);
@@ -182,6 +207,7 @@ test.describe("Everything that can be used", () => {
         // What appears with something else that is chosen is used by the tests of that one.
         for (const what of Object.keys(CHOSEN) as Chosen[]) {
           if (what === "nothing" || what === chosen || isFind(what) || isFind(chosen)) continue;
+          if (isOfGroup(what)) continue;
           await every.leave();
           await choose(what, what === "a sound" ? "sound" : "place");
           for (const { name } of await every.controls()) seen.add(name);
