@@ -63,7 +63,7 @@ pub static COMPOSE: std::sync::OnceLock<fn(&str) -> String> = std::sync::OnceLoc
 
 /// The normalization form C of Unicode. A file from a Mac often has every part of a syllable for
 /// itself, which looks the same and is another text.
-fn composed(text: &str) -> Cow<'_, str> {
+pub fn composed(text: &str) -> Cow<'_, str> {
     // Nothing below this is ever put together with what comes before it.
     if text.chars().all(|letter| letter < '\u{300}') {
         return text.into();

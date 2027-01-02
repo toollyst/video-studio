@@ -9,6 +9,7 @@ mod commands;
 mod envelope;
 mod history;
 mod names;
+mod naming;
 mod new_project;
 pub mod others;
 mod questions;

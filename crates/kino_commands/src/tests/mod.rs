@@ -35,7 +35,7 @@ mod parent;
 mod part;
 mod path;
 mod pin;
-mod random;
+pub(crate) mod random;
 mod rig;
 mod ring;
 mod rule;
