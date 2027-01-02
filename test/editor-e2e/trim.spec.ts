@@ -308,6 +308,9 @@ test.describe("The cut goes along with what plays", () => {
         const was = await editor.project();
         await begin(editor, trim, 2, side);
         await trim.plays(way, 600);
+        // A slow machine needs longer for more than a few frames.
+        const far = async () => Number(/(\d+) frame/.exec(await trim.says())?.[1] ?? 0);
+        await expect.poll(far, { intervals: [50] }).toBeGreaterThan(3);
         expect(await editor.isPlaying()).toBe(true);
         await trim.stops();
         const by = await went(editor, trim, 2, side);

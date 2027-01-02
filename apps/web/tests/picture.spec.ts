@@ -386,6 +386,8 @@ test("a project whose picture is gone is opened without it, and it can come back
   await lose(page, BRICKS);
   await opens();
   await openFolder(page, "elsewhere");
+  // It begins at its first frame, and what is typed before that is gone.
+  await expect(field(page, "Frame")).toHaveValue("0");
   await seen(page);
   await expect(field(page, "Metal")).toHaveValue("0.7");
   await expect(said).toBeVisible();

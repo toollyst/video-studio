@@ -359,7 +359,13 @@ fn a_film_that_was_only_cut_makes_the_same_files() {
         let film = fs::read(folder.join(name).with_extension("mp4")).unwrap();
         (files(&folder.join(format!("{name}-row"))), film)
     });
-    assert!(whole == cut);
+    let others = whole.0.iter().zip(&cut.0).filter(|(a, b)| a != b);
+    let others: Vec<_> = others.map(|((name, _), _)| name).collect();
+    assert!(others.is_empty(), "other pictures: {others:?}");
+    assert!(
+        whole == cut,
+        "the pictures are the same, and the film is not"
+    );
 }
 
 #[test]
