@@ -414,7 +414,10 @@ test.describe("A part taken out", () => {
     const most = Math.max(...turned);
     expect(most, "degrees").toBeGreaterThan(1);
     const said = page.getByRole("status").filter({ hasText: "it looks where it goes" });
-    await expect(said).toHaveText(/up to \d+° otherwise before that too, from [\d.]+ s on$/);
+    // #326, repaired: it says what is after the part as well.
+    await expect(said).toHaveText(
+      /up to \d+° otherwise before that too, from [\d.]+ s on, and up to \d+° otherwise after that$/,
+    );
     const number = Number(/up to (\d+)°/.exec((await said.textContent()) ?? "")?.[1]);
     expect(Math.abs(number - most), `${number} and ${most}`).toBeLessThan(5);
   });
