@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { hash, howMany, listen } from "./help/film.ts";
 import { call } from "./help/kept.ts";
+import { LINES, still } from "./help/still.ts";
 
 listen();
 test.use({ viewport: { width: 1600, height: 1200 } });
@@ -15,9 +16,8 @@ const cameras = (page: Page) => page.getByRole("list", { name: "Cameras" });
 const camera = (page: Page, id: string) =>
   cameras(page).getByRole("button", { name: id === A ? "1 Camera A" : "2 Camera B" });
 const big = (page: Page) => page.locator("[data-panel=view] canvas[data-what=filmed]");
-/** What the big picture shows, without what lies on it. */
-const seen = async (page: Page) =>
-  hash(await big(page).screenshot({ style: "[data-panel] svg { visibility: hidden }" }));
+/** What the big picture shows, without what lies on it: that can grow when a later part comes. */
+const seen = async (page: Page) => hash(await still(big(page), LINES));
 const goTo = async (page: Page, frame: string, shot: string) => {
   await field(page, "Frame").fill(frame);
   await page.keyboard.press("Enter");
