@@ -161,10 +161,7 @@ test.describe("More time", () => {
       expect((await editor.project()) === was).toBe(true);
     });
 
-  test("what is less than a frame becomes one", async ({
-    editor,
-    page,
-  }) => {
+  test("what is less than a frame becomes one", async ({ editor, page }) => {
     const time = new TodayTime(page);
     await moving(editor);
     const red = (await ids(editor)).placed("Red");
