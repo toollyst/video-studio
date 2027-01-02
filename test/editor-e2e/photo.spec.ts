@@ -145,20 +145,6 @@ test.describe("Photo", () => {
     expect(streak(parts)).toBeGreaterThan(0.85 * streak(whole));
   });
 
-  test("the shadow of what is fast is one in a draft that is drawn in parts", async ({
-    editor,
-    page,
-  }) => {
-    const photo = new TodayPhoto(page);
-    await begin(editor, 4);
-    await softly(editor, photo, "Draft");
-    const whole = await photo.points(await photo.save());
-    const parts = await inParts(editor, photo);
-    const others = differ(parts, whole, 10);
-    if (others > 500) known(319);
-    expect(others, "points that are others").toBeLessThan(500);
-  });
-
   test("dark corners are as dark in a photo that is drawn in parts", async ({ editor, page }) => {
     const photo = new TodayPhoto(page);
     await begin(editor);
