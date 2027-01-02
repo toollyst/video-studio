@@ -57,5 +57,13 @@
   "nothing happens: key Ctrl+Shift+Z (history.redo)": "Nothing was undone.",
   "nothing happens: find Choose what of the film to export (export.part)": "One sees it only in Export, which is not open.",
   "nothing happens: sounds: As it says (button play.setSound)": "It takes away the delay, and there is none.",
-  "nothing happens: find Choose the kind of video file (export.how)": "It is chosen for \"Export\", and that window is closed then. Open it, and it is there."
+  "nothing happens: find Choose the kind of video file (export.how)": "It is chosen for \"Export\", and that window is closed then. Open it, and it is there.",
+  "nothing happens: key T (trim.start) → timeline: Beginning of 0-0 (button trim.side) with nothing": "It is the beginning that is trimmed already, and at the first cut there is nothing else.",
+  "nothing happens: key T (trim.start) → timeline: Cut after (button trim.go) → timeline: Both (button trim.side) with nothing": "Both sides of the cut are trimmed already.",
+  "nothing happens: key T (trim.start) → timeline: Cut before (button trim.go) with nothing": 336,
+  "nothing happens: key T (trim.start) → key ↑ ↓ (trim.go) with nothing": 336,
+  "nothing happens: timeline: Trim with the keys (button trim.start) → timeline: Beginning of 0-0 (button trim.side) with nothing": "It is the beginning that is trimmed already, and at the first cut there is nothing else.",
+  "nothing happens: timeline: Trim with the keys (button trim.start) → timeline: Cut after (button trim.go) → timeline: Both (button trim.side) with nothing": "Both sides of the cut are trimmed already.",
+  "nothing happens: timeline: Trim with the keys (button trim.start) → timeline: Cut before (button trim.go) with nothing": 336,
+  "nothing happens: timeline: Trim with the keys (button trim.start) → key ↑ ↓ (trim.go) with nothing": 336
 }
