@@ -29,7 +29,7 @@ async function hold(page: Page, what: string, part: number) {
   const [x, y] = [box.x + box.width * part, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  return (by: number) => page.mouse.move(x + by, y, { steps: 4 });
+  return (by: number, steps = 4) => page.mouse.move(x + by, y, { steps });
 }
 
 test("the end of one shot and the beginning of the next are seen while the cut moves", async ({
@@ -63,7 +63,7 @@ test("the end of one shot and the beginning of the next are seen while the cut m
         look();
       }),
   );
-  for (let by = 1; by <= 20; by++) await to(-8 - by * 10);
+  for (let by = 1; by <= 20; by++) await to(-8 - by * 10, 1);
   const all = await sizes;
   expect(all.filter((is) => !(Number(is) > 0))).toEqual([]);
   const wide = all.map(Number);

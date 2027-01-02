@@ -248,7 +248,8 @@ test("what somebody does while it plays is heard at once", async ({ page }) => {
   await expect.poll(isLoud).toBe(false);
   await call(page, "play.seek", { film: "fi_01kdvdna01e008000000000001", t: 1_411_200_000 });
   await play(page, "Play");
-  await expect.poll(isLoud).toBe(true);
+  // Long enough that all of what is compared has been heard.
+  await expect.poll(async () => ((await heard(page)).samples.at(-400) ?? 0) !== 0).toBe(true);
   const from = at((await heard(page)).samples);
   expect(from).toBeGreaterThan(2 * RATE);
 
