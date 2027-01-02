@@ -1,7 +1,7 @@
 import type { Args, Outline } from "../bridge/messages.ts";
 import { FLICKS_PER_SECOND, nearestFrame, type Rate } from "../bridge/time.ts";
 import { Do } from "../Do.tsx";
-import { byId, placementName } from "../names.ts";
+import { byId, placementName, quietCamera } from "../names.ts";
 import { framesText, type Source, sourceWith } from "./into.ts";
 
 export type Puts = "shot.insert" | "shot.overwrite" | "shot.replace";
@@ -25,7 +25,8 @@ const seconds = (t: number) => `${(t / FLICKS_PER_SECOND).toFixed(2)} s`;
 export function Into({ outline, source, fps, now, at, unlike }: Props) {
   const { scene, camera, from, to } = source;
   const both = from !== undefined && to !== undefined;
-  const by = placementName(outline, camera);
+  // Where nobody hears of a camera, there is none to name.
+  const by = quietCamera(outline, scene) ? "" : placementName(outline, camera);
   const here = (end: "from" | "to", t: number) => {
     const { from, to } = sourceWith(source, end, t);
     return { scene, from, to } as Args["view.setPart"];
@@ -51,9 +52,9 @@ export function Into({ outline, source, fps, now, at, unlike }: Props) {
           </Do>{" "}
         </>
       )}
-      <output data-source>
+      <span data-source>
         {[byId(outline.scenes, scene)?.name, by, part].filter(Boolean).join(" · ")}
-      </output>
+      </span>
       {at && ` into the film at ${at}`} <Do name="shot.insert">Insert</Do>{" "}
       <Do name="shot.overwrite">Overwrite</Do> <Do name="shot.replace">Replace the shot</Do>{" "}
       <Do name="shot.insert" given={end} off={both ? undefined : "Choose both ends in the scene"}>

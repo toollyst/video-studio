@@ -64,8 +64,9 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // A copy of a group with a scene of its own, and what turns after a part that is gone, took 2.
 // To put parts of scenes in between, over the film or into a shot took 7.
 const FIRST_KB: usize = 2117;
-/// A browser also counts what only it can see, like the page itself.
-const FIRST_KB_SEEN: usize = FIRST_KB + 10;
+/// The test in the browser also counts what only that can see, like the page itself. And it packs
+/// with Node, whose gzip leaves the same engine 13 KB larger than ours does.
+const FIRST_KB_SEEN: usize = FIRST_KB + 14;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
     something into a later part (LATER in xtask/src/sizes.rs), make it smaller, or, if it is \
     worth it, raise that number";
@@ -318,8 +319,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // To find a thing by its name took 8.
 // Two pictures while shots are trimmed took 3.
 // A copy of a group with a scene of its own, and what turns after a part that is gone, took 3.
-// To put parts of scenes in between, over the film or into a shot took 9.
-const EVERYTHING_KB: usize = 2801;
+// To put parts of scenes in between, over the film or into a shot took 9, and GitHub builds 1 more.
+const EVERYTHING_KB: usize = 2803;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
