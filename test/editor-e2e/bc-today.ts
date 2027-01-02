@@ -678,12 +678,20 @@ export class TodayFilm extends Today implements FilmEditor {
   }
   takeOut = (shot: number) => this.withShot(shot, "shot.delete");
   double = (shot: number) => this.withShot(shot, "shot.duplicate");
-  dragShot = (shot: number, right: number) => this.move(this.shot().nth(shot - 1), right, 0.5);
+  async dragShot(shot: number, right: number, alt = false) {
+    if (alt) await this.at.keyboard.down("Alt");
+    await this.move(this.shot().nth(shot - 1), right, 0.5);
+    if (alt) await this.at.keyboard.up("Alt");
+  }
   async dragEnd(shot: number, right: number) {
     const box = await this.boxOf(this.shot().nth(shot - 1));
     await this.move(this.shot().nth(shot - 1), right, 1 - 4 / box.width);
   }
   dragCut = (after: number, right: number) => this.move(this.cut(after), right, 0.5);
+  async chooseCut(after: number) {
+    await this.cut(after).click();
+    await this.rest();
+  }
   async zoomTimeline(steps: number) {
     const window = await this.boxOf(this.timeline);
     const box = await this.boxOf(this.timeline.locator(".ruler").first());

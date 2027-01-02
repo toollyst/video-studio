@@ -64,6 +64,16 @@ const rig = (part: string, field: string, value: string) =>
     await e.type(field, value);
   });
 
+/** Two cuts, and the film is at its beginning. */
+const threeShots = async (e: FilmEditor) => {
+  await e.enter("join");
+  for (const frame of [48, 96]) {
+    await e.goToFrame(frame);
+    await e.cutHere();
+  }
+  await e.goToFrame(0);
+};
+
 export const filmActions: FilmAction[] = [
   // Shots
   onShot("length of a shot", (e) => e.type("How long", "72f")),
@@ -100,6 +110,47 @@ export const filmActions: FilmAction[] = [
       await e.goToFrame(120);
       await e.cutHere();
       await e.dragShot(1, 700);
+    },
+  },
+  {
+    name: "a shot shows what is earlier",
+    do: async (e) => {
+      await threeShots(e);
+      await e.key("t");
+      await e.dragShot(2, 80);
+      await e.key("t");
+    },
+  },
+  {
+    name: "a shot comes later between the others",
+    do: async (e) => {
+      await threeShots(e);
+      await e.key("t");
+      await e.dragShot(2, 80, true);
+      await e.key("t");
+    },
+  },
+  {
+    name: "what is before is dropped",
+    do: async (e) => {
+      await e.goToFrame(30);
+      await e.key("Alt+[");
+    },
+  },
+  {
+    name: "what is after is dropped",
+    do: async (e) => {
+      await e.goToFrame(30);
+      await e.key("Alt+]");
+    },
+  },
+  {
+    name: "a cut comes here",
+    do: async (e) => {
+      await threeShots(e);
+      await e.chooseCut(1);
+      await e.goToFrame(70);
+      await e.key("Shift+X");
     },
   },
   {

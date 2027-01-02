@@ -1,4 +1,4 @@
-import { changes, covers, expect, film, onlyInNew, test } from "./bc-app.ts";
+import { changes, covers, expect, film, known, onlyInNew, test } from "./bc-app.ts";
 import type { FilmEditor } from "./bc-editor.ts";
 
 const RED = "#d01010";
@@ -279,6 +279,7 @@ test.describe("Rows of the timeline unfolded into lines", () => {
     );
     await editor.pressKey(TOP);
     await editor.pressKey("Size 1 at 00:00:02:00", true);
+    known(331);
     expect(await editor.chosenKeys("Size")).toEqual([TOP, "Size 1 at 00:00:02:00"]);
     await editor.pressKey("Size 1 at 00:00:02:00", true);
     expect(await editor.chosenKeys("Size"), "taken away again").toEqual([TOP]);
