@@ -9,6 +9,11 @@ type ChoiceProps = {
   value: string;
   options: [id: string, name: string][] | undefined;
   choose: (id: string) => void;
+  /**
+   * Whether it only says what a button beside it does then. It has to count before that is
+   * pressed, also while something that was typed is on its way.
+   */
+  atOnce?: boolean;
 };
 
 /** Whoever shows one makes a new list each time, and it is only drawn again for another one. */
@@ -19,7 +24,8 @@ export function Choice({ options, choose, ...more }: ChoiceProps) {
 /** With more than these, only the chosen one is there until somebody comes to choose. */
 const MANY = 100;
 
-const Select = memo(function Select({ label, does, value, options, choose }: ChoiceProps) {
+const Select = memo(function Select(props: ChoiceProps) {
+  const { label, does, value, options, choose, atOnce } = props;
   const [open, setOpen] = useState(false);
   const all = open || !options || options.length <= MANY;
   // Before the browser shows them.
@@ -30,7 +36,9 @@ const Select = memo(function Select({ label, does, value, options, choose }: Cho
       <select
         data-do={does}
         value={value}
-        onChange={({ target: { value } }) => afterSent(() => choose(value))}
+        onChange={({ target: { value } }) =>
+          atOnce ? choose(value) : afterSent(() => choose(value))
+        }
         onFocus={come}
         onPointerDown={come}
       >

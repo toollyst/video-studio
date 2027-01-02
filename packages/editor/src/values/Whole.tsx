@@ -87,6 +87,7 @@ export function Whole({ outline, placement: one, moves, copied, copy, now, run }
             value={where}
             options={WHERE}
             choose={setWhere}
+            atOnce
           />{" "}
           <Do
             name="motion.paste"
@@ -115,6 +116,7 @@ export function Whole({ outline, placement: one, moves, copied, copy, now, run }
               value={axis}
               options={AXES}
               choose={setAxis}
+              atOnce
             />
           </p>
           <p>

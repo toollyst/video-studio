@@ -378,6 +378,28 @@ test("what is added here goes on too where time runs back", async ({ page }) => 
   await expect(span.nth(1).getByRole("button")).toHaveAttribute("aria-pressed", "true");
 });
 
+test("what is chosen counts for the button beside it, also while a number is on its way", async ({
+  page,
+}) => {
+  await open(page);
+  await inScene(page, "Camera A").click();
+  const head = level(page, "head");
+  await field(page, "Later by").fill("2s");
+  // Nobody is as fast as that, but a slow machine is as slow as that.
+  await field(page, "Later by").evaluate((typed) => {
+    typed.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const level = document.querySelector("[data-level=head]");
+    const which = level?.querySelector<HTMLSelectElement>('select[data-do="camera.addSpan"]');
+    const box = [...(which?.options ?? [])].find(({ text }) => text === "Box");
+    if (!which || !box) throw new Error("there is no such choice");
+    which.value = box.value;
+    which.dispatchEvent(new Event("change", { bubbles: true }));
+    level?.querySelector<HTMLButtonElement>('button[data-do="camera.addSpan"]')?.click();
+  });
+  await expect(head.locator("li")).toHaveText([/ look at Box /]);
+  await expect(field(page, "Later by")).toHaveValue("00:00:02:00");
+});
+
 test("a camera that stays while the film plays does so where it is seen", async ({ page }) => {
   await open(page);
   // Slow enough for the slowest computer to be on its way.

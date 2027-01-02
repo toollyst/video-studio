@@ -306,6 +306,7 @@ const Row = memo(function Row({ one, seen, targets, tell, about, back, ...where 
           value={next ?? way}
           options={ways}
           choose={setNext}
+          atOnce
         />
       )}{" "}
       <label>

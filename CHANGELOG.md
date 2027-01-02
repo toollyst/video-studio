@@ -4,6 +4,9 @@ Every change that somebody can see, the newest first, with where to try it. The 
 
 ## 2027-01-02
 
+- **What is chosen in a list counts for the button beside it at once.** Who typed a number, chose "Box" at "From here on" of a camera and pressed "Add span", all before a slow computer was done with the number, got a part that only turns and does not look at the box. The same was so for "Paste onto these" and "Mirror left and right". *Try:* choose "Camera A", type a number at "Later by", choose "Box" at "Head" and press "Add span" right away.
+  **목록에서 고른 것이 옆의 단추에 바로 통합니다.** 숫자를 적고, 카메라의 "From here on"에서 "Box"를 고르고, 곧바로 "Add span"을 누르면, 느린 컴퓨터가 숫자를 처리하는 동안에는 고른 것이 빠져서 상자를 보지 않는 구간이 들어갔습니다. "Paste onto these"와 "Mirror left and right"도 그랬습니다. *해 보기:* "Camera A"를 고르고 "Later by"에 숫자를 적은 다음, "Head"에서 "Box"를 고르고 바로 "Add span"을 누릅니다.
+
 - **Of two things at the same place the hand takes the chosen one.** Two boxes that were just put in the scene stand in each other, and who chose the second in the list and pulled it in the picture moved nothing. What is said about a turn that does not show goes away as soon as it is not true any more, and a locked layer is named with the thing it moves. In the lines of a row, Ctrl and a press takes one more key again, where for some hours it took only that one. *Try:* put the same box in the scene twice and pull the second one away.
   **같은 자리에 둘이 있으면 고른 것이 잡힙니다.** 막 놓은 상자 둘은 겹쳐 서 있는데, 목록에서 둘째를 고르고 그림에서 끌면 아무것도 움직이지 않았습니다. 돌려도 보이지 않는다는 알림은 더는 맞지 않게 되면 바로 사라지고, 잠긴 레이어는 무엇을 움직이는 레이어인지 이름으로 알려 줍니다. 시간 줄의 선에서 Ctrl을 누르고 키를 누르면 다시 하나가 더 골라집니다. 몇 시간 동안 그 하나만 골라졌습니다. *해 보기:* 같은 상자를 씬에 두 번 놓고 둘째를 끌어냅니다.
 

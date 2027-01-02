@@ -227,6 +227,7 @@ export function Follow({ engine, outline, placement, now, layer, run, drag }: Pr
           value={goes}
           options={[[WORLD, "the world"], ...others]}
           choose={setNext}
+          atOnce
         />{" "}
         <Do
           name="camera.follow"
