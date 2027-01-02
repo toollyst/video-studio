@@ -161,7 +161,7 @@ test.describe("More time", () => {
       expect((await editor.project()) === was).toBe(true);
     });
 
-  test("less than half a frame moves the points, and the shot stays as long as it is", async ({
+  test("what is less than a frame becomes one", async ({
     editor,
     page,
   }) => {
@@ -172,17 +172,14 @@ test.describe("More time", () => {
       (await command(editor, "motion.legs", { placement: red })).points.map((one: Any) => one.t);
     await editor.goToFrame(24);
     await time.seconds("0.014");
-    expect(await time.saysOfAdding()).toBe(
-      "1 shot changes, and the films stay as long as they are.",
-    );
+    expect(await time.saysOfAdding()).toBe("1 shot changes, 1 frame more in all films.");
     await changes(
       editor,
       "0.014 s",
       () => time.add(),
       async () => {
-        expect(await lengths(editor)).toEqual([120]);
-        const more = 0.014 * SECOND;
-        expect(await points()).toEqual([0, at(24), at(48) + more, at(96) + more]);
+        expect(await lengths(editor)).toEqual([121]);
+        expect(await points()).toEqual([0, at(24), at(49), at(97)]);
       },
     );
   });

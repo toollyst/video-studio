@@ -820,12 +820,15 @@ test.describe("In the example", () => {
     await trim.take("end");
     await trim.by(-4);
     expect(await trim.says()).toContain("4 frames earlier");
-    expect(await lengths(editor)).toEqual([356, 240, 300, 480]);
+    // Without a graphics card the two pictures of a cut take a second, and the lengths come after.
+    const become = (all: number[]) =>
+      expect.poll(() => lengths(editor), { timeout: 20_000 }).toEqual(all);
+    await become([356, 240, 300, 480]);
     await trim.goTo(3);
     await trim.take("both");
     await trim.by(20);
     await trim.end();
-    expect(await lengths(editor)).toEqual([356, 260, 280, 480]);
+    await become([356, 260, 280, 480]);
     await editor.undo();
     await editor.undo();
     expect((await editor.project()) === was).toBe(true);
