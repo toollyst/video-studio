@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
 /** Does something by its name, and gives the answer. */
@@ -63,11 +64,15 @@ export const write = (page: Page, all: [path: string, text: string | null][]) =>
     }
   }, all);
 
-/** Both tables of a project, the newest first. */
+/** Both tables of a project, the newest first. One that is being written right now is none. */
 export const tables = (disk: Disk, id: string): { n: number; files: Record<string, number> }[] =>
   ["a", "b"]
-    .flatMap((side) => disk[`projects/${id}/table.${side}`]?.slice(65) ?? [])
-    .map((json) => JSON.parse(json))
+    .flatMap((side) => {
+      const text = disk[`projects/${id}/table.${side}`] ?? "";
+      const [sum, json] = [text.slice(0, 64), text.slice(65)];
+      const isWhole = createHash("sha256").update(json, "latin1").digest("hex") === sum;
+      return isWhole ? [JSON.parse(json)] : [];
+    })
     .sort((a, b) => b.n - a.n);
 
 /** The files of a project, as the newest table names them. */
