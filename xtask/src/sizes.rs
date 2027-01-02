@@ -62,7 +62,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // To find what is in the project by a few letters of its name took 8.
 // Two frames beside each other while shots are trimmed took 2.
 // A copy of a group with a scene of its own, and what turns after a part that is gone, took 2.
-const FIRST_KB: usize = 2110;
+// To put parts of scenes in between, over the film or into a shot took 7.
+const FIRST_KB: usize = 2117;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -317,7 +318,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // To find a thing by its name took 8.
 // Two pictures while shots are trimmed took 3.
 // A copy of a group with a scene of its own, and what turns after a part that is gone, took 3.
-const EVERYTHING_KB: usize = 2792;
+// To put parts of scenes in between, over the film or into a shot took 9.
+const EVERYTHING_KB: usize = 2801;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
@@ -327,9 +329,9 @@ const EVERYTHING_KB: usize = 2792;
 /// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too, and
 /// by 20 for those over the keys of each axis, and by 50 for those over what is different in one shot
 /// alone, and by 10 for those over all moments that somebody set, and by 40 for those over what
-/// stands in something else, and by 2 for those over all that has a name, and by 7 for those over
-/// the points of every way.
-const RECORD_BYTES: usize = 3379;
+/// stands in something else, and by 2 for those over all that has a name, and by 10 for
+/// those over the points of every way and over what shots show.
+const RECORD_BYTES: usize = 3382;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.

@@ -15,7 +15,7 @@ const SECOND: i64 = FLICKS_PER_SECOND;
 const SEED: &str = r#""seed":"sd_00000000000000000000000007""#;
 
 impl World {
-    fn scene(&self) -> SceneId {
+    pub fn scene(&self) -> SceneId {
         *self.project.scenes.keys().next().unwrap()
     }
 

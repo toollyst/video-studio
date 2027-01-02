@@ -324,9 +324,13 @@ step.every | clock.set {"placement":"$moving","step":[{"every":0}]} | {"of":"$mo
 - | shot.slip | a shot can show what is before its scene begins, and any moment after it
 - | shot.split | "T" is not written
 - | shot.trim | what it writes comes from the shot that was there
+- | shot.insert | a part of a scene can be any, and where it cannot be in the film it says itself
+- | shot.overwrite | a part of a scene can be any, and where it cannot be in the film it says itself
+- | shot.replace | a part of a scene can be any, and the length stays as it is
 - | shot.trimTo | what it writes comes from the shot that was there
 - | value.set | it is the other way that is tried in every line above
 @ commands/audio.rs | 2 | how long a sound is, and where its file begins
+@ commands/insert.rs | 5 | a part without any length, one that is not in the film, and a speed that no file can hold
 @ commands/trim.rs | 1 | how many frames of a shot can go away
 @ commands/slip.rs | 1 | the first and the last shot, which have nothing to slide along
 @ commands/again.rs | 1 | a shot so slow that nobody can count its length

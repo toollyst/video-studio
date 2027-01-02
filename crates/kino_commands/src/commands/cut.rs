@@ -82,7 +82,13 @@ pub(super) fn on_screen(work: &Work, film: FilmId, t: Time) -> Done<(ShotId, Tim
 }
 
 /// Ends the shot at `from` and puts a new one right behind it that has the rest.
-fn cut(work: &mut Work, id: ShotId, from: Time, new: ShotId, camera: Option<PlacementId>) -> Done {
+pub(super) fn cut(
+    work: &mut Work,
+    id: ShotId,
+    from: Time,
+    new: ShotId,
+    camera: Option<PlacementId>,
+) -> Done {
     let (film, whole) = work.shot(id)?.clone();
     super::audio::split(work, film, id, from, new)?;
     let row = row(work, film);

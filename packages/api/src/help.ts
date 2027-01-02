@@ -2165,11 +2165,41 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       after: "The shot before it, without this the one it is like. `null` is the beginning.",
     },
   },
+  "shot.insert": {
+    help: "Puts a part of a scene into a film, and all that comes after that moment moves on. A shot that is on screen then is cut in two. Of `from`, `to`, `t` and `until` three are enough, and the fourth follows from them. With `from` and `to` alone it comes to the end of the film.",
+    args: {
+      id: "The new shot.",
+      rest: "The second part of a shot that is cut in two. It is only there when one is.",
+      film: "The film.",
+      scene: "The scene that it shows.",
+      camera: "The camera of that scene it is taken with.",
+      from: "The moment of the scene at which it begins.",
+      to: "The moment of the scene at which it ends. When that is before `from`, it runs backwards.",
+      t: "The moment of the film at which it begins: right before the frame on screen then.",
+      until: "The moment of the film at which it ends.",
+      fit: "What counts when all four are given and the part of the film is not as long as that of the scene: `speed` lets the scene run slower or faster, `scene` takes the length of its part and `film` that of the film, from where it begins.",
+    },
+  },
   "shot.join": {
     help: "Makes one shot of two that show the scene without a gap.",
     args: {
       front: "The one that stays.",
       back: "The one right after it.",
+    },
+  },
+  "shot.overwrite": {
+    help: "Puts a part of a scene over what a film shows at that moment. What is under it goes away, and everything else stays where it is. The film only gets longer when this goes on behind its end. What was heard with a shot that is gone goes along with the new one. Of `from`, `to`, `t` and `until` three are enough, as with `shot.insert`.",
+    args: {
+      id: "The new shot.",
+      rest: "What is left behind it of a shot that it lies in the middle of. It is only there when there is one.",
+      film: "The film.",
+      scene: "The scene that it shows.",
+      camera: "The camera of that scene it is taken with.",
+      from: "The moment of the scene at which it begins.",
+      to: "The moment of the scene at which it ends. When that is before `from`, it runs backwards.",
+      t: "The moment of the film at which it begins: right before the frame on screen then.",
+      until: "The moment of the film at which it ends.",
+      fit: "What counts when all four are given and do not fit, as with `shot.insert`.",
     },
   },
   "shot.rename": {
@@ -2185,6 +2215,17 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       shot: "The shot.",
       with: "Others that go along. All of them stand in the same order then as now.",
       after: "The shot before them. `null` is the beginning of the film.",
+    },
+  },
+  "shot.replace": {
+    help: "Lets a shot show a part of a scene instead of what it shows. How long it is, its number, its name and its note stay, and what goes along with it is heard when it was. What is different in this shot alone stays as long as the scene is the same.",
+    args: {
+      shot: "The shot.",
+      scene: "The scene that it shows from now on.",
+      camera: "The camera of that scene it is taken with.",
+      from: "The moment of the scene at which it begins. Without it, it ends at `to`.",
+      to: "The moment of the scene at which it ends.",
+      fit: "What counts when both are given and the shot is not that long: `speed` lets the scene run slower or faster, and `film` lets it end somewhere else.",
     },
   },
   "shot.roll": {
@@ -2708,6 +2749,14 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
       on: "Without it the other way round, or on when one of the numbers is given.",
       count: "How many before and as many after, from 1 to 10.",
       every: "How many frames from one to the next, from 1 to 240.",
+    },
+  },
+  "view.setPart": {
+    help: "Chooses the part of a scene that `shot.insert`, `shot.overwrite` and `shot.replace` put into a film when nobody says which. That is no change of the project.",
+    args: {
+      scene: "The scene that is seen alone.",
+      from: "The moment at which the part begins.",
+      to: "The moment at which it ends.",
     },
   },
   "view.setSnap": {

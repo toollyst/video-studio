@@ -180,6 +180,20 @@ const grouped = both(both(two, presses("Make one of these")), (page) =>
 const aCamera = (page: Page) => row(page, "Camera A").click();
 const shot = clicks("[data-shot]");
 const at10 = leaves("Frame", "10");
+/** A scene is seen alone at half a second, and the film is at its frame 10. */
+const alone = both(at10, async (page) => {
+  const list = page.getByRole("combobox", { name: "Show", exact: true });
+  await list.selectOption(await list.locator("option", { hasText: /^001/ }).getAttribute("value"));
+  await page.locator('[data-do="view.time"][type=range]').fill("0.5");
+});
+/** The first second of it was chosen. */
+const parted = both(alone, async (page) => {
+  await page.locator('[data-do="view.time"][type=range]').fill("0");
+  await press(page, "Scene part from here");
+  await page.locator('[data-do="view.time"][type=range]').fill("1");
+  await press(page, "Scene part to here");
+  await expect(page.locator("[data-source]")).toContainText("24 frames");
+});
 /** A marker that goes along with the scene is there, and chosen. */
 const marked = both(both(box, at10), async (page) => {
   await page.keyboard.press("m");
@@ -453,6 +467,10 @@ const COMMANDS: Record<string, [first: Way | null, hand: Way | object, find?: st
   "shot.setCalc": [shot, { name: "light", to: 1 }, ["light", "1"]],
   "shot.setCamera": [at10, key("Alt+2"), ["2"]],
   "shot.join": [clicks("[data-joint]"), key("Delete")],
+  "shot.insert": [parted, presses("Insert")],
+  "shot.overwrite": [parted, presses("Overwrite")],
+  // The shot that is chosen gets what begins at the moment of the scene that is seen.
+  "shot.replace": [both(shot, alone), presses("Replace the shot")],
   "shot.trim": [shot, types("How long", "3s"), ["end", "0.5s"]],
   "shot.trimTo": [at10, presses("Drop before"), ["before"]],
   "shot.rollTo": [both(clicks("[data-joint]"), at10), key("Shift+X")],

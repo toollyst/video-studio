@@ -41,6 +41,8 @@ type Props = {
     strip: ReactNode;
     /** What makes the scene on screen longer or shorter. */
     gap: ReactNode;
+    /** What puts a part of a scene into the film. */
+    into: ReactNode;
     children: ReactNode;
   };
 
@@ -61,6 +63,7 @@ export function Timeline(props: Props) {
         New film
       </Do>{" "}
       {props.gap}
+      {props.into}
       {film && frames && (
         <FilmBar
           outline={outline}

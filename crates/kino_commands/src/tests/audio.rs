@@ -67,7 +67,7 @@ fn all(project: &Project) -> Vec<FilmSound<'_>> {
 }
 
 /// Which moment of its file is heard at the moment 0 of the film, and from when to when.
-fn heard(project: &Project) -> Vec<(i64, Option<Time>, Option<Time>)> {
+pub fn heard(project: &Project) -> Vec<(i64, Option<Time>, Option<Time>)> {
     let all = all(project);
     let all = all.iter().map(|one| {
         let start = one.start().unwrap().flicks();

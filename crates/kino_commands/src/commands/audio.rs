@@ -480,8 +480,25 @@ pub(super) fn leave(work: &mut Work, film: FilmId, shot: ShotId, before: bool) -
         let why = Refusal::bad("there is no shot before it that its sounds could go along with");
         why.fix("let them stay or delete them, by \"sounds\"")
     })?;
-    let first = frames.rate.start_of(front.first);
-    for (at, is) in all {
+    hand_over(
+        work,
+        film,
+        shot,
+        front.shot,
+        frames.rate.start_of(front.first),
+    )
+}
+
+/// The sounds that go along with a shot go along with another one from now on, which begins at the
+/// moment `first` of the film. They are heard when they were.
+pub(super) fn hand_over(
+    work: &mut Work,
+    film: FilmId,
+    shot: ShotId,
+    to: ShotId,
+    first: Time,
+) -> Done {
+    for (at, is) in along(work, shot) {
         let Ok(ring) = begins(work.project, film, &is) else {
             continue;
         };
@@ -492,7 +509,7 @@ pub(super) fn leave(work: &mut Work, film: FilmId, shot: ShotId, before: bool) -
             work.set(at, &LEN, &Some(apart(end, ring.start).max(MOMENT)))?;
             work.set(at, &[Step::Field("onShotEnd")], &String::from("goOn"))?;
         }
-        work.set(at, &ANCHOR, &on(front.shot, apart(ring.start, first)))?;
+        work.set(at, &ANCHOR, &on(to, apart(ring.start, first)))?;
     }
     Ok(())
 }
@@ -586,7 +603,7 @@ pub(super) fn carry(work: &mut Work, shot: ShotId, to: impl Fn(Time) -> Done<Tim
 }
 
 /// Attached to a shot, so long after its beginning.
-fn on(shot: ShotId, offset: Time) -> Anchor {
+pub(super) fn on(shot: ShotId, offset: Time) -> Anchor {
     Anchor {
         to: "shot".into(),
         of: Some(shot.to_string()),

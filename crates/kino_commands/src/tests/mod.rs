@@ -21,6 +21,7 @@ mod ground;
 mod group;
 mod history;
 mod hour;
+mod insert;
 mod keys;
 mod layer;
 mod library;

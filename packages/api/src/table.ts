@@ -2961,6 +2961,24 @@ export const TABLE = [
     example: "{\"id\":\"sh_…\",\"shot\":\"sh_…\"}",
   },
   {
+    name: "shot.insert", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구간 끼워 넣기", en: "Put a part of a scene in between" },
+    args: [
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "rest", is: "a new sh_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "until", is: "a time in flicks", needed: false },
+      { name: "fit", is: "\"speed\" or \"scene\" or \"film\"", needed: false },
+    ],
+    when: ["engine", "film", "anyScene"],
+    example: "{\"id\":\"sh_…\",\"rest\":\"sh_…\",\"film\":\"fi_…\",\"scene\":\"sc_…\"}",
+  },
+  {
     name: "shot.join", kind: "command", permission: "edit", cost: "quick", cancel: false,
     title: { ko: "샷 붙이기", en: "Join two shots" },
     args: [
@@ -2969,6 +2987,24 @@ export const TABLE = [
     ],
     when: ["engine", "joint"],
     example: "{\"front\":\"sh_…\",\"back\":\"sh_…\"}",
+  },
+  {
+    name: "shot.overwrite", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "구간으로 덮어쓰기", en: "Put a part of a scene over the film" },
+    args: [
+      { name: "id", is: "a new sh_…", needed: true },
+      { name: "rest", is: "a new sh_…", needed: true },
+      { name: "film", is: "fi_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "t", is: "a time in flicks", needed: false },
+      { name: "until", is: "a time in flicks", needed: false },
+      { name: "fit", is: "\"speed\" or \"scene\" or \"film\"", needed: false },
+    ],
+    when: ["engine", "film", "anyScene"],
+    example: "{\"id\":\"sh_…\",\"rest\":\"sh_…\",\"film\":\"fi_…\",\"scene\":\"sc_…\"}",
   },
   {
     name: "shot.rename", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -2990,6 +3026,20 @@ export const TABLE = [
     ],
     when: ["engine", "shot"],
     example: "{\"shot\":\"sh_…\",\"after\":\"sh_…\"}",
+  },
+  {
+    name: "shot.replace", kind: "command", permission: "edit", cost: "quick", cancel: false,
+    title: { ko: "담긴 것 바꿔 넣기", en: "Show a part of a scene in this shot" },
+    args: [
+      { name: "shot", is: "sh_…", needed: true },
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "camera", is: "pl_…", needed: false },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+      { name: "fit", is: "\"speed\" or \"film\"", needed: false },
+    ],
+    when: ["engine", "shot", "anyScene"],
+    example: "{\"shot\":\"sh_…\",\"scene\":\"sc_…\"}",
   },
   {
     name: "shot.roll", kind: "command", permission: "edit", cost: "quick", cancel: false,
@@ -3696,6 +3746,17 @@ export const TABLE = [
     ],
     when: [],
     example: "{\"count\":3,\"every\":6}",
+  },
+  {
+    name: "view.setPart", kind: "app", permission: "see", cost: "quick", cancel: false,
+    title: { ko: "씬의 구간 정하기", en: "Choose a part of the scene" },
+    args: [
+      { name: "scene", is: "sc_…", needed: true },
+      { name: "from", is: "a time in flicks", needed: false },
+      { name: "to", is: "a time in flicks", needed: false },
+    ],
+    when: ["sceneSeen"],
+    example: "{\"scene\":\"sc_…\"}",
   },
   {
     name: "view.setSnap", kind: "app", permission: "see", cost: "quick", cancel: false,

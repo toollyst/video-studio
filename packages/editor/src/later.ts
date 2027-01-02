@@ -41,6 +41,8 @@ export { putSound } from "./sound/put.ts";
 export { Sounds } from "./sound/Sounds.tsx";
 export { FilmSettings } from "./timeline/FilmSettings.tsx";
 export { Gap } from "./timeline/Gap.tsx";
+export { Into } from "./timeline/Into.tsx";
+export { fourOf, MORE, sourceWith, unlike } from "./timeline/into.ts";
 export { Rows } from "./timeline/Rows.tsx";
 export { Trimming } from "./timeline/Trimming.tsx";
 export { TwoUp } from "./timeline/TwoUp.tsx";

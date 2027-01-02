@@ -135,12 +135,31 @@ fn add(work: &mut Work, args: Add) -> Done {
         ..
     } = args;
     let length = whole_frames(work.film(film)?, args.length)?;
+    let map = Span {
+        t: Some(args.t.unwrap_or_default()),
+        ..Span::default()
+    };
+    let after = args.after.map(|after| after.0);
+    live(work, id, film, (scene, camera), (map, length), after)?;
+    work.fresh.push(id);
+    Ok(())
+}
+
+/// Puts a new shot into a film that shows a scene, by one of its cameras or by none.
+pub(super) fn live(
+    work: &mut Work,
+    id: ShotId,
+    film: FilmId,
+    (scene, camera): (SceneId, Option<PlacementId>),
+    (map, length): (Span, Time),
+    after: Option<Option<ShotId>>,
+) -> Done {
     let called = work.scene(scene)?.number.clone();
     if let Some(camera) = camera {
         work.camera(scene, camera)?;
     }
     let row = row(work, film);
-    let (at, order) = place(work, film, &row, args.after.map(|after| after.0))?;
+    let (at, order) = place(work, film, &row, after)?;
     let shot = Shot {
         id,
         order,
@@ -149,15 +168,10 @@ fn add(work: &mut Work, args: Add) -> Done {
         scene: Some(scene),
         camera,
         length,
-        time: vec![Span {
-            t: Some(args.t.unwrap_or_default()),
-            ..Span::default()
-        }],
+        time: vec![map],
         ..Shot::default()
     };
-    work.create(Place::Shot(film, id), &shot)?;
-    work.fresh.push(id);
-    Ok(())
+    work.create(Place::Shot(film, id), &shot)
 }
 
 fn set_camera(work: &mut Work, SetCamera { shot: id, camera }: SetCamera) -> Done {

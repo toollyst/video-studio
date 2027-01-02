@@ -1,7 +1,7 @@
 //! The same moment of a scene once more with another camera, and a shot whose scene runs slower,
 //! faster, back or not at all.
 
-use kino_document::{Place, PlacementId, ShotId, Span, Speed, Step};
+use kino_document::{Place, PlacementId, Shot, ShotId, Span, Speed, Step};
 use kino_evaluate::{scene_time, speed_of};
 use kino_math::{FrameRate, Time};
 
@@ -64,6 +64,19 @@ fn time(flicks: i128) -> Done<Time> {
     fits.map(Time::from_flicks).ok_or_else(long)
 }
 
+/// The map with which a shot begins at this moment of its scene and runs at one speed. How much
+/// of its own time it skips stays, because some sounds count from there.
+pub(super) fn steady(shot: &Shot, begins: Time, rate: Speed) -> Vec<Span> {
+    let from = |t| Span {
+        t: Some(t),
+        rate,
+        ..Span::default()
+    };
+    let mut now = shot.clone();
+    now.time = vec![from(Time::default())];
+    vec![from(subtract(begins, scene_time(&now, Time::default())))]
+}
+
 fn set_time_map(work: &mut Work, args: SetTimeMap) -> Done {
     let (film, shot) = work.shot(args.shot)?.clone();
     let frames: FrameRate = rate_of(work, film)?;
@@ -97,15 +110,7 @@ fn set_time_map(work: &mut Work, args: SetTimeMap) -> Done {
         shot.length
     };
 
-    let steady = |t| Span {
-        t: Some(t),
-        rate: args.rate,
-        ..Span::default()
-    };
-    let mut now = shot.clone();
-    now.time = vec![steady(Time::default())];
-    let begins = time(from)?;
-    let map = vec![steady(subtract(begins, scene_time(&now, Time::default())))];
+    let map = steady(&shot, time(from)?, args.rate);
     let place = Place::Shot(film, shot.id);
     if above != 0 && high > low {
         super::audio::carry(work, shot.id, |offset| {

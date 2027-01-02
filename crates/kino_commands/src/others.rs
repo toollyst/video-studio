@@ -1054,6 +1054,18 @@ define! {
         seconds: f64,
     }
 
+    /// Chooses the part of a scene that `shot.insert`, `shot.overwrite` and `shot.replace` put
+    /// into a film when nobody says which. That is no change of the project.
+    App "view.setPart" -> NOTHING, See, Quick, ["씬의 구간 정하기", "Choose a part of the scene"] when ["sceneSeen"],
+    SetPart {
+        /// The scene that is seen alone.
+        scene: SceneId,
+        /// The moment at which the part begins.
+        from: Option<Time>,
+        /// The moment at which it ends.
+        to: Option<Time>,
+    }
+
     /// Looks at a scene, or at a film.
     App "view.scene" -> NOTHING, See, Quick, ["씬이나 영화 보기", "Look at a scene"],
     LookAt {

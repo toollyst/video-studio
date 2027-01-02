@@ -129,9 +129,12 @@ export type CommandName =
   | "shot.cutTo"
   | "shot.delete"
   | "shot.duplicate"
+  | "shot.insert"
   | "shot.join"
+  | "shot.overwrite"
   | "shot.rename"
   | "shot.reorder"
+  | "shot.replace"
   | "shot.roll"
   | "shot.rollTo"
   | "shot.setCalc"
@@ -337,6 +340,7 @@ export type AppName =
   | "view.setGuides"
   | "view.setLane"
   | "view.setOnion"
+  | "view.setPart"
   | "view.setSnap"
   | "view.setStripes"
   | "view.setTimeline"
@@ -2958,12 +2962,58 @@ export type Args = {
     /** The shot before it, without this the one it is like. `null` is the beginning. */
     after?: string | null | undefined;
   };
+  /** Puts a part of a scene into a film, and all that comes after that moment moves on. A shot that is on screen then is cut in two. Of `from`, `to`, `t` and `until` three are enough, and the fourth follows from them. With `from` and `to` alone it comes to the end of the film. */
+  "shot.insert": {
+    /** The new shot. */
+    id: string;
+    /** The second part of a shot that is cut in two. It is only there when one is. */
+    rest: string;
+    /** The film. */
+    film: string;
+    /** The scene that it shows. */
+    scene: string;
+    /** The camera of that scene it is taken with. */
+    camera?: string | null | undefined;
+    /** The moment of the scene at which it begins. */
+    from?: number | null | undefined;
+    /** The moment of the scene at which it ends. When that is before `from`, it runs backwards. */
+    to?: number | null | undefined;
+    /** The moment of the film at which it begins: right before the frame on screen then. */
+    t?: number | null | undefined;
+    /** The moment of the film at which it ends. */
+    until?: number | null | undefined;
+    /** What counts when all four are given and the part of the film is not as long as that of the scene: `speed` lets the scene run slower or faster, `scene` takes the length of its part and `film` that of the film, from where it begins. */
+    fit?: "speed" | "scene" | "film" | null | undefined;
+  };
   /** Makes one shot of two that show the scene without a gap. */
   "shot.join": {
     /** The one that stays. */
     front: string;
     /** The one right after it. */
     back: string;
+  };
+  /** Puts a part of a scene over what a film shows at that moment. What is under it goes away, and everything else stays where it is. The film only gets longer when this goes on behind its end. What was heard with a shot that is gone goes along with the new one. Of `from`, `to`, `t` and `until` three are enough, as with `shot.insert`. */
+  "shot.overwrite": {
+    /** The new shot. */
+    id: string;
+    /** What is left behind it of a shot that it lies in the middle of. It is only there when there is one. */
+    rest: string;
+    /** The film. */
+    film: string;
+    /** The scene that it shows. */
+    scene: string;
+    /** The camera of that scene it is taken with. */
+    camera?: string | null | undefined;
+    /** The moment of the scene at which it begins. */
+    from?: number | null | undefined;
+    /** The moment of the scene at which it ends. When that is before `from`, it runs backwards. */
+    to?: number | null | undefined;
+    /** The moment of the film at which it begins: right before the frame on screen then. */
+    t?: number | null | undefined;
+    /** The moment of the film at which it ends. */
+    until?: number | null | undefined;
+    /** What counts when all four are given and do not fit, as with `shot.insert`. */
+    fit?: "speed" | "scene" | "film" | null | undefined;
   };
   /** Gives a shot a name besides its number. */
   "shot.rename": {
@@ -2980,6 +3030,21 @@ export type Args = {
     with?: string[] | null | undefined;
     /** The shot before them. `null` is the beginning of the film. */
     after: string | null;
+  };
+  /** Lets a shot show a part of a scene instead of what it shows. How long it is, its number, its name and its note stay, and what goes along with it is heard when it was. What is different in this shot alone stays as long as the scene is the same. */
+  "shot.replace": {
+    /** The shot. */
+    shot: string;
+    /** The scene that it shows from now on. */
+    scene: string;
+    /** The camera of that scene it is taken with. */
+    camera?: string | null | undefined;
+    /** The moment of the scene at which it begins. Without it, it ends at `to`. */
+    from?: number | null | undefined;
+    /** The moment of the scene at which it ends. */
+    to?: number | null | undefined;
+    /** What counts when both are given and the shot is not that long: `speed` lets the scene run slower or faster, and `film` lets it end somewhere else. */
+    fit?: "speed" | "film" | null | undefined;
   };
   /** Moves the cut between two shots. The film stays as long as it is, and nothing else moves. Of both at least one frame has to be left. */
   "shot.roll": {
@@ -3664,6 +3729,15 @@ export type Args = {
     /** How many frames from one to the next, from 1 to 240. */
     every?: number | null | undefined;
   };
+  /** Chooses the part of a scene that `shot.insert`, `shot.overwrite` and `shot.replace` put into a film when nobody says which. That is no change of the project. */
+  "view.setPart": {
+    /** The scene that is seen alone. */
+    scene: string;
+    /** The moment at which the part begins. */
+    from?: number | null | undefined;
+    /** The moment at which it ends. */
+    to?: number | null | undefined;
+  };
   /** What a hand moves goes to something exact that is near. Ctrl turns that round as long as it is down. Everything that is not said stays as it was. With nothing at all that is turned on or off, and `moments` with it. */
   "view.setSnap": {
     /** Without it the other way round, or on when something else is said. */
@@ -4115,9 +4189,12 @@ export type Answers = {
   "shot.cutTo": Done | Refused;
   "shot.delete": Done | Refused;
   "shot.duplicate": Done | Refused;
+  "shot.insert": Done | Refused;
   "shot.join": Done | Refused;
+  "shot.overwrite": Done | Refused;
   "shot.rename": Done | Refused;
   "shot.reorder": Done | Refused;
+  "shot.replace": Done | Refused;
   "shot.roll": Done | Refused;
   "shot.rollTo": Done | Refused;
   "shot.seen": {
@@ -4189,6 +4266,7 @@ export type Answers = {
   "view.setGuides": Record<string, never> | Refused;
   "view.setLane": Record<string, never> | Refused;
   "view.setOnion": Record<string, never> | Refused;
+  "view.setPart": Record<string, never> | Refused;
   "view.setSnap": Record<string, never> | Refused;
   "view.setStripes": Record<string, never> | Refused;
   "view.setTimeline": Record<string, never> | Refused;

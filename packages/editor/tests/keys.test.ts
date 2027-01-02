@@ -63,6 +63,10 @@ test("a key means the same on every keyboard", () => {
     ["Backspace Backspace", "MacIntel", "shot.delete"],
     ["Ctrl+Delete Delete", "Linux", undefined],
     ["Space ", "Linux", "play.toggle"],
+    ["KeyW w", "Linux", "shot.insert"],
+    ["KeyE ㄷ", "Linux", "shot.insert"],
+    ["Shift+KeyR R", "Linux", "shot.replace"],
+    ["Ctrl+Shift+KeyR R", "Linux", undefined],
     ["Ctrl+KeyZ z", "Linux", "history.undo"],
     ["Ctrl+Shift+KeyZ Z", "Linux", "history.redo"],
     ["Meta+Alt+KeyZ Ω", "MacIntel", "history.undoThis"],
@@ -84,15 +88,14 @@ test("every key that is told is one that is heard, and the other way round", () 
       .replace(/\b[A-Z]$/, (key) => `Key${key} ${key}`)
       .replace("Space", "Space  ")
       .replace(/^(Delete|F1|Home|End)$/, "$1 $1");
-    // The same key stands for all five.
-    const does = name.replace(
-      /audio.deleteClip|marker.delete|shot.join|motion.deletePoints/,
-      "shot.delete",
-    );
+    // The same key stands for all five, and another one for two.
+    const does = name
+      .replace(/audio.deleteClip|marker.delete|shot.join|motion.deletePoints/, "shot.delete")
+      .replace("shot.overwrite", "placement.toGround");
     expect(press(how), keys).toBe(does + (keys.includes("9") ? "7" : ""));
     return does;
   });
-  expect(new Set(heard).size).toBe(its.length - 4);
+  expect(new Set(heard).size).toBe(its.length - 5);
   const typed = element("INPUT", { type: "text" });
   expect(press("Ctrl+KeyK k", "Linux", typed)).toBe("find.open");
   expect(press("Ctrl+KeyF f", "Linux", typed)).toBe("find.things");

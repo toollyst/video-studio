@@ -107,6 +107,8 @@ import { fetchPanels, RELOAD } from "./start/fetch.ts";
 import { useEngine } from "./start/useEngine.ts";
 import { picker, useProject } from "./start/useProject.ts";
 import type { Joint } from "./timeline/Blocks.tsx";
+import type { Puts, Unlike } from "./timeline/Into.tsx";
+import type { Source } from "./timeline/into.ts";
 import { lengthOf, Strip } from "./timeline/Strip.tsx";
 import { type Time, Timeline } from "./timeline/Timeline.tsx";
 import type { Trimmer } from "./timeline/Trimming.tsx";
@@ -187,7 +189,7 @@ const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
  * first, so that it knows of it.
  */
 const MAKES =
-  /^(film\.create|marker\.add|shot\.(add|duplicate|split|trimTo)|layer\.add|entity\.groupFrom|scene\.(insert|remove)Time)$/;
+  /^(film\.create|marker\.add|shot\.(add|duplicate|split|trimTo|insert|overwrite)|layer\.add|entity\.groupFrom|scene\.(insert|remove)Time)$/;
 /** What has nothing to do with the project that is open. */
 const OF_NONE = /^(project|engine|find|help|all|defaults)\./;
 /** The two shots that stand side by side there, when there are two. */
@@ -224,6 +226,10 @@ export function Editor() {
   const [marker, setMarker] = useState("");
   /** Whether a press on the strip cuts there. */
   const [tool, setTool] = useState(false);
+  /** The part of a scene that was chosen to be put into the film. */
+  const [picks, setPicks] = useState<Source>();
+  /** That part and the one of the film are not as long, and somebody is asked what counts. */
+  const [unlike, setUnlike] = useState<Unlike>();
   const [time, setTime] = useState(BEGINNING);
   const [room, setRoom] = useState<Room>("place");
   const [show, setShow] = useState(THE_FILM);
@@ -623,6 +629,9 @@ export function Editor() {
       setProblem(undefined);
       // The first one, also when this is the same project once more.
       setFilmChosen("");
+      // What was chosen of a scene is of the one before, also when both are called the same.
+      setPicks(undefined);
+      setUnlike(undefined);
       lookAt(THE_FILM);
       setTime(BEGINNING);
       begin(false);
@@ -1369,6 +1378,18 @@ export function Editor() {
     },
   });
   const isPoint = on !== undefined;
+  /** The moment of a scene that is seen alone, where a frame of the film could begin. */
+  const rateNow = settings?.fps ?? [24, 1];
+  const sceneNow = filmId
+    ? undefined
+    : startOf(nearestFrame(flicks(time.seconds), rateNow), rateNow);
+  if (sceneId && picks?.scene === sceneId && picks.camera !== cameraId)
+    setPicks({ ...picks, camera: cameraId });
+  /** What is put into the film: what was chosen, or what is seen of a scene alone. */
+  const source: Source | undefined =
+    sceneId && picks?.scene !== sceneId
+      ? { scene: sceneId, camera: cameraId }
+      : picks && byId(outline?.scenes ?? [], picks.scene) && picks;
   const front = useKeys(second?.window, {
     ...{
       held,
@@ -1389,6 +1410,22 @@ export function Editor() {
       setTool(false);
       setHere(undefined);
       return tool || here !== undefined;
+    },
+    setPart:
+      source && sceneNow !== undefined
+        ? (end) => {
+            const { scene, from, to } = end
+              ? (later?.sourceWith(source, end, sceneNow) ?? source)
+              : source;
+            act("view.setPart", { scene, ...(end && { from, to }) });
+          }
+        : undefined,
+    hasPart: picks !== undefined,
+    putAtEnd: () => {
+      const { scene, camera, from, to } = source ?? {};
+      if (from === undefined || to === undefined)
+        return refuse(later?.MORE ?? "Not here yet", true);
+      act("shot.insert", { scene, camera, from, to });
     },
     chooseLess: () =>
       explained ? setExplained(undefined) : isPoint ? setPoints(undefined) : choose(""),
@@ -1453,6 +1490,11 @@ export function Editor() {
       filmId
         ? refused("badValue", "a film is seen now, and no scene", "view.frame goes to its frames")
         : go({ seconds }),
+    "view.setPart": ({ scene, from, to }) => {
+      const ends = { ...(from != null && { from }), ...(to != null && { to }) };
+      setUnlike(undefined);
+      setPicks({ scene, camera: cameraId, ...ends });
+    },
     "view.scene": ({ id }) => {
       const there = byId<{ id: string }>(
         [...(outline?.films ?? []), ...(outline?.scenes ?? [])],
@@ -1812,6 +1854,9 @@ export function Editor() {
     "scene.applySet": ({ scene, set, seed }) =>
       outline && later && adds.put(later.putIn(outline, scene, set as SetFile, seed)),
     "shot.add": adds.shot,
+    "shot.insert": (args) => putIn("shot.insert", args),
+    "shot.overwrite": (args) => putIn("shot.overwrite", args),
+    "shot.replace": (args) => putIn("shot.replace", args),
     "shot.cutTo": ({ id, camera }) => adds.cut(atOnce(), camera, id),
     "shot.join": () => joint && command("shot.join", joint),
     "shot.roll": ({ by }) => joint && command("shot.roll", { ...joint, by }),
@@ -1831,6 +1876,42 @@ export function Editor() {
     "shot.split": ({ id }) => adds.cut(atOnce(), undefined, id),
   };
 
+  /**
+   * Puts the part of a scene that is meant into the film, where the film is seen or where a part of
+   * it was chosen. When both parts are chosen and are not as long, somebody is asked first.
+   */
+  async function putIn(name: Puts, given: Given) {
+    setUnlike(undefined);
+    const isSaid = ["from", "to", "t", "until"].some((end) => given[end] != null);
+    if (isSaid || !settings || !later) return command(name, given);
+    if (!source) return refused("badValue", "Look at a scene alone and choose a part of it first");
+    const { fps, id: film } = settings;
+    const range = plays.wants.current.part;
+    const its = byId(outline?.shots ?? [], String(given.shot));
+    const head = playing ? inFilm(atOnce()) : Math.min(time.moment, whole);
+    const four = later.fourOf(source, sceneNow, {
+      fps,
+      head: startOf(nearestFrame(head, fps), fps),
+      part: its ? { from: 0, to: startOf(nearestFrame(its.length, fps) - 1, fps) } : range,
+    });
+    if (!four) return refused("badValue", later.MORE);
+    const both = later.unlike(four, fps);
+    if (both && !given.fit) {
+      setUnlike({ name, scene: both[0], film: both[1] });
+      return false;
+    }
+    const { from = 0, to = 0, t = 0, until } = four;
+    const { scene, camera } = source;
+    const ends = its ? { from: four.from, to: four.to } : four;
+    if (!(await command(name, { ...given, scene, camera, ...ends }))) return false;
+    if (its) return;
+    // The next one comes right behind it, and no more into the same part.
+    const isLong = until === undefined || (both && given.fit === "scene");
+    const frames = nearestFrame(t, fps) + Math.max(nearestFrame(Math.abs(to - from), fps), 1);
+    go({ moment: isLong ? startOf(frames, fps) : until });
+    if (range.from !== null || range.to !== null) running.current?.play("play.setRange", { film });
+  }
+
   /** Shows the field in which one finds things, or in which one is asked. */
   function ask(first: Finding) {
     // When it cannot be read, there is nothing to choose from.
@@ -1842,7 +1923,8 @@ export function Editor() {
   async function command(name: Name, args: Given) {
     const done = await run({ name, args } as Command);
     if (done && /^(shot\.(delete|join)|(audio|marker)\.delete.*)$/.test(name)) choose("");
-    if (done && /^(entity\.create|shot\.duplicate)$/.test(name)) choose(String(args.id));
+    if (done && /^(entity\.create|shot\.(duplicate|insert|overwrite))$/.test(name))
+      choose(String(args.id));
     if (done && name === "film.create") chooseFilm(String(args.id));
     return done;
   }
@@ -2059,6 +2141,13 @@ export function Editor() {
     </Library>
   );
   const whole = lengthOf(outline?.shots.filter(({ film }) => film === settings?.id) ?? []);
+  /** What is put into the film begins there, unless a part of it was chosen. */
+  const filmHead = ({ fps, startTimecode }: NonNullable<typeof settings>) => {
+    const { from, to } = plays.part;
+    if (from === null && to !== null) return undefined;
+    const n = nearestFrame(from ?? Math.min(time.moment, whole), fps);
+    return timecode(n, fps, startTimecode);
+  };
   /** When its shots begin, and when the last one ends. */
   const cutsOf = (is: typeof seen.frames) =>
     is ? [...is.shots.map(({ first }) => first), is.frames].map((n) => startOf(n, is.fps)) : [];
@@ -2105,6 +2194,22 @@ export function Editor() {
             >
               {!has("values") && outline && <Told outline={outline} left={leftOut} />}
             </later.Gap>
+          </Safe>
+        )
+      }
+      into={
+        later &&
+        outline &&
+        settings &&
+        source &&
+        (filmId === undefined || picks) && (
+          <Safe part="A part of a scene" again={tries}>
+            <later.Into
+              {...{ outline, source, unlike }}
+              fps={settings.fps}
+              now={sceneNow}
+              at={sceneNow === undefined ? undefined : filmHead(settings)}
+            />
           </Safe>
         )
       }

@@ -66,6 +66,10 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
         let all = args.get(of);
         all.is_some_and(|all| matches!(&all.is, Is::List(all) if all.is_empty()))
     });
+    let fits = |what: &str| {
+        args.get("fit")
+            .is_some_and(|is| is.is == Is::Text(what.into()))
+    };
     moment
         || points
         || none
@@ -78,6 +82,8 @@ fn is_said(name: &str, way: &str, args: &Json) -> bool {
         // After all that happens there is nothing to come later or to go away.
         || name == "scene.insertTime" && way == "d"
         || name == "scene.removeTime" && ["from", "to"].contains(&way)
+        // Somebody said that the length of the film counts, or that of the scene.
+        || name.starts_with("shot.") && (way == "to" && fits("film") || way == "until" && fits("scene"))
         // It goes as far as it can.
         || args.get("nearest").is_some_and(|is| is.is == Is::Bool(true))
         // What was said at one moment alone does not take longer.

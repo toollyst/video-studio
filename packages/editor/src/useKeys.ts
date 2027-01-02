@@ -35,6 +35,12 @@ type Needs = {
   callOff: () => boolean;
   /** Lets go of the points that are chosen, or else of all that is. */
   chooseLess: () => void;
+  /** Chooses where the part of the scene that is seen alone begins or ends, or no part. */
+  setPart: ((end: "from" | "to" | undefined) => void) | undefined;
+  /** Puts the part of a scene that was chosen to the end of the film. */
+  putAtEnd: () => void;
+  /** Whether a part of a scene was chosen. */
+  hasPart: boolean;
 };
 
 const FAR = () => defaults.value.editor.trim.far;
@@ -49,13 +55,19 @@ export function useKeys(other: Window | undefined, needs: Needs) {
   const { wants, atOnce, shuttle, letGo } = plays;
   /** The window in which something was pressed last. What is typed next goes there. */
   const front = useRef(document);
+  /** Whether that was in the timeline. */
+  const inTime = useRef(false);
 
   /** What a key does here. Only those that play or change a film need one to be shown. */
   function keyOf(event: KeyboardEvent) {
     const pressed = shortcut(event);
     const deletes = pressed?.does === "shot.delete" && (isPoint || marker);
     const always =
-      deletes || /^(history|marker|motion|placement|plan|find|help|view)/.test(pressed?.does ?? "");
+      deletes ||
+      (pressed?.does === "play.setRange" && needs.setPart) ||
+      /^(history|marker|motion|placement|plan|find|help|view|shot\.(insert|replace))/.test(
+        pressed?.does ?? "",
+      );
     return always || whole ? pressed : undefined;
   }
 
@@ -114,6 +126,11 @@ export function useKeys(other: Window | undefined, needs: Needs) {
     if (event.repeat) return;
     if (does === "help.show") return explain(event);
     if (side) return act(does, { side });
+    if (does === "play.setRange" && needs.setPart) return needs.setPart(end);
+    if (does === "shot.insert" && end) return needs.putAtEnd();
+    // Whoever works with the shots means those, and otherwise it is about what is chosen.
+    if (does === "placement.toGround" && needs.hasPart && inTime.current)
+      return act("shot.overwrite");
     if (does === "play.setRange") {
       if (!frames) return;
       return act(does, bothOf(end ? partWith(wants.current.part, end, atOnce(), frames) : ALL));
@@ -150,8 +167,10 @@ export function useKeys(other: Window | undefined, needs: Needs) {
   useEffect(() => {
     const down = (event: KeyboardEvent) => press(event);
     const up = (event: KeyboardEvent) => release(event);
-    const there = ({ currentTarget }: Event) => {
+    const there = ({ currentTarget, type, target }: Event) => {
       front.current = (currentTarget as Window).document;
+      if (type === "click")
+        inTime.current = !!(target as Partial<Element>).closest?.('[data-panel="timeline"]');
     };
     const windows = [window, other];
     for (const one of windows) {

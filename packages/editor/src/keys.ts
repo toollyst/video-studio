@@ -32,7 +32,10 @@ export const KEYS = {
   "play.toggle": "Space",
   "shot.cutTo": "1–9",
   "shot.delete": "Delete",
+  "shot.insert": "W E",
   "shot.join": "Delete",
+  "shot.overwrite": "D",
+  "shot.replace": "Shift+R",
   "shot.rollTo": "Shift+X",
   "shot.setCamera": "Alt+1–9",
   "shot.split": "Ctrl+B",
@@ -60,11 +63,13 @@ export function keyOf(name: Name): string | undefined {
   return key?.replace("Ctrl", "⌘").replace("Alt", "⌥").replace("F1", "Fn F1");
 }
 
-/** The key of `shot.delete` stands for these too. */
-type Too = "audio.deleteClip" | "marker.delete" | "shot.join" | "motion.deletePoints";
+/** The keys of `shot.delete` and `placement.toGround` stand for these too. */
+type Too =
+  "audio.deleteClip" | "marker.delete" | "shot.join" | "motion.deletePoints" | "shot.overwrite";
 /**
  * `camera` is its number, from 1 to 9. `way` is 1 on, -1 back and 0 neither, `far` whether it is a
- * bigger step, and `end` which end of a part is meant, or that there is none any more.
+ * bigger step, and `end` which end of a part is meant, or that there is none any more. What is
+ * put in with `end` comes to the end of the film.
  */
 export type Pressed = {
   does: Exclude<keyof typeof KEYS, Too | `trim.${"around" | "by" | "go" | "side" | "two"}`>;
@@ -159,6 +164,9 @@ export function shortcut(event: KeyboardEvent): Pressed | undefined {
   if (alone && (code === "BracketLeft" || code === "BracketRight") && !latin)
     return { does: "view.nextLens", ...(code === "BracketLeft" ? BACK : ON) };
   if (is("d") && alone) return { does: "placement.toGround" };
+  if (is("w") && alone) return { does: "shot.insert" };
+  if (is("e") && alone) return { does: "shot.insert", end: "to" };
+  if (is("r") && shiftKey && !(ctrlKey || metaKey || altKey)) return { does: "shot.replace" };
   if (is("f") && alone) return { does: "plan.fit" };
   if (is("g") && alone) return { does: "placement.pin" };
   if (is("g") && shiftKey && !(ctrlKey || metaKey || altKey)) {
