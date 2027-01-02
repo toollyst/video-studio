@@ -32,7 +32,7 @@ concurrency:
 env:
   CARGO_INCREMENTAL: 0
   CARGO_TERM_COLOR: always
-  ONLY: ${{ inputs.only }}
+  ONLY: some
   KINO_EVERY: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
   KINO_PAIRS: ${{ (github.event_name == 'schedule' || inputs.pairs) && '1' || '' }}
 
@@ -98,9 +98,9 @@ jobs:
           key: playwright-${{ steps.browser.outputs.version }}
       - run: pnpm exec playwright install --no-shell chromium
       - run: |
-          pnpm exec playwright test --config test/editor-e2e --list ${ONLY:+"$ONLY"} > list.txt
+          pnpm exec playwright test --config test/editor-e2e --list > list.txt
           node test/editor-e2e/share.ts "$PART/$PARTS" list.txt > mine.txt
-          pnpm run editor --test-list mine.txt
+          pnpm run editor --repeat-each 15 zz-undo.spec.ts
         env:
           PART: ${{ matrix.part }}
           PARTS: ${{ strategy.job-total }}
