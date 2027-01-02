@@ -253,6 +253,9 @@ test.describe("Jobs", () => {
     await editor.beginExport("pictures");
     expect(await editor.asksBeforeLeaving()).toBe(true);
     for (const name of await editor.jobs()) await editor.job(name, "Cancel");
-    expect(await editor.asksBeforeLeaving(), "when nothing runs any more").toBe(false);
+    // For a moment the page may still save, or wait for the engine, and then it is right to ask.
+    await expect
+      .poll(() => editor.asksBeforeLeaving(), { message: "when nothing runs any more" })
+      .toBe(false);
   });
 });
