@@ -197,9 +197,11 @@ export interface FilmEditor extends Editor {
   takeOut(shot: number): Promise<void>;
   double(shot: number): Promise<void>;
   /** Moves the hand by so many points of the screen. */
-  dragShot(shot: number, right: number): Promise<void>;
+  dragShot(shot: number, right: number, alt?: boolean): Promise<void>;
   dragEnd(shot: number, right: number): Promise<void>;
   dragCut(after: number, right: number): Promise<void>;
+  /** Presses the place between a shot and the next one. */
+  chooseCut(after: number): Promise<void>;
   /** Below 0 wider, above 0 narrower, in steps of the wheel with Ctrl. */
   zoomTimeline(steps: number): Promise<void>;
   /** How many times as wide as the window the film is. */
