@@ -59,6 +59,9 @@ export type Turn = {
   done: () => void;
 };
 
+/** What is no further behind something than this part of how far it is away is at the same place. */
+const SAME = 1e-6;
+
 /**
  * Nothing when nothing can be seen there. `chosen` gives what is chosen when it is asked, and
  * `here` is whether the first of that has to be there, whatever is touched. `open` gives the
@@ -92,7 +95,10 @@ export async function touch(
   const along = (id: string) => parents.get(id);
   const ids = placements.map(({ id }) => id);
   const same = again && ids.includes(again) && hits.find((hit) => hit.placement === again);
-  const first = same || hits[0];
+  // Of several that are at the same place nobody sees which one is in front, so it is that one.
+  const near = (hits[0]?.distance ?? 0) * (1 + SAME);
+  const first =
+    same || hits.find((hit) => hit.distance <= near && ids.includes(hit.placement)) || hits[0];
   const placement = ids.find((id) => !here && id === first?.placement) ?? ids[0];
   const moving = placements.flatMap(({ id, moves }) => (moves && !here && !whole ? [id] : []));
   const [places, under, held, ways] = await Promise.all([

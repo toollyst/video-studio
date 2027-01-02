@@ -96,6 +96,29 @@ const place = async (page: Page) =>
     ?.slice(0, 3)
     .map(Number);
 
+test("of two at the same place the hand takes the chosen one", async ({ page }) => {
+  await box(page, "3D");
+  // Both are put at the same place, and nobody sees which one is in front.
+  await page
+    .getByRole("listitem")
+    .filter({ hasText: "Box 1" })
+    .getByText("Put in the scene")
+    .click();
+  await expect(inScene(page).filter({ hasText: "Box 1" })).toHaveCount(2);
+  for (const which of [1, 0]) {
+    const row = inScene(page).filter({ hasText: "Box 1" }).nth(which);
+    await row.click();
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => place(page)).toEqual([0, 0.5, 0]);
+    await pull(page, [0.5, 0.8], [120, 0]);
+    await expect(hand(page)).toBeVisible();
+    await page.mouse.up();
+    await expect.poll(async () => (await place(page))?.[0]).toBeGreaterThan(0.5);
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await press(page, "Undo");
+  }
+});
+
 test("a box moves because it is put somewhere else in another second", async ({ page }, info) => {
   await box(page);
   await press(page, "Shoot");

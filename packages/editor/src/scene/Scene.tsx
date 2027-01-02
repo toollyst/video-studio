@@ -70,6 +70,7 @@ export function Scene(props: Props) {
       <h2>{now ? `In ${now.number} ${now.name}` : "No scene here"}</h2>
       {now && <ValueRows key={`${now.id} number`} kind="scene" of={{ id: now.id, scene: now }} />}
       <div>
+        <Do name="find.things">Find a thing</Do>{" "}
         <Do name="view.onlyInShot" aria-pressed={inShot !== undefined}>
           Only what this shot shows
         </Do>

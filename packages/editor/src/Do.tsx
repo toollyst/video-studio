@@ -34,8 +34,11 @@ function keeps(down: PointerEvent<HTMLButtonElement>) {
     if (up.pointerId !== pointerId) return;
     page.removeEventListener("pointerup", over);
     page.removeEventListener("pointercancel", over);
+    const below = up.target as Element;
+    // What has taken the hand, such as a row of keys, does by itself what a press is for.
+    if (up.type !== "pointerup" || below.hasPointerCapture?.(pointerId)) return;
     const stays = Math.hypot(up.clientX - x, up.clientY - y) < STAYS;
-    if (up.type === "pointerup" && stays && !button.contains(up.target as Node)) button.click();
+    if (stays && !button.contains(below)) button.click();
   };
   page.addEventListener("pointerup", over);
   page.addEventListener("pointercancel", over);

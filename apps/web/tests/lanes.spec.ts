@@ -200,6 +200,28 @@ test("a handle is pulled as often as somebody wants, and a box takes keys of sev
   }
 });
 
+test("with Ctrl one more key is chosen, and one less", async ({ page }) => {
+  await open(page);
+  await sized(page);
+  await fold(page, "Box").click();
+  const names = ["Size 1 at 00:00:00:00", "Size 2 at 00:00:01:00", "Size 1 at 00:00:02:00"];
+  const all = names.map((name) => lane(page, "at.s").getByRole("button", { name, exact: true }));
+  const are = async (...chosen: boolean[]) => {
+    for (const [i, is] of chosen.entries())
+      await expect(all[i] as Locator).toHaveAttribute("aria-pressed", String(is));
+  };
+  await all[1]?.click();
+  await are(false, true, false);
+  await all[2]?.click({ modifiers: ["Control"] });
+  await are(false, true, true);
+  await all[0]?.click({ modifiers: ["Control"] });
+  await are(true, true, true);
+  await all[2]?.click({ modifiers: ["Control"] });
+  await are(true, true, false);
+  await all[0]?.click();
+  await are(true, false, false);
+});
+
 test("the speed of a path is pulled up and down where it comes to a point", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page);

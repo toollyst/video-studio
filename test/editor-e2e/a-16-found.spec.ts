@@ -110,7 +110,7 @@ test("#316 of two boxes at the same place the chosen one is pulled", async ({ a,
   await page.mouse.down();
   await page.mouse.move(x + picture.width / 16, y, { steps: 8 });
   await page.mouse.up();
-  known(316);
+  // #316, repaired.
   await expect.poll(async () => (await places())[1]).toBeGreaterThan(0.1);
   expect((await places())[0]).toBe(0);
   expect(await a.chosen()).toEqual(["Second"]);
@@ -130,7 +130,7 @@ test("#317 what is said about a turn goes when it is not true any more", async (
   const said = page.locator("[data-panel=view]").getByText("turning it does not show");
   await expect(said).toBeVisible();
   await a.pick("Looks", "As placed");
-  known(317);
+  // #317, repaired.
   await expect(said).toHaveCount(0);
 });
 
@@ -148,7 +148,7 @@ test("#320 what a locked layer refuses is said with the name of the thing", asyn
   await a.toggle("Layer 2: Locked");
   await a.press("Clear: stay here");
   await expect.poll(() => a.says()).toContain("is locked");
-  known(320);
+  // #320, repaired.
   expect(await a.says()).toContain('of "Red"');
 });
 

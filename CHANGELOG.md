@@ -2,6 +2,11 @@
 
 Every change that somebody can see, the newest first, with where to try it. The [demo](https://toollyst.github.io/video-studio/) always has all of it. 새로 된 것을 맨 위부터 적습니다. 데모에는 늘 다 들어 있습니다.
 
+## 2027-01-02
+
+- **Of two things at the same place the hand takes the chosen one.** Two boxes that were just put in the scene stand in each other, and who chose the second in the list and pulled it in the picture moved nothing. What is said about a turn that does not show goes away as soon as it is not true any more, and a locked layer is named with the thing it moves. In the lines of a row, Ctrl and a press takes one more key again, where for some hours it took only that one. *Try:* put the same box in the scene twice and pull the second one away.
+  **같은 자리에 둘이 있으면 고른 것이 잡힙니다.** 막 놓은 상자 둘은 겹쳐 서 있는데, 목록에서 둘째를 고르고 그림에서 끌면 아무것도 움직이지 않았습니다. 돌려도 보이지 않는다는 알림은 더는 맞지 않게 되면 바로 사라지고, 잠긴 레이어는 무엇을 움직이는 레이어인지 이름으로 알려 줍니다. 시간 줄의 선에서 Ctrl을 누르고 키를 누르면 다시 하나가 더 골라집니다. 몇 시간 동안 그 하나만 골라졌습니다. *해 보기:* 같은 상자를 씬에 두 번 놓고 둘째를 끌어냅니다.
+
 ## 2027-01-01
 
 - **Two pictures while you trim.** Take the place between two shots with the mouse, or press T, and you see the end of the one shot beside the beginning of the next, both as they are right now. A shot that is pulled to show something else has its first and its last frame there, and one that is pulled to another place the two that it touches. O puts one on the other, each half seen, and U or "One picture" goes back to one. How large they are while something moves is in "Defaults". *Try:* open the example, "Stop", then pull the place between two blocks.

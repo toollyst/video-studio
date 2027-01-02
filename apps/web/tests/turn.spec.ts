@@ -138,7 +138,16 @@ test("what looks where it goes is only turned by hand once somebody says so", as
   await around(page, spin(plan(page), "turn y"), 60);
   await expect(history(page)).toHaveCount(steps);
   await expect(big(page)).toContainText("it looks where its path goes");
-  await page.getByRole("button", { name: "Turn it by hand from now on" }).click();
+  // When it looks somewhere else by now there is nothing to ask any more.
+  const turns = page.getByRole("button", { name: "Turn it by hand from now on" });
+  await page.getByRole("combobox", { name: "Looks", exact: true }).selectOption("stand");
+  await expect(history(page)).toHaveCount(steps + 1);
+  await expect(turns).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Looks", exact: true })).toHaveValue("along");
+  await expect(turns).toHaveCount(0);
+  await around(page, spin(plan(page), "turn y"), 60);
+  await turns.click();
   await expect(history(page)).toHaveCount(steps + 1);
   const near = async (t: number, wanted: Point, far: number) => {
     const { facing } = await where(page, BOX, t);

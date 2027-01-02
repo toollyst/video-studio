@@ -1328,6 +1328,8 @@ export function Editor() {
     "placement.turning",
     into("placement.turning", itsTime, layer),
   );
+  // It is not asked any more when it can be turned by now.
+  if (asked && itsAngles && "why" in itsAngles && itsAngles.why === null) setByHand(undefined);
   const hands = useHands({
     ...{ running, outline, look, size: settings?.size, playing, drawing, later, through, layer },
     ...{ looks, every, picked, paths, on, seenOn, bent, here, setHere, setPoints, itsAngles },

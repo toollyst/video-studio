@@ -295,7 +295,8 @@ fn clear(work: &mut Work, args: Clear) -> Done {
         let (at, mut takes) = (Place::Motion(scene, id), motion.takes.clone());
         let mut layers = takes.iter().flat_map(|take| &take.layers);
         if let Some(layer) = layers.find(|layer| layer.locked) {
-            let why = format!("the layer \"{}\" of what moves {id} is locked", layer.name);
+            let of = work.project.call(Place::Placement(scene, id));
+            let why = format!("the layer \"{}\" of {of} is locked", layer.name);
             return Err(Refusal::new(Code::Locked, why).fix("let it go first with layer.set"));
         }
         for take in &mut takes {

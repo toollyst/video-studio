@@ -373,6 +373,15 @@ fn only_a_path_is_cleared() {
     world
         .key("deleteKeys", of, "at.s", 0, r#","all":true"#)
         .unwrap();
+    let (at, motion) = world.project.motions.iter().next().unwrap();
+    let (at, layer) = (*at, motion.takes[0].layers[0].id);
+    let locked = format!(r#"{{"placement":"{of}","layer":"{layer}","locked":true}}"#);
+    world.run("layer.set", &locked).unwrap();
+    // By its name, and not only by the number of it.
+    let said = world.run("motion.clear", &clear).unwrap_err().say;
+    assert!(said.contains("of \"Box\" ("), "{said}");
+    world.run("history.undo", "{}").unwrap();
+    assert!(world.project.motions.contains_key(&at));
     world.run("motion.clear", &clear).unwrap();
     assert_eq!(world.project.motions.len(), 0);
 }
