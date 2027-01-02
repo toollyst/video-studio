@@ -58,7 +58,7 @@ pnpm exec playwright test --trace off --reporter list
 
 7. 가지 `try-mac`에 먼저 올린다. 거기서 CI(리눅스, 윈도, 브라우저)와 Mac이 돈다. 둘 다 초록이면 **같은 커밋**을 `main`에 올린다. 그러면 데모가 저절로 새로 올라간다. 강제로 밀지 않는다.
 
-`test/editor-e2e`는 편집기를 밖에서 눌러 보는 시험이고 읽는 법은 그 안의 README에 있다. `known(번호)`가 앞에 있는 것은 아직 안 고친 이슈다. 고쳤으면 그 줄을 지운다.
+`test/editor-e2e`는 편집기를 밖에서 눌러 보는 시험이다. 따로 이어 가는 일이라 제 [`HANDOFF.md`](test/editor-e2e/HANDOFF.md)와 `NOTES.md`가 그 안에 있다. 그쪽의 커밋이 `main`에 바로 들어오니 올리기 전에 합친다. `known(번호)`가 앞에 있는 것은 아직 안 고친 이슈다. 고쳤으면 그 줄을 지운다.
 
 ## 이미 배운 것
 

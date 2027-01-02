@@ -9,7 +9,9 @@ These tests use the page as a person does and look at what comes out: the pictur
 | `today.ts`, `a-today.ts`, `bc-today.ts` | How the page of today does it. **A new editor needs only new ones of these** |
 | `app.ts`, `a-app.ts`, `bc-app.ts` | The editor for each test, and how a picture is judged |
 | `actions.ts`, `a-actions.ts`, `bc-actions.ts` | All actions that change a project, for the chains and pairs |
-| `names.json` | Every function there is. What no test uses is listed after each run |
+| `HANDOFF.md`, `NOTES.md` | How the testing is done and how it goes on; what is open, what is meant that way, what was never tried |
+| `tools/` | Helpers to run a few tests on GitHub, to repeat them, and to read what came out |
+| `not-tested.json` | Functions that no test uses, each with the reason. The list of all functions is `packages/api/src/table.ts` |
 
 ## Running them
 

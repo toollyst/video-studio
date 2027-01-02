@@ -593,6 +593,65 @@ export class TodayA extends Today implements EditorA {
     const at = how === "move" ? `[data-arrow="${axis}"]` : `[data-spin="${name}"]`;
     return this.panel("view").locator(`svg ${at}`);
   }
+  async makeOne([first = "", ...others]: string[]) {
+    await this.chooseNothing();
+    await this.chooseNamed(first);
+    for (const name of others) await this.chooseAlso(name);
+    await this.named("Make one of these").first().click();
+    await this.settled();
+    const [name] = await this.chosen();
+    if (!name || name === first) throw new Error(`nothing was made: ${await this.notes()}`);
+    return name;
+  }
+  async takeApart(name: string) {
+    await this.chooseNothing();
+    await this.chooseNamed(name);
+    await this.named("Take apart").first().click();
+    await this.settled();
+  }
+  async goInside(name: string, at?: Spot) {
+    const were = await this.isInside();
+    if (at) {
+      const { x, y, width, height } = await this.shows("picture");
+      await this.p.mouse.dblclick(x + at[0] * width, y + at[1] * height);
+    } else {
+      await this.chooseNamed(name);
+      await this.named("Go into it").first().click();
+    }
+    await expect
+      .poll(() => this.isInside(), `inside ${name}`)
+      .toEqual([...were, name.replace(", hidden", "")]);
+    await this.settled();
+  }
+  async goOutside(steps = 1) {
+    const were = await this.isInside();
+    await this.wayOut()
+      .getByRole("button")
+      .nth(were.length - steps)
+      .click();
+    await expect.poll(() => this.isInside(), "outside").toEqual(were.slice(0, -steps));
+    await this.settled();
+  }
+  private wayOut = () => this.p.getByRole("navigation", { name: "What this is in" });
+  async isInside() {
+    if (!(await this.wayOut().count())) return [];
+    const all = (await this.wayOut().innerText()).split("\u25b8");
+    return all.slice(1).map((name) => name.trim());
+  }
+  async madeOf(name: string) {
+    await this.chooseNamed(name);
+    return this.choices("Different only here");
+  }
+  async notes() {
+    const all = [
+      this.p.getByRole("alert"),
+      this.p.getByRole("status"),
+      this.panel("view").locator("p"),
+    ];
+    const texts = await Promise.all(all.map((some) => some.allInnerTexts()));
+    return texts.flat().filter(Boolean).join(" / ");
+  }
+
   /** Some of the fields are in parts that are folded at first. */
   private async unfold() {
     for (let i = 0; i < 4; i++) {

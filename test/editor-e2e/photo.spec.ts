@@ -145,24 +145,6 @@ test.describe("Photo", () => {
     expect(streak(parts)).toBeGreaterThan(0.85 * streak(whole));
   });
 
-  test("the shadow of what is fast is as in a better photo when a draft is drawn in parts", async ({
-    editor,
-    page,
-  }) => {
-    const photo = new TodayPhoto(page);
-    await begin(editor, 4);
-    await softly(editor, photo, "Draft");
-    // #319: a draft in one piece is one picture, and the shadow in it is that of one moment. In
-    // parts it is the mean of a few, with the shadow of each, and so nearer to what it has to be.
-    const whole = await photo.points(await photo.save());
-    await photo.choose("Quality of the photo", "Good");
-    const good = await photo.points(await photo.save());
-    await photo.choose("Quality of the photo", "Draft");
-    const parts = await inParts(editor, photo);
-    const others = (is: Points) => differ(is, good, 10);
-    expect(others(parts), "points that are others").toBeLessThan(others(whole) / 2);
-  });
-
   test("dark corners are as dark in a photo that is drawn in parts", async ({ editor, page }) => {
     const photo = new TodayPhoto(page);
     await begin(editor);

@@ -423,6 +423,50 @@ test.describe("A part taken out", () => {
   });
 });
 
+test.describe("After the last point of a path", () => {
+  onlyInNew();
+  test.describe.configure({ timeout: 300_000 });
+
+  test("what looks where it goes looks as before, or the page says that it does not", async ({
+    editor,
+    page,
+  }) => {
+    covers("scene.removeTime");
+    const time = new TodayTime(page);
+    await editor.makeBox("Red", RED);
+    await editor.change(1, "length", "200f");
+    const red = (await ids(editor)).placed("Red");
+    const layer = { take: id("tk"), layer: id("ly") };
+    for (const [n, p] of [
+      [0, [-3, 0.5, 0]],
+      [48, [0, 0.5, 1]],
+      [96, [2, 0.5, -1]],
+    ] as const)
+      await does(editor, "motion.setPointAt", {
+        ...{ placement: red, t: at(n), p, point: id("pt"), start: id("pt") },
+        ...layer,
+      });
+    await editor.press("All commands");
+    await editor.enter("move");
+    await editor.chooseNamed("Red");
+    await editor.pick("Looks", "Where it goes");
+    await editor.chooseNothing();
+    const looks = async (frame: number) =>
+      (await command(editor, "where", { placement: red, t: at(frame) })).facing as number[];
+    const was = await looks(119);
+    await part(editor, 48, 95);
+    await time.takeOut();
+    expect(await lengths(editor)).toEqual([152]);
+    const is = await looks(71);
+    const cos = is.reduce((sum, x, i) => sum + x * (was[i] ?? 0), 0);
+    const turned = (Math.acos(Math.min(1, cos)) * 180) / Math.PI;
+    const said = page.getByRole("status").filter({ hasText: "it looks where it goes" });
+    const says = (await said.allTextContents()).join();
+    // #326, repaired
+    expect(turned < 0.1 || / after /.test(says), `${turned} degrees, and "${says}"`).toBe(true);
+  });
+});
+
 test.describe("Shots of the scene", () => {
   onlyInNew();
   test.describe.configure({ timeout: 300_000 });
@@ -596,6 +640,26 @@ test.describe("Shots of the scene", () => {
     }
     // #308, repaired
     expect(await lengths(editor)).toEqual(was);
+  });
+
+  test("so does a time that is no whole number of frames", async ({ editor, page }) => {
+    const time = new TodayTime(page);
+    await editor.change(1, "length", "48f");
+    await editor.addShot();
+    await editor.change(2, "length", "48f");
+    await editor.change(2, "speed", "200");
+    await editor.enter("join");
+    for (let i = 0; i < 2; i++) {
+      await editor.goToFrame(24);
+      await time.seconds("0.7");
+      await time.add();
+      expect((await lengths(editor))[0], "16.8 frames are 17").toBe(65);
+      await part(editor, 24, 40);
+      await time.takeOut();
+      expect((await lengths(editor))[0]).toBe(48);
+    }
+    // #327, repaired
+    expect(await lengths(editor)).toEqual([48, 24]);
   });
 
   for (const shots of [2, 3])

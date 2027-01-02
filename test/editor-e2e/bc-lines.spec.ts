@@ -279,6 +279,7 @@ test.describe("Rows of the timeline unfolded into lines", () => {
     );
     await editor.pressKey(TOP);
     await editor.pressKey("Size 1 at 00:00:02:00", true);
+    // #331, repaired
     expect(await editor.chosenKeys("Size")).toEqual([TOP, "Size 1 at 00:00:02:00"]);
     await editor.pressKey("Size 1 at 00:00:02:00", true);
     expect(await editor.chosenKeys("Size"), "taken away again").toEqual([TOP]);
