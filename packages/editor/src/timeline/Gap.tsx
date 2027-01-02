@@ -35,7 +35,8 @@ export function Gap(props: Props) {
   const [more, setMore] = useState(defaults.value.editor.moreTime);
   const scene = ("scene" in look ? look.scene : props.scene) ?? undefined;
   const t = "t" in look ? look.t : flicks(seconds);
-  const d = flicks(more);
+  const shot = "shot" in look ? byId(outline.shots, look.shot ?? "") : undefined;
+  const d = wholeFrames(flicks(more), film && shot?.rate, film?.fps);
   // While it plays this would be about another moment all the time.
   const asks = open && !playing && scene ? engine : undefined;
   const longer = useLastly(asks, "scene.timeEffect", { scene, t, d });
@@ -102,6 +103,17 @@ export function Gap(props: Props) {
       {props.children}
     </details>
   );
+}
+
+/**
+ * So much time that the shot on screen gets whole frames of it. Only those can be chosen as a part,
+ * and so the same can be taken out again.
+ */
+function wholeFrames(d: number, speed?: readonly number[] | null, fps?: FilmFrames["fps"]): number {
+  const [a = 1, b = 1] = speed ?? [];
+  if (!fps || a === 0) return d;
+  const times = Math.abs(a / b);
+  return Math.round(startOf(Math.max(nearestFrame(d / times, fps), 1), fps) * times);
 }
 
 /** What it does to the shots, in words. */

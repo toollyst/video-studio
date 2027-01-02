@@ -2,12 +2,12 @@ use std::collections::BTreeMap;
 
 use kino_document::{
     Body, Change, CodeId, Entity, EntityId, Field, Is, Json, Map, Material, OPENPBR, Part, Place,
-    PlacementId, Project, Property, Step, Value, range, way_to_body,
+    PlacementId, Project, Property, SceneId, Step, Value, range, way_to_body,
 };
 use kino_math::Time;
 
 use super::placement::take_out;
-use super::set::born_again;
+use super::set::{born_again, find_ids, put_ids};
 
 use crate::about::define;
 use crate::args::{missing, within};
@@ -95,7 +95,9 @@ define! {
     }
 
     /// Makes another entity that is the same, right after it in the library. From then on
-    /// neither changes with the other one. It stands nowhere yet.
+    /// neither changes with the other one. One that is made of others gets a scene of its own in
+    /// which they stand, and only these others are the same entities in both. It stands nowhere
+    /// yet.
     Command "entity.duplicate" => duplicate, Edit, Quick,
         ["엔티티 복제", "Duplicate an entity"],
     Duplicate {
@@ -357,7 +359,19 @@ pub(super) fn copied(work: &mut Work, args: Duplicate) -> Done<BTreeMap<String, 
     let name = name.map(Called::some).transpose()?;
     let name = name.unwrap_or_else(|| next_name(project, &entity.name));
     let mut json = entity.write();
-    let ids = born_again(&mut json, &id.to_string(), &|n, kind| id.nth(n, kind));
+    let mut ids = born_again(&mut json, &id.to_string(), &|n, kind| id.nth(n, kind));
+    // Every scene in it is another one too, with all that stands there.
+    let inside = scenes_in(project, entity, &name)?;
+    let mut count = ids.len() as u64;
+    for (_, is) in &inside {
+        find_ids(Some(is), &mut |one| {
+            if !ids.contains_key(one) {
+                count += 1;
+                ids.insert(one.into(), id.nth(count, &one[..2]));
+            }
+        });
+    }
+    put_ids(&mut json, &ids);
     let new = Entity {
         name,
         order,
@@ -375,7 +389,62 @@ pub(super) fn copied(work: &mut Work, args: Duplicate) -> Done<BTreeMap<String, 
     for code in codes {
         work.change(code)?;
     }
+    for (at, mut is) in inside {
+        put_ids(&mut is, &ids);
+        let scene = |id: SceneId| ids.get(&id.to_string()).and_then(|id| SceneId::parse(id));
+        let stands = |id: PlacementId| {
+            ids.get(&id.to_string())
+                .and_then(|id| PlacementId::parse(id))
+        };
+        let at = match at {
+            Place::Scene(id) => scene(id).map(Place::Scene),
+            Place::Placement(of, id) => scene(of)
+                .zip(stands(id))
+                .map(|(of, id)| Place::Placement(of, id)),
+            Place::Motion(of, id) => scene(of)
+                .zip(stands(id))
+                .map(|(of, id)| Place::Motion(of, id)),
+            _ => None,
+        };
+        if let Some(at) = at {
+            work.change(Change::Create { at, is })?;
+        }
+    }
     Ok(ids)
+}
+
+/// The scenes that are in an entity, and what stands and moves there, as they are written. Those
+/// that are called as it is are called `name`.
+fn scenes_in(project: &Project, entity: &Entity, name: &str) -> Done<Vec<(Place, Json)>> {
+    let scenes = entity.parts.values().filter_map(|part| match &part.body {
+        Body::Group(body) => Some(body.scene),
+        _ => None,
+    });
+    let (mut all, mut order) = (Vec::new(), None);
+    for id in kino_math::set(scenes) {
+        let Some(scene) = project.scenes.get(&id) else {
+            continue;
+        };
+        let last = order.take().or_else(|| {
+            project
+                .scenes
+                .values()
+                .map(|scene| scene.order.clone())
+                .max()
+        });
+        let mut new = scene.clone();
+        new.order = between(last.as_ref(), None)?;
+        order = Some(new.order.clone());
+        if new.name == entity.name {
+            new.name = name.into();
+        }
+        all.push((Place::Scene(id), new.write()));
+        let stands = project.placements.iter().filter(|(_, (of, _))| *of == id);
+        all.extend(stands.map(|(one, (_, is))| (Place::Placement(id, *one), is.write())));
+        let moves = project.motions.iter().filter(|((of, _), _)| *of == id);
+        all.extend(moves.map(|((_, one), is)| (Place::Motion(id, *one), is.write())));
+    }
+    Ok(all)
 }
 
 /// "Box 2" after "Box" and after "Box 1", or the first number above that which is still free.

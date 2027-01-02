@@ -44,8 +44,8 @@ define! {
 
     /// Takes a part out of a scene. Up to where that begins everything is where it was, and what
     /// comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they
-    /// show of it. Only what looks where it goes can turn otherwise before that already, because
-    /// it looks ahead on its new way: then the answer says how much. A marker or a sound that goes
+    /// show of it. Only what looks where it goes can turn otherwise before that already and after
+    /// it, because it looks along its new way: then the answer says how much. A marker or a sound that goes
     /// along with another marker stays as far from that as it is.
     Command "scene.removeTime" => remove, Edit, Quick,
         ["씬에서 시간 빼기", "Take time out of a scene"],
@@ -290,11 +290,14 @@ fn apply(work: &mut Work, scene: SceneId, about: About, seed: SeedId) -> Done {
         }
         let (changed, jumps) = (*was != takes, walk.jumps);
         if changed {
-            let before = before(gap).filter(|_| along);
-            let was = before.map(|times| turned(work.project, *id, &times));
+            let sides = Sides::of(gap, &placement.clock, was).filter(|_| along);
+            let was = sides.as_ref().map(|sides| {
+                let all = [&sides.before, &sides.after];
+                all.map(|times| turned(work.project, *id, times))
+            });
             work.set(Place::Motion(scene, *id), &[Step::Field("takes")], &takes)?;
-            if let Some((was, times)) = was.zip(before) {
-                tell_turn(work, *id, &was, &times);
+            if let Some((was, sides)) = was.zip(sides) {
+                tell_turn(work, *id, &was, &sides);
             }
         }
         if jumps {
@@ -325,17 +328,39 @@ fn apply(work: &mut Work, scene: SceneId, about: About, seed: SeedId) -> Done {
     anchored(work, scene, gap)
 }
 
-/// Some moments before a part that is taken out, more of them the nearer they are to it.
-fn before(gap: Gap) -> Option<[Time; 12]> {
-    let Gap::Out { from, .. } = gap else {
-        return None;
-    };
-    let mut n = 0.0;
-    Some([(); 12].map(|()| {
-        n += 1.0;
-        let back = n * n / 144.0 * from.flicks().max(0) as f64;
-        Time::from_flicks(from.flicks().saturating_sub(back as i64))
-    }))
+/// Some moments before a part that is taken out, and some after it up to the end of its way, more
+/// of them the nearer they are to it. Those after it come `later`, when the part is gone.
+struct Sides {
+    before: [Time; 12],
+    after: [Time; 12],
+    later: [Time; 12],
+}
+
+impl Sides {
+    fn of(gap: Gap, clock: &Clock, takes: &[Take]) -> Option<Self> {
+        let Gap::Out { from, to, .. } = gap else {
+            return None;
+        };
+        let layers = takes.iter().flat_map(|take| &take.layers);
+        let paths = layers.filter_map(|layer| layer.position.as_ref()?.path.as_ref());
+        let points = paths.flat_map(|path| &path.points);
+        let ends = points.filter_map(|point| clock.seen_at(add(point.t?, point.stay)));
+        let end = ends.max().unwrap_or(to).max(to);
+        let some = |begins: Time, far: i64| {
+            let mut n = 0.0;
+            [(); 12].map(|()| {
+                n += 1.0;
+                let by = n * n / 144.0 * far as f64;
+                Time::from_flicks(begins.flicks().saturating_add(by as i64))
+            })
+        };
+        let after = some(to, end.flicks().saturating_sub(to.flicks()));
+        Some(Self {
+            before: some(from, from.flicks().saturating_neg().min(0)),
+            after,
+            later: after.map(|t| gap.at(t)),
+        })
+    }
 }
 
 fn turned(project: &Project, id: PlacementId, times: &[Time]) -> Vec<Option<[f64; 3]>> {
@@ -344,21 +369,39 @@ fn turned(project: &Project, id: PlacementId, times: &[Time]) -> Vec<Option<[f64
     times.iter().map(at).collect()
 }
 
-/// What looks where it goes sees ahead where its way leads from now on, before it is there.
-fn tell_turn(work: &mut Work, id: PlacementId, was: &[Option<[f64; 3]>], times: &[Time]) {
-    let now = turned(work.project, id, times);
-    let off = was.iter().zip(&now).map(|two| {
-        let (Some(a), Some(b)) = two else { return 0.0 };
-        atan2(length(cross(*a, *b)), dot(*a, *b)).to_degrees()
-    });
-    let off: Vec<f64> = off.collect();
-    let most = off.iter().fold(0.0, |most: f64, is| most.max(*is));
-    let mut first = off.iter().zip(times).filter(|(is, _)| **is >= 1.0);
-    if let Some((_, since)) = first.next_back() {
-        let (most, since) = (most.round(), (since.seconds() * 10.0).round() / 10.0);
+/// What looks where it goes sees ahead where its way leads from now on, before it is there, and
+/// it goes on looking where the last of its way leads.
+fn tell_turn(work: &mut Work, id: PlacementId, was: &[Vec<Option<[f64; 3]>>; 2], sides: &Sides) {
+    let off = |was: &[Option<[f64; 3]>], times: &[Time]| -> Vec<f64> {
+        let now = turned(work.project, id, times);
+        let all = was.iter().zip(&now).map(|two| {
+            let (Some(a), Some(b)) = two else { return 0.0 };
+            atan2(length(cross(*a, *b)), dot(*a, *b)).to_degrees()
+        });
+        all.collect()
+    };
+    let before = off(&was[0], &sides.before);
+    let after = off(&was[1], &sides.later);
+    let most = |all: &[f64]| all.iter().fold(0.0, |most: f64, is| most.max(*is));
+    let (least, later) = (1.0, most(&after));
+    let mut first = before.iter().zip(&sides.before);
+    let since = first.rfind(|(is, _)| **is >= least).map(|(_, since)| since);
+    let mut all = Vec::new();
+    if let Some(since) = since {
+        let since = (since.seconds() * 10.0).round() / 10.0;
+        let most = most(&before).round();
+        all.push(format!(
+            "up to {most}° otherwise before that too, from {since} s on"
+        ));
+    }
+    if later >= least {
+        let later = later.round();
+        all.push(format!("up to {later}° otherwise after that"));
+    }
+    if !all.is_empty() {
         let why = format!(
-            "it looks where it goes, and its way is another one now, so it turns up to {most}° \
-             otherwise before that too, from {since} s on"
+            "it looks where it goes, and its way is another one now, so it turns {}",
+            all.join(", and ")
         );
         work.left(id, "turn", why);
     }
@@ -543,6 +586,12 @@ struct Walk<'a> {
 pub(super) fn look_along(takes: &[Take]) -> bool {
     let mut all = takes.iter().flat_map(|take| &take.layers);
     all.any(|layer| matches!(Looks::of(layer), Looks::Along(_)))
+}
+
+/// Whether something else says where it looks: its path, or what it looks at.
+pub(super) fn look_somewhere(takes: &[Take]) -> bool {
+    let mut all = takes.iter().flat_map(|take| &take.layers);
+    all.any(|layer| matches!(Looks::of(layer), Looks::Along(_) | Looks::At(_)))
 }
 
 impl<'a> Walk<'a> {

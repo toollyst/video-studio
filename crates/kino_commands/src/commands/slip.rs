@@ -21,8 +21,10 @@ define! {
     Slip {
         /// The shot.
         shot: ShotId,
-        /// How much later that is, in the time of the film. Below 0 it is earlier. It becomes
-        /// whole frames. A shot that stands still shows a moment that is so much later.
+        /// How much later that is, in the time of the film. Below 0 it is earlier, and in a shot
+        /// that runs backwards the other way round: it begins so much later in itself, which is
+        /// earlier in its scene. It becomes whole frames. A shot that stands still shows a moment
+        /// that is so much later.
         by: Time,
     }
 

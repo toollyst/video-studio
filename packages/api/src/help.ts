@@ -510,7 +510,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "entity.duplicate": {
-    help: "Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. It stands nowhere yet.",
+    help: "Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. One that is made of others gets a scene of its own in which they stand, and only these others are the same entities in both. It stands nowhere yet.",
     args: {
       id: "The new entity.",
       entity: "The one that it becomes the same as.",
@@ -1626,7 +1626,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "placement.ungroup": {
-    help: "Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. When it stands nowhere else, the entity and its scene are gone.",
+    help: "Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. So it is too when the whole leans or is uneven or mirrored, and something in it looks where its path goes or at something. When it stands nowhere else, the entity and its scene are gone.",
     args: {
       placement: "What is taken apart.",
       t: "The moment of the scene at which all stands as it did. Without one the beginning.",
@@ -1967,7 +1967,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     },
   },
   "scene.removeTime": {
-    help: "Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already, because it looks ahead on its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is.",
+    help: "Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already and after it, because it looks along its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is.",
     args: {
       scene: "The scene.",
       from: "The moment of the scene at which it begins.",
@@ -2267,7 +2267,7 @@ export const HELP: Record<Name, { help: string; args: Readonly<Record<string, st
     help: "Lets a shot show what comes a bit later in its scene, or earlier. Where it stands in the film and how long it is stays, and so do all other shots. What goes along with the shot is heard at the same picture as before.",
     args: {
       shot: "The shot.",
-      by: "How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. A shot that stands still shows a moment that is so much later.",
+      by: "How much later that is, in the time of the film. Below 0 it is earlier, and in a shot that runs backwards the other way round: it begins so much later in itself, which is earlier in its scene. It becomes whole frames. A shot that stands still shows a moment that is so much later.",
     },
   },
   "shot.split": {

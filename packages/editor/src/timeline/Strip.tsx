@@ -102,7 +102,9 @@ export function Strip(props: StripProps) {
         const by = slips ? -hand : Math.max(Math.min(hand, most), least);
         started.update({ shot, by: Math.sign(by) * startOf(Math.abs(by), film.fps) });
         const name = byId(outline.shots, shot)?.number ?? "";
-        const later = `${Math.abs(by)} ${Math.abs(by) === 1 ? "frame" : "frames"} ${by < 0 ? "earlier" : "later"}`;
+        // One that runs backwards has what is later in its scene at its beginning.
+        const isBack = slips && (byId(outline.shots, shot)?.rate?.[0] ?? 1) < 0;
+        const later = `${Math.abs(by)} ${Math.abs(by) === 1 ? "frame" : "frames"} ${by < 0 === isBack ? "later" : "earlier"}`;
         setFar(`${name}: ${slips ? "shows what is" : "comes"} ${later}`);
         if (slips) show(isIn ? before : is.first);
         else show(Math.max(is.first + by - 1, 0));

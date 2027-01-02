@@ -1,5 +1,6 @@
 import { Choice } from "@kopfkino/ui";
 import { useState } from "react";
+import { newId } from "../bridge/id.ts";
 import type { Args, Outline } from "../bridge/messages.ts";
 import { Do } from "../Do.tsx";
 import type { meant } from "../does.ts";
@@ -60,7 +61,7 @@ export function Grouped({
                   labels={["x only here", "y only here", "z only here"]}
                   values={p}
                   does="placement.setInside"
-                  args={(value) => ({ ...given, field: "at.p", value })}
+                  args={(value) => ({ ...given, field: "at.p", value, seed: newId("sd") })}
                 />
               )}{" "}
               {only?.map(({ field }) => (

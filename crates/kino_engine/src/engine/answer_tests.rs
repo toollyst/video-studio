@@ -198,15 +198,19 @@ fn every_answer_looks_as_described() {
                 "shot.roll",
                 &format!(r#"{{"front":"{first}","back":"{half}","by":35280000}}"#),
             ),
-            // The half stands between two others now and then.
-            (
-                "shot.slide",
-                &format!(r#"{{"shot":"{half}","by":-29400000}}"#),
-            ),
-            (
-                "shot.join",
-                &format!(r#"{{"front":"{first}","back":"{half}"}}"#),
-            ),
+            // The half stands between two others now and then, and only where it was made it goes
+            // on with the first one.
+            if round % 2 == 0 {
+                (
+                    "shot.slide",
+                    &format!(r#"{{"shot":"{half}","by":-29400000}}"#),
+                )
+            } else {
+                (
+                    "shot.join",
+                    &format!(r#"{{"front":"{first}","back":"{half}"}}"#),
+                )
+            },
             // By chance nothing has keys that these could be about.
             (
                 "motion.setValueKey",

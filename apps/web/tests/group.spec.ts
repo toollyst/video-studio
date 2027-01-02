@@ -110,5 +110,22 @@ test("it stands twice, and something in it is different only in one", async ({ p
   await press(page, "As everywhere");
   await expect(page.getByRole("button", { name: "Hide it only here" })).toBeVisible();
   expect(await only()).toEqual([]);
+  // A number of its place is typed, and taken back. What moves has no such field.
+  const which = page.getByRole("combobox", { name: "Different only here", exact: true });
+  await which.selectOption({ label: "Ball" });
+  const high = page.getByLabel("y only here", { exact: true });
+  await high.fill("2");
+  await high.press("Enter");
+  await expect(page.getByRole("button", { name: "Its place as everywhere" })).toBeVisible();
+  expect(await only()).toEqual([
+    {
+      inside: [expect.any(String)],
+      field: "at.p",
+      value: [expect.any(Number), 2, expect.any(Number)],
+    },
+  ]);
+  await press(page, "Its place as everywhere");
+  await expect(high).not.toHaveValue("2");
+  expect(await only()).toEqual([]);
   await expect(canvas(page)).toBeVisible();
 });

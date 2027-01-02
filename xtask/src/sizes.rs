@@ -61,7 +61,8 @@ const LATER: [&str; 5] = ["media_bg", "png-", "later-", "speed", "updates"];
 // To move what a shot shows or where it stands, and to drop what is before or after, took 2.
 // To find what is in the project by a few letters of its name took 8.
 // Two frames beside each other while shots are trimmed took 2.
-const FIRST_KB: usize = 2108;
+// A copy of a group with a scene of its own, and what turns after a part that is gone, took 2.
+const FIRST_KB: usize = 2110;
 /// A browser also counts what only it can see, like the page itself.
 const FIRST_KB_SEEN: usize = FIRST_KB + 10;
 const FULL: &str = "a visitor would get more than FIRST_KB before the first picture. Move \
@@ -315,7 +316,8 @@ const FULL: &str = "a visitor would get more than FIRST_KB before the first pict
 // More time in a scene, and less, took 28.
 // To find a thing by its name took 8.
 // Two pictures while shots are trimmed took 3.
-const EVERYTHING_KB: usize = 2789;
+// A copy of a group with a scene of its own, and what turns after a part that is gone, took 3.
+const EVERYTHING_KB: usize = 2792;
 
 /// What a record with ten fields may cost, in bytes that are not compressed. Everything that makes
 /// a scene is a record, and there will be hundreds of them. Whoever needs more than this has put
@@ -325,8 +327,9 @@ const EVERYTHING_KB: usize = 2789;
 /// It was raised by 30 for loops over all layers, keys and parts of a rig, which count here too, and
 /// by 20 for those over the keys of each axis, and by 50 for those over what is different in one shot
 /// alone, and by 10 for those over all moments that somebody set, and by 40 for those over what
-/// stands in something else, and by 2 for those over all that has a name.
-const RECORD_BYTES: usize = 3372;
+/// stands in something else, and by 2 for those over all that has a name, and by 7 for those over
+/// the points of every way.
+const RECORD_BYTES: usize = 3379;
 /// What every record looks like, see `crates/kino_document/src/shape.rs`.
 const SHAPES: &str = "crates/kino_document/src/shapes";
 /// These have a shape too, but only a few functions of their own and no fields.

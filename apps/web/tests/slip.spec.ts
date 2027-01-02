@@ -92,6 +92,35 @@ test("a hand moves what a shot shows, and with Alt where it stands", async ({ pa
   await expect(page.locator("[data-trimming]")).toHaveCount(0);
 });
 
+test("one that runs backwards shows what is later at its beginning", async ({ page }) => {
+  const back = { shot: FIRST, rate: [-1, 1] };
+  expect(await call(page, "shot.setTimeMap", back)).toMatch(/^Done: [1-9]/);
+  const was = await begins(page);
+  await button(page, "Trim with the keys").click();
+  await pull(page, 0, 12, "001-0010: shows what is 12 frames later");
+  expect((await begins(page))[0]).toBe((was[0] ?? 0) + 12);
+});
+
+test("what is pressed twice in a hurry is dropped once", async ({ page }) => {
+  for (const [n, now] of [
+    [10, [50, 36]],
+    [70, [60, 26]],
+  ] as const) {
+    await goTo(page, n);
+    // Nobody can press faster than that.
+    await button(page, "Drop before").evaluate((button: HTMLButtonElement) => {
+      for (const _ of [1, 2]) button.click();
+    });
+    await expect.poll(() => long(page)).toEqual(now);
+    await expect(frame(page)).toHaveValue(n === 10 ? "0" : "60");
+    await page.waitForTimeout(500);
+    expect(await long(page)).toEqual(now);
+    await expect(frame(page)).toHaveValue(n === 10 ? "0" : "60");
+    await button(page, "Undo").click();
+    await expect.poll(() => long(page)).toEqual([60, 36]);
+  }
+});
+
 test("what comes before or after is dropped, and a cut comes here", async ({ page }) => {
   const was = await begins(page);
   await goTo(page, 10);

@@ -379,3 +379,114 @@ fn a_set_has_what_is_in_it_and_looks_the_same() {
         assert!(far < 1e-3, "{far}");
     }
 }
+
+/// Whether it leans, is uneven or mirrored, and whatever in it looks somewhere.
+#[test]
+fn one_that_leans_looks_the_same_when_it_is_taken_apart() {
+    let mut dice = Dice(323);
+    let (mut worst, mut empty, mut gone) = (0.0_f64, 0, 0);
+    for round in 0..200 {
+        let (mut world, scene) = many(&mut dice, 9);
+        let these: Vec<_> = (0..1 + dice.below(8)).map(|n| world.all()[n]).collect();
+        let one = group(&mut world, &mut dice, &these, at(0));
+        let id = PlacementId::parse(one.placement.trim_matches('"')).unwrap();
+        let half = |dice: &mut Dice| f64::from(dice.below(5) as u32) / 2.0 + 0.5;
+        let (x, y) = (half(&mut dice), half(&mut dice));
+        let s = [
+            [1.0, 1.0, 1.0],
+            [x, y, x],
+            [x, 1.0, y],
+            [-x, x, x],
+            [x, -x, x],
+        ][dice.below(5)];
+        let q = [
+            [0.0, 0.0, 0.0, 1.0],
+            [0.0, 0.6, 0.0, 0.8],
+            [0.28, 0.0, 0.0, 0.96],
+            [0.0, 0.0, 1.0, 0.0],
+        ][dice.below(4)];
+        for (name, is) in [
+            ("rotate", format!(r#""q":{q:?}"#)),
+            ("scale", format!(r#""s":{s:?}"#)),
+        ] {
+            let args = format!(r#"{{"placement":"{id}",{is}}}"#);
+            world.go(&format!("placement.{name}"), &args);
+        }
+        world.history = crate::History::default();
+        let was = TIMES.map(|second| seen(&world.project, scene, at(second)));
+        let t = at(TIMES[dice.below(5)]);
+        apart(&mut world, &mut dice, &one.placement, t);
+        assert_eq!(world.project.broken().len(), 0, "{round}");
+        let stays = world.project.placements.contains_key(&id);
+        (empty, gone) = (empty + i32::from(stays), gone + i32::from(!stays));
+        let left = world.history.take_left();
+        if left.is_empty() {
+            for (n, was) in was.iter().enumerate() {
+                let far = differs(was, &seen(&world.project, scene, at(TIMES[n])));
+                assert!(far < 1e-3, "{round}: {far} at {n}, {s:?} {q:?} {these:?}");
+                worst = worst.max(far);
+            }
+        }
+        let about = |one: &crate::Left| one.what == "turn" && !one.why.contains("slant");
+        assert!(!left.iter().any(about), "{round}: {left:?}");
+    }
+    assert!(worst < 1e-3 && empty > 40 && gone > 40, "{empty} {gone}");
+}
+
+#[test]
+fn a_copy_of_what_is_made_of_others_has_its_own() {
+    let mut dice = Dice(328);
+    let (mut world, scene) = many(&mut dice, 6);
+    let all = world.all();
+    for (n, to) in [(1, 0), (2, 1)] {
+        let args = format!(r#"{{"placement":"{}","parent":"{}"}}"#, all[n], all[to]);
+        world.go("placement.setParent", &args);
+    }
+    let one = group(&mut world, &mut dice, &all, at(1));
+    let (copy, put) = (dice.id("en"), dice.id("pl"));
+    let args = format!(r#"{{"id":{copy},"entity":{}}}"#, one.entity);
+    world.go("entity.duplicate", &args);
+    assert_eq!(world.project.broken().len(), 0);
+    assert_eq!(world.project.scenes.len(), 3);
+    let id = |text: &str| EntityId::parse(text.trim_matches('"')).unwrap();
+    let inside = |world: &World, of: &str| {
+        let [(_, scene)] = world.project.entities[&id(of)].scenes().collect::<Vec<_>>()[..] else {
+            panic!("it is made of one scene");
+        };
+        scene
+    };
+    let (first, second) = (inside(&world, &one.entity), inside(&world, &copy));
+    assert!(first != second);
+    assert_eq!(world.project.scenes[&second].name, "Group 2");
+    for t in TIMES.map(at) {
+        let both = [first, second].map(|scene| seen(&world.project, scene, t));
+        assert!(differs(&both[0], &both[1]) < 1e-9);
+    }
+    // What is changed in the copy changes only there.
+    let was = TIMES.map(|second| seen(&world.project, scene, at(second)));
+    let its = world.project.placements.iter();
+    let its: Vec<_> = its
+        .filter(|(_, (of, _))| *of == second)
+        .map(|(id, _)| *id)
+        .collect();
+    assert_eq!(its.len(), all.len());
+    assert!(its.iter().all(|id| !all.contains(id)));
+    for id in its {
+        world.go(
+            "placement.setShow",
+            &format!(r#"{{"placements":["{id}"],"picture":false}}"#),
+        );
+    }
+    for (was, second) in was.iter().zip(TIMES) {
+        assert!(differs(was, &seen(&world.project, scene, at(second))) < 1e-12);
+    }
+    // And each is gone with its own scene when it is taken apart.
+    let args = format!(r#"{{"id":{put},"scene":"{scene}","entity":{copy},"p":[0,0,0]}}"#);
+    world.go("placement.drop", &args);
+    for placement in [&put, &one.placement] {
+        apart(&mut world, &mut dice, placement, at(0));
+    }
+    assert_eq!(world.project.scenes.len(), 1);
+    assert!(!world.project.entities.contains_key(&id(&copy)));
+    assert!(!world.project.entities.contains_key(&id(&one.entity)));
+}

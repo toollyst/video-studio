@@ -11,6 +11,7 @@ use kino_evaluate::{Kept, apply, in_order, undone};
 use kino_math::{Time, subtract};
 
 use super::entity;
+use super::gap::look_somewhere;
 use super::line_up::Here;
 use super::parent::{SetParent, set_parent};
 use super::placement::{self, take_out};
@@ -69,7 +70,9 @@ define! {
 
     /// Lets everything that is in this one stand in its scene by itself, where it is. What moves
     /// as a whole goes on doing that: then something empty stays, and all of it goes along with
-    /// that. When it stands nowhere else, the entity and its scene are gone.
+    /// that. So it is too when the whole leans or is uneven or mirrored, and something in it looks
+    /// where its path goes or at something. When it stands nowhere else, the entity and its scene
+    /// are gone.
     Command "placement.ungroup" => ungroup, Edit, Quick,
         ["묶음 풀기", "Take apart"] when ["placement", "group"],
     Ungroup {
@@ -305,11 +308,16 @@ fn ungroup(work: &mut Work, args: Ungroup) -> Done {
         let why = format!("{} in it is pinned", work.project.call(at));
         return Err(pinned(why));
     }
-    let stays = work.project.motions.contains_key(&(scene, id)) || !is.clock.is_usual();
-
     let base = &*work.project;
     let unfolded = Unfolded::of(base);
     let (all, _) = with_all(base, inside, &in_order(base, inside));
+    let looks = |one: &PlacementId| {
+        let motion = unfolded.project().motions.get(&(scene, id.inside(*one)));
+        motion.is_some_and(|motion| look_somewhere(&motion.takes))
+    };
+    let stays = base.motions.contains_key(&(scene, id))
+        || !is.clock.is_usual()
+        || (leans(&is.at) && all.iter().any(looks));
     // From what each is called in there to what it is called from now on.
     let (mut ids, mut count, mut moved) = (BTreeMap::new(), 0, BTreeMap::new());
     let mut next = |kind: &str| {
@@ -427,6 +435,15 @@ fn ungroup(work: &mut Work, args: Ungroup) -> Done {
         work.delete(Place::Scene(inside))?;
     }
     Ok(())
+}
+
+/// Whether what looks somewhere does so in another way in there: when it is not upright, or its
+/// sizes are not all the same, or below 0.
+fn leans(at: &At) -> bool {
+    let q: [f64; 4] = at.q.fixed().map_or([0.0, 0.0, 0.0, 1.0], |q| q.q());
+    let [x, y, z] = at.s.fixed().copied().unwrap_or([1.0; 3]);
+    let is_upright = q[0].abs().max(q[2].abs()) < 1e-9;
+    !is_upright || x.min(y).min(z) <= 0.0 || x.max(y).max(z) - x.min(y).min(z) > 1e-9 * x
 }
 
 /// What is to be said anew of all that meant something in this one, because that is another one

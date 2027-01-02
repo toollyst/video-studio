@@ -473,6 +473,32 @@ fn what_turns_otherwise_before_that_is_told() {
     let why = told(&mut world, id).unwrap();
     assert!(why.contains('°'), "{why}");
     world.run("history.undo", "{}").unwrap();
+    // The last of its way can be another one, and then it stands turned at the end of that.
+    let facing = |world: &World, t: i64| {
+        let mut kept = kino_evaluate::Kept::default();
+        let is = kept.whereabouts(&world.project, id, Time::from_flicks(t));
+        is.unwrap().facing
+    };
+    let after = |world: &World, from: i64| -> Vec<[f64; 3]> {
+        let all = (1..80).map(|n| facing(world, from + n * SECOND / 20));
+        all.collect()
+    };
+    let was = after(&world, SECOND * 9 / 2);
+    world
+        .remove(SECOND * 5 / 2, SECOND * 9 / 2, r#","shots":"delete""#)
+        .unwrap();
+    let why = told(&mut world, id).unwrap();
+    let off = was.iter().zip(after(&world, SECOND * 5 / 2));
+    let off = off.map(|(a, b)| {
+        let cos = kino_math::dot(*a, b).clamp(-1.0, 1.0);
+        kino_math::atan2(kino_math::sqrt(1.0 - cos * cos), cos).to_degrees()
+    });
+    let off = off.fold(0.0, f64::max);
+    let (_, said) = why.rsplit_once("up to ").unwrap();
+    let said = said.strip_suffix("° otherwise after that").unwrap();
+    let far = (said.parse::<f64>().unwrap() - off).abs();
+    assert!(off > 1.0 && far < 10.0, "{off}: {why}");
+    world.run("history.undo", "{}").unwrap();
     // What comes after the end of its way does not turn it.
     world.remove(7 * SECOND, 8 * SECOND, "").unwrap();
     assert_eq!(told(&mut world, id), None);

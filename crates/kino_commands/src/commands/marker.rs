@@ -484,6 +484,8 @@ pub fn settle(work: &mut Work) -> Done {
             let base = work.project.marker_in_scene(marker);
             let Some((_, base)) = base.filter(|(is, _)| *is == scene) else {
                 let_go(work, at, &one.path)?;
+                let why = "its marker is a moment of another scene, so it goes along with that no more and stays when it is";
+                work.left(id, "marker", why);
                 continue;
             };
             let said = clock.own(add(base, one.anchor.offset));

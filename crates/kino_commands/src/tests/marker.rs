@@ -335,6 +335,27 @@ fn points_and_keys_go_along_with_a_marker_of_their_scene() {
     run(&mut world, "history.undo", "{}");
     run(&mut world, "history.undo", "{}");
     assert!(world.project.to_files() == before);
+    // Who makes one of them with others hears that the marker is in another scene then.
+    _ = world.history.take_left();
+    let group = format!(r#"{{"placements":["{moves}"],"name":"One"{}}}"#, {
+        let id = |kind: &str| format!("{kind}_00000000000000000000000077");
+        format!(
+            r#","id":"{}","inside":"{}","placement":"{}""#,
+            id("en"),
+            id("sc"),
+            id("pl")
+        )
+    });
+    run(&mut world, "entity.groupFrom", &group);
+    let left = world.history.take_left();
+    assert!(
+        left.iter()
+            .any(|one| one.placement.to_string() == moves && one.what == "marker"),
+        "{left:?}"
+    );
+    assert_eq!(moments(&world).len(), 3);
+    run(&mut world, "history.undo", "{}");
+    assert!(world.project.to_files() == before);
     // None of them goes past one that stays.
     let why = world.run("marker.set", &to(&format!(r#""at":{}"#, 90 * SECOND)));
     assert_eq!(why.unwrap_err().code, Code::TimeOrder);

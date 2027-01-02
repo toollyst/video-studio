@@ -182,11 +182,12 @@ const NONE_SEEN: ReadonlySet<string> = new Set();
 /** What says which one of a project it is for, by its id. */
 const OF_ONE = /"[a-z]{2}_[0-9a-z]{26}"/;
 /**
- * What makes something that gets a name or a place beside what is there. Pressed twice in a hurry
- * the second one waits for the first, so that it knows of it.
+ * What makes something that gets a name or a place beside what is there, or is about the frame on
+ * screen and changes which one that is. Pressed twice in a hurry the second one waits for the
+ * first, so that it knows of it.
  */
 const MAKES =
-  /^(film\.create|marker\.add|shot\.(add|duplicate|split)|layer\.add|entity\.groupFrom|scene\.(insert|remove)Time)$/;
+  /^(film\.create|marker\.add|shot\.(add|duplicate|split|trimTo)|layer\.add|entity\.groupFrom|scene\.(insert|remove)Time)$/;
 /** What has nothing to do with the project that is open. */
 const OF_NONE = /^(project|engine|find|help|all|defaults)\./;
 /** The two shots that stand side by side there, when there are two. */

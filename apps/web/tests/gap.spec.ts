@@ -42,6 +42,24 @@ test("a scene gets time in the middle, and a part of it is taken out", async ({ 
   await expect.poll(() => lengths(page)).toEqual([84, 36]);
   expect(await times(page)).toEqual([0, 1, 3, 5]);
 
+  // What is no whole number of frames becomes one, because only such a part can be taken out.
+  await press(page, "Undo");
+  await expect.poll(() => lengths(page)).toEqual([60, 36]);
+  await toFrame(page, 24);
+  await seconds.fill("0.7");
+  await seconds.press("Enter");
+  await expect(gap(page)).toContainText("17 frames more");
+  await press(page, "Add time here");
+  await expect.poll(() => lengths(page)).toEqual([77, 36]);
+  expect((await times(page))[3]).toBeCloseTo(4 + 17 / 24, 8);
+  await press(page, "Undo");
+  await expect.poll(() => lengths(page)).toEqual([60, 36]);
+  await seconds.fill("1");
+  await seconds.press("Enter");
+  await expect(gap(page)).toContainText("24 frames more");
+  await press(page, "Add time here");
+  await expect.poll(() => lengths(page)).toEqual([84, 36]);
+
   // The part is that of the film that is seen.
   await expect(gap(page).getByRole("button", { name: /^Take the part/ })).toBeDisabled();
   await toFrame(page, 24);

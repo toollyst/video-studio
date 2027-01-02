@@ -1016,7 +1016,7 @@ export type Args = {
     /** The name of the part. */
     part: string;
   };
-  /** Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. It stands nowhere yet. */
+  /** Makes another entity that is the same, right after it in the library. From then on neither changes with the other one. One that is made of others gets a scene of its own in which they stand, and only these others are the same entities in both. It stands nowhere yet. */
   "entity.duplicate": {
     /** The new entity. */
     id: string;
@@ -2385,7 +2385,7 @@ export type Args = {
     /** The layer that is meant. When it is not there, the uppermost that was made by hand. */
     into?: string | null | undefined;
   };
-  /** Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. When it stands nowhere else, the entity and its scene are gone. */
+  /** Lets everything that is in this one stand in its scene by itself, where it is. What moves as a whole goes on doing that: then something empty stays, and all of it goes along with that. So it is too when the whole leans or is uneven or mirrored, and something in it looks where its path goes or at something. When it stands nowhere else, the entity and its scene are gone. */
   "placement.ungroup": {
     /** What is taken apart. */
     placement: string;
@@ -2700,7 +2700,7 @@ export type Args = {
     /** The ids of new points come from this. */
     seed: string;
   };
-  /** Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already, because it looks ahead on its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is. */
+  /** Takes a part out of a scene. Up to where that begins everything is where it was, and what comes after it comes earlier. Points and keys in it go away. Shots get shorter by what they show of it. Only what looks where it goes can turn otherwise before that already and after it, because it looks along its new way: then the answer says how much. A marker or a sound that goes along with another marker stays as far from that as it is. */
   "scene.removeTime": {
     /** The scene. */
     scene: string;
@@ -3067,7 +3067,7 @@ export type Args = {
   "shot.slip": {
     /** The shot. */
     shot: string;
-    /** How much later that is, in the time of the film. Below 0 it is earlier. It becomes whole frames. A shot that stands still shows a moment that is so much later. */
+    /** How much later that is, in the time of the film. Below 0 it is earlier, and in a shot that runs backwards the other way round: it begins so much later in itself, which is earlier in its scene. It becomes whole frames. A shot that stands still shows a moment that is so much later. */
     by: number;
   };
   /** Cuts a shot in two, right before the frame that is on screen at this moment. */
