@@ -22,6 +22,8 @@ const NOW: Record<string, Names> = {
   "another name": { Red: "Redder" },
   "take out": { Red: "Blue", Blue: "Grey" },
   "entity deleted": { Red: "Blue", Blue: "Grey" },
+  "make one of these": { Red: "Group 1", Blue: "Grey" },
+  "hidden only here": { Red: "Group 1", Blue: "Grey" },
 };
 /** They take the only shot away, and then there is no film to do anything with. */
 const NEEDS_SHOT = ["take a shot out", "shot out of the film"];
