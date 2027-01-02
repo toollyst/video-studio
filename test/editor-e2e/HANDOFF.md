@@ -138,18 +138,20 @@ A real graphics card, speed and smoothness, Firefox and Safari, touch, the color
 | What | Result |
 |---|---|
 | [All tests](https://github.com/toollyst/video-studio/actions/runs/53215332488) on `526e74a3` | 1457 good, 1 failed (#331), 23 known errors, 7 new functions without a test |
+| [All tests](https://github.com/toollyst/video-studio/actions/runs/53237039559) on `3bf54793`, with the new tests | **1532 good, 0 failed**, 43 known errors, all 334 functions tested |
 | [The night](https://github.com/toollyst/video-studio/actions/runs/53212324092) on the version before | 23454 pairs, 0 wrong. 3 tests failed: one of ours (repaired), two are #336 |
 | [Pairs that begin with a group](https://github.com/toollyst/video-studio/actions/runs/53233626612) | 472 done, 0 wrong. The run is red because of slips in `every.spec.ts` and `quiet.json`, repaired since |
 
-The tests for the 7 new functions (`slip.spec.ts`, `a-18-groups.spec.ts`) came in together with this file. `a-18-groups.spec.ts` was as expected on the demo, but had not run on GitHub before, and "in a group" of `every.spec.ts` has not run at night since its repair.
+The tests for the 7 new functions (`slip.spec.ts`, `a-18-groups.spec.ts`) came in together with this file. "In a group" of `every.spec.ts` has not run at night since its repair.
 
 **Nobody looks at the issues or the demo at this moment.** The regular rounds ended with this handover, so they have to be begun again.
 
 **To do first**
 
-1. `tools/news.sh`, and `tools/result.sh newest` for the run of the commit that brought this file. If it is not green, begin with `a-18-groups.spec.ts`.
+1. `tools/news.sh`, and `tools/result.sh newest` for the run of the commit that brought this file. The one before it was green.
 2. Begin the rounds of section 2 again: issues every hour, the demo every 30 minutes.
 3. #331 (Ctrl and Shift choose only one key) is to be repaired in the developer's next update. Try it by hand then, answer, and take `known(331)` out of `bc-lines.spec.ts` and `held.spec.ts`.
 4. #333, #334, #335 and #337 have no test yet. Write one each, except for #334, which needs hundreds of projects.
-5. Begin a night run, for the first pairs with groups and with moved shots.
-6. Go on with what was never tried, in `NOTES.md`, part 4: chains of two actions in "Join" first, then groups (download and open again, an exported video, two tabs).
+5. CI of `3bf54793` was red because of one test of the developer, `apps/web/tests/move.spec.ts:356` (a number that is pulled did not change). That commit has only tests and documents, and the same product was good before. If it comes again, look into it by hand: pull a number field many times, on a busy machine too.
+6. Begin a night run, for the first pairs with groups and with moved shots.
+7. Go on with what was never tried, in `NOTES.md`, part 4: chains of two actions in "Join" first, then groups (download and open again, an exported video, two tabs).
